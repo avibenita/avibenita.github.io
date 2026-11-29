@@ -1988,6 +1988,9 @@
     .log-contrib-compare { margin-top: 10px; font-size: 14px; line-height: 1.45; }
     .log-contrib-removed { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
     .log-section-title { margin: 2px 0 8px; font-size: 16px; font-weight: 700; }
+    .sb-item.is-dimmed { opacity: 0.42; }
+    .sb-item.is-dimmed.active { opacity: 0.55; }
+    .tab-panel[data-view="interactions"].is-idle { opacity: 0.62; }
     .log-compare {
       margin: 0 0 12px;
       padding: 10px 12px 12px;
@@ -6934,9 +6937,24 @@
     function logIxTermP(term) {
       return displayP(term && term.PValue);
     }
+    function syncInteractionAvailability() {
+      var needed = logIxFamilies().length > 0;
+      var item = document.querySelector('.sb-item[data-tab="interactions"]');
+      if (item) {
+        item.classList.toggle("is-dimmed", !needed);
+        var desc = item.querySelector(".sb-item-description");
+        if (desc) {
+          if (!desc.dataset.full) desc.dataset.full = desc.textContent;
+          desc.textContent = needed ? desc.dataset.full : "No interaction terms in this model";
+        }
+      }
+      var panel = document.querySelector('.tab-panel[data-view="interactions"]');
+      if (panel) panel.classList.toggle("is-idle", !needed);
+    }
     function renderLogisticInteractions() {
       var empty = document.getElementById("logIxEmpty");
       var workspace = document.getElementById("logIxWorkspace");
+      syncInteractionAvailability();
       if (!empty || !workspace) return;
       var families = logIxFamilies();
       if (!families.length) {

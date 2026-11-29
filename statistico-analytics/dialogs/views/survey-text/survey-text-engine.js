@@ -11,7 +11,8 @@
  * - English stopwords en-1 on Latin-script responses only
  * - Negation words are kept
  * - Contiguous two- and three-word phrases stay inside one response
- * - No translation and no synonym merging
+ * - No translation and no automatic synonym merging
+ * - Explicit term merges run after tokenization: occurrences add, respondents are unique
  */
 (function (root, factory) {
   var api = factory();
@@ -52,6 +53,7 @@
     'The analysis is unweighted. Theme percentages use answered responses in the current population as the denominator.',
     'A respondent is counted once per theme. Theme percentages can sum above 100%.',
     'Lexical exclusions change word and phrase lists only. They do not remove respondents or change theme assignments.',
+    'A term merge combines only the words or phrases you choose. It adds occurrences and counts each respondent once. It does not stem, translate, or invent synonyms.',
     'English stopwords (en-1) apply to Latin-script responses. Other scripts are tokenized without those stopwords, stemming, or translation.',
     'Counts are computed in Statistico. A model cannot supply the percentages shown in the results.'
   ];
@@ -361,6 +363,7 @@
       var keys = [];
       tokenKeys(respondent).forEach(function (entry) {
         if (excluded[entry.key]) return;
+        if (settings.includePhrases === false && entry.kind === 'phrase') return;
         if (entry.kind === 'phrase') {
           var parts = entry.key.split(' ');
           if (parts.some(function (part) { return excluded[part]; })) return;
@@ -386,7 +389,7 @@
       byRespondent[respondent.id] = keys;
     });
     var measure = settings.measure === 'occurrences' ? 'occurrences' : 'responses';
-    var list = Object.keys(items).map(function (key) { return items[key]; });
+    var list = applyTermMerges(Object.keys(items).map(function (key) { return items[key]; }), byRespondent, settings.merges);
     list.sort(function (a, b) {
       var av = measure === 'occurrences' ? a.occurrences : a.responseCount;
       var bv = measure === 'occurrences' ? b.occurrences : b.responseCount;
@@ -402,8 +405,111 @@
       denominatorLabel: measure === 'occurrences' ? 'Word occurrences count every appearance in analysed text.' : 'Responses containing the term count each answered respondent once.',
       items: list,
       byRespondent: byRespondent,
-      excluded: Object.keys(excluded)
+      excluded: Object.keys(excluded),
+      merges: (settings.merges || []).map(function (group) {
+        return { label: group.label, keys: (group.keys || []).slice() };
+      })
     };
+  }
+
+  function applyTermMerges(list, byRespondent, merges) {
+    var groups = (merges || []).filter(function (group) {
+      return group && group.label && group.keys && group.keys.length > 1;
+    });
+    if (!groups.length) return list;
+    var memberOf = Object.create(null);
+    groups.forEach(function (group) {
+      group.keys.forEach(function (key) { memberOf[key] = group.label; });
+      memberOf[group.label] = group.label;
+    });
+    var buckets = Object.create(null);
+    var kept = [];
+    list.forEach(function (item) {
+      var label = memberOf[item.key];
+      if (!label) {
+        kept.push(item);
+        return;
+      }
+      if (!buckets[label]) {
+        var source = groups.filter(function (group) { return group.label === label; })[0];
+        buckets[label] = {
+          key: label,
+          label: label,
+          kind: 'merged',
+          occurrences: 0,
+          responseCount: 0,
+          respondentIds: [],
+          sources: source ? source.keys.slice() : []
+        };
+      }
+      var target = buckets[label];
+      target.occurrences += item.occurrences;
+      item.respondentIds.forEach(function (id) {
+        if (target.respondentIds.indexOf(id) < 0) target.respondentIds.push(id);
+      });
+    });
+    Object.keys(buckets).forEach(function (label) {
+      var target = buckets[label];
+      target.responseCount = target.respondentIds.length;
+      if (target.responseCount) kept.push(target);
+    });
+    Object.keys(byRespondent).forEach(function (id) {
+      var next = [];
+      var seen = Object.create(null);
+      (byRespondent[id] || []).forEach(function (key) {
+        var label = memberOf[key] || key;
+        if (seen[label]) return;
+        seen[label] = true;
+        next.push(label);
+      });
+      byRespondent[id] = next;
+    });
+    return kept;
+  }
+
+  function wordCloudSeries(lexicalResult, options) {
+    var settings = options || {};
+    var query = String(settings.query || '').trim().toLowerCase();
+    var limit = settings.limit || 40;
+    var measure = lexicalResult && lexicalResult.measure === 'occurrences' ? 'occurrences' : 'responses';
+    return ((lexicalResult && lexicalResult.items) || []).filter(function (item) {
+      return !query || String(item.label).indexOf(query) >= 0;
+    }).slice(0, limit).map(function (item) {
+      return {
+        name: item.label,
+        key: item.key,
+        kind: item.kind,
+        weight: measure === 'occurrences' ? item.occurrences : item.responseCount,
+        responseCount: item.responseCount,
+        occurrences: item.occurrences
+      };
+    });
+  }
+
+  function lexicalByGroup(prepared, filters, options) {
+    var pop = populationOf(prepared, filters);
+    var labels = [];
+    var seen = Object.create(null);
+    pop.answered.forEach(function (respondent) {
+      var label = respondent.group == null ? NOT_SPECIFIED : respondent.group;
+      if (seen[label]) return;
+      seen[label] = true;
+      labels.push(label);
+    });
+    return labels.map(function (label) {
+      var lex = lexical(prepared, {
+        groups: [label],
+        rating: filters && filters.rating,
+        respondentIds: filters && filters.respondentIds
+      }, options);
+      return {
+        label: label,
+        answered: lex.denominator,
+        denominator: lex.denominator,
+        measure: lex.measure,
+        items: lex.items
+      };
+    });
   }
 
   function themeMembers(theme, answeredIds) {
@@ -596,6 +702,8 @@
       filters: emptyFilters(),
       selection: { themeIds: [], termKeys: [], termMode: 'or', responseId: null, evidence: null },
       excludedTerms: [],
+      termMerges: [],
+      includePhrases: true,
       lexicalMeasure: 'responses',
       groupColumn: prepared && prepared.spec ? prepared.spec.groupColumn : null,
       displayedGroups: null,
@@ -613,11 +721,17 @@
     return summarize(session.prepared, session.taxonomy, session.filters, session.coding);
   }
 
-  function currentLexical(session) {
-    return lexical(session.prepared, session.filters, {
+  function lexicalOptions(session) {
+    return {
       excluded: session.excludedTerms,
-      measure: session.lexicalMeasure
-    });
+      measure: session.lexicalMeasure,
+      includePhrases: session.includePhrases !== false,
+      merges: session.termMerges || []
+    };
+  }
+
+  function currentLexical(session) {
+    return lexical(session.prepared, session.filters, lexicalOptions(session));
   }
 
   function responseMatches(session, respondent, lex) {
@@ -746,7 +860,49 @@
 
   function setLexicalMeasure(session, measure) {
     session.lexicalMeasure = measure === 'occurrences' ? 'occurrences' : 'responses';
+    noteContext(session.interpretation, contextKey(session));
     return session.lexicalMeasure;
+  }
+
+  function setIncludePhrases(session, include) {
+    session.includePhrases = include !== false;
+    noteContext(session.interpretation, contextKey(session));
+    return session.includePhrases;
+  }
+
+  function mergeTerms(session, keys, label) {
+    var wanted = [];
+    (keys || []).forEach(function (key) {
+      var norm = String(key || '').trim().toLowerCase();
+      if (!norm) return;
+      var existing = (session.termMerges || []).filter(function (group) { return group.label === norm; })[0];
+      var parts = existing ? existing.keys : [norm];
+      parts.forEach(function (part) {
+        if (wanted.indexOf(part) < 0) wanted.push(part);
+      });
+    });
+    if (wanted.length < 2) return { ok: false, error: 'Select at least two terms to merge.' };
+    var name = String(label || '').trim().toLowerCase() || wanted[0];
+    session.termMerges = (session.termMerges || []).filter(function (group) {
+      if (group.label === name) return false;
+      return group.keys.every(function (part) { return wanted.indexOf(part) < 0; });
+    });
+    session.termMerges.push({ label: name, keys: wanted.slice() });
+    session.selection.termKeys = [name];
+    session.selection.responseId = null;
+    session.selection.evidence = null;
+    noteContext(session.interpretation, contextKey(session));
+    return { ok: true, label: name, keys: wanted.slice() };
+  }
+
+  function unmergeTerms(session, label) {
+    var key = String(label || '').trim().toLowerCase();
+    var group = (session.termMerges || []).filter(function (item) { return item.label === key; })[0];
+    if (!group) return { ok: false, error: 'Select a merged term to separate it.' };
+    session.termMerges = session.termMerges.filter(function (item) { return item.label !== key; });
+    session.selection.termKeys = group.keys.slice();
+    noteContext(session.interpretation, contextKey(session));
+    return { ok: true, keys: group.keys.slice() };
   }
 
   function withGroupColumn(prepared, columnName) {
@@ -1158,6 +1314,8 @@
       taxonomyVersion: session.taxonomy ? session.taxonomy.version : 0,
       selection: session.selection,
       excluded: session.excludedTerms,
+      merges: session.termMerges || [],
+      includePhrases: session.includePhrases !== false,
       measure: session.lexicalMeasure,
       groupColumn: session.groupColumn,
       reference: session.referenceGroup,
@@ -1222,6 +1380,25 @@
       });
     });
     return { percents: percents, gaps: gaps, summary: summary, comparison: comparison };
+  }
+
+  function wordFacts(session) {
+    var options = lexicalOptions(session);
+    var lex = lexical(session.prepared, session.filters, options);
+    var percents = [];
+    var lines = [];
+    function pushItem(scope, item, denominator) {
+      if (!denominator) return;
+      var pct = 100 * item.responseCount / denominator;
+      percents.push(pct);
+      lines.push(scope + ' / ' + item.name + ': ' + item.responseCount + ' of ' + denominator + ' answered responses (' + round1(pct) + '%)');
+    }
+    wordCloudSeries(lex, { limit: 12 }).forEach(function (item) { pushItem('Overall', item, lex.denominator); });
+    var groups = session.groupColumn ? lexicalByGroup(session.prepared, session.filters, options) : [];
+    groups.forEach(function (group) {
+      wordCloudSeries(group, { limit: 5 }).forEach(function (item) { pushItem('Group ' + group.label, item, group.answered); });
+    });
+    return { percents: percents, gaps: [], lines: lines, answered: lex.denominator };
   }
 
   function scopeMetadata(session) {
@@ -1372,6 +1549,10 @@
     directionFor: directionFor,
     tokenize: tokenize,
     lexical: lexical,
+    lexicalOptions: lexicalOptions,
+    lexicalByGroup: lexicalByGroup,
+    wordCloudSeries: wordCloudSeries,
+    wordFacts: wordFacts,
     summarize: summarize,
     compareGroups: compareGroups,
     formatGap: formatGap,
@@ -1394,6 +1575,9 @@
     excludeTerm: excludeTerm,
     resetExclusions: resetExclusions,
     setLexicalMeasure: setLexicalMeasure,
+    setIncludePhrases: setIncludePhrases,
+    mergeTerms: mergeTerms,
+    unmergeTerms: unmergeTerms,
     setGroupColumn: setGroupColumn,
     createTaxonomy: createTaxonomy,
     renameTheme: renameTheme,

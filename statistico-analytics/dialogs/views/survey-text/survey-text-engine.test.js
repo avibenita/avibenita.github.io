@@ -106,6 +106,55 @@ describe('Survey Text Explorer counting', () => {
     expect(dup.duplicateIds[0]).toMatchObject({ id: 'A', count: 2 });
     expect(dup.respondents).toBeUndefined();
   });
+
+  test('word-cloud weights follow response counts, merges, phrases, groups, and the respondent filter', () => {
+    const session = fixtureSession();
+    const overall = ST.currentLexical(session);
+    const waiting = overall.items.find((item) => item.key === 'waiting');
+    const phrase = overall.items.find((item) => item.key === 'waiting waiting');
+    expect(waiting.responseCount).toBe(4);
+    expect(phrase.kind).toBe('phrase');
+    expect(ST.wordCloudSeries(overall, { limit: 40 }).find((point) => point.key === 'waiting').weight).toBe(4);
+    expect(ST.currentLexical(session).denominator).toBe(8);
+
+    ST.selectTerms(session, ['waiting'], 'or');
+    expect(ST.currentLexical(session).denominator).toBe(8);
+    expect(ST.matchingAnswered(session).map((row) => row.id)).toEqual(['R1', 'R2', 'R3', 'R7']);
+
+    ST.setIncludePhrases(session, false);
+    expect(ST.currentLexical(session).items.some((item) => item.kind === 'phrase')).toBe(false);
+    ST.setIncludePhrases(session, true);
+
+    const groups = ST.lexicalByGroup(session.prepared, session.filters, ST.lexicalOptions(session));
+    expect(groups.map((group) => group.label)).toEqual(['A', 'B']);
+    expect(groups[0].items.find((item) => item.key === 'waiting').responseCount).toBe(3);
+    expect(groups[1].items.find((item) => item.key === 'waiting').responseCount).toBe(1);
+
+    const merged = ST.mergeTerms(session, ['helpful', 'help'], 'service');
+    expect(merged.ok).toBe(true);
+    const service = ST.currentLexical(session).items.find((item) => item.key === 'service');
+    expect(service.kind).toBe('merged');
+    expect(service.occurrences).toBe(2);
+    expect(service.responseCount).toBe(2);
+    expect(service.respondentIds.slice().sort()).toEqual(['R4', 'R9']);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'helpful' || item.key === 'help')).toBe(false);
+    expect(ST.currentLexical(session).items.find((item) => item.key === 'waiting').responseCount).toBe(4);
+    expect(ST.unmergeTerms(session, 'service').ok).toBe(true);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'helpful')).toBe(true);
+
+    ST.selectTerms(session, ['waiting'], 'or');
+    expect(ST.filterToSelection(session).ok).toBe(true);
+    const filtered = ST.currentLexical(session);
+    expect(filtered.denominator).toBe(4);
+    expect(filtered.items.find((item) => item.key === 'waiting').weight || filtered.items.find((item) => item.key === 'waiting').responseCount).toBe(4);
+    expect(filtered.items.some((item) => item.key === 'helpful')).toBe(false);
+    expect(ST.wordCloudSeries(filtered).find((point) => point.key === 'waiting').weight).toBe(4);
+
+    const facts = ST.wordFacts(fixtureSession());
+    expect(facts.percents).toEqual(expect.arrayContaining([50, 60]));
+    expect(ST.auditProseClaims('Waiting appears in 50% of answers and 60% in group A.', { percents: facts.percents, gaps: [] }).ok).toBe(true);
+    expect(ST.auditProseClaims('Waiting appears in 99% of answers.', { percents: facts.percents, gaps: [] }).ok).toBe(false);
+  });
 });
 
 describe('Survey Text Explorer themes, AI validation, and async interpretation', () => {

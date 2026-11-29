@@ -33,7 +33,7 @@
     .gage-error { color: #fb7185; font-size: 13px; font-weight: 650; margin: 8px 0 0; }
     .gage-error[hidden] { display: none !important; }
     button, select, input { font: inherit; }
-    .gage-scroll button, #view-diagnostics button, #view-anova button, #view-overview button {
+    .gage-scroll button:not(.mg-launch), #view-diagnostics button, #view-anova button, #view-overview button {
       border: 1px solid var(--border, rgba(255,255,255,.16)); background: var(--surface-2, #1b2430);
       border-radius: 8px; padding: 7px 10px; cursor: pointer; font-weight: 700; font-size: 12px; color: inherit;
     }
@@ -61,6 +61,17 @@
     #view-setup .gage-error { color: #be123c; }
     #view-setup label.field { color: var(--cfg-text3); }
     #view-setup select, #view-setup input[type="number"] { background: var(--cfg-bg); color: var(--cfg-text); border: 1px solid var(--cfg-border); }
+    #view-setup .reg-layout { flex: 1 1 auto; }
+    #view-setup .cfg-footer { margin-top: auto; }
+    .gage-columns { display: flex; flex-direction: column; gap: 6px; }
+    .gage-columns-head { display: flex; align-items: center; gap: 8px; }
+    .gage-columns-head > span:first-child { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--cfg-text3); }
+    .gage-kind-counts { display: inline-flex; gap: 4px; }
+    .gage-kind { border-radius: 999px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+    .gage-kind.num { background: #ede9fe; color: #6d28d9; }
+    .gage-kind.cat { background: #dbeafe; color: #1d4ed8; }
+    .gage-column-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .gage-chip { border: 1px solid var(--cfg-border); border-radius: 999px; padding: 3px 8px; font-size: 12px; font-weight: 650; background: var(--cfg-surface, #fff); color: var(--cfg-text); }
     .map-row, .spec-row { display: flex; flex-wrap: wrap; gap: 10px; }
     .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .metric { border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 8px; padding: 8px 10px; min-width: 0; background: rgba(14,20,27,.35); }
@@ -133,6 +144,7 @@
               <span>About crossed Gage R&amp;R</span>
             </button>
             <p class="gage-note" id="data-note">One row is one reading. Map Part, Operator, and Measurement. Every operator must measure every part the same number of times.</p>
+            <div class="gage-columns" id="column-list" hidden></div>
             <div class="map-row">
               <label class="field">Part<select id="map-part"><option value="">Choose a column</option></select></label>
               <label class="field">Operator<select id="map-operator"><option value="">Choose a column</option></select></label>
@@ -309,8 +321,16 @@
         selection = null;
         syncExport();
       }
-      function fillSelects() {
+      function columnChoices() {
         var columns = table ? Engine.listColumns(table) : [];
+        if (columns.length || !table || !table.headers) return columns;
+        return table.headers.map(function (header, index) {
+          var name = String(header == null ? '' : header);
+          return name ? { name: name, index: index, kind: '' } : null;
+        }).filter(Boolean);
+      }
+      function fillSelects() {
+        var columns = columnChoices();
         ['map-part', 'map-operator', 'map-measure'].forEach(function (id) {
           var select = el(id);
           var current = select.value;
@@ -319,6 +339,17 @@
           }).join('');
           if (columns.some(function (col) { return col.name === current; })) select.value = current;
         });
+        var host = el('column-list');
+        if (!host) return;
+        var nums = columns.filter(function (col) { return col.kind === 'numeric'; }).length;
+        var cats = columns.filter(function (col) { return col.kind === 'categorical'; }).length;
+        host.hidden = !columns.length;
+        host.innerHTML = '<div class="gage-columns-head"><span>Available columns</span><span class="gage-kind-counts">' +
+          (nums ? '<span class="gage-kind num">' + nums + ' num</span>' : '') +
+          (cats ? '<span class="gage-kind cat">' + cats + ' cat</span>' : '') +
+          '</span></div><div class="gage-column-chips">' + columns.map(function (col) {
+            return '<span class="gage-chip">' + escapeHtml(col.name) + '</span>';
+          }).join('') + '</div>';
       }
       function guessMap() {
         if (!table) return;
@@ -395,7 +426,8 @@
         html += '</tbody></table></div>';
         host.innerHTML = html;
       }
-      function paintSetup() {
+      function paintSetup(options) {
+        var loud = !!(options && options.loud);
         writeSpec('setup');
         var tolerance = Engine.readTolerance(currentSpec());
         el('setup-spec').textContent = tolerance.message || (tolerance.valid ? 'Tolerance width ' + fmt(tolerance.width) + '.' : 'Leave both limits blank to omit %Tolerance.');
@@ -406,6 +438,13 @@
           return;
         }
         var prepared = preview();
+        var mappingOnly = prepared && prepared.blocked && prepared.errors && prepared.errors.length === 1 && prepared.errors[0].code === 'mapping';
+        if (mappingOnly && !loud) {
+          el('setup-status').textContent = 'Choose a different column for Part, Operator, and Measurement.';
+          el('setup-errors').innerHTML = '';
+          el('setup-grid').innerHTML = '';
+          return;
+        }
         var bits = [];
         if (prepared && prepared.grid) {
           bits.push(prepared.grid.parts.length + ' parts');
@@ -413,7 +452,9 @@
           bits.push((prepared.grid.repeats == null ? 'uneven' : prepared.grid.repeats) + ' repeats per cell');
           bits.push((prepared.readings || 0) + ' complete readings');
         }
-        el('setup-status').textContent = bits.join(', ') + (prepared && prepared.ok ? '. The design is balanced.' : '.');
+        el('setup-status').textContent = bits.length
+          ? bits.join(', ') + (prepared && prepared.ok ? '. The design is balanced.' : '.')
+          : '';
         el('setup-errors').innerHTML = (prepared && prepared.errors || []).map(function (issue) {
           return '<p class="gage-error">' + escapeHtml(issue.message) + '</p>';
         }).join('');
@@ -432,7 +473,7 @@
         last = Engine.analyze(table, mapping, currentSpec());
         hasRun = !!(last && last.ok);
         if (!hasRun) {
-          paintSetup();
+          paintSetup({ loud: true });
           syncExport();
           showView('setup');
           return;

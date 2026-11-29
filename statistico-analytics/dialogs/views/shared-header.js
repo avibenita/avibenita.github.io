@@ -10300,7 +10300,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       // Logistic — workspace sub-views (each describes the actual chart/table
       // shown, not a generic "logistic regression" overview).
       'logistic-model-results-overview':
-        'Read the three opening cards: observations with the event count and event rate, AUC on the fitted sample, and the likelihood-ratio p-value against an intercept-only model. When a term has been unchecked, read the Model change strip first: original versus current AUC, McFadden pseudo-R², and AIC on the same fitted cases. Lower AIC is the better penalized fit. Predictor contribution is the drop in McFadden pseudo-R² when that predictor is removed; if the predictor is part of an interaction, that interaction is removed with it. The overview coefficient table shows include, predictor, odds ratio, 95% CI, and p. Beta, SE, z, and the term-by-term original-model comparison are on the Coefficients tab. Sensitivity and specificity are on Model Performance. The page does not print a trust score. Use the computed payload, including modelChange when a term was checked or unchecked.',
+        'Read the three opening cards: observations with the event count and event rate, AUC on the fitted sample, and the likelihood-ratio p-value against an intercept-only model. When a term has been unchecked, read the Model change strip first: original model, current model, and the signed change for AUC, McFadden pseudo-R², and AIC on the same fitted cases. Lower AIC is the better penalized fit. All other results on the page are the current model. Predictor contribution is the drop in McFadden pseudo-R² when that predictor is removed; if the predictor is part of an interaction, that interaction is removed with it. The overview coefficient table shows include, predictor, odds ratio, 95% CI to three decimals, and p. Beta, SE, z, and the term-by-term original-model comparison are on the Coefficients tab. Sensitivity and specificity are on Model Performance. The page does not print a trust score. Use the computed payload, including modelChange when a term was checked or unchecked.',
       'logistic-model-results-technical':
         'Read the coefficient table on the log-odds scale, plus odds ratios with 95% CI, Wald z, p, the model equation, and the omnibus likelihood-ratio, Wald, and score statistics. Use the computed payload. Do not add a trust score or a strongest-predictor ranking.',
       'logistic-predictive-performance-overview':
@@ -10532,7 +10532,7 @@ ${snapshot.payload || '(No structured payload exposed by this page.)'}
 ${viewKey === 'logistic-model-results-overview' && typeof window !== 'undefined' && window.__logisticModelChange ? `
 MODEL CHANGE AFTER CHECKING OR UNCHECKING A TERM:
 ${JSON.stringify(window.__logisticModelChange)}
-The most useful reading is what changed. Name the removed terms. Compare AUC, McFadden pseudo-R², and AIC. Lower AIC is the better penalized fit on the same sample. If interactionsRemoved is non-empty, those interactions were removed with their predictors. Do not recompute the statistics.
+The most useful reading is what changed. Name the removed terms. Use the signed change for AUC, McFadden pseudo-R², and AIC. Lower AIC is the better penalized fit on the same sample. If interactionsRemoved is non-empty, those interactions were removed with their predictors. Do not recompute the statistics.
 ` : ''}
 
 ${this._viewReadingsPrompt(viewKey)}

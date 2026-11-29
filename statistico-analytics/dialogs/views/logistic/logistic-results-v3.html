@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta" />
   <link rel="stylesheet" href="../shared-logistic-power.css?v=20260708b" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261129change1"></script>
+  <script src="../shared-header.js?v=20261129change2"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <script src="../shared-logistic-power.js?v=20260708c"></script>
 
@@ -1872,6 +1872,7 @@
     .log-compare-table th, .log-compare-table td { padding: 7px 8px; text-align: right; border-top: 1px solid var(--border); }
     .log-compare-table th:first-child, .log-compare-table td:first-child { text-align: left; font-weight: 700; }
     .log-compare-table thead th { border-top: 0; color: var(--text-muted); font-size: 13px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+    .log-compare .log-compare-table td:last-child { font-weight: 800; font-variant-numeric: tabular-nums; }
     .log-fit-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1977,8 +1978,8 @@
                     <button type="button" class="log-explain-change" id="logExplainChange">Explain this model change</button>
                   </div>
                   <table class="log-compare-table">
-                    <thead><tr><th>Metric</th><th>Original model</th><th>Current model</th></tr></thead>
-                    <tbody id="logCompareBody"></tbody>
+                    <thead><tr><th>Metric</th><th>Original model</th><th>Current model</th><th>Change</th></tr></thead>
+                    <tbody id="logModelChangeBody"></tbody>
                   </table>
                 </section>
                 <details class="log-contrib" id="logContribPanel">
@@ -2590,7 +2591,7 @@
       var html = "<div class='log-scope-main'><span><span class='log-scope-k'>Included</span> " + included + "</span>";
       if (reduced) {
         html += "<span><span class='log-scope-k log-scope-k--out'>Removed</span> " + formatNameList(labels.removed) + "</span>";
-        html += "<span class='log-scope-note'>Original-model values are shown in parentheses.</span>";
+        html += "<span class='log-scope-note'>All results reflect the current model. Compare with the original model below.</span>";
       }
       html += "</div><button type='button' class='log-reset-btn' id='logResetBtn'" + (reduced ? "" : " disabled") + ">Reset model</button>";
       el.hidden = false;
@@ -2701,10 +2702,27 @@
       if (text === "—") return text;
       return text + sigStars(coef.PValue);
     }
+    function formatOrCi(lower, upper) {
+      if (lower == null || upper == null || String(lower) === "" || String(upper) === "") return "—";
+      var lo = displayNumber(lower, 3);
+      var hi = displayNumber(upper, 3);
+      if (lo === "—" || hi === "—") return "—";
+      return lo + "\u2013" + hi;
+    }
     function coefCiText(coef) {
-      if (!coef || coef.OR_CI_Lower == null || coef.OR_CI_Upper == null) return "—";
-      if (String(coef.OR_CI_Lower) === "" || String(coef.OR_CI_Upper) === "") return "—";
-      return String(coef.OR_CI_Lower) + " – " + String(coef.OR_CI_Upper);
+      if (!coef) return "—";
+      return formatOrCi(coef.OR_CI_Lower, coef.OR_CI_Upper);
+    }
+    function formatSignedChange(original, current, digits) {
+      var aText = displayNumber(original, digits);
+      var bText = displayNumber(current, digits);
+      var a = Number(aText);
+      var b = Number(bText);
+      if (!isFinite(a) || !isFinite(b)) return "—";
+      var delta = b - a;
+      var magnitude = displayNumber(Math.abs(delta), digits);
+      if (magnitude === "—" || Number(magnitude) === 0) return (0).toFixed(digits);
+      return (delta > 0 ? "+" : "\u2212") + magnitude;
     }
     function orCellText(coef) {
       if (!coef) return "—";
@@ -4221,16 +4239,16 @@
         kept: labels.kept,
         interactionsRemoved: labels.removed.filter(function (name) { return name.indexOf(" × ") >= 0; }),
         n: current.observations,
-        auc: { original: full.auc, current: current.auc },
-        mcfaddenR2: { original: full.mcfaddenR2, current: current.mcfaddenR2 },
-        aic: { original: full.aic, current: current.aic }
+        auc: { original: full.auc, current: current.auc, change: formatSignedChange(toUnit(full.auc), toUnit(current.auc), 3) },
+        mcfaddenR2: { original: full.mcfaddenR2, current: current.mcfaddenR2, change: formatSignedChange(full.mcfaddenR2, current.mcfaddenR2, 3) },
+        aic: { original: full.aic, current: current.aic, change: formatSignedChange(full.aic, current.aic, 2) }
       };
       window.__logisticModelChange = facts;
       return facts;
     }
     function renderModelChangeStrip() {
       var strip = document.getElementById("logCompareStrip");
-      var body = document.getElementById("logCompareBody");
+      var body = document.getElementById("logModelChangeBody");
       var note = document.getElementById("logCompareNote");
       var facts = logisticChangeFacts();
       if (!strip || !body) return;
@@ -4240,9 +4258,9 @@
         return;
       }
       body.innerHTML =
-        "<tr><td>AUC</td><td>" + esc(formatAucCell(toUnit(facts.auc.original))) + "</td><td>" + esc(formatAucCell(toUnit(facts.auc.current))) + "</td></tr>" +
-        "<tr><td>McFadden R²</td><td>" + esc(displayNumber(facts.mcfaddenR2.original, 3)) + "</td><td>" + esc(displayNumber(facts.mcfaddenR2.current, 3)) + "</td></tr>" +
-        "<tr><td>AIC</td><td>" + esc(displayNumber(facts.aic.original, 2)) + "</td><td>" + esc(displayNumber(facts.aic.current, 2)) + "</td></tr>";
+        "<tr><td>AUC</td><td>" + esc(formatAucCell(toUnit(facts.auc.original))) + "</td><td>" + esc(formatAucCell(toUnit(facts.auc.current))) + "</td><td>" + esc(facts.auc.change) + "</td></tr>" +
+        "<tr><td>McFadden R²</td><td>" + esc(displayNumber(facts.mcfaddenR2.original, 3)) + "</td><td>" + esc(displayNumber(facts.mcfaddenR2.current, 3)) + "</td><td>" + esc(facts.mcfaddenR2.change) + "</td></tr>" +
+        "<tr><td>AIC</td><td>" + esc(displayNumber(facts.aic.original, 2)) + "</td><td>" + esc(displayNumber(facts.aic.current, 2)) + "</td><td>" + esc(facts.aic.change) + "</td></tr>";
       if (note) {
         var removed = facts.removed.filter(function (name) { return !isInterceptName(name); }).map(friendlyVarName);
         var text = removed.length ? ("Removed: " + removed.join(", ") + ".") : "The current model differs from the original.";
@@ -4263,9 +4281,9 @@
       var prompt = "You are explaining a change the user made to a fitted logistic regression by checking or unchecking terms. Compare the original model with the current model. Do not recompute statistics. Do not invent a trust score.\n\n" +
         "Removed terms: " + removed + ".\n" +
         "Same fitted sample, n = " + facts.n + ".\n" +
-        "AUC: original " + facts.auc.original + ", current " + facts.auc.current + ".\n" +
-        "McFadden pseudo-R²: original " + facts.mcfaddenR2.original + ", current " + facts.mcfaddenR2.current + ".\n" +
-        "AIC: original " + facts.aic.original + ", current " + facts.aic.current + ". Lower AIC is the better penalized fit on this same sample.\n" +
+        "AUC: original " + facts.auc.original + ", current " + facts.auc.current + ", change " + facts.auc.change + ".\n" +
+        "McFadden pseudo-R²: original " + facts.mcfaddenR2.original + ", current " + facts.mcfaddenR2.current + ", change " + facts.mcfaddenR2.change + ".\n" +
+        "AIC: original " + facts.aic.original + ", current " + facts.aic.current + ", change " + facts.aic.change + ". Lower AIC is the better penalized fit on this same sample.\n" +
         (facts.interactionsRemoved.length ? "Interactions removed with a predictor: " + facts.interactionsRemoved.map(friendlyVarName).join(", ") + ".\n" : "No interaction term was removed with a main effect.\n") +
         "Say what moved, whether discrimination and likelihood-based fit moved together, and one next place to look. Beta, SE, and z are on the Coefficients tab. Sensitivity and specificity are on Model Performance.\n\n" +
         (typeof StatisticoHeader._localAiReplyFormat === "function" ? StatisticoHeader._localAiReplyFormat() : "");
@@ -4688,10 +4706,9 @@
         ? rows.map(function (row) {
             var r = row.current || {};
             var prior = row.dropped ? (row.prior || fullCoefByName(row.name)) : fullCoefByName(row.name);
-            var ciCur = (r.OR_CI_Lower != null && r.OR_CI_Upper != null && String(r.OR_CI_Lower) !== "" && String(r.OR_CI_Upper) !== "")
-              ? String(r.OR_CI_Lower) + " – " + String(r.OR_CI_Upper) : "—";
-            var ciPrior = (prior && prior.OR_CI_Lower != null && prior.OR_CI_Upper != null && String(prior.OR_CI_Lower) !== "")
-              ? String(prior.OR_CI_Lower) + " – " + String(prior.OR_CI_Upper) : "";
+            var ciCur = row.current ? coefCiText(r) : "—";
+            var ciPrior = prior ? coefCiText(prior) : "";
+            if (ciPrior === "—") ciPrior = "";
             var droppedTag = row.dropped ? "<span class='coef-dropped-tag'>Dropped</span>" : "";
             var intercept = isInterceptName(row.name);
             return "<tr data-term-key='" + esc(row.name) + "'" + (row.dropped ? " class='coef-row-excluded'" : (intercept ? " class='coef-mini-intercept'" : "")) + ">" +
@@ -5931,7 +5948,7 @@
         return "<option value='" + esc(f.key) + "'" + (f.key === selected ? " selected" : "") + ">" + esc(friendlyVarName(f.key)) + "</option>";
       }).join("");
       var body = family.rows.map(function (term) {
-        return "<tr><td>" + esc(friendlyVarName(term.Variable)) + "</td><td>" + esc(term.Beta) + "</td><td>" + esc(term.OR) + "</td><td>" + esc(term.OR_CI_Lower) + " – " + esc(term.OR_CI_Upper) + "</td><td>" + esc(term.PValue) + "</td></tr>";
+        return "<tr><td>" + esc(friendlyVarName(term.Variable)) + "</td><td>" + esc(term.Beta) + "</td><td>" + esc(term.OR) + "</td><td>" + esc(coefCiText(term)) + "</td><td>" + esc(term.PValue) + "</td></tr>";
       }).join("");
       host.innerHTML =
         "<label for='logIxSelect'>Interaction term</label> <select id='logIxSelect'>" + options + "</select>" +

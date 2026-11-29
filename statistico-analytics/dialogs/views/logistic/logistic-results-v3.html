@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta" />
   <link rel="stylesheet" href="../shared-logistic-power.css?v=20260708b" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261129names1"></script>
+  <script src="../shared-header.js?v=20261129change1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <script src="../shared-logistic-power.js?v=20260708c"></script>
 
@@ -1844,9 +1844,37 @@
     .log-contrib-compare { margin-top: 10px; font-size: 14px; line-height: 1.45; }
     .log-contrib-removed { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
     .log-section-title { margin: 2px 0 8px; font-size: 16px; font-weight: 700; }
+    .log-compare {
+      margin: 0 0 12px;
+      padding: 10px 12px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-1);
+    }
+    .log-compare[hidden] { display: none !important; }
+    .log-compare-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+    .log-compare-title { font-size: 16px; font-weight: 700; }
+    .log-compare-note { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+    .log-explain-change {
+      margin-left: auto;
+      border: 1px solid rgba(125, 211, 252, 0.55);
+      border-radius: 999px;
+      background: rgba(14, 165, 233, 0.12);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    .log-explain-change:disabled { opacity: 0.6; cursor: progress; }
+    .log-compare-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .log-compare-table th, .log-compare-table td { padding: 7px 8px; text-align: right; border-top: 1px solid var(--border); }
+    .log-compare-table th:first-child, .log-compare-table td:first-child { text-align: left; font-weight: 700; }
+    .log-compare-table thead th { border-top: 0; color: var(--text-muted); font-size: 13px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
     .log-fit-strip {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
       margin: 0 0 12px;
     }
@@ -1942,6 +1970,17 @@
                     <div class="log-kpi-note">Improvement over intercept-only</div>
                   </article>
                 </div>
+                <section class="log-compare" id="logCompareStrip" hidden>
+                  <div class="log-compare-head">
+                    <div class="log-compare-title">Model change</div>
+                    <div class="log-compare-note" id="logCompareNote"></div>
+                    <button type="button" class="log-explain-change" id="logExplainChange">Explain this model change</button>
+                  </div>
+                  <table class="log-compare-table">
+                    <thead><tr><th>Metric</th><th>Original model</th><th>Current model</th></tr></thead>
+                    <tbody id="logCompareBody"></tbody>
+                  </table>
+                </section>
                 <details class="log-contrib" id="logContribPanel">
                   <summary class="log-contrib-summary">
                     <span>Predictor Contribution</span>
@@ -1956,24 +1995,20 @@
                 <div class="panel log-coef-panel">
                   <div class="panel-h">Coefficients</div>
                   <div class="panel-b">
-                    <p class="coef-include-note" id="coefIncludeNote">Every term starts checked, so it is in the model. Uncheck a row to drop that term. The overview recalculates, and the row dims. Values in parentheses are the full model.</p>
+                    <p class="coef-include-note" id="coefIncludeNote">Uncheck a term to refit on the same cases. Beta, standard error, z, and the original-model comparison are on the Coefficients tab.</p>
                     <p class="coef-include-status" id="coefIncludeStatus" hidden aria-live="polite"></p>
                     <div class="log-coef-scroll">
                       <table class="coef-mini-table">
                         <thead><tr>
-                          <th class="coef-include-col">In model</th>
-                          <th>Variable</th>
-                          <th class="coef-mini-num">Beta <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Log-odds coefficient. Three stars mean p &lt; 0.001, two stars mean p &lt; 0.01, and one star means p &lt; 0.05." aria-label="Log-odds coefficient. Three stars mean p less than 0.001, two stars mean p less than 0.01, and one star means p less than 0.05."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
-                          <th class="coef-mini-num">SE <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Standard error of the log-odds coefficient." aria-label="Standard error of the log-odds coefficient."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
-                          <th class="coef-mini-num">z <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Wald z statistic: the log-odds coefficient divided by its standard error." aria-label="Wald z statistic: the log-odds coefficient divided by its standard error."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
-                          <th class="coef-mini-num">OR <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Odds ratio, exp(beta). Above 1 raises the odds of the event; below 1 lowers them." aria-label="Odds ratio, exp(beta). Above 1 raises the odds of the event; below 1 lowers them."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
-                          <th class="coef-mini-num">95% CI</th>
-                          <th class="coef-mini-num">p</th>
+                          <th class="coef-include-col">Include</th>
+                          <th>Predictor</th>
+                          <th class="coef-mini-num">Odds ratio <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Odds ratio, exp(beta). Above 1 raises the odds of the event; below 1 lowers them." aria-label="Odds ratio, exp(beta). Above 1 raises the odds of the event; below 1 lowers them."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
+                          <th class="coef-mini-num">95% CI <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Wald 95% confidence interval for the odds ratio." aria-label="Wald 95% confidence interval for the odds ratio."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
+                          <th class="coef-mini-num">p <span class="stat-info-tip stat-info-tip--wrapped" tabindex="0" data-tip="Two-sided Wald p-value for the log-odds coefficient." aria-label="Two-sided Wald p-value for the log-odds coefficient."><i class="fa-solid fa-info" aria-hidden="true"></i></span></th>
                         </tr></thead>
-                        <tbody id="coefMiniBody"><tr><td colspan="8" class="findings-empty">Awaiting coefficients...</td></tr></tbody>
+                        <tbody id="coefMiniBody"><tr><td colspan="5" class="findings-empty">Awaiting coefficients...</td></tr></tbody>
                       </table>
                     </div>
-                    <p class="log-star-note">*** p &lt; 0.001 &nbsp;&nbsp; ** p &lt; 0.01 &nbsp;&nbsp; * p &lt; 0.05</p>
                   </div>
                 </div>
               </section>
@@ -2868,6 +2903,10 @@
           logContrib.selection = null;
           renderLogContributions();
           renderCoefMini(state.coefficients || []);
+          return;
+        }
+        if (event.target && event.target.closest && event.target.closest("#logExplainChange")) {
+          explainLogisticModelChange();
         }
       });
       window.addEventListener("message", function (event) {
@@ -3919,7 +3958,7 @@
         html += "</ul>";
       }
       if (bars.length) {
-        html += "<p class='log-contrib-note'>Longer bars indicate a greater loss of model fit when the predictor is removed. Contributions overlap and do not sum to the model’s total fit.</p>";
+        html += "<p class='log-contrib-note'>Longer bars indicate a greater loss of model fit when the predictor is removed. Contributions overlap and do not sum to the model’s total fit. When a predictor is part of an interaction, removing it also removes that interaction.</p>";
       }
       if (logContrib.selection) {
         var chosen = logContrib.selection;
@@ -4014,29 +4053,20 @@
       var host = document.getElementById("modelSummaryCards");
       if (!host) return;
       var r = ctx.r || {};
-      var full = fullResults();
-      function card(label, shown, tip, prior) {
+      function card(label, shown, tip) {
         var rawN = typeof shown === "number" ? shown : n(shown);
-        var formatted = withFull(shown, prior);
-        var value = isFinite(rawN) ? "<span title='" + esc(String(rawN)) + "'>" + formatted + "</span>" : formatted;
+        var value = isFinite(rawN) ? "<span title='" + esc(String(rawN)) + "'>" + esc(shown) + "</span>" : esc(shown);
         return "<article class='log-fit-card'><div class='log-fit-label'>" + esc(label) + (tip ? infoTip(tip) : "") + "</div><div class='log-fit-value'>" + value + "</div></article>";
       }
-      var priorEvents = full ? n(full.events) : NaN;
-      var priorObs = full ? n(full.observations) : NaN;
-      var priorRate = isFinite(priorObs) && priorObs > 0 && isFinite(priorEvents) ? priorEvents / priorObs : NaN;
       var lrRaw = n(firstDefined(r, ["lrTest", "likelihoodRatio"], NaN));
       var aicRaw = n(firstDefined(r, ["aic", "AIC"], NaN));
       var mcfRaw = n(firstDefined(r, ["mcfaddenR2", "mcfadden"], NaN));
       var nagRaw = n(firstDefined(r, ["nagelkerkeR2", "nagelkerke"], NaN));
-      var eventsShown = displayCount(ctx.eventCount) + " · " + displayPercent(ctx.prevalence);
-      var eventsPrior = full ? (displayCount(priorEvents) + " · " + displayPercent(priorRate)) : "";
       host.innerHTML =
-        card("Likelihood-ratio χ²", displayNumber(lrRaw, 2), "Likelihood-ratio chi-square statistic for the fitted model against the intercept-only model.", full ? displayNumber(full.lrTest, 2) : "") +
-        card("Overall model p", displayP(firstDefined(r, ["overallPValue", "overallP", "modelPValue"], "")), "P-value of the likelihood-ratio test against the intercept-only model. A result below 0.001 is shown as < 0.001.", full ? displayP(full.overallPValue) : "") +
-        card("AIC", displayNumber(aicRaw, 2), "Akaike information criterion. Lower values fit the same sample with less complexity.", full ? displayNumber(full.aic, 2) : "") +
-        card("McFadden R²", displayNumber(mcfRaw, 3), "1 − (log likelihood of the model ÷ log likelihood of the intercept-only model).", full ? displayNumber(full.mcfaddenR2, 3) : "") +
-        card("Nagelkerke R²", displayNumber(nagRaw, 3), "Cox–Snell R² scaled so the maximum is 1.", full ? displayNumber(full.nagelkerkeR2, 3) : "") +
-        card("Events", eventsShown, "Events and the event rate among fitted cases.", eventsPrior);
+        card("Likelihood-ratio χ²", displayNumber(lrRaw, 2), "Likelihood-ratio chi-square statistic for the fitted model against the intercept-only model.") +
+        card("AIC", displayNumber(aicRaw, 2), "Akaike information criterion. Lower values fit the same sample with less complexity.") +
+        card("McFadden R²", displayNumber(mcfRaw, 3), "1 − (log likelihood of the model ÷ log likelihood of the intercept-only model).") +
+        card("Nagelkerke R²", displayNumber(nagRaw, 3), "Cox–Snell R² scaled so the maximum is 1.");
       var warnings = [];
       var converged = firstDefined(r, ["converged", "convergence"], "");
       if (converged !== "" && converged !== "-" && /false|no|fail/i.test(String(converged))) {
@@ -4158,6 +4188,7 @@
       }
 
       renderOverviewHeadlines(obsCount, eventCount, prevalence, auc);
+      renderModelChangeStrip();
       renderModelEquation(r, coef);
       renderCoefMini(coef);
       scheduleLogContributions();
@@ -4167,19 +4198,88 @@
       var noteEl = document.getElementById("logKpiObsNote");
       var aucEl = document.getElementById("logKpiAuc");
       var pEl = document.getElementById("logKpiLrP");
-      var full = fullResults();
       var r = state.results || {};
-      if (obsEl) obsEl.innerHTML = withFull(isFinite(obsCount) ? displayCount(obsCount) : "—", full ? displayCount(full.observations) : "");
+      if (obsEl) obsEl.textContent = isFinite(obsCount) ? displayCount(obsCount) : "—";
       if (noteEl) {
         var events = isFinite(eventCount) ? displayCount(eventCount) + " events" : "Events unavailable";
         var rate = isFinite(prevalence) ? displayPercent(prevalence) : "";
         noteEl.textContent = rate ? events + " · " + rate : events;
       }
-      if (aucEl) aucEl.innerHTML = withFull(formatAucCell(auc), full ? formatAucCell(toUnit(full.auc)) : "");
-      if (pEl) {
-        var pRaw = firstDefined(r, ["overallPValue", "overallP", "modelPValue"], "");
-        pEl.innerHTML = withFull(displayP(pRaw), full ? displayP(full.overallPValue) : "");
+      if (aucEl) aucEl.textContent = formatAucCell(auc);
+      if (pEl) pEl.textContent = displayP(firstDefined(r, ["overallPValue", "overallP", "modelPValue"], ""));
+    }
+    function logisticChangeFacts() {
+      var full = logFullSnapshot && logFullSnapshot.results;
+      var current = state.results || {};
+      if (!logModelIsReduced() || !full) {
+        window.__logisticModelChange = null;
+        return null;
       }
+      var labels = keptAndRemovedLabels();
+      var facts = {
+        removed: labels.removed,
+        kept: labels.kept,
+        interactionsRemoved: labels.removed.filter(function (name) { return name.indexOf(" × ") >= 0; }),
+        n: current.observations,
+        auc: { original: full.auc, current: current.auc },
+        mcfaddenR2: { original: full.mcfaddenR2, current: current.mcfaddenR2 },
+        aic: { original: full.aic, current: current.aic }
+      };
+      window.__logisticModelChange = facts;
+      return facts;
+    }
+    function renderModelChangeStrip() {
+      var strip = document.getElementById("logCompareStrip");
+      var body = document.getElementById("logCompareBody");
+      var note = document.getElementById("logCompareNote");
+      var facts = logisticChangeFacts();
+      if (!strip || !body) return;
+      if (!facts) {
+        strip.hidden = true;
+        body.innerHTML = "";
+        return;
+      }
+      body.innerHTML =
+        "<tr><td>AUC</td><td>" + esc(formatAucCell(toUnit(facts.auc.original))) + "</td><td>" + esc(formatAucCell(toUnit(facts.auc.current))) + "</td></tr>" +
+        "<tr><td>McFadden R²</td><td>" + esc(displayNumber(facts.mcfaddenR2.original, 3)) + "</td><td>" + esc(displayNumber(facts.mcfaddenR2.current, 3)) + "</td></tr>" +
+        "<tr><td>AIC</td><td>" + esc(displayNumber(facts.aic.original, 2)) + "</td><td>" + esc(displayNumber(facts.aic.current, 2)) + "</td></tr>";
+      if (note) {
+        var removed = facts.removed.filter(function (name) { return !isInterceptName(name); }).map(friendlyVarName);
+        var text = removed.length ? ("Removed: " + removed.join(", ") + ".") : "The current model differs from the original.";
+        if (facts.interactionsRemoved.length) text += " Associated interactions were removed with their predictors.";
+        note.textContent = text;
+      }
+      strip.hidden = false;
+    }
+    function explainLogisticModelChange() {
+      var facts = logisticChangeFacts();
+      var btn = document.getElementById("logExplainChange");
+      if (!facts) return;
+      if (typeof StatisticoHeader === "undefined" || typeof StatisticoHeader._callAiForSidebar !== "function") {
+        setCoefIncludeStatus("AI interpretation is not available in this window.", true);
+        return;
+      }
+      var removed = facts.removed.map(friendlyVarName).join(", ") || "none";
+      var prompt = "You are explaining a change the user made to a fitted logistic regression by checking or unchecking terms. Compare the original model with the current model. Do not recompute statistics. Do not invent a trust score.\n\n" +
+        "Removed terms: " + removed + ".\n" +
+        "Same fitted sample, n = " + facts.n + ".\n" +
+        "AUC: original " + facts.auc.original + ", current " + facts.auc.current + ".\n" +
+        "McFadden pseudo-R²: original " + facts.mcfaddenR2.original + ", current " + facts.mcfaddenR2.current + ".\n" +
+        "AIC: original " + facts.aic.original + ", current " + facts.aic.current + ". Lower AIC is the better penalized fit on this same sample.\n" +
+        (facts.interactionsRemoved.length ? "Interactions removed with a predictor: " + facts.interactionsRemoved.map(friendlyVarName).join(", ") + ".\n" : "No interaction term was removed with a main effect.\n") +
+        "Say what moved, whether discrimination and likelihood-based fit moved together, and one next place to look. Beta, SE, and z are on the Coefficients tab. Sensitivity and specificity are on Model Performance.\n\n" +
+        (typeof StatisticoHeader._localAiReplyFormat === "function" ? StatisticoHeader._localAiReplyFormat() : "");
+      if (btn) { btn.disabled = true; btn.textContent = "Explaining…"; }
+      StatisticoHeader._callAiForSidebar(prompt).then(function (raw) {
+        if (!raw) return;
+        var sections = StatisticoHeader._parseAiStructured(raw);
+        StatisticoHeader._lastAiMeta = { primarySignal: "Model change" };
+        StatisticoHeader._showAiOverlay(sections, "logistic-model-change", "per-view", StatisticoHeader._lastAiMeta);
+      }).catch(function (err) {
+        setCoefIncludeStatus("Could not explain this model change. " + ((err && err.message) || ""), true);
+      }).then(function () {
+        if (btn) { btn.disabled = false; btn.textContent = "Explain this model change"; }
+      });
     }
 
     function renderModelEquation(r, coef) {
@@ -4237,14 +4337,12 @@
         });
       }
       if (!rows.length) {
-        body.innerHTML = "<tr><td colspan='8' class='findings-empty'>Awaiting coefficients...</td></tr>";
+        body.innerHTML = "<tr><td colspan='5' class='findings-empty'>Awaiting coefficients...</td></tr>";
         return;
       }
       body.innerHTML = rows.map(function (row) {
         var cur = row.current;
-        var prior = row.dropped ? (row.prior || fullCoefByName(row.name)) : fullCoefByName(row.name);
         var pText = cur ? displayP(cur.PValue) : "—";
-        var priorP = prior ? displayP(prior.PValue) : "";
         var sig = cur && (sigStars(cur.PValue) !== "");
         var droppedTag = row.dropped ? "<span class='coef-dropped-tag'>Dropped</span>" : "";
         var intercept = isInterceptName(row.name);
@@ -4255,12 +4353,9 @@
         return "<tr" + (cls ? " class='" + cls + "'" : "") + " data-term-key='" + esc(row.name) + "'>" +
           coefIncludeCell(row.name, row.dropped, interactive) +
           "<td class='coef-mini-name'><span class='" + nameCls + "'>" + esc(intercept ? "Intercept" : friendlyVarName(row.name)) + "</span>" + droppedTag + "</td>" +
-          "<td class='coef-mini-num'>" + withFull(cur ? betaWithStars(cur) : "—", prior ? betaWithStars(prior) : "") + "</td>" +
-          "<td class='coef-mini-num'>" + withFull(cur ? displayNumber(cur.SE, 3) : "—", prior ? displayNumber(prior.SE, 3) : "") + "</td>" +
-          "<td class='coef-mini-num'>" + withFull(cur ? displayNumber(cur.WaldZ, 2) : "—", prior ? displayNumber(prior.WaldZ, 2) : "") + "</td>" +
-          "<td class='coef-mini-num'>" + withFull(cur ? orCellText(cur) : "—", prior ? orCellText(prior) : "") + "</td>" +
-          "<td class='coef-mini-num'>" + withFull(cur ? coefCiText(cur) : "—", prior ? coefCiText(prior) : "") + "</td>" +
-          "<td class='coef-mini-num coef-mini-p'>" + withFull(pText, priorP) + "</td></tr>";
+          "<td class='coef-mini-num'>" + esc(cur ? orCellText(cur) : "—") + "</td>" +
+          "<td class='coef-mini-num'>" + esc(cur ? coefCiText(cur) : "—") + "</td>" +
+          "<td class='coef-mini-num coef-mini-p'>" + esc(pText) + "</td></tr>";
       }).join("");
     }
 

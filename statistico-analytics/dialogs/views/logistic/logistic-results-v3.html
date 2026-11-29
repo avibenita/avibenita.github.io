@@ -1013,6 +1013,68 @@
     .log-link-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .log-link-charts canvas, #logCostChart, #diagCompareChart { width: 100%; height: 160px; display: block; }
     .log-cost-note, .log-find-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
+    .log-target-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    .log-target-status .log-sentence { margin: 0; flex: 1 1 220px; }
+    .log-target-status .log-explain-change { margin-left: 0; }
+    .log-target-pop[hidden] { display: none !important; }
+    .log-target-pop { position: fixed; inset: 0; z-index: 240; display: grid; place-items: center; padding: 24px; }
+    .log-target-pop-backdrop { position: absolute; inset: 0; background: rgba(2, 6, 23, 0.62); }
+    .log-target-pop-card {
+      position: relative;
+      box-sizing: border-box;
+      width: min(520px, 100%);
+      max-height: min(640px, calc(100vh - 48px));
+      overflow: auto;
+      padding: 20px 20px 16px;
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.02) 100%),
+        var(--surface-1);
+      border: 1px solid rgba(148,163,184,.28);
+      box-shadow: 0 24px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);
+    }
+    .log-target-pop-card::before {
+      content: "";
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      top: 0;
+      height: 2px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(90deg, #38bdf8, #7dd3fc);
+    }
+    .log-target-pop-head { display: flex; align-items: flex-start; gap: 12px; }
+    .log-target-kicker { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7dd3fc; }
+    .log-target-pop-head h3 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 800; }
+    .log-target-pop-x {
+      margin-left: auto;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+    .log-target-pop-lead { margin: 14px 0 0; font-size: 16px; line-height: 1.5; color: var(--text-primary); }
+    .log-target-facts { margin: 14px 0 0; }
+    .log-target-fact {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      font-size: 15px;
+      line-height: 1.35;
+    }
+    .log-target-fact span { color: var(--text-muted); }
+    .log-target-fact strong { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+    .log-target-pop-note { margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+    .log-target-pop-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .log-target-pop-actions .log-explain-change { margin-left: 0; }
+    :root[data-theme="light"] .log-target-pop-backdrop { background: rgba(15, 23, 42, 0.35); }
+    :root[data-theme="light"] .log-target-kicker { color: #0369a1; }
     .cm-matrix .cm-corner { background: transparent; border-color: transparent; }
     .cm-cell--tp { background: rgba(34,197,94,.18); font-weight: 800; }
     .cm-cell--tn { background: rgba(34,197,94,.1); font-weight: 700; }
@@ -2330,7 +2392,10 @@
                       <label>Target probability %<input id="logTargetPct" type="number" min="0.1" max="99.9" step="0.1" value="70"></label>
                       <span class="log-find-note">Reach at least this probability</span>
                     </div>
-                    <p class="log-sentence" id="logTargetResult">Choose a predictor and a target between 0 and 100.</p>
+                    <div class="log-target-status">
+                      <p class="log-sentence" id="logTargetResult">Choose a predictor and a target between 0 and 100.</p>
+                      <button type="button" class="log-explain-change" id="logTargetExplain" hidden>Explain this result</button>
+                    </div>
                     <button type="button" class="opt-thr-btn" id="logTargetApply" disabled>Apply to scenario</button>
                   </div>
                   <div class="prediction-layout">
@@ -3236,6 +3301,8 @@
     var _cmMovedNote = "";
     var _exploreRevision = "";
     var _targetCandidate = null;
+    var _targetExplain = null;
+    var _targetPopDismissed = false;
     var _targetTimer = 0;
     var _linkHover = null;
     var _compareToken = 0;
@@ -4591,6 +4658,7 @@
       if (parent === "predictive-performance" && sub === "roc-thresholds") renderPredictivePerformance();
       if (parent === "predictive-performance" && sub === "calibration") renderPredictivePerformance();
       if (parent === "probabilities" && sub === "scenario-engine") initLogisticScenarioEngine();
+      else hideTargetPop(false);
       updateEmbedTabHeader(parent);
       resetResultsScroll();
       window.requestAnimationFrame(reflowLogCharts);
@@ -5834,6 +5902,8 @@
         _cmCaseId = null;
         _cmMovedNote = "";
         _targetCandidate = null;
+        _targetExplain = null;
+        hideTargetPop(false);
         _compareToken++;
         _compareBundle = null;
         var out = document.getElementById("diagCompareOut");
@@ -6113,26 +6183,94 @@
       var values = ctx.rows.map(function (row) { return Number(row[idx]); }).filter(isFinite);
       return values.length > 0 && values.every(function (v) { return Math.abs(v - Math.round(v)) < 1e-8; });
     }
+    function hideTargetPop(dismiss) {
+      var pop = document.getElementById("logTargetPop");
+      if (pop) pop.hidden = true;
+      if (dismiss) _targetPopDismissed = true;
+    }
+    function fillTargetPop(model) {
+      var title = document.getElementById("logTargetPopTitle");
+      var lead = document.getElementById("logTargetPopLead");
+      var facts = document.getElementById("logTargetPopFacts");
+      var note = document.getElementById("logTargetPopNote");
+      var apply = document.getElementById("logTargetPopApply");
+      if (title) title.textContent = model.title || "";
+      if (lead) lead.textContent = model.lead || "";
+      if (note) note.textContent = model.note || "";
+      if (facts) {
+        facts.innerHTML = (model.facts || []).map(function (row) {
+          return "<div class='log-target-fact'><span>" + esc(row.label) + "</span><strong>" + esc(row.value) + "</strong></div>";
+        }).join("");
+      }
+      if (apply) apply.hidden = !model.candidate;
+    }
+    function openTargetPop(focusClose) {
+      if (!_targetExplain) return;
+      fillTargetPop(_targetExplain);
+      var pop = document.getElementById("logTargetPop");
+      if (!pop) return;
+      pop.hidden = false;
+      if (focusClose) {
+        var close = document.getElementById("logTargetPopClose");
+        if (close) close.focus();
+      }
+    }
+    function presentTargetResult(model) {
+      _targetExplain = model.explain ? model : null;
+      _targetCandidate = model.candidate || null;
+      window.__logTargetMark = model.mark || null;
+      var host = document.getElementById("logTargetResult");
+      if (host) host.textContent = model.summary;
+      var explain = document.getElementById("logTargetExplain");
+      if (explain) explain.hidden = !model.explain;
+      var apply = document.getElementById("logTargetApply");
+      if (apply) apply.disabled = !model.candidate;
+      var pop = document.getElementById("logTargetPop");
+      if (model.explain && !_targetPopDismissed) openTargetPop(false);
+      else if (model.explain && pop && !pop.hidden) fillTargetPop(model);
+      if (logScenarioData.initialized) {
+        var shown = calculateLogisticScenario(logScenarioData.currentInputs || {});
+        if (shown) drawLogisticScenarioViz(shown);
+      }
+    }
+    function targetFact(label, value) { return { label: label, value: value }; }
+    function formatTargetPct(pct) {
+      var rounded = Math.round(pct * 10) / 10;
+      return (Math.abs(rounded - Math.round(rounded)) < 1e-9 ? String(Math.round(rounded)) : rounded.toFixed(1)) + "%";
+    }
+    function formatPointChange(delta) {
+      var pts = delta * 100;
+      return (pts > 0 ? "+" : "") + pts.toFixed(2) + " percentage points";
+    }
     function scheduleTargetSolve() {
       window.clearTimeout(_targetTimer);
       var apply = document.getElementById("logTargetApply");
       if (apply) apply.disabled = true;
       var host = document.getElementById("logTargetResult");
       if (host) host.textContent = "Calculating…";
+      var explain = document.getElementById("logTargetExplain");
+      if (explain) explain.hidden = true;
       _targetTimer = window.setTimeout(solveTargetNow, 250);
     }
     function solveTargetNow() {
-      var host = document.getElementById("logTargetResult");
-      var apply = document.getElementById("logTargetApply");
       var api = exploreApi();
       _targetCandidate = null;
-      if (apply) apply.disabled = true;
-      if (!host || !api || !logScenarioData.initialized) return;
+      var applyBtn = document.getElementById("logTargetApply");
+      if (applyBtn) applyBtn.disabled = true;
+      if (!api || !logScenarioData.initialized) return;
       var name = (document.getElementById("logTargetVar") || {}).value;
+      var label = friendlyVarName(name);
       var pct = Number((document.getElementById("logTargetPct") || {}).value);
       var range = (logScenarioData.numericRanges || {})[name];
-      if (!name || !range) { host.textContent = "This model has no numeric predictor to adjust."; return; }
-      if (!(pct > 0 && pct < 100)) { host.textContent = "Target probability must be strictly between 0% and 100%."; return; }
+      var fittedNote = "Only this predictor moves. Every other input stays at the current scenario profile. The figures come from the fitted equation. Apply updates the scenario input and the probability shown beside it. It does not refit the model and does not change the worksheet. This is a fitted-model scenario, not a guarantee for an individual outcome.";
+      if (!name || !range) {
+        presentTargetResult({ explain: true, title: "No numeric predictor", summary: "This model has no numeric predictor to adjust.", lead: "Find target moves one numeric predictor. This model does not have one.", facts: [], note: "The scenario inputs stay as they are." });
+        return;
+      }
+      if (!(pct > 0 && pct < 100)) {
+        presentTargetResult({ explain: true, title: "Choose a target between 0% and 100%", summary: "Enter a target between 0% and 100%.", lead: "The target has to be strictly above 0% and strictly below 100%. A target of exactly 0% or 100% is not used.", facts: [targetFact("Entered target", isFinite(pct) ? formatTargetPct(pct) : "unavailable")], note: "The scenario inputs stay as they are." });
+        return;
+      }
       function etaAt(x) {
         var trial = Object.assign({}, logScenarioData.currentInputs || {});
         trial[name] = x;
@@ -6141,11 +6279,58 @@
       }
       var step = numericIsInteger(name) ? 1 : 0;
       var solved = api.solveAffineTarget({ etaAt: etaAt, min: range.min, max: range.max, current: Number(logScenarioData.currentInputs[name]), targetP: pct / 100, step: step });
-      if (solved.status === "nonlinear") { host.textContent = name + " is not linear in the fitted equation once the other inputs are fixed, so this first release does not solve it."; return; }
-      if (solved.status === "already") { host.textContent = "Target already reached — no input change needed."; return; }
+      var currentX = Number(logScenarioData.currentInputs[name]);
+      var currentPred = calculateLogisticScenario(logScenarioData.currentInputs || {});
+      var currentText = isFinite(currentX) ? currentX.toFixed(2) : "unavailable";
+      var currentP = currentPred ? formatProbPct(currentPred.value) : "unavailable";
+      var targetText = formatTargetPct(pct);
+      function profileAt(x) {
+        var trial = Object.assign({}, logScenarioData.currentInputs || {});
+        trial[name] = x;
+        return calculateLogisticScenario(trial);
+      }
+      function highestEnd() {
+        var atMin = profileAt(range.min);
+        var atMax = profileAt(range.max);
+        var pMin = atMin ? atMin.value : NaN;
+        var pMax = atMax ? atMax.value : NaN;
+        if (!isFinite(pMin) && !isFinite(pMax)) return { p: NaN, x: NaN };
+        if (!isFinite(pMin) || pMax >= pMin) return { p: pMax, x: range.max };
+        return { p: pMin, x: range.min };
+      }
+      if (solved.status === "nonlinear") {
+        presentTargetResult({
+          explain: true,
+          title: "This predictor cannot be solved here",
+          summary: label + " is not a straight line in the fitted equation.",
+          lead: "Once the other inputs are held fixed, " + label + " does not enter the fitted equation as a straight line. This search solves only that straight-line case, so it does not guess a value.",
+          facts: [targetFact("Predictor", label), targetFact("Allowed range", range.min.toFixed(2) + " to " + range.max.toFixed(2)), targetFact("Target", "at least " + targetText)],
+          note: "The scenario inputs stay as they are. Nothing is written to the worksheet."
+        });
+        return;
+      }
+      if (solved.status === "already") {
+        presentTargetResult({
+          explain: true,
+          title: "Target already reached",
+          summary: "Target already reached. Probability " + currentP + ".",
+          lead: label + " is already " + currentText + ", and the event probability is " + currentP + ". That meets the target of at least " + targetText + ", so no input change is needed.",
+          facts: [targetFact("Predictor", label), targetFact("Current value", currentText), targetFact("Event probability", currentP), targetFact("Target", "at least " + targetText)],
+          note: "Every other input stays at the current scenario profile. Nothing is written to the worksheet."
+        });
+        return;
+      }
       if (solved.status !== "ok") {
-        var maxP = isFinite(solved.maxP) ? (solved.maxP * 100).toFixed(1) + "%" : "unavailable";
-        host.textContent = "Target cannot be reached within this predictor’s allowed range. Maximum attainable probability: " + maxP + ".";
+        var high = highestEnd();
+        var maxP = isFinite(solved.maxP) ? formatProbPct(solved.maxP) : (isFinite(high.p) ? formatProbPct(high.p) : "unavailable");
+        presentTargetResult({
+          explain: true,
+          title: "Target cannot be reached",
+          summary: "Cannot reach " + targetText + ". Highest probability " + maxP + ".",
+          lead: "With the other inputs held fixed, " + label + " cannot reach " + targetText + " inside its allowed range. The highest event probability in that range is " + maxP + (isFinite(high.x) ? ", at " + high.x.toFixed(2) : "") + ".",
+          facts: [targetFact("Predictor", label), targetFact("Allowed range", range.min.toFixed(2) + " to " + range.max.toFixed(2)), targetFact("Target", "at least " + targetText), targetFact("Highest probability", maxP), targetFact("Probability now", currentP)],
+          note: "The scenario inputs stay as they are. Nothing is written to the worksheet."
+        });
         return;
       }
       var candidate = solved.x;
@@ -6162,7 +6347,15 @@
           if (pred && pred.value + 1e-8 >= pct / 100) break;
           var next = b >= 0 ? Math.round((candidate + 0.01) * 100) / 100 : Math.round((candidate - 0.01) * 100) / 100;
           if (next < range.min - 1e-9 || next > range.max + 1e-9) {
-            host.textContent = "Target cannot be reached within this predictor’s allowed range after the scenario input’s 0.01 precision. Maximum attainable probability: " + ((solved.maxP || pred.value) * 100).toFixed(1) + "%.";
+            var snapped = isFinite(pred && pred.value) ? formatProbPct(pred.value) : "unavailable";
+            presentTargetResult({
+              explain: true,
+              title: "Target cannot be reached",
+              summary: "Cannot reach " + targetText + " at 0.01 precision.",
+              lead: "The exact value falls between the 0.01 steps this scenario can store, and neither neighboring step reaches " + targetText + " inside the allowed range.",
+              facts: [targetFact("Predictor", label), targetFact("Allowed range", range.min.toFixed(2) + " to " + range.max.toFixed(2)), targetFact("Target", "at least " + targetText), targetFact("Nearest stored probability", snapped)],
+              note: "The scenario inputs stay as they are. Nothing is written to the worksheet."
+            });
             return;
           }
           candidate = next;
@@ -6171,18 +6364,38 @@
       var finalTrial = Object.assign({}, logScenarioData.currentInputs || {});
       finalTrial[name] = candidate;
       var finalPred = calculateLogisticScenario(finalTrial);
-      var currentPred = calculateLogisticScenario(logScenarioData.currentInputs || {});
       if (!finalPred || finalPred.value + 1e-8 < pct / 100) {
-        host.textContent = "Target cannot be reached within this predictor’s allowed range.";
+        presentTargetResult({
+          explain: true,
+          title: "Target cannot be reached",
+          summary: "Cannot reach " + targetText + ".",
+          lead: "No allowed value of " + label + " reaches " + targetText + " while the other inputs stay fixed.",
+          facts: [targetFact("Predictor", label), targetFact("Allowed range", range.min.toFixed(2) + " to " + range.max.toFixed(2)), targetFact("Target", "at least " + targetText), targetFact("Probability now", currentP)],
+          note: "The scenario inputs stay as they are. Nothing is written to the worksheet."
+        });
         return;
       }
-      _targetCandidate = { name: name, x: candidate, p: finalPred.value };
-      window.__logTargetMark = { name: name, x: candidate };
-      host.textContent = "Fitted-model scenario. " + name + " " + Number(currentPred && logScenarioData.currentInputs[name]).toFixed(2) + " → " + candidate.toFixed(2) +
-        ". Probability " + formatProbPct(currentPred.value) + " → " + formatProbPct(finalPred.value) +
-        " (" + ((finalPred.value - currentPred.value) >= 0 ? "+" : "") + ((finalPred.value - currentPred.value) * 100).toFixed(2) + " percentage points). Other inputs stay fixed.";
-      if (apply) apply.disabled = false;
-      drawLogisticScenarioViz(currentPred);
+      var direction = candidate > currentX + 1e-9 ? "Raising" : "Lowering";
+      var nearest = step ? "the nearest whole number to the current value that still reaches the target" : "the nearest value, at the scenario’s 0.01 precision, that still reaches the target";
+      var above = (finalPred.value - pct / 100) * 100;
+      presentTargetResult({
+        explain: true,
+        title: "Fitted-model scenario",
+        summary: label + " " + currentText + " → " + candidate.toFixed(2) + ". Probability " + formatProbPct(finalPred.value) + ".",
+        lead: direction + " " + label + " from " + currentText + " to " + candidate.toFixed(2) + " changes the event probability from " + currentP + " to " + formatProbPct(finalPred.value) + ". That is " + above.toFixed(2) + " percentage points above the target of at least " + targetText + ". " + candidate.toFixed(2) + " is " + nearest + ".",
+        facts: [
+          targetFact("Predictor", label),
+          targetFact("Value now", currentText),
+          targetFact("Value to apply", candidate.toFixed(2)),
+          targetFact("Probability now", currentP),
+          targetFact("Probability after", formatProbPct(finalPred.value)),
+          targetFact("Change", formatPointChange(finalPred.value - (currentPred ? currentPred.value : NaN))),
+          targetFact("Target", "at least " + targetText)
+        ],
+        note: fittedNote,
+        candidate: { name: name, x: candidate, p: finalPred.value },
+        mark: { name: name, x: candidate }
+      });
     }
     function fillTargetSelectors() {
       ["logTargetVar", "logLinkVar"].forEach(function (id) {
@@ -7467,12 +7680,26 @@
         document.getElementById("logModeExplore").setAttribute("aria-pressed", find ? "false" : "true");
         document.getElementById("logModeTarget").setAttribute("aria-pressed", find ? "true" : "false");
         document.getElementById("logFindTarget").hidden = !find;
-        if (find) scheduleTargetSolve();
-        else window.__logTargetMark = null;
+        if (find) {
+          _targetPopDismissed = false;
+          scheduleTargetSolve();
+        } else {
+          hideTargetPop(false);
+          window.__logTargetMark = null;
+        }
         return;
       }
-      if (event.target.id === "logTargetApply" && _targetCandidate) {
+      if ((event.target.id === "logTargetApply" || event.target.id === "logTargetPopApply") && _targetCandidate) {
         setScenarioNumeric(_targetCandidate.name, _targetCandidate.x);
+        return;
+      }
+      if (event.target.id === "logTargetExplain") {
+        _targetPopDismissed = false;
+        openTargetPop(true);
+        return;
+      }
+      if (event.target.id === "logTargetPopClose" || event.target.id === "logTargetPopDismiss" || event.target.id === "logTargetPopBackdrop") {
+        hideTargetPop(true);
         return;
       }
       var preset = event.target.closest && event.target.closest("[data-cost-preset]");
@@ -7537,6 +7764,11 @@
     });
     var compareVar = document.getElementById("diagCompareVar");
     if (compareVar) compareVar.addEventListener("change", renderCompareOverlay);
+    document.addEventListener("keydown", function (event) {
+      var pop = document.getElementById("logTargetPop");
+      if (!pop || pop.hidden || event.key !== "Escape") return;
+      hideTargetPop(true);
+    });
 
     window.switchTab = switchTab;
     window.switchSub = switchSub;
@@ -7583,5 +7815,24 @@
       else document.addEventListener('DOMContentLoaded', start);
     })();
   </script>
+  <div class="log-target-pop" id="logTargetPop" hidden>
+    <div class="log-target-pop-backdrop" id="logTargetPopBackdrop"></div>
+    <div class="log-target-pop-card" role="dialog" aria-modal="true" aria-labelledby="logTargetPopTitle">
+      <div class="log-target-pop-head">
+        <div>
+          <p class="log-target-kicker">Find target</p>
+          <h3 id="logTargetPopTitle">Fitted-model scenario</h3>
+        </div>
+        <button type="button" class="log-target-pop-x" id="logTargetPopClose" aria-label="Close">×</button>
+      </div>
+      <p class="log-target-pop-lead" id="logTargetPopLead"></p>
+      <div class="log-target-facts" id="logTargetPopFacts"></div>
+      <p class="log-target-pop-note" id="logTargetPopNote"></p>
+      <div class="log-target-pop-actions">
+        <button type="button" class="opt-thr-btn" id="logTargetPopDismiss">Close</button>
+        <button type="button" class="log-explain-change" id="logTargetPopApply" hidden>Apply to scenario</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

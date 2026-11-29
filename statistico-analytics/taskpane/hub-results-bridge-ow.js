@@ -31,6 +31,7 @@
     'survey-segmentation': ['segmentation/segmentation-input-panel.js'],
     'loyalty-matrix': ['segmentation/segmentation-input-panel.js'],
     'split-index': ['segmentation/segmentation-input-panel.js'],
+    'survey-text': ['survey-text/survey-text-input-panel.js'],
     'prepare-quality': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js'],
     'prepare-dataset': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js'],
     'prepare-data': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js']

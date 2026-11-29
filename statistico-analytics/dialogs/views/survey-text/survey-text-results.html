@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Survey Text Explorer</title>
+  <script>
+    (function () {
+      var q = (location.search || '').toLowerCase();
+      window.__TX_WEB_DEMO__ = q.indexOf('demo=1') >= 0 || q.indexOf('embed=1') >= 0;
+      document.documentElement.setAttribute('data-theme', 'dark');
+      if (window.__TX_WEB_DEMO__) document.documentElement.setAttribute('data-hub-embed', '1');
+    })();
+  </script>
+  <script>
+    if (!/(?:^|[?&])(?:demo|embed)=1(?:&|$)/.test(window.location.search)) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
+    }
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="../shared-config.css?v=20261129text1"/>
+  <script src="../shared-config.js?v=20261129text1"></script>
+  <script src="survey-text-engine.js?v=20261129text1"></script>
+  <script src="survey-text-sample.js?v=20261129text1"></script>
+  <style>
+    .tx-shell { height: 100vh; height: 100dvh; }
+    .tx-context, .tx-tabs, .tx-scroll, .tx-card, .tx-btn, .tx-table { font-size: 13px; }
+    .tx-context { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--cfg-border); background: var(--cfg-surface); flex: 0 0 auto; }
+    .tx-context strong { font-weight: 700; }
+    .tx-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: rgba(56, 189, 248, .12); color: var(--cfg-text); border: 1px solid rgba(56, 189, 248, .35); font-size: 12px; }
+    .tx-chip button, .tx-btn { border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); border-radius: 7px; padding: 6px 9px; cursor: pointer; font-size: 12px; width: auto; flex: 0 0 auto; }
+    .tx-inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .tx-chip button { border: 0; background: transparent; padding: 0 2px; color: inherit; }
+    .tx-tabs { display: flex; gap: 4px; padding: 8px 12px 0; overflow-x: auto; flex: 0 0 auto; }
+    .tx-tabs button { border: 0; background: transparent; color: var(--cfg-text2); padding: 8px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; font-size: 13px; }
+    .tx-tabs button.active { color: var(--cfg-text); border-bottom-color: #38bdf8; font-weight: 700; }
+    .tx-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .tx-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .tx-card { background: var(--cfg-surface); border: 1px solid var(--cfg-border); border-radius: 10px; padding: 10px 12px; text-align: left; color: inherit; }
+    .tx-card button, button.tx-card { width: 100%; }
+    button.tx-card { cursor: pointer; }
+    button.tx-card.active { outline: 1px solid #38bdf8; }
+    .tx-k { font-size: 12px; color: var(--cfg-text3); text-transform: uppercase; letter-spacing: .04em; }
+    .tx-v { font-size: 22px; font-weight: 750; margin-top: 2px; }
+    .tx-sub { color: var(--cfg-text3); font-size: 12px; line-height: 1.4; }
+    .tx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tx-barline { display: grid; grid-template-columns: minmax(90px, 180px) 1fr auto; gap: 8px; align-items: center; margin: 4px 0; }
+    .tx-track { height: 10px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
+    .tx-bar { height: 100%; background: #38bdf8; }
+    .tx-cloud { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: baseline; }
+    .tx-cloud button { background: none; border: 0; color: var(--cfg-text); cursor: pointer; padding: 0; }
+    .tx-cloud button.active { color: #38bdf8; text-decoration: underline; }
+    .tx-table { width: 100%; border-collapse: collapse; }
+    .tx-table th, .tx-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--cfg-border); vertical-align: top; }
+    .tx-table th { color: var(--cfg-text3); font-size: 12px; font-weight: 700; position: sticky; top: 0; background: var(--cfg-bg); }
+    .tx-comment { white-space: pre-wrap; line-height: 1.45; }
+    .tx-comment mark { background: rgba(56, 189, 248, .35); color: inherit; }
+    .tx-empty, .tx-warn { padding: 12px; border-radius: 8px; line-height: 1.45; }
+    .tx-empty { background: rgba(255,255,255,.04); color: var(--cfg-text2); }
+    .tx-warn { background: rgba(251, 191, 36, .1); color: var(--cfg-text); }
+    .tx-heat { display: grid; gap: 4px; overflow-x: auto; }
+    .tx-heat div { padding: 6px; border-radius: 6px; min-width: 72px; font-size: 12px; }
+    .tx-input, .tx-scroll select, .tx-scroll input[type="text"], .tx-scroll input[type="number"] { background: var(--cfg-input-bg); color: var(--cfg-input-text); border: 1px solid var(--cfg-border); border-radius: 7px; padding: 6px 8px; font-size: 13px; }
+    .tx-status { font-size: 12px; color: var(--cfg-text2); }
+    .tx-status.stale { color: #fbbf24; }
+    @media (max-width: 800px) {
+      .tx-cards { grid-template-columns: 1fr 1fr; }
+      .tx-barline { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell tx-shell">
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-comments"></i></div>
+      <span class="cfg-header-title">Survey Text Explorer</span>
+      <span class="cfg-meta-badge" id="txBadge">Results</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch theme" type="button"><span class="cfg-toggle-icon">&#x1F319;</span><div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div><span class="cfg-toggle-label">Dark</span></button>
+    </header>
+    <div id="txContext" class="tx-context"></div>
+    <nav id="txTabs" class="tx-tabs"></nav>
+    <div class="tx-scroll">
+      <section id="txView"></section>
+      <section id="txInterpret"></section>
+    </div>
+    <footer class="cfg-footer">
+      <span id="txFoot" style="margin-right:auto;font-size:12px;color:var(--cfg-text3);"></span>
+      <button type="button" class="cfg-btn" id="txExport">Export counts</button>
+      <button type="button" class="cfg-btn" id="txExportComments">Export comments</button>
+      <button type="button" class="cfg-btn cancel" id="txClose">Close</button>
+    </footer>
+  </div>
+  <script src="survey-text-app.js?v=20261129text2"></script>
+</body>
+</html>

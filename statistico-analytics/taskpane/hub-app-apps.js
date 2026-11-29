@@ -537,12 +537,13 @@ const TOOLS_CATEGORY_TILES = [
     accentDark: "#a16207",
     color: "#0d9488",
     colorDark: "#0f766e",
-    subtitle: "Loyalty segments and the factors that separate them.",
-    desc: "Classify respondents on two survey dimensions, or compare how survey factors differ between two groups.",
+    subtitle: "Open-ended comments, loyalty segments, and the factors that separate them.",
+    desc: "Explore one open-ended question, classify respondents on two survey dimensions, or compare how survey factors differ between two groups.",
     info: [
+      "Survey Text Explorer — words, themes, and comments from one open-ended question",
       "Split Index™ — factors that differentiate two respondent groups",
       "Loyalty Matrix — Satisfaction × Intention to stay",
-      "Each module has its own input, including a time field"
+      "Each module has its own input, including a time field where it applies"
     ],
     modules: [
       {
@@ -554,6 +555,11 @@ const TOOLS_CATEGORY_TILES = [
         id: "loyalty-matrix",
         label: "Loyalty Matrix",
         tip: "Classify respondents into four loyalty segments and compare the mix across groups and time."
+      },
+      {
+        id: "survey-text",
+        label: "Survey Text Explorer",
+        tip: "Explore one open-ended question by words, themes, original comments, and groups."
       }
     ]
   },
@@ -935,7 +941,7 @@ var TOOLS_SECTION_META = {
   survey: {
     id: "survey",
     label: "Survey Tools",
-    subtitle: "Segment respondents from two survey dimensions.",
+    subtitle: "Explore open-ended comments, or segment respondents on two survey dimensions.",
     icon: "fa-border-all",
     color: "#0d9488",
     colorDark: "#0f766e"
@@ -4123,6 +4129,49 @@ function openMixedConfigFromHub() {
   });
 }
 
+function openSurveyTextFromHub() {
+  try { sessionStorage.removeItem("surveyTextSpec"); } catch (e) {}
+  window.__hubSurveyText = null;
+  return openBuilderDialogFromHub({
+    moduleId: "survey-text",
+    dialogPath: "survey-text/survey-text-input.html",
+    dialogOptions: DIALOG_SIZES.REGRESSION_BUILDER,
+    dataType: "SURVEY_TEXT_DATA",
+    payloadBuilder: function (gr) {
+      var values = (gr && gr.values) || [];
+      return {
+        headers: values[0] || [],
+        rows: values.length > 1 ? values.slice(1) : [],
+        address: (gr && gr.address) || "",
+        savedSpec: null
+      };
+    },
+    modelActions: ["surveyTextModel"],
+    onModel: function (msg) {
+      var data = msg.payload || msg.data || {};
+      window.__hubSurveyText = data;
+      try { sessionStorage.setItem("surveyTextSpec", JSON.stringify(data.spec || {})); } catch (e) {}
+      if (data.demo && data.rows) {
+        try {
+          sessionStorage.setItem("surveyTextSource", JSON.stringify({
+            headers: data.headers,
+            rows: data.rows,
+            address: data.address || "Demo comments",
+            demo: true
+          }));
+        } catch (e2) {}
+      } else {
+        try { sessionStorage.removeItem("surveyTextSource"); } catch (e3) {}
+      }
+    },
+    hubResultsKey: "survey-text",
+    nextDelayMs: 450,
+    initialDelayMs: 400,
+    retryDelayMs: 1200,
+    closeActions: ["close", "cancel"]
+  });
+}
+
 function openSegmentationFromHub(product) {
   var which = product === "split" ? "split" : "loyalty";
   window.__hubSegmentationSpec = null;
@@ -4773,6 +4822,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "split-index") {
     if (openSegmentationFromHub("split")) return;
+  }
+  if (id === "survey-text") {
+    if (openSurveyTextFromHub()) return;
   }
   if (id === "multivariable") {
     if (openMultivariableFromHub()) return;

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Survey Text Explorer</title>
+  <script>
+    (function () {
+      var q = (location.search || '').toLowerCase();
+      window.__TX_WEB_DEMO__ = q.indexOf('demo=1') >= 0 || q.indexOf('embed=1') >= 0;
+      if (window.__TX_WEB_DEMO__) {
+        document.documentElement.setAttribute('data-hub-embed', '1');
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <script>
+    if (!/(?:^|[?&])(?:demo|embed)=1(?:&|$)/.test(window.location.search)) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
+    }
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="../shared-config.css?v=20261129text1"/>
+  <script src="../shared-config.js?v=20261129text1"></script>
+  <script src="survey-text-engine.js?v=20261129text1"></script>
+  <script src="survey-text-sample.js?v=20261129text1"></script>
+  <style>
+    body.cfg-embed .cfg-header { display: none; }
+    .tx-layout { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 8px; min-height: 0; overflow: auto; }
+    .tx-lead { margin: 0; font-size: 13px; line-height: 1.45; color: var(--cfg-text2); }
+    .tx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tx-role { border: 1px solid var(--cfg-border); border-radius: 8px; padding: 8px; background: var(--cfg-surface); }
+    .tx-role label { display: block; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 4px; }
+    .tx-role select { width: 100%; padding: 7px 8px; border-radius: 7px; border: 1px solid var(--cfg-border); background: var(--cfg-input-bg); color: var(--cfg-input-text); font-size: 13px; }
+    .tx-help { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--cfg-text3); }
+    .tx-note, .tx-warn { font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; }
+    .tx-note { color: var(--cfg-text2); background: rgba(56, 189, 248, .08); border: 1px solid rgba(56, 189, 248, .28); }
+    .tx-warn { display: none; color: #fbbf24; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .35); }
+    .tx-warn.show { display: block; }
+    .tx-warn ul { margin: 6px 0 0; padding-left: 18px; }
+    @media (max-width: 640px) { .tx-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell">
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-comments"></i></div>
+      <span class="cfg-header-title">Survey Text Explorer</span>
+      <span class="cfg-meta-badge" id="txBadge">Open-ended responses</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch theme" type="button"><span class="cfg-toggle-icon">&#x1F319;</span><div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div><span class="cfg-toggle-label">Dark</span></button>
+    </header>
+    <div class="tx-layout">
+      <p class="tx-lead">Choose one open-ended question. A respondent ID is optional. Add a group column to compare categories, and a rating column if you want to filter comments later.</p>
+      <div class="tx-grid">
+        <div class="tx-role">
+          <label for="txResponse">Open-ended response</label>
+          <select id="txResponse"></select>
+          <p class="tx-help">Required. One question per analysis. Blank and whitespace-only cells are unanswered. Words such as “none” stay answers.</p>
+        </div>
+        <div class="tx-role">
+          <label for="txId">Respondent ID</label>
+          <select id="txId"></select>
+          <p class="tx-help">Optional. If you leave this empty, each row is treated as a respondent. Repeated IDs must be corrected before results are computed.</p>
+        </div>
+        <div class="tx-role">
+          <label for="txGroup">By group</label>
+          <select id="txGroup"></select>
+          <p class="tx-help">Optional. You can change this column in the results. Missing values are kept as Not specified.</p>
+        </div>
+        <div class="tx-role">
+          <label for="txRating">Rating</label>
+          <select id="txRating"></select>
+          <p class="tx-help">Optional. Used only as a filter. The observed values are used as-is. Missing ratings stay in the results until you filter.</p>
+        </div>
+      </div>
+      <div class="tx-note" id="txIdNote"></div>
+      <div class="tx-warn" id="txWarn"></div>
+      <p class="tx-help" id="txLimits"></p>
+    </div>
+    <footer class="cfg-footer">
+      <span class="run-hint" id="txRange" style="margin-right:auto;font-size:12px;color:var(--cfg-text3);">Waiting for the working range</span>
+      <button type="button" class="cfg-btn" id="txDemo">Load demo comments</button>
+      <button type="button" class="cfg-btn cancel" id="txClose">Close</button>
+      <button type="button" class="cfg-btn run" id="txRun" disabled>Explore responses</button>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var ST = window.StatisticoSurveyText;
+      var Sample = window.StatisticoSurveyTextSample;
+      var headers = [];
+      var rows = [];
+      var address = '';
+      var usingDemo = false;
+
+      function qs(id) { return document.getElementById(id); }
+
+      function send(action, data) {
+        var msg = { action: action, data: data || null, payload: data || null };
+        try {
+          if (typeof Office !== 'undefined' && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === 'function') {
+            Office.context.ui.messageParent(JSON.stringify(msg));
+          }
+        } catch (_e) {}
+      }
+
+      function fillSelect(select, includeBlank) {
+        var current = select.value;
+        var html = includeBlank ? '<option value="">Not used</option>' : '';
+        headers.forEach(function (header, index) {
+          var name = header == null ? '' : String(header).trim();
+          if (!name) name = 'Column ' + (index + 1);
+          html += '<option value="' + encodeURIComponent(name) + '">' + name.replace(/[&<>]/g, function (ch) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]; }) + '</option>';
+        });
+        select.innerHTML = html || (includeBlank ? '<option value="">Not used</option>' : '<option value="">No columns yet</option>');
+        if (current) select.value = current;
+      }
+
+      function selected(id) {
+        var value = qs(id).value;
+        if (!value) return null;
+        try { return decodeURIComponent(value); } catch (_e) { return value; }
+      }
+
+      function specFromForm() {
+        return {
+          responseColumn: selected('txResponse'),
+          idColumn: selected('txId'),
+          groupColumn: selected('txGroup'),
+          ratingColumn: selected('txRating')
+        };
+      }
+
+      function refresh() {
+        ['txResponse', 'txId', 'txGroup', 'txRating'].forEach(function (id, index) {
+          fillSelect(qs(id), index > 0);
+        });
+        if (headers.length) {
+          var names = headers.map(function (header) { return String(header || '').trim().toLowerCase(); });
+          function pick(select, guesses, blank) {
+            if (select.dataset.touched) return;
+            for (var i = 0; i < headers.length; i++) {
+              var name = String(headers[i] || '').trim();
+              if (guesses.indexOf(name.toLowerCase()) >= 0) {
+                select.value = encodeURIComponent(name);
+                return;
+              }
+            }
+            if (!blank && headers[0]) select.value = encodeURIComponent(String(headers[0]).trim() || 'Column 1');
+          }
+          pick(qs('txResponse'), ['comment', 'comments', 'response', 'open response', 'open-ended response'], false);
+          pick(qs('txId'), ['respondent id', 'respondent', 'id'], true);
+          pick(qs('txGroup'), ['group', 'division', 'department'], true);
+          pick(qs('txRating'), ['rating', 'score', 'satisfaction'], true);
+        }
+        qs('txBadge').textContent = rows.length ? (rows.length + ' rows') : 'No rows yet';
+        qs('txRange').textContent = address || (rows.length ? rows.length + ' rows' : 'No working range yet');
+        qs('txLimits').textContent = ST.LIMITS.note;
+        validate();
+      }
+
+      function validate() {
+        var spec = specFromForm();
+        var warn = qs('txWarn');
+        var note = qs('txIdNote');
+        note.textContent = spec.idColumn ? 'Respondent IDs must be unique. A repeated ID stops the analysis until you correct it.' : 'No respondent ID is selected. Each row will be treated as a respondent.';
+        if (!spec.responseColumn || !rows.length) {
+          warn.className = 'tx-warn';
+          warn.innerHTML = '';
+          qs('txRun').disabled = true;
+          return null;
+        }
+        var prepared = ST.prepare(headers, rows, spec);
+        if (!prepared.ok) {
+          warn.className = 'tx-warn show';
+          var items = (prepared.duplicateIds || []).map(function (item) {
+            return '<li>' + item.id + ' appears ' + item.count + ' times (range rows ' + item.rows.join(', ') + ')</li>';
+          }).join('');
+          warn.innerHTML = prepared.error + (items ? '<ul>' + items + '</ul>' : '');
+          qs('txRun').disabled = true;
+          return prepared;
+        }
+        warn.className = 'tx-warn';
+        warn.innerHTML = '';
+        if (prepared.idNote) note.textContent = prepared.idNote;
+        qs('txRun').disabled = false;
+        return prepared;
+      }
+
+      function applyTable(nextHeaders, nextRows, nextAddress, demo) {
+        headers = nextHeaders || [];
+        rows = nextRows || [];
+        address = nextAddress || '';
+        usingDemo = !!demo;
+        refresh();
+      }
+
+      ['txResponse', 'txId', 'txGroup', 'txRating'].forEach(function (id) {
+        qs(id).addEventListener('change', function () {
+          qs(id).dataset.touched = '1';
+          validate();
+        });
+      });
+
+      qs('txDemo').addEventListener('click', function () {
+        var fixture = Sample.countingFixture();
+        applyTable(fixture.headers, fixture.rows, 'Demo comments', true);
+      });
+
+      qs('txClose').addEventListener('click', function () { send('close'); });
+
+      qs('txRun').addEventListener('click', function () {
+        var prepared = validate();
+        if (!prepared || !prepared.ok) return;
+        var spec = prepared.spec;
+        var payload = { spec: spec, demo: usingDemo, headers: headers, rows: rows, address: address };
+        try { sessionStorage.setItem('surveyTextSpec', JSON.stringify(spec)); } catch (_e) {}
+        try {
+          sessionStorage.setItem('surveyTextSource', JSON.stringify({ headers: headers, rows: rows, address: address, demo: usingDemo }));
+        } catch (_e2) {}
+        if (window.__TX_WEB_DEMO__ && !(typeof Office !== 'undefined' && Office.context && Office.context.ui && Office.context.ui.messageParent)) {
+          location.href = 'survey-text-results.html?demo=1';
+          return;
+        }
+        send('surveyTextModel', payload);
+      });
+
+      function onParent(raw) {
+        var msg = {};
+        try { msg = JSON.parse(raw || '{}'); } catch (_e) { return; }
+        if (msg.type === 'SURVEY_TEXT_DATA') {
+          var payload = msg.payload || msg.data || {};
+          applyTable(payload.headers || [], payload.rows || [], payload.address || '', false);
+        }
+      }
+
+      if (window.__TX_WEB_DEMO__) {
+        var fixture = Sample.countingFixture();
+        applyTable(fixture.headers, fixture.rows, 'Demo comments', true);
+      } else if (typeof Office !== 'undefined' && Office.onReady) {
+        Office.onReady(function () {
+          try {
+            Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+            Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+              onParent(arg.message);
+            });
+          } catch (_e) {}
+        });
+      } else {
+        var fixtureNow = Sample.countingFixture();
+        applyTable(fixtureNow.headers, fixtureNow.rows, 'Demo comments', true);
+      }
+    })();
+  </script>
+</body>
+</html>

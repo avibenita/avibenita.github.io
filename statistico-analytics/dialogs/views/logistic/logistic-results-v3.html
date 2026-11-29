@@ -1629,8 +1629,63 @@
     .resid-col b, .resid-col em { font-size: 13px; }
     .predictions-container .inputs-header { flex-wrap: wrap; gap: 8px; }
     .predictions-container .inputs-header .reset-btn { margin-left: auto; }
+    .log-overview-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 0 0 12px;
+    }
+    .log-kpi {
+      position: relative;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 14px 16px 12px;
+      border-radius: 12px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,.015) 100%),
+        var(--surface-1);
+      border: 1px solid rgba(148,163,184,.22);
+      box-shadow: 0 10px 24px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .log-kpi::before {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 0;
+      height: 3px;
+      border-radius: 0 0 2px 2px;
+      background: var(--kpi-accent, var(--accent-2));
+    }
+    .log-kpi--n { --kpi-accent: var(--accent-1); }
+    .log-kpi--auc { --kpi-accent: var(--accent-2); }
+    .log-kpi--sens { --kpi-accent: #4ade80; }
+    .log-kpi--spec { --kpi-accent: #fbbf24; }
+    .log-kpi-label { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+    .log-kpi-value { font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+    .log-kpi-note { font-size: 13px; line-height: 1.35; color: var(--text-muted); }
+    .log-overview-panels {
+      display: grid;
+      grid-template-columns: minmax(240px, 0.82fr) minmax(0, 1.18fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .log-overview-panels .model-summary-groups { grid-template-columns: 1fr; gap: 0; }
+    .log-overview-panels .model-summary-group,
+    .log-overview-panels .model-summary-group:nth-child(odd),
+    .log-overview-panels .model-summary-group:nth-child(n + 3) {
+      border: none;
+      padding: 0;
+    }
+    .log-overview-panels .model-summary-group-title { display: none; }
+    .log-overview-panels .summary-row { min-height: 30px; font-size: 15px; }
+    .log-overview-panels .coef-mini-scroll { max-height: 168px; }
     @media (max-width: 1100px) {
-      .roc-layout, .prediction-layout { grid-template-columns: 1fr; }
+      .roc-layout, .prediction-layout, .log-overview-panels { grid-template-columns: 1fr; }
+      .log-overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -1667,50 +1722,54 @@
             <div id="logScopeBanner" class="log-scope-banner" hidden></div>
             <section class="tab-panel active" data-view="model-results">
               <section class="subview active" data-parent="model-results" data-sub="overview">
-                <div class="overview-grid">
-                  <div class="overview-main">
-                    <div class="panel" id="modelSummaryPanel">
-                      <div class="panel-h">Model Summary</div>
-                      <div class="panel-b">
-                        <div id="logComputeWarning" class="log-compute-warning" hidden></div>
-                        <div class="model-summary-groups" id="modelSummaryCards"><div class="empty">Awaiting model output...</div></div>
-                      </div>
-                    </div>
-                    <div class="panel">
-                      <div class="panel-h">Coefficient Summary</div>
-                      <div class="panel-b">
-                        <p class="coef-include-note" id="coefIncludeNote">Uncheck a term to refit the model.</p>
-                        <p class="coef-include-status" id="coefIncludeStatus" hidden aria-live="polite"></p>
-                        <div class="coef-mini-scroll">
-                          <table class="coef-mini-table">
-                            <thead><tr>
-                              <th class="coef-include-col" title="Uncheck a term to refit the model.">In model</th>
-                              <th>Predictor</th>
-                              <th class="coef-mini-num" title="Log-odds coefficient">Beta</th>
-                              <th class="coef-mini-num">OR</th>
-                              <th class="coef-mini-num">p</th>
-                            </tr></thead>
-                            <tbody id="coefMiniBody"><tr><td colspan="5" class="findings-empty">Awaiting coefficients...</td></tr></tbody>
-                          </table>
-                        </div>
-                        <button type="button" class="coef-mini-link" id="coefFullLink">View complete coefficient table <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-                      </div>
+                <div id="logComputeWarning" class="log-compute-warning" hidden></div>
+                <div class="log-overview-kpis" id="logOverviewKpis">
+                  <article class="log-kpi log-kpi--n">
+                    <div class="log-kpi-label">Observations</div>
+                    <div class="log-kpi-value" id="logKpiObs">—</div>
+                    <div class="log-kpi-note" id="logKpiObsNote">Fitted cases</div>
+                  </article>
+                  <article class="log-kpi log-kpi--auc">
+                    <div class="log-kpi-label">AUC</div>
+                    <div class="log-kpi-value" id="logKpiAuc">—</div>
+                    <div class="log-kpi-note">Does not use the classification threshold</div>
+                  </article>
+                  <article class="log-kpi log-kpi--sens">
+                    <div class="log-kpi-label" id="logKpiSensLabel">Sensitivity at 0.50</div>
+                    <div class="log-kpi-value" id="logKpiSens">—</div>
+                    <div class="log-kpi-note">Same cutoff as Predictive Performance</div>
+                  </article>
+                  <article class="log-kpi log-kpi--spec">
+                    <div class="log-kpi-label" id="logKpiSpecLabel">Specificity at 0.50</div>
+                    <div class="log-kpi-value" id="logKpiSpec">—</div>
+                    <div class="log-kpi-note">Same cutoff as Predictive Performance</div>
+                  </article>
+                </div>
+                <div class="log-overview-panels">
+                  <div class="panel" id="modelSummaryPanel">
+                    <div class="panel-h">Model Fit</div>
+                    <div class="panel-b">
+                      <div class="model-summary-groups" id="modelSummaryCards"><div class="empty">Awaiting model output...</div></div>
                     </div>
                   </div>
-                  <div class="panel overview-perf">
-                    <div class="panel-h">Prediction Performance</div>
+                  <div class="panel">
+                    <div class="panel-h">Predictor Summary</div>
                     <div class="panel-b">
-                      <div class="perf-head">
-                        <span>AUC <b id="overviewAuc">—</b></span>
-                        <span>Brier <b id="overviewBrier">—</b></span>
+                      <p class="coef-include-note" id="coefIncludeNote">Uncheck a term to refit the model.</p>
+                      <p class="coef-include-status" id="coefIncludeStatus" hidden aria-live="polite"></p>
+                      <div class="coef-mini-scroll">
+                        <table class="coef-mini-table">
+                          <thead><tr>
+                            <th class="coef-include-col" title="Uncheck a term to refit the model.">In model</th>
+                            <th>Predictor</th>
+                            <th class="coef-mini-num" title="Log-odds coefficient">Beta</th>
+                            <th class="coef-mini-num">OR</th>
+                            <th class="coef-mini-num">p</th>
+                          </tr></thead>
+                          <tbody id="coefMiniBody"><tr><td colspan="5" class="findings-empty">Awaiting coefficients...</td></tr></tbody>
+                        </table>
                       </div>
-                      <div class="roc-frame">
-                        <div class="roc-plot" id="rocMiniWrap">
-                          <svg id="rocMini" role="img" aria-label="ROC curve. True positive rate versus false positive rate."></svg>
-                        </div>
-                      </div>
-                      <div class="overview-threshold" id="overviewThreshold">Classification threshold —</div>
-                      <div class="perf-bars" id="perfBars"><div class="empty">Awaiting metrics...</div></div>
+                      <button type="button" class="coef-mini-link" id="coefFullLink">View complete coefficient table <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
                     </div>
                   </div>
                 </div>
@@ -2665,7 +2724,8 @@
       return s / pairs.length;
     }
     function overviewClassification(r, pairs, obsCount) {
-      var counts = pairs.length ? confusionCounts(pairs, 0.5) : {
+      var thr = getClassificationThreshold();
+      var counts = pairs.length ? confusionCounts(pairs, thr) : {
         tp: n(r.tp) || 0, fp: n(r.fp) || 0, tn: n(r.tn) || 0, fn: n(r.fn) || 0
       };
       var total = pairs.length || obsCount || (counts.tp + counts.fp + counts.tn + counts.fn);
@@ -2673,7 +2733,7 @@
       var npv = (counts.tn + counts.fn) > 0 ? counts.tn / (counts.tn + counts.fn) : NaN;
       var balancedAcc = (isFinite(m.sensitivity) && isFinite(m.specificity))
         ? (m.sensitivity + m.specificity) / 2 : NaN;
-      return { counts: counts, metrics: m, npv: npv, balancedAcc: balancedAcc, threshold: 0.5 };
+      return { counts: counts, metrics: m, npv: npv, balancedAcc: balancedAcc, threshold: thr };
     }
     function assessEpv(events, numPred) {
       var epv = isFinite(events) ? events / Math.max(1, numPred || 1) : NaN;
@@ -3498,23 +3558,13 @@
       var mcfRaw = n(firstDefined(r, ["mcfaddenR2", "mcfadden"], NaN));
       var nagRaw = n(firstDefined(r, ["nagelkerkeR2", "nagelkerke"], NaN));
       host.innerHTML =
-        group("Sample",
-          row("Observations", displayCount(ctx.obsCount), "Complete cases used in the fit.", ctx.obsCount, full ? displayCount(priorObs) : "") +
-          row("Events", displayCount(ctx.eventCount), "Outcome coded as the event.", ctx.eventCount, full ? displayCount(priorEvents) : "") +
-          row("Event rate", displayPercent(ctx.prevalence), "Events ÷ observations.", ctx.prevalence, full ? displayPercent(priorRate) : "")
-        ) +
-        group("Model structure",
-          row("Predictors", displayCount(ctx.numPred), "Terms in the linear predictor, excluding the intercept.", ctx.numPred, full ? displayCount(priorPred) : "") +
-          row("Events per predictor", displayNumber(epv, 1), "Events ÷ predictors.", epv, full ? displayNumber(priorEpv, 1) : "")
-        ) +
-        group("Overall fit",
+        group("Fit",
           row("Likelihood-ratio χ²", displayNumber(lrRaw, 2), "Likelihood-ratio chi-square statistic for the fitted model against the intercept-only model.", lrRaw, full ? displayNumber(full.lrTest, 2) : "") +
           row("Overall model p", displayP(ctx.p), "P-value of that likelihood-ratio test.", ctx.p, full ? displayP(full.overallPValue) : "") +
-          row("AIC", displayNumber(aicRaw, 2), "Akaike information criterion. Lower values fit the same sample with less complexity.", aicRaw, full ? displayNumber(full.aic, 2) : "")
-        ) +
-        group("Pseudo-R²",
+          row("AIC", displayNumber(aicRaw, 2), "Akaike information criterion. Lower values fit the same sample with less complexity.", aicRaw, full ? displayNumber(full.aic, 2) : "") +
           row("McFadden R²", displayNumber(mcfRaw, 3), "1 − (log likelihood of the model ÷ log likelihood of the intercept-only model).", mcfRaw, full ? displayNumber(full.mcfaddenR2, 3) : "") +
-          row("Nagelkerke R²", displayNumber(nagRaw, 3), "Cox–Snell R² scaled so the maximum is 1.", nagRaw, full ? displayNumber(full.nagelkerkeR2, 3) : "")
+          row("Nagelkerke R²", displayNumber(nagRaw, 3), "Cox–Snell R² scaled so the maximum is 1.", nagRaw, full ? displayNumber(full.nagelkerkeR2, 3) : "") +
+          row("Events", displayCount(ctx.eventCount) + " · " + displayPercent(ctx.prevalence), "Events and the event rate among fitted cases.", ctx.eventCount, full ? displayCount(priorEvents) : "")
         );
       var warnings = [];
       var converged = firstDefined(r, ["converged", "convergence"], "");
@@ -3585,7 +3635,7 @@
       if (qualityEl) {
         qualityEl.innerHTML =
           statCardHtml("AUC", formatAucCell(auc), "Area under the ROC curve — ability to rank events above non-events.") +
-          statCard("Accuracy", isFinite(clsM.accuracy) ? formatPctCell(clsM.accuracy) : formatPctCell(r.accuracy), "Share of cases classified correctly at the default cutoff.") +
+          statCard("Accuracy", isFinite(clsM.accuracy) ? formatPctCell(clsM.accuracy) : formatPctCell(r.accuracy), "Share of cases classified correctly at threshold " + cls.threshold.toFixed(2) + ".") +
           statCard("Sensitivity", isFinite(clsM.sensitivity) ? formatPctCell(clsM.sensitivity) : formatPctCell(r.sensitivity), "True positive rate — events correctly identified.") +
           statCard("Specificity", isFinite(clsM.specificity) ? formatPctCell(clsM.specificity) : formatPctCell(r.specificity), "True negative rate — non-events correctly identified.");
       }
@@ -3614,8 +3664,8 @@
         var actualPos = c.tp + c.fn;
         var actualNeg = c.fp + c.tn;
         classEl.innerHTML =
-          statCard("Correct positives", actualPos > 0 ? (c.tp + " / " + actualPos) : "—", "True positives at threshold 0.50.") +
-          statCard("Correct negatives", actualNeg > 0 ? (c.tn + " / " + actualNeg) : "—", "True negatives at threshold 0.50.") +
+          statCard("Correct positives", actualPos > 0 ? (c.tp + " / " + actualPos) : "—", "True positives at threshold " + cls.threshold.toFixed(2) + ".") +
+          statCard("Correct negatives", actualNeg > 0 ? (c.tn + " / " + actualNeg) : "—", "True negatives at threshold " + cls.threshold.toFixed(2) + ".") +
           statCard("False alarms", String(c.fp), "Negative cases incorrectly labeled positive.") +
           statCard("Missed positives", String(c.fn), "Positive cases incorrectly labeled negative.") +
           statCard("Decision threshold", cls.threshold.toFixed(2), "Probability cutoff used for these counts.");
@@ -3637,10 +3687,30 @@
       }
 
       var rates = overviewRates(pairs);
-      renderPerfBars(rates.sensitivity, rates.specificity, rates.ppv, rates.npv);
-      renderRocMini(pairs, auc, brier);
+      renderOverviewHeadlines(obsCount, eventCount, prevalence, auc, rates);
       renderModelEquation(r, coef);
       renderCoefMini(coef);
+    }
+    function renderOverviewHeadlines(obsCount, eventCount, prevalence, auc, rates) {
+      var obsEl = document.getElementById("logKpiObs");
+      var noteEl = document.getElementById("logKpiObsNote");
+      var aucEl = document.getElementById("logKpiAuc");
+      var sensEl = document.getElementById("logKpiSens");
+      var specEl = document.getElementById("logKpiSpec");
+      var sensLabel = document.getElementById("logKpiSensLabel");
+      var specLabel = document.getElementById("logKpiSpecLabel");
+      if (obsEl) obsEl.textContent = isFinite(obsCount) ? displayCount(obsCount) : "—";
+      if (noteEl) {
+        var events = isFinite(eventCount) ? displayCount(eventCount) + " events" : "Events unavailable";
+        var rate = isFinite(prevalence) ? displayPercent(prevalence) + " event rate" : "";
+        noteEl.textContent = rate ? events + " · " + rate : events;
+      }
+      if (aucEl) aucEl.textContent = formatAucCell(auc);
+      var thrText = displayNumber(rates && isFinite(rates.threshold) ? rates.threshold : getClassificationThreshold(), 2);
+      if (sensLabel) sensLabel.textContent = "Sensitivity at " + thrText;
+      if (specLabel) specLabel.textContent = "Specificity at " + thrText;
+      if (sensEl) sensEl.textContent = formatPctCell(rates && rates.sensitivity);
+      if (specEl) specEl.textContent = formatPctCell(rates && rates.specificity);
     }
 
     function renderModelEquation(r, coef) {

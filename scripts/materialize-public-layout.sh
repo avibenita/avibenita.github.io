@@ -27,6 +27,7 @@ materialize_tool() {
         sed -i \
           -e 's#\.\./\.\./\.\./statistico-analytics/dialogs/views/#../#g' \
           -e 's#\.\./\.\./\.\./statistico-analytics/dialogs/shared/#../../shared/#g' \
+          -e 's#\.\./\.\./\.\./statistico-analytics/src/#../../../src/#g' \
           "$file"
       done
   fi
@@ -47,6 +48,12 @@ grep -q 'href="../shared-config.css' statistico-analytics/dialogs/views/pareto/p
 grep -q 'src="../../shared/column-type.js' statistico-analytics/dialogs/views/pareto/pareto-input.html
 if grep -q '\.\./\.\./\.\./statistico-analytics/' statistico-analytics/dialogs/views/pareto/pareto-input.html; then
   echo "Pareto input still uses the source-tree asset path" >&2
+  exit 1
+fi
+test -f statistico-analytics/dialogs/views/process-settings/process-settings-input.html
+grep -q 'src="../../../src/shared/js/core/regression-compute.js"' statistico-analytics/dialogs/views/process-settings/process-settings-input.html
+if grep -q 'statistico-analytics/src/' statistico-analytics/dialogs/views/process-settings/process-settings-input.html; then
+  echo "Process Settings input still points regression-compute at the source-tree path" >&2
   exit 1
 fi
 test -f statistico-analytics/dialogs/views/process-settings/process-settings.html

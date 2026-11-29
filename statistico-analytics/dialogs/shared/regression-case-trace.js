@@ -13,9 +13,14 @@
   'use strict';
 
   if (typeof computeOLS !== 'function' || typeof tInverse !== 'function') {
-    var lib = require('../../src/shared/js/core/regression-compute.js');
-    computeOLS = lib.computeOLS;
-    tInverse = lib.tInverse;
+    if (typeof require !== 'function') {
+      computeOLS = typeof computeOLS === 'function' ? computeOLS : null;
+      tInverse = typeof tInverse === 'function' ? tInverse : null;
+    } else {
+      var lib = require('../../src/shared/js/core/regression-compute.js');
+      computeOLS = lib.computeOLS;
+      tInverse = lib.tInverse;
+    }
   }
 
   var ID_HEADER = /^(id|case|case[\s_-]?id|obs|observation|row[\s_-]?id|rowid)$/i;

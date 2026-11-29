@@ -33,7 +33,7 @@
     .gage-error { color: #fb7185; font-size: 13px; font-weight: 650; margin: 8px 0 0; }
     .gage-error[hidden] { display: none !important; }
     button, select, input { font: inherit; }
-    .gage-scroll button:not(.mg-launch), #view-diagnostics button, #view-anova button, #view-overview button {
+    .gage-scroll button:not(.mg-launch):not(.cfg-btn):not(.cfg-range-change), #view-diagnostics button, #view-anova button, #view-overview button {
       border: 1px solid var(--border, rgba(255,255,255,.16)); background: var(--surface-2, #1b2430);
       border-radius: 8px; padding: 7px 10px; cursor: pointer; font-weight: 700; font-size: 12px; color: inherit;
     }
@@ -61,6 +61,12 @@
     #view-setup .gage-error { color: #be123c; }
     #view-setup label.field { color: var(--cfg-text3); }
     #view-setup select, #view-setup input[type="number"] { background: var(--cfg-bg); color: var(--cfg-text); border: 1px solid var(--cfg-border); }
+    html[data-theme="light"] #view-setup .table-wrap { border-color: #e2e8f0; background: #fff; }
+    html[data-theme="light"] #view-setup th { background: #f8fafc; color: #0369a1; }
+    html[data-theme="light"] #view-setup th,
+    html[data-theme="light"] #view-setup td { border-bottom-color: #e2e8f0; color: #0f172a; }
+    html[data-theme="light"] #view-setup .gage-note,
+    html[data-theme="light"] #view-setup .gage-columns-head > span:first-child { color: #64748b; }
     #view-setup .reg-layout { flex: 1 1 auto; }
     #view-setup .cfg-footer { margin-top: auto; }
     .gage-columns { display: flex; flex-direction: column; gap: 6px; }
@@ -114,7 +120,10 @@
 <body>
   <script>
     if (/(?:^|[?&])results=1(?:&|$)/.test(window.location.search || '')) document.body.classList.remove('gage-config');
-    else document.body.classList.add('gage-config');
+    else {
+      document.body.classList.add('gage-config');
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
   </script>
   <div class="sb-layout">
     <nav class="sb-nav" id="sidebarNav" aria-label="Gage R&amp;R"></nav>
@@ -329,7 +338,7 @@
         }
         view = next;
         document.body.classList.toggle('gage-config', !resultsMode && view === 'setup');
-        if (view === 'setup' && window.CfgTheme) CfgTheme.apply(CfgTheme.get());
+        if (!resultsMode && view === 'setup' && window.CfgTheme) CfgTheme.apply('light');
         else if (window.StatisticoHeader && typeof StatisticoHeader.applyTheme === 'function') {
           StatisticoHeader.applyTheme(StatisticoHeader.resolveTheme(), { savePreference: false, preference: StatisticoHeader.getThemePreference() });
         }
@@ -840,6 +849,9 @@
           return;
         }
         showView('setup');
+        document.addEventListener('DOMContentLoaded', function () {
+          if (!resultsMode && window.CfgTheme) CfgTheme.apply('light');
+        });
         if (/(?:^|[?&])demo=1(?:&|$)/.test(window.location.search || '') || typeof Office === 'undefined' || !Office.context || !Office.context.ui) {
           loadTable(Engine.demoTable(), 'demo');
           return;

@@ -42,8 +42,19 @@
     body.gage-config #view-setup { position: fixed; inset: 0; z-index: 40; display: flex !important; flex-direction: column; height: 100%; background: var(--cfg-bg); color: var(--cfg-text); }
     body.gage-config .sb-nav, body.gage-config #header-container, body.gage-config .statistico-footer { display: none !important; }
     #view-setup [hidden] { display: none !important; }
-    #view-setup .ps-data-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 1; min-width: 0; flex-wrap: wrap; }
-    #view-setup .ps-data-actions .cfg-btn { min-width: 0; padding: 4px 8px; font-size: 11px; }
+    #view-setup .cfg-header-title { flex: 1 1 auto; }
+    #view-setup .ps-data-actions {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 8px 12px 0; flex: 0 0 auto;
+    }
+    #view-setup .gage-range-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px 0; flex: 0 0 auto;
+    }
+    #view-setup .gage-range-row > span:first-child {
+      font-size: 11px; font-weight: 700; letter-spacing: .55px;
+      text-transform: uppercase; color: var(--cfg-text); flex: 0 0 auto;
+    }
     #view-setup #aboutModuleSetup { display: inline-flex; margin: 0 0 8px; }
     #view-setup .cfg-footer { gap: 8px; }
     #view-setup .cfg-footer .gage-note { margin: 0; flex: 1; font-size: 12px; color: var(--cfg-text3); }
@@ -100,12 +111,6 @@
           <header class="cfg-header">
             <div class="cfg-header-icon"><i class="fa-solid fa-ruler-combined"></i></div>
             <span class="cfg-header-title">Gage R&amp;R (Crossed)</span>
-            <div class="ps-data-actions">
-              <button type="button" class="cfg-btn" id="use-demo">Use demo data</button>
-              <button type="button" class="cfg-btn" id="use-selection">Use Excel selection</button>
-              <button type="button" class="cfg-btn" id="pick-range">Pick a range</button>
-              <button type="button" class="cfg-btn" id="refresh-data">Refresh worksheet data</button>
-            </div>
             <span class="cfg-meta-badge" id="metaBadge"></span>
             <button type="button" class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
               <span class="cfg-toggle-icon">&#x1F319;</span>
@@ -113,6 +118,14 @@
               <span class="cfg-toggle-label">Dark</span>
             </button>
           </header>
+          <div class="ps-data-actions">
+            <button type="button" class="cfg-btn" id="use-demo">Use demo data</button>
+            <button type="button" class="cfg-btn" id="refresh-data">Refresh worksheet data</button>
+          </div>
+          <div class="gage-range-row">
+            <span>Assign columns</span>
+            <span class="reg-model-meta" id="tbRange"></span>
+          </div>
           <p id="host-error" class="gage-error" hidden></p>
           <div class="reg-layout" style="display:flex;flex-direction:column;gap:10px;padding:10px 12px 0;min-height:0;overflow:auto;">
             <button type="button" class="mg-launch mg-launch--setup" id="aboutModuleSetup" data-module="gage-rr" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About crossed Gage R&amp;R">
@@ -325,7 +338,14 @@
         invalidate();
         fillSelects();
         guessMap();
-        el('metaBadge').textContent = source === 'demo' ? 'Demo' : ((next && next.address) || 'Worksheet');
+        var rows = next && next.rows ? next.rows.length : 0;
+        var cols = next && next.headers ? next.headers.length : 0;
+        el('metaBadge').textContent = rows ? (rows + ' rows · ' + cols + ' cols') : (source === 'demo' ? 'Demo' : '');
+        if (el('tbRange')) {
+          el('tbRange').textContent = rows
+            ? ((next.address ? next.address + ' · ' : '') + rows + ' rows · ' + cols + ' columns')
+            : (source === 'demo' ? 'Demo' : '');
+        }
         el('data-note').textContent = source === 'demo'
           ? 'Demo study, two parts and two operators. Specification width 40 is filled in so %Tolerance can be read.'
           : 'Worksheet range loaded. Map Part, Operator, and Measurement if the columns were not named that way.';
@@ -651,8 +671,6 @@
       el('run-btn').addEventListener('click', run);
       el('close-btn').addEventListener('click', function () { post('close'); });
       el('use-demo').addEventListener('click', function () { loadTable(Engine.demoTable(), 'demo'); });
-      el('use-selection').addEventListener('click', function () { post('useSelection'); });
-      el('pick-range').addEventListener('click', function () { post('pickRange'); });
       el('refresh-data').addEventListener('click', function () { post('refreshData'); });
       el('aboutModuleSetup').addEventListener('click', function () {
         var open = function () {
@@ -692,7 +710,7 @@
         if (msg.type === 'GAGE_RR_DATA') {
           var payload = msg.payload || {};
           if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
-            el('data-note').textContent = 'No worksheet range is loaded. Use the Excel selection, pick a range, or open the demo data.';
+            el('data-note').textContent = 'No worksheet range is loaded. Change the range, or use the demo data.';
             return;
           }
           loadTable({ headers: payload.headers, rows: payload.rows || [], address: payload.address || '' }, 'worksheet');

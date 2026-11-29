@@ -20,11 +20,11 @@
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass" />
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta" />
-  <link rel="stylesheet" href="../shared-logistic-power.css?v=20260708b" />
+  <link rel="stylesheet" href="../shared-logistic-power.css?v=20261129power1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261129ix1"></script>
+  <script src="../shared-header.js?v=20261129power1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
-  <script src="../shared-logistic-power.js?v=20260708c"></script>
+  <script src="../shared-logistic-power.js?v=20261129power1"></script>
 
   <style>
     :root{
@@ -6401,29 +6401,79 @@
         var evt = n(firstDefined(r, ["events"], NaN));
         if (isFinite(evt)) nEvents = Math.round(evt);
       }
-      var nPred = parseInt(firstDefined(r, ["predictors", "predictorsCount"], NaN), 10);
-      if (!isFinite(nPred) || nPred < 1) {
-        nPred = (state.coefficients || []).filter(function (c) {
-          return String(c.Variable || "").toLowerCase() !== "intercept";
-        }).length;
-      }
       var prevalence = (isFinite(nTotal) && nTotal > 0 && isFinite(nEvents)) ? nEvents / nTotal : NaN;
-      var coefs = (state.coefficients || []).filter(function (c) {
-        return String(c.Variable || "").toLowerCase() !== "intercept";
+      var ctx = state.dataContext || {};
+      var spec = ctx.modelSpec || {};
+      var headers = ctx.headers || [];
+      var rows = ctx.rows || [];
+      var yName = spec.y || "";
+      var level1 = spec.yRecode && spec.yRecode.level1;
+      var eventLabel = (yName && level1 != null && String(level1) !== "") ? (yName + " = " + level1) : "";
+      var used = [yName].concat(spec.xn || [], spec.xc || []);
+      var idxs = used.map(function (name) { return headers.indexOf(name); }).filter(function (i) { return i >= 0; });
+      var complete = rows.filter(function (row) {
+        return idxs.every(function (i) {
+          var v = row[i];
+          return v != null && v !== "";
+        });
       });
-      var ors = coefs.map(function (c) { return n(c.OR); }).filter(isFinite);
-      var topOr = ors.length ? ors.reduce(function (best, v) {
-        var dBest = Math.abs(Math.log(best));
-        var dV = Math.abs(Math.log(v));
-        return dV > dBest ? v : best;
-      }, ors[0]) : 1.5;
+      var levelCache = {};
+      function factorLevels(name) {
+        if (levelCache[name]) return levelCache[name];
+        var idx = headers.indexOf(name);
+        var seen = {};
+        (idx >= 0 ? complete : []).forEach(function (row) {
+          if (row[idx] != null && String(row[idx]) !== "") seen[String(row[idx])] = true;
+        });
+        levelCache[name] = Object.keys(seen).sort();
+        return levelCache[name];
+      }
+      var parameters = (state.coefficients || []).filter(function (c) {
+        return !isInterceptName(c.Variable);
+      }).map(function (c) {
+        var name = String(c.Variable || "");
+        var kind = name.indexOf(" × ") >= 0 ? "interaction" : "numeric";
+        var factor = "";
+        var level = "";
+        var reference = "";
+        (spec.xc || []).forEach(function (fac) {
+          if (kind !== "numeric") return;
+          if (name.indexOf(fac + "_") === 0) {
+            kind = "binary";
+            factor = fac;
+            level = name.slice(fac.length + 1);
+            var levels = factorLevels(fac);
+            reference = levels.length ? levels[0] : "";
+          }
+        });
+        var exposure = NaN;
+        if (kind === "binary" && factor && complete.length) {
+          var fi = headers.indexOf(factor);
+          if (fi >= 0) {
+            var hits = complete.filter(function (row) { return String(row[fi]) === level; }).length;
+            exposure = hits / complete.length;
+          }
+        }
+        return {
+          name: name,
+          label: friendlyVarName(name),
+          kind: kind,
+          or: n(c.OR),
+          reference: reference,
+          level: level,
+          factor: factor,
+          unit: (kind === "binary" && level && reference) ? (level + " vs " + reference) : "",
+          exposurePrevalence: exposure
+        };
+      });
       return {
+        hasModel: isFinite(nTotal) && nTotal > 0,
         n_total: isFinite(nTotal) ? nTotal : 0,
         n_events: isFinite(nEvents) ? nEvents : 0,
-        n_predictors: Math.max(1, nPred || 1),
-        prevalence: isFinite(prevalence) ? prevalence : 0.3,
-        top_odds_ratio: isFinite(topOr) ? topOr : 1.5,
-        odds_ratios: ors.length ? ors.slice(0, 10) : [1.5],
+        n_predictors: parameters.length,
+        parameters: parameters,
+        prevalence: isFinite(prevalence) ? prevalence : NaN,
+        eventLabel: eventLabel,
         alpha: 0.05
       };
     }
@@ -6436,7 +6486,6 @@
         logisticPowerReady = true;
       } else if (refreshPrefill) {
         window.StatisticoLogisticPower.applyPrefill(buildLogisticPowerPrefill());
-        if (typeof window.StatisticoLogisticPower.runAll === "function") window.StatisticoLogisticPower.runAll();
       }
     }
 

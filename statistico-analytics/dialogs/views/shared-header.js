@@ -10189,11 +10189,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-interactions': 'Examine interaction effects on event probability for combined predictor conditions.',
       'logistic-diagnostics': 'Use residual and influence diagnostics to check separation, leverage, and model stability.',
       'logistic-power':
-        'Plan sample size for logistic regression with one of three methods, chosen from the Method dropdown. '
-        + '(1) EPV Assessment — a rule-of-thumb adequacy check: EPV = outcome events / predictors, targeting roughly 10-15 events per predictor. It reports adequacy (adequate / borderline / insufficient), NOT a power percentage, because it is a coefficient-stability heuristic (Peduzzi et al. 1996), not a hypothesis test — there is no effect size or alpha, so no power term exists. '
-        + '(2) Power for One Predictor — the Hsieh et al. (1998) formula: given outcome prevalence, exposure prevalence, odds ratio, and alpha, it returns explicit statistical power at your N (or the N needed for target power). '
-        + '(3) Power for Multiple Predictors (Simulation) — Monte Carlo: simulates datasets under assumed odds ratios and predictor correlation, refits the model repeatedly, and reports the proportion of replications where the tested coefficient reaches significance. '
-        + 'When launched from a fitted model, the "Model detected" card auto-fills N, events, predictors, prevalence, and odds ratio.',
+        'Three local tabs. Power & Sample Size is the Hsieh approximation for one binary exposure: overall event probability, exposure prevalence, assumed odds ratio, and alpha. It reports power at the planning N and the N required for the selected target. It does not solve a detectable odds ratio, and it does not cover numeric predictors or interactions — those belong on Simulation. Sample Adequacy is events per estimated parameter, excluding the intercept, and it is not a power calculation. Simulation runs only when the user presses Run simulation. Planning inputs are assumptions, not evidence that the fitted model is reliable.',
       'logistic-correlations': 'Inspect quick correlation-style screening indicators before deeper model interpretation.',
       'power-sbMeans':
         'Standalone power calculator for a two-means comparison (t-test). Switch between Compute Power (given N) and Required N (given target power) in the sidebar, set effect size (Cohen\u2019s d), α, and tails, then read achieved power or required sample size and the power curve.',
@@ -10473,10 +10469,11 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-diagnostics-influence':
         'This is per-observation Cook\'s distance + leverage + DFBETAS with thresholds. Describe flagged points and the influence pattern, not coefficient inference.',
       'logistic-power':
-        'This is a planning tool with a Method dropdown (EPV Assessment, Power for One Predictor, Power for Multiple Predictors via simulation), an input panel, a results card, and an interpretation panel. '
-        + 'Explain clearly what each of the three methods computes and when to prefer each. '
-        + 'Explicitly explain why EPV Assessment shows NO power percentage: it is a rule-of-thumb adequacy check (events per predictor vs a 10-15 target) for coefficient stability — it involves no effect size, no alpha, and no hypothesis test, so a power term is undefined for it; formal power appears only in the other two methods. '
-        + 'Do not describe fitted-model coefficients or classification metrics — those belong to other views.',
+        'This planning view has three tabs: Power & Sample Size, Sample Adequacy, and Simulation. '
+        + 'Power & Sample Size uses the Hsieh approximation for one selected binary exposure and shows power at N, required N, the assumed odds ratio, and a power curve. It does not produce a detectable odds ratio. Numeric predictors and interactions are not given an analytic result; they point to Simulation. '
+        + 'Sample Adequacy reports events per estimated parameter against the selected target. It does not calculate power. '
+        + 'Simulation reports Monte Carlo power only after Run simulation, including attempted and usable fits. '
+        + 'Do not describe these planning numbers as proof that the fitted model is reliable.',
       'cluster-km-map':
         'This is a two-part visual page: an interactive scatter (cluster map) with a PCA/Variables axis toggle, plus a centroid-distance heatmap below it. '
         + 'Describe the visual separation story: tightness of same-coloured groups, gaps or overlap between clusters, where the centers sit, what the PCA axis percentages imply, and which heatmap pairs are palest (closest — deeper blue means farther apart). '

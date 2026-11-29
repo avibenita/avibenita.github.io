@@ -1024,7 +1024,9 @@
       box-sizing: border-box;
       width: min(520px, 100%);
       max-height: min(640px, calc(100vh - 48px));
-      overflow: auto;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
       padding: 20px 20px 16px;
       border-radius: 16px;
       background:
@@ -1071,8 +1073,15 @@
     .log-target-fact span { color: var(--text-muted); }
     .log-target-fact strong { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
     .log-target-pop-note { margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
-    .log-target-pop-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .log-target-pop-body { overflow: auto; min-height: 0; }
+    .log-target-pop-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; flex: none; }
     .log-target-pop-actions .log-explain-change { margin-left: 0; }
+    .log-target-pop-card .log-find-target { margin-top: 14px; }
+    .log-target-pop-card .log-find-fields input,
+    .log-target-pop-card .log-find-fields select { min-width: 180px; }
+    .log-target-result-title { margin: 16px 0 0; font-size: 18px; line-height: 1.3; font-weight: 800; }
+    .log-target-result-title:empty, .log-target-pop-lead:empty, .log-target-pop-note:empty { display: none; }
+    .log-target-pop-card .log-sentence { margin: 8px 0 0; font-size: 15px; line-height: 1.45; }
     :root[data-theme="light"] .log-target-pop-backdrop { background: rgba(15, 23, 42, 0.35); }
     :root[data-theme="light"] .log-target-kicker { color: #0369a1; }
     .cm-matrix .cm-corner { background: transparent; border-color: transparent; }
@@ -2385,19 +2394,6 @@
                     <button type="button" id="logModeExplore" aria-pressed="true">Explore inputs</button>
                     <button type="button" id="logModeTarget" aria-pressed="false">Find target</button>
                   </div>
-                  <div class="log-find-target" id="logFindTarget" hidden>
-                    <p class="log-find-note">One numeric predictor moves. Every other input stays at the current scenario profile. This is a fitted-model scenario, not a guarantee for an individual outcome.</p>
-                    <div class="log-find-fields">
-                      <label>Adjust predictor<select id="logTargetVar"></select></label>
-                      <label>Target probability %<input id="logTargetPct" type="number" min="0.1" max="99.9" step="0.1" value="70"></label>
-                      <span class="log-find-note">Reach at least this probability</span>
-                    </div>
-                    <div class="log-target-status">
-                      <p class="log-sentence" id="logTargetResult">Choose a predictor and a target between 0 and 100.</p>
-                      <button type="button" class="log-explain-change" id="logTargetExplain" hidden>Explain this result</button>
-                    </div>
-                    <button type="button" class="opt-thr-btn" id="logTargetApply" disabled>Apply to scenario</button>
-                  </div>
                   <div class="prediction-layout">
                     <div class="prediction-inputs">
                       <div class="inputs-header">
@@ -3302,7 +3298,6 @@
     var _exploreRevision = "";
     var _targetCandidate = null;
     var _targetExplain = null;
-    var _targetPopDismissed = false;
     var _targetTimer = 0;
     var _linkHover = null;
     var _compareToken = 0;
@@ -4658,7 +4653,7 @@
       if (parent === "predictive-performance" && sub === "roc-thresholds") renderPredictivePerformance();
       if (parent === "predictive-performance" && sub === "calibration") renderPredictivePerformance();
       if (parent === "probabilities" && sub === "scenario-engine") initLogisticScenarioEngine();
-      else hideTargetPop(false);
+      else hideTargetPop();
       updateEmbedTabHeader(parent);
       resetResultsScroll();
       window.requestAnimationFrame(reflowLogCharts);
@@ -5400,7 +5395,8 @@
       drawLogisticScenarioViz(prediction);
       renderLogComparePanel();
       renderLogLink();
-      if (!document.getElementById("logFindTarget") || document.getElementById("logFindTarget").hidden) return;
+      var targetPop = document.getElementById("logTargetPop");
+      if (!targetPop || targetPop.hidden) return;
       scheduleTargetSolve();
     }
     function syncLogSliderFill(slider) {
@@ -5903,7 +5899,7 @@
         _cmMovedNote = "";
         _targetCandidate = null;
         _targetExplain = null;
-        hideTargetPop(false);
+        hideTargetPop();
         _compareToken++;
         _compareBundle = null;
         var out = document.getElementById("diagCompareOut");
@@ -6183,10 +6179,20 @@
       var values = ctx.rows.map(function (row) { return Number(row[idx]); }).filter(isFinite);
       return values.length > 0 && values.every(function (v) { return Math.abs(v - Math.round(v)) < 1e-8; });
     }
-    function hideTargetPop(dismiss) {
+    function hideTargetPop() {
       var pop = document.getElementById("logTargetPop");
       if (pop) pop.hidden = true;
-      if (dismiss) _targetPopDismissed = true;
+      var explore = document.getElementById("logModeExplore");
+      var find = document.getElementById("logModeTarget");
+      if (explore) explore.setAttribute("aria-pressed", "true");
+      if (find) find.setAttribute("aria-pressed", "false");
+      if (window.__logTargetMark) {
+        window.__logTargetMark = null;
+        if (logScenarioData.initialized) {
+          var shown = calculateLogisticScenario(logScenarioData.currentInputs || {});
+          if (shown) drawLogisticScenarioViz(shown);
+        }
+      }
     }
     function fillTargetPop(model) {
       var title = document.getElementById("logTargetPopTitle");
@@ -6204,15 +6210,14 @@
       }
       if (apply) apply.hidden = !model.candidate;
     }
-    function openTargetPop(focusClose) {
-      if (!_targetExplain) return;
-      fillTargetPop(_targetExplain);
+    function openTargetPop(focusField) {
       var pop = document.getElementById("logTargetPop");
       if (!pop) return;
+      if (_targetExplain) fillTargetPop(_targetExplain);
       pop.hidden = false;
-      if (focusClose) {
-        var close = document.getElementById("logTargetPopClose");
-        if (close) close.focus();
+      if (focusField) {
+        var field = document.getElementById("logTargetPct");
+        if (field) field.focus();
       }
     }
     function presentTargetResult(model) {
@@ -6221,13 +6226,8 @@
       window.__logTargetMark = model.mark || null;
       var host = document.getElementById("logTargetResult");
       if (host) host.textContent = model.summary;
-      var explain = document.getElementById("logTargetExplain");
-      if (explain) explain.hidden = !model.explain;
-      var apply = document.getElementById("logTargetApply");
-      if (apply) apply.disabled = !model.candidate;
       var pop = document.getElementById("logTargetPop");
-      if (model.explain && !_targetPopDismissed) openTargetPop(false);
-      else if (model.explain && pop && !pop.hidden) fillTargetPop(model);
+      if (model.explain && pop && !pop.hidden) fillTargetPop(model);
       if (logScenarioData.initialized) {
         var shown = calculateLogisticScenario(logScenarioData.currentInputs || {});
         if (shown) drawLogisticScenarioViz(shown);
@@ -6244,19 +6244,17 @@
     }
     function scheduleTargetSolve() {
       window.clearTimeout(_targetTimer);
-      var apply = document.getElementById("logTargetApply");
-      if (apply) apply.disabled = true;
+      var apply = document.getElementById("logTargetPopApply");
+      if (apply) apply.hidden = true;
       var host = document.getElementById("logTargetResult");
       if (host) host.textContent = "Calculating…";
-      var explain = document.getElementById("logTargetExplain");
-      if (explain) explain.hidden = true;
       _targetTimer = window.setTimeout(solveTargetNow, 250);
     }
     function solveTargetNow() {
       var api = exploreApi();
       _targetCandidate = null;
-      var applyBtn = document.getElementById("logTargetApply");
-      if (applyBtn) applyBtn.disabled = true;
+      var applyBtn = document.getElementById("logTargetPopApply");
+      if (applyBtn) applyBtn.hidden = true;
       if (!api || !logScenarioData.initialized) return;
       var name = (document.getElementById("logTargetVar") || {}).value;
       var label = friendlyVarName(name);
@@ -7675,31 +7673,20 @@
       if (event.target.id === "cmNext") { _cmPage++; renderCmInspector(); return; }
       if (event.target.id === "cmViewData") { openSelectedCaseData(); return; }
       if (event.target.id === "cmOpenCases") { openSelectedCasePredictions(); return; }
-      if (event.target.id === "logModeExplore" || event.target.id === "logModeTarget") {
-        var find = event.target.id === "logModeTarget";
-        document.getElementById("logModeExplore").setAttribute("aria-pressed", find ? "false" : "true");
-        document.getElementById("logModeTarget").setAttribute("aria-pressed", find ? "true" : "false");
-        document.getElementById("logFindTarget").hidden = !find;
-        if (find) {
-          _targetPopDismissed = false;
-          scheduleTargetSolve();
-        } else {
-          hideTargetPop(false);
-          window.__logTargetMark = null;
-        }
+      if (event.target.id === "logModeExplore") { hideTargetPop(); return; }
+      if (event.target.id === "logModeTarget") {
+        document.getElementById("logModeExplore").setAttribute("aria-pressed", "false");
+        document.getElementById("logModeTarget").setAttribute("aria-pressed", "true");
+        openTargetPop(true);
+        scheduleTargetSolve();
         return;
       }
-      if ((event.target.id === "logTargetApply" || event.target.id === "logTargetPopApply") && _targetCandidate) {
+      if (event.target.id === "logTargetPopApply" && _targetCandidate) {
         setScenarioNumeric(_targetCandidate.name, _targetCandidate.x);
         return;
       }
-      if (event.target.id === "logTargetExplain") {
-        _targetPopDismissed = false;
-        openTargetPop(true);
-        return;
-      }
       if (event.target.id === "logTargetPopClose" || event.target.id === "logTargetPopDismiss" || event.target.id === "logTargetPopBackdrop") {
-        hideTargetPop(true);
+        hideTargetPop();
         return;
       }
       var preset = event.target.closest && event.target.closest("[data-cost-preset]");
@@ -7741,10 +7728,11 @@
         renderDecisionCosts();
       });
     });
-    ["logTargetVar", "logTargetPct"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) el.addEventListener("input", scheduleTargetSolve);
-      if (el) el.addEventListener("change", scheduleTargetSolve);
+    document.addEventListener("input", function (event) {
+      if (event.target && (event.target.id === "logTargetVar" || event.target.id === "logTargetPct")) scheduleTargetSolve();
+    });
+    document.addEventListener("change", function (event) {
+      if (event.target && (event.target.id === "logTargetVar" || event.target.id === "logTargetPct")) scheduleTargetSolve();
     });
     var linkVar = document.getElementById("logLinkVar");
     if (linkVar) linkVar.addEventListener("change", function () { _linkHover = null; renderLogLink(); });
@@ -7767,7 +7755,7 @@
     document.addEventListener("keydown", function (event) {
       var pop = document.getElementById("logTargetPop");
       if (!pop || pop.hidden || event.key !== "Escape") return;
-      hideTargetPop(true);
+      hideTargetPop();
     });
 
     window.switchTab = switchTab;
@@ -7817,17 +7805,29 @@
   </script>
   <div class="log-target-pop" id="logTargetPop" hidden>
     <div class="log-target-pop-backdrop" id="logTargetPopBackdrop"></div>
-    <div class="log-target-pop-card" role="dialog" aria-modal="true" aria-labelledby="logTargetPopTitle">
+    <div class="log-target-pop-card" role="dialog" aria-modal="true" aria-labelledby="logTargetPopHeading">
       <div class="log-target-pop-head">
         <div>
-          <p class="log-target-kicker">Find target</p>
-          <h3 id="logTargetPopTitle">Fitted-model scenario</h3>
+          <p class="log-target-kicker">Scenario</p>
+          <h3 id="logTargetPopHeading">Find target</h3>
         </div>
         <button type="button" class="log-target-pop-x" id="logTargetPopClose" aria-label="Close">×</button>
       </div>
+      <div class="log-target-pop-body">
+      <div class="log-find-target" id="logFindTarget">
+        <p class="log-find-note">One numeric predictor moves. Every other input stays at the current scenario profile. This is a fitted-model scenario, not a guarantee for an individual outcome.</p>
+        <div class="log-find-fields">
+          <label>Adjust predictor<select id="logTargetVar"></select></label>
+          <label>Target probability %<input id="logTargetPct" type="number" min="0.1" max="99.9" step="0.1" value="70"></label>
+          <span class="log-find-note">Reach at least this probability</span>
+        </div>
+      </div>
+      <p class="log-target-result-title" id="logTargetPopTitle"></p>
+      <p class="log-sentence" id="logTargetResult">Choose a predictor and a target between 0 and 100.</p>
       <p class="log-target-pop-lead" id="logTargetPopLead"></p>
       <div class="log-target-facts" id="logTargetPopFacts"></div>
       <p class="log-target-pop-note" id="logTargetPopNote"></p>
+      </div>
       <div class="log-target-pop-actions">
         <button type="button" class="opt-thr-btn" id="logTargetPopDismiss">Close</button>
         <button type="button" class="log-explain-change" id="logTargetPopApply" hidden>Apply to scenario</button>

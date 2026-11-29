@@ -109,11 +109,12 @@
     {
       id: "survey",
       label: "Survey analysis",
-      tagline: "See what separates groups and check multi-item scales.",
-      help: "Use Split Index to see which factors differentiate two respondent groups. Use scale reliability to assess consistency among items intended to measure the same construct. Split Index is a proprietary innovation.",
+      tagline: "Read open-ended comments, see what separates groups, and check multi-item scales.",
+      help: "Use Survey Text Explorer for one open-ended question. Use Split Index to see which factors differentiate two respondent groups. Use scale reliability to assess consistency among items intended to measure the same construct. Split Index is a proprietary innovation.",
       icon: "fa-list-check",
       accent: "survey",
       modules: [
+        { id: "survey-text", label: "Survey Text Explorer" },
         { id: "split-index", label: "Split Index", mark: true },
         { id: "reliability", label: "Scale Reliability" }
       ]

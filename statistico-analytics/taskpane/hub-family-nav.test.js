@@ -15,7 +15,7 @@ const ALL = [
   "calc-power", "calc-precision", "calc-distribution-hub", "calc-cpk",
   "calc-erlang", "calc-erlang-sim",
   "pareto2080", "process-settings", "gage-rr", "capability-range",
-  "split-index", "reliability",
+  "survey-text", "split-index", "reliability",
   "prepare-data", "multivariable", "publication-tables", "ezpaste-open",
   "meta-analysis"
 ];
@@ -52,7 +52,7 @@ describe("family home catalog", () => {
     expect(model.sections[2].families[0].moduleIds).toEqual([
       "pareto2080", "process-settings", "gage-rr", "capability-range"
     ]);
-    expect(model.sections[2].families[2].moduleIds).toEqual(["split-index", "reliability"]);
+    expect(model.sections[2].families[2].moduleIds).toEqual(["survey-text", "split-index", "reliability"]);
   });
 
   test("omits a family that has no displayable modules", () => {
@@ -101,6 +101,8 @@ describe("family home markup", () => {
     expect(html).not.toContain("Planning, quality");
     expect(html).toContain("Explore &amp; summarize");
     expect(html).toContain('onclick="launchHubFamilyModule(\'univariate\')"');
+    expect(html).toContain('onclick="launchHubFamilyModule(\'survey-text\')"');
+    expect(html).toContain(">Survey Text Explorer<");
     expect(html).toContain('onclick="launchHubFamilyModule(\'split-index\')"');
     expect(html).toContain(">Split Index<sup>TM</sup>");
     expect(html).toContain(">Pareto Analysis<sup>TM</sup>");

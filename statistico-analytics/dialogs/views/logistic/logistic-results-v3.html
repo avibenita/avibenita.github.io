@@ -25,6 +25,7 @@
   <script src="../shared-header.js?v=20261129power1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <script src="../shared-logistic-power.js?v=20261129power1"></script>
+  <script src="../shared-logistic-explore.js?v=20261129explore2"></script>
 
   <style>
     :root{
@@ -966,7 +967,52 @@
     }
     .cm-cell--tp, .cm-cell--tn, .cm-cell--fp, .cm-cell--fn {
       font-size: 1.35rem;
+      padding: 0;
     }
+    .cm-hit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+      min-height: 72px;
+      border: 2px solid transparent;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      padding: 10px 8px;
+    }
+    .cm-hit:focus-visible, .cm-hit[aria-pressed="true"] {
+      border-color: #7dd3fc;
+      outline: none;
+    }
+    .cm-count { font-size: 1.35rem; font-weight: 800; line-height: 1; }
+    .cm-name { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+    .roc-explore { display: block; }
+    .roc-explore.has-inspector {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+      gap: 12px;
+      align-items: start;
+    }
+    .cm-inspector { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); padding: 12px; min-width: 0; }
+    .cm-inspector h3 { margin: 0 0 8px; font-size: 16px; }
+    .cm-inspector-actions, .cm-case-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+    .cm-case-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+    .cm-case-list button { width: 100%; text-align: left; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+    .cm-case-list button[aria-pressed="true"], .cm-case-list button:focus-visible { border-color: #7dd3fc; outline: none; }
+    .log-mode-switch { display: flex; gap: 6px; margin: 0 0 10px; }
+    .log-mode-switch button { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .log-mode-switch button[aria-pressed="true"] { border-color: #7dd3fc; color: var(--text-primary); }
+    .log-find-target, .log-link-block { display: grid; gap: 8px; margin-top: 10px; }
+    .log-find-fields, .log-cost-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+    .log-find-fields label, .log-cost-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+    .log-find-fields input, .log-find-fields select, .log-cost-fields input, .log-link-block select { font: inherit; font-size: 15px; color: var(--text-primary); background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+    .log-link-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .log-link-charts canvas, #logCostChart, #diagCompareChart { width: 100%; height: 160px; display: block; }
+    .log-cost-note, .log-find-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
     .cm-matrix .cm-corner { background: transparent; border-color: transparent; }
     .cm-cell--tp { background: rgba(34,197,94,.18); font-weight: 800; }
     .cm-cell--tn { background: rgba(34,197,94,.1); font-weight: 700; }
@@ -1937,7 +1983,7 @@
     .log-star-note { margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
     tr.coef-row-contrib td { box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55); }
     @media (max-width: 1100px) {
-      .roc-layout, .prediction-layout { grid-template-columns: 1fr; }
+      .roc-layout, .prediction-layout, .roc-explore.has-inspector, .log-link-charts { grid-template-columns: 1fr; }
       .log-overview-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .log-fit-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
@@ -2147,6 +2193,7 @@
                   </div>
                   <div class="controls"><label for="thr">Threshold</label><input id="thr" type="range" min="0.05" max="0.95" step="0.01" value="0.50"><span id="thrVal">0.50</span></div>
                 </div>
+                <div class="roc-explore" id="rocExplore">
                 <div class="roc-layout">
                   <div class="panel">
                     <div class="panel-h">ROC curve</div>
@@ -2172,11 +2219,41 @@
                     </div>
                   </div>
                 </div>
+                <aside class="cm-inspector" id="cmInspector" hidden>
+                  <h3 id="cmInspectorTitle">Cases</h3>
+                  <p class="log-cost-note" id="cmInspectorNote"></p>
+                  <div class="cm-inspector-actions">
+                    <button type="button" class="opt-thr-btn" id="cmSortBtn">Probability high to low</button>
+                    <button type="button" class="opt-thr-btn" id="cmClearBtn">Clear selection</button>
+                  </div>
+                  <ul class="cm-case-list" id="cmCaseList"></ul>
+                  <div class="cm-inspector-actions" id="cmPageRow"></div>
+                  <div id="cmCaseDetail"></div>
+                </aside>
+                </div>
                 <details class="log-support">
                   <summary>Threshold trade-offs</summary>
                   <div class="log-table-scroll">
                     <table class="thr-effects-table"><thead><tr><th>Threshold</th><th>Sens</th><th>Spec</th></tr></thead><tbody id="thrEffectsBody"></tbody></table>
                   </div>
+                </details>
+                <details class="log-support" id="logDecisionCosts">
+                  <summary>Decision costs</summary>
+                  <p class="log-cost-note">Illustrative costs on the fitted sample. Changing a cost does not change probabilities, AUC, or the ROC curve. These ratios are not a recommended policy.</p>
+                  <div class="log-cost-fields">
+                    <label>Cost of a false positive<input id="logCostFp" type="number" min="0" step="1" value="1"></label>
+                    <label>Cost of a false negative<input id="logCostFn" type="number" min="0" step="1" value="1"></label>
+                    <label>False positive, 0–20<input id="logCostFpSlider" type="range" min="0" max="20" step="1" value="1"></label>
+                    <label>False negative, 0–20<input id="logCostFnSlider" type="range" min="0" max="20" step="1" value="1"></label>
+                  </div>
+                  <div class="cm-inspector-actions">
+                    <button type="button" class="opt-thr-btn" data-cost-preset="1,1">Equal costs</button>
+                    <button type="button" class="opt-thr-btn" data-cost-preset="1,5">Missed cases cost more</button>
+                    <button type="button" class="opt-thr-btn" data-cost-preset="5,1">False alarms cost more</button>
+                  </div>
+                  <p class="log-cost-note" id="logCostError" hidden></p>
+                  <p class="log-sentence" id="logCostSummary">On fitted sample.</p>
+                  <canvas id="logCostChart" width="640" height="160" aria-label="Sample cost across thresholds"></canvas>
                 </details>
               </section>
               <section class="subview" data-parent="predictive-performance" data-sub="calibration">
@@ -2241,6 +2318,20 @@
                 <div class="predictions-container">
                   <div class="prediction-header">
                     <div class="prediction-subtitle">Adjust variable values below to explore "what-if" scenarios</div>
+                  </div>
+                  <div class="log-mode-switch" role="group" aria-label="Scenario mode">
+                    <button type="button" id="logModeExplore" aria-pressed="true">Explore inputs</button>
+                    <button type="button" id="logModeTarget" aria-pressed="false">Find target</button>
+                  </div>
+                  <div class="log-find-target" id="logFindTarget" hidden>
+                    <p class="log-find-note">One numeric predictor moves. Every other input stays at the current scenario profile. This is a fitted-model scenario, not a guarantee for an individual outcome.</p>
+                    <div class="log-find-fields">
+                      <label>Adjust predictor<select id="logTargetVar"></select></label>
+                      <label>Target probability %<input id="logTargetPct" type="number" min="0.1" max="99.9" step="0.1" value="70"></label>
+                      <span class="log-find-note">Reach at least this probability</span>
+                    </div>
+                    <p class="log-sentence" id="logTargetResult">Choose a predictor and a target between 0 and 100.</p>
+                    <button type="button" class="opt-thr-btn" id="logTargetApply" disabled>Apply to scenario</button>
                   </div>
                   <div class="prediction-layout">
                     <div class="prediction-inputs">
@@ -2312,6 +2403,15 @@
                         <thead><tr><th>Variable</th><th>Value</th><th>Contribution</th></tr></thead>
                         <tbody id="logScenarioContribBody"><tr><td colspan="3" class="empty">Adjust inputs to see contributions.</td></tr></tbody>
                       </table>
+                      <div class="log-link-block" id="logLinkBlock">
+                        <p class="log-cost-note" id="logLinkConversion">Linear predictor, odds, and event probability use this scenario profile.</p>
+                        <label class="log-find-note">Predictor for the linked charts<select id="logLinkVar"></select></label>
+                        <div class="log-link-charts">
+                          <canvas id="logLinkEta" width="320" height="160" aria-label="Linear predictor versus the selected predictor"></canvas>
+                          <canvas id="logLinkProb" width="320" height="160" aria-label="Event probability versus the selected predictor"></canvas>
+                        </div>
+                        <p class="log-cost-note" id="logLinkReadout">Hover either chart to read the same predictor value. Click an allowed value to set the scenario input.</p>
+                      </div>
                     </div>
                   </details>
                   <details class="log-support">
@@ -2423,6 +2523,10 @@
                     <p class="log-chart-note" id="diagCookNote"></p>
                     <button type="button" id="diagCompareBtn" class="opt-thr-btn" disabled>Compare without this case</button>
                     <div id="diagCompareOut" class="log-chart-note"></div>
+                    <label class="log-find-note" id="diagCompareVarLabel" hidden>Predictor for the overlay<select id="diagCompareVar"></select></label>
+                    <canvas id="diagCompareChart" width="640" height="180" hidden></canvas>
+                    <p class="log-cost-note" id="diagCompareMeta"></p>
+                    <button type="button" class="opt-thr-btn" id="diagCompareClose" hidden>Close comparison</button>
                   </div>
                 </div>
                 <div class="panel" style="margin-top:12px;">
@@ -3125,6 +3229,17 @@
       return isFinite(p) && p <= 0.05;
     }
     var _perfCache = { optimalThreshold: 0.5, brier: NaN, calQuality: "Moderate", meanAbsCalErr: NaN };
+    var _cmCell = "";
+    var _cmCaseId = null;
+    var _cmSortDesc = true;
+    var _cmPage = 0;
+    var _cmMovedNote = "";
+    var _exploreRevision = "";
+    var _targetCandidate = null;
+    var _targetTimer = 0;
+    var _linkHover = null;
+    var _compareToken = 0;
+    var _compareBundle = null;
     var _rocChartInst = null;
     var _logIxChartInst = null;
     var logIxCompareToken = 0;
@@ -3194,6 +3309,7 @@
     }
 
     function confusionCounts(pairs, threshold) {
+      if (window.StatisticoLogisticExplore) return window.StatisticoLogisticExplore.confusionCounts(pairs, threshold);
       var tp = 0, fp = 0, tn = 0, fn = 0;
       pairs.forEach(function (d) {
         var pred = d.p >= threshold ? 1 : 0;
@@ -3413,9 +3529,15 @@
       return "<div class='cm-interpret'><div class='cm-interpret-title'>Interpretation</div><ul class='cm-interpret-list'>" + items + "</ul></div>";
     }
     function renderConfusionMatrixHtml(counts) {
+      function cell(kind, count, label) {
+        var on = _cmCell === kind;
+        return "<td class='cm-cell cm-cell--" + kind + (on ? " is-selected" : "") + "'>" +
+          "<button type='button' class='cm-hit' data-cm-cell='" + kind + "' aria-pressed='" + (on ? "true" : "false") + "'>" +
+          "<span class='cm-count'>" + count + "</span><span class='cm-name'>" + label + "</span></button></td>";
+      }
       return "<table class='cm-matrix'><thead><tr><th class='cm-corner'></th><th>Actual +</th><th>Actual −</th></tr></thead><tbody>" +
-        "<tr><td class='cm-row-label'>Predicted +</td><td class='cm-cell--tp'>" + counts.tp + "</td><td class='cm-cell--fp'>" + counts.fp + "</td></tr>" +
-        "<tr><td class='cm-row-label'>Predicted −</td><td class='cm-cell--fn'>" + counts.fn + "</td><td class='cm-cell--tn'>" + counts.tn + "</td></tr>" +
+        "<tr><td class='cm-row-label'>Predicted +</td>" + cell("tp", counts.tp, "True positive") + cell("fp", counts.fp, "False positive") + "</tr>" +
+        "<tr><td class='cm-row-label'>Predicted −</td>" + cell("fn", counts.fn, "False negative") + cell("tn", counts.tn, "True negative") + "</tr>" +
         "</tbody></table>";
     }
     function buildExplicitPerfInterpretation(sens, spec, aucInfo) {
@@ -3551,6 +3673,9 @@
 
       var cmEl = document.getElementById("cmMatrix");
       if (cmEl) cmEl.innerHTML = renderConfusionMatrixHtml(counts);
+      noteExploreRevision();
+      renderCmInspector();
+      renderDecisionCosts();
 
       renderPerfClassMetrics(counts, m);
       renderPerfThresholdSummary(defaultThr, _perfCache.optimalThreshold, m);
@@ -4685,23 +4810,7 @@
       if (btn) {
         btn.disabled = false;
         btn.onclick = function () {
-          var rowNumber = window.__logCookRow || ranked[0].row;
-          var out = document.getElementById("diagCompareOut");
-          if (!canRefitLogistic()) {
-            if (out) out.textContent = "Source data is not available, so the case cannot be left out. The original model is unchanged.";
-            return;
-          }
-          if (out) out.textContent = "Refitting without fitted row " + rowNumber + "…";
-          var spec = Object.assign({}, (state.dataContext && state.dataContext.modelSpec) || {});
-          spec.excludeFittedRow = rowNumber - 1;
-          refitLogistic(spec).then(function (bundle) {
-            var lines = (bundle.coefficients || []).slice(0, 8).map(function (c) {
-              return friendlyVarName(c.Variable) + " OR " + c.OR;
-            });
-            if (out) out.textContent = "Temporary fit without fitted row " + rowNumber + ". The original model is unchanged. " + lines.join("; ");
-          }).catch(function (err) {
-            if (out) out.textContent = "Comparison did not run: " + ((err && err.message) || "the refit failed") + ". The original model is unchanged.";
-          });
+          runCaseComparison(window.__logCookRow || ranked[0].row);
         };
       }
     }
@@ -4784,12 +4893,16 @@
 
       var predRows = state.predictions || [];
       document.getElementById("predBody").innerHTML = predRows.length
-        ? predRows.slice(0, 60).map((r) => "<tr><td>" + esc(r.Observed) + "</td><td>" + esc(r.Probability) + "</td><td>" + esc(r.PredictedClass) + "</td></tr>").join("")
+        ? predRows.slice(0, 60).map(function (r, i) {
+            var on = window.__logSelectedCaseId === i + 1;
+            return "<tr" + (on ? " class='coef-row-contrib'" : "") + "><td>" + esc(r.Observed) + "</td><td>" + esc(r.Probability) + "</td><td>" + esc(r.PredictedClass) + "</td></tr>";
+          }).join("")
         : "<tr><td colspan='3' class='empty'>No predictions</td></tr>";
       var predNote = document.getElementById("predSampleNote");
       if (predNote) {
         predNote.textContent = predRows.length
-          ? ("Showing 60 of " + predRows.length + " fitted cases. Classification, calibration, and the distribution counts use all " + predRows.length + " cases.")
+          ? ("Showing 60 of " + predRows.length + " fitted cases. Classification, calibration, and the distribution counts use all " + predRows.length + " cases." +
+            (window.__logSelectedCaseId ? " Selected case " + window.__logSelectedCaseId + (window.__logSelectedCaseId <= 60 ? " is highlighted in this preview." : " is outside this 60-row preview.") : ""))
           : "No fitted cases.";
       }
     }
@@ -5160,6 +5273,18 @@
         ctx.arc(mx, my, 5, 0, 2 * Math.PI);
         ctx.fill();
       }
+      var mark = window.__logTargetMark;
+      if (mark && mark.name === plotName && isFinite(mark.x)) {
+        var trial = Object.assign({}, base);
+        trial[plotName] = mark.x;
+        var marked = calculateLogisticScenario(trial);
+        if (marked && isFinite(marked.value)) {
+          ctx.fillStyle = "#fb7185";
+          ctx.beginPath();
+          ctx.arc(sx(Math.min(x1, Math.max(x0, mark.x))), sy(marked.value), 5, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
       ctx.fillStyle = ink;
       ctx.font = '13px "Segoe UI", sans-serif';
       ctx.textAlign = "left";
@@ -5206,6 +5331,9 @@
       }
       drawLogisticScenarioViz(prediction);
       renderLogComparePanel();
+      renderLogLink();
+      if (!document.getElementById("logFindTarget") || document.getElementById("logFindTarget").hidden) return;
+      scheduleTargetSolve();
     }
     function syncLogSliderFill(slider) {
       if (!slider) return;
@@ -5695,18 +5823,530 @@
     window.deleteLogisticScenario = deleteLogisticScenario;
     window.updateLogisticScenario = updateLogisticScenario;
 
+    function exploreApi() { return window.StatisticoLogisticExplore; }
+    function modelRevision() {
+      var bits = (state.coefficients || []).map(function (c) { return String(c.Variable) + "=" + c.Beta; });
+      return String((state.results || {}).observations || "") + "|" + (state.predictions || []).length + "|" + bits.join(",");
+    }
+    function noteExploreRevision() {
+      var rev = modelRevision();
+      if (_exploreRevision && rev !== _exploreRevision) {
+        _cmCaseId = null;
+        _cmMovedNote = "";
+        _targetCandidate = null;
+        _compareToken++;
+        _compareBundle = null;
+        var out = document.getElementById("diagCompareOut");
+        if (out) out.textContent = "";
+        var chart = document.getElementById("diagCompareChart");
+        if (chart) chart.hidden = true;
+      }
+      _exploreRevision = rev;
+    }
+    function encodeExploreY(raw, spec) {
+      var recode = spec && spec.yRecode;
+      if (recode && recode.level0 != null && recode.level1 != null) {
+        var s = String(raw).trim();
+        if (s === String(recode.level0)) return 0;
+        if (s === String(recode.level1)) return 1;
+        return NaN;
+      }
+      var yNum = Number(String(raw == null ? "" : raw).replace(",", "."));
+      return (yNum === 0 || yNum === 1) ? yNum : NaN;
+    }
+    function completeSourceIndexes() {
+      var ctx = state.dataContext;
+      if (!ctx || !Array.isArray(ctx.rows) || !Array.isArray(ctx.headers)) return [];
+      var spec = ctx.modelSpec || {};
+      var headers = ctx.headers;
+      var yIdx = headers.indexOf(spec.y);
+      var xn = (spec.xn || []).map(function (name) { return headers.indexOf(name); });
+      var xc = (spec.xc || []).map(function (name) { return headers.indexOf(name); });
+      var out = [];
+      ctx.rows.forEach(function (row, idx) {
+        if (yIdx < 0 || !(encodeExploreY(row[yIdx], spec) === 0 || encodeExploreY(row[yIdx], spec) === 1)) return;
+        if (xn.some(function (i) { return i < 0 || !isFinite(Number(row[i])); })) return;
+        if (xc.some(function (i) { return i < 0 || row[i] == null || String(row[i]) === ""; })) return;
+        out.push(idx);
+      });
+      return out;
+    }
+    function analysisCases() {
+      var sources = completeSourceIndexes();
+      var preds = state.predictions || [];
+      var mapped = sources.length === preds.length;
+      return preds.map(function (r, i) {
+        var raw = String(r.Probability == null ? "" : r.Probability);
+        var p = Number(raw);
+        if (raw.indexOf("%") >= 0) p = p / 100;
+        else if (p > 1 && p <= 100) p = p / 100;
+        var y = Number(r.Observed);
+        if (!isFinite(y) || !isFinite(p)) return null;
+        return { id: r.FittedRow || (i + 1), y: y >= 0.5 ? 1 : 0, p: Math.min(1, Math.max(0, p)), sourceIndex: mapped ? sources[i] : null };
+      }).filter(Boolean);
+    }
+    function casesInCell(kind) {
+      var thr = getClassificationThreshold();
+      var api = exploreApi();
+      return analysisCases().filter(function (c) { return api.cellOf(c.y, c.p, thr) === kind; });
+    }
+    function cmLabels() { return { tp: "True positives", fp: "False positives", tn: "True negatives", fn: "False negatives" }; }
+    function renderCmInspector() {
+      var box = document.getElementById("cmInspector");
+      var wrap = document.getElementById("rocExplore");
+      if (!box) return;
+      if (_cmCell && _cmCaseId != null && !casesInCell(_cmCell).some(function (c) { return c.id === _cmCaseId; })) {
+        _cmCaseId = null;
+        _cmMovedNote = "This case moved out of the selected category.";
+      }
+      if (!_cmCell) {
+        box.hidden = true;
+        if (wrap) wrap.classList.remove("has-inspector");
+        return;
+      }
+      box.hidden = false;
+      if (wrap) wrap.classList.add("has-inspector");
+      var rows = casesInCell(_cmCell);
+      rows.sort(function (a, b) { return _cmSortDesc ? b.p - a.p : a.p - b.p; });
+      var title = document.getElementById("cmInspectorTitle");
+      if (title) title.textContent = cmLabels()[_cmCell] + " · " + rows.length + (rows.length === 1 ? " case" : " cases");
+      var note = document.getElementById("cmInspectorNote");
+      if (note) {
+        if (!rows.length) note.textContent = (_cmMovedNote ? _cmMovedNote + " " : "") + "No cases at this threshold.";
+        else note.textContent = _cmMovedNote || "Sorted by predicted event probability. Selecting a case does not change the fitted model.";
+      }
+      var pageSize = 25;
+      var pages = Math.max(1, Math.ceil(rows.length / pageSize));
+      if (_cmPage >= pages) _cmPage = pages - 1;
+      if (_cmPage < 0) _cmPage = 0;
+      var slice = rows.slice(_cmPage * pageSize, _cmPage * pageSize + pageSize);
+      var list = document.getElementById("cmCaseList");
+      if (list) {
+        list.innerHTML = slice.map(function (c) {
+          var on = c.id === _cmCaseId;
+          return "<li><button type='button' data-cm-case='" + c.id + "' aria-pressed='" + (on ? "true" : "false") + "'>Case " + c.id +
+            " · observed " + c.y + " · probability " + c.p.toFixed(3) + " · class " + (c.p >= getClassificationThreshold() ? "1" : "0") + "</button></li>";
+        }).join("");
+      }
+      var pager = document.getElementById("cmPageRow");
+      if (pager) {
+        pager.innerHTML = pages > 1
+          ? "<button type='button' class='opt-thr-btn' id='cmPrev'>Previous</button><span class='log-cost-note'>Page " + (_cmPage + 1) + " of " + pages + "</span><button type='button' class='opt-thr-btn' id='cmNext'>Next</button>"
+          : "";
+      }
+      renderCmCaseDetail(rows);
+    }
+    function caseInputs(item) {
+      var ctx = state.dataContext;
+      if (!item || item.sourceIndex == null || !ctx) return null;
+      ensureLogScenarioProfile();
+      var row = ctx.rows[item.sourceIndex];
+      var headers = ctx.headers || [];
+      var inputs = {};
+      (logScenarioData.numericVars || []).forEach(function (name) {
+        inputs[name] = Number(row[headers.indexOf(name)]);
+      });
+      (logScenarioData.categoricalVars || []).forEach(function (name) {
+        inputs[name] = String(row[headers.indexOf(name)]);
+      });
+      return inputs;
+    }
+    function renderCmCaseDetail(rows) {
+      var host = document.getElementById("cmCaseDetail");
+      if (!host) return;
+      var item = rows.filter(function (c) { return c.id === _cmCaseId; })[0];
+      if (!item) { host.innerHTML = ""; return; }
+      var thr = getClassificationThreshold();
+      var cls = item.p >= thr ? "Event (1)" : "Non-event (0)";
+      var inputs = caseInputs(item);
+      var pred = inputs ? calculateLogisticScenario(inputs) : null;
+      var contrib = "";
+      if (pred) {
+        contrib = "<p class='log-cost-note'>Contributions are terms in the fitted equation, each predictor value times its coefficient. They are not causal effects.</p><table class='metric-table'><tbody>" +
+          pred.contributions.map(function (c) {
+            return "<tr><td>" + esc(c.name) + "</td><td>" + (typeof c.value === "number" ? c.value.toFixed(2) : esc(c.value)) + "</td><td>" + (c.contrib >= 0 ? "+" : "") + c.contrib.toFixed(3) + "</td></tr>";
+          }).join("") + "</tbody></table>";
+      }
+      host.innerHTML = "<h3>Case " + item.id + "</h3><p class='log-cost-note'>Observed " + item.y + " · predicted probability " + item.p.toFixed(3) +
+        " · threshold " + thr.toFixed(2) + " · " + cls + ".</p>" + contrib +
+        "<div class='cm-case-actions'><button type='button' class='opt-thr-btn' id='cmViewData'>View case data</button><button type='button' class='opt-thr-btn' id='cmOpenCases'>Open in Case Predictions</button></div>";
+    }
+    function selectCmCell(kind) {
+      _cmCell = kind;
+      _cmCaseId = null;
+      _cmMovedNote = "";
+      _cmPage = 0;
+      var cmEl = document.getElementById("cmMatrix");
+      if (cmEl) {
+        var pairs = predictionPairs();
+        cmEl.innerHTML = renderConfusionMatrixHtml(pairs.length ? confusionCounts(pairs, getClassificationThreshold()) : { tp: 0, fp: 0, tn: 0, fn: 0 });
+      }
+      renderCmInspector();
+    }
+    function logisticViewData() {
+      var ctx = state.dataContext;
+      if (!ctx || !Array.isArray(ctx.headers) || !Array.isArray(ctx.rows)) return null;
+      var spec = ctx.modelSpec || {};
+      var headers = ctx.headers;
+      var usedNames = [spec.y].concat(spec.xn || [], spec.xc || []).filter(function (name) { return headers.indexOf(name) >= 0; });
+      var idxs = usedNames.map(function (name) { return headers.indexOf(name); });
+      var roles = usedNames.map(function (name) { return name === spec.y ? "y" : ((spec.xn || []).indexOf(name) >= 0 ? "xn" : "xc"); });
+      var allRows = ctx.rows.map(function (row) { return idxs.map(function (i) { return row[i]; }); });
+      var sources = completeSourceIndexes();
+      var usedRows = sources.map(function (i) { return idxs.map(function (col) { return ctx.rows[i][col]; }); });
+      return {
+        headers: usedNames,
+        allRows: allRows,
+        usedRows: usedRows,
+        columnRoles: roles,
+        caseKeys: ctx.rows.map(function (_row, i) { return "src:" + i; }),
+        usedCaseKeys: sources.map(function (i) { return "src:" + i; }),
+        fullRange: ctx.address || "",
+        usedRange: ctx.address || "",
+        notice: "Used observations are the complete cases in the fitted model."
+      };
+    }
+    function openSelectedCaseData() {
+      var item = analysisCases().filter(function (c) { return c.id === _cmCaseId; })[0];
+      if (!item || item.sourceIndex == null || typeof StatisticoHeader === "undefined") return;
+      var key = "src:" + item.sourceIndex;
+      StatisticoHeader._caseTrace = {
+        selectedKey: function () { return key; },
+        selectedKeys: function () { return [key]; },
+        highlightLabel: function () { return "Fitted case " + item.id; },
+        onSelect: function () {}
+      };
+      if (!document.getElementById("hdpModal")) StatisticoHeader._toggleViewData();
+      else StatisticoHeader.syncCaseSelection();
+    }
+    function openSelectedCasePredictions() {
+      if (_cmCaseId == null) return;
+      window.__logSelectedCaseId = _cmCaseId;
+      switchTab("probabilities");
+      switchSub("probabilities", "case-predictions");
+      renderTables();
+    }
+    function renderDecisionCosts() {
+      var summary = document.getElementById("logCostSummary");
+      var error = document.getElementById("logCostError");
+      var canvas = document.getElementById("logCostChart");
+      if (!summary || !exploreApi()) return;
+      var cfp = Number((document.getElementById("logCostFp") || {}).value);
+      var cfn = Number((document.getElementById("logCostFn") || {}).value);
+      var cases = analysisCases();
+      var thr = getClassificationThreshold();
+      var counts = confusionCounts(cases, thr);
+      var cost = exploreApi().decisionCost(counts, cfp, cfn, cases.length);
+      if (error) { error.hidden = !!cost.ok; error.textContent = cost.ok ? "" : cost.reason; }
+      if (!cost.ok) {
+        summary.textContent = "On fitted sample. Cost is unavailable for this cost pair.";
+        if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      summary.textContent = "On fitted sample. Total cost " + cost.total.toFixed(2) + " · cost per case " + (isFinite(cost.perCase) ? cost.perCase.toFixed(2) : "unavailable") + " at threshold " + thr.toFixed(2) + ".";
+      if (!canvas) return;
+      var points = [];
+      for (var t = 0; t <= 1.0001; t += 0.01) {
+        var step = Math.round(t * 100) / 100;
+        var cc = confusionCounts(cases, step);
+        var one = exploreApi().decisionCost(cc, cfp, cfn, cases.length);
+        points.push({ t: step, cost: one.total });
+      }
+      drawExploreLine(canvas, points.map(function (p) { return p.t; }), points.map(function (p) { return p.cost; }), thr, "Threshold", "Cost");
+    }
+    function drawExploreLine(canvas, xs, ys, markX, xTitle, yTitle, ys2) {
+      var width = canvas.clientWidth || 320;
+      var height = 160;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      var ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      var finite = ys.concat(ys2 || []).filter(isFinite);
+      if (!finite.length) return;
+      var y0 = Math.min.apply(null, finite);
+      var y1 = Math.max.apply(null, finite);
+      if (y1 === y0) { y0 -= 1; y1 += 1; }
+      var x0 = Math.min.apply(null, xs);
+      var x1 = Math.max.apply(null, xs);
+      var padL = 36, padR = 8, padT = 16, padB = 22;
+      function sx(x) { return padL + (width - padL - padR) * ((x - x0) / (x1 - x0 || 1)); }
+      function sy(y) { return height - padB - (height - padT - padB) * ((y - y0) / (y1 - y0)); }
+      var ink = document.documentElement.getAttribute("data-theme") === "light" ? "#1f2937" : "#e2e8f0";
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ys.forEach(function (y, i) {
+        if (!isFinite(y)) return;
+        var px = sx(xs[i]), py = sy(y);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      if (ys2 && ys2.length) {
+        ctx.strokeStyle = "#fb7185";
+        ctx.beginPath();
+        ys2.forEach(function (y, i) {
+          if (!isFinite(y)) return;
+          var px = sx(xs[i]), py = sy(y);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      }
+      if (isFinite(markX)) {
+        ctx.strokeStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.moveTo(sx(markX), padT);
+        ctx.lineTo(sx(markX), height - padB);
+        ctx.stroke();
+      }
+      ctx.fillStyle = ink;
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillText(yTitle, padL, 12);
+      ctx.fillText(xTitle, padL, height - 6);
+    }
+    function numericIsInteger(name) {
+      var ctx = state.dataContext;
+      if (!ctx) return false;
+      var idx = (ctx.headers || []).indexOf(name);
+      if (idx < 0) return false;
+      var values = ctx.rows.map(function (row) { return Number(row[idx]); }).filter(isFinite);
+      return values.length > 0 && values.every(function (v) { return Math.abs(v - Math.round(v)) < 1e-8; });
+    }
+    function scheduleTargetSolve() {
+      window.clearTimeout(_targetTimer);
+      var apply = document.getElementById("logTargetApply");
+      if (apply) apply.disabled = true;
+      var host = document.getElementById("logTargetResult");
+      if (host) host.textContent = "Calculating…";
+      _targetTimer = window.setTimeout(solveTargetNow, 250);
+    }
+    function solveTargetNow() {
+      var host = document.getElementById("logTargetResult");
+      var apply = document.getElementById("logTargetApply");
+      var api = exploreApi();
+      _targetCandidate = null;
+      if (apply) apply.disabled = true;
+      if (!host || !api || !logScenarioData.initialized) return;
+      var name = (document.getElementById("logTargetVar") || {}).value;
+      var pct = Number((document.getElementById("logTargetPct") || {}).value);
+      var range = (logScenarioData.numericRanges || {})[name];
+      if (!name || !range) { host.textContent = "This model has no numeric predictor to adjust."; return; }
+      if (!(pct > 0 && pct < 100)) { host.textContent = "Target probability must be strictly between 0% and 100%."; return; }
+      function etaAt(x) {
+        var trial = Object.assign({}, logScenarioData.currentInputs || {});
+        trial[name] = x;
+        var pred = calculateLogisticScenario(trial);
+        return pred ? pred.eta : NaN;
+      }
+      var step = numericIsInteger(name) ? 1 : 0;
+      var solved = api.solveAffineTarget({ etaAt: etaAt, min: range.min, max: range.max, current: Number(logScenarioData.currentInputs[name]), targetP: pct / 100, step: step });
+      if (solved.status === "nonlinear") { host.textContent = name + " is not linear in the fitted equation once the other inputs are fixed, so this first release does not solve it."; return; }
+      if (solved.status === "already") { host.textContent = "Target already reached — no input change needed."; return; }
+      if (solved.status !== "ok") {
+        var maxP = isFinite(solved.maxP) ? (solved.maxP * 100).toFixed(1) + "%" : "unavailable";
+        host.textContent = "Target cannot be reached within this predictor’s allowed range. Maximum attainable probability: " + maxP + ".";
+        return;
+      }
+      var candidate = solved.x;
+      if (!step) {
+        var b = etaAt(range.max) - etaAt(range.min);
+        var factor = 100;
+        candidate = b >= 0 ? Math.ceil(solved.x * factor - 1e-8) / factor : Math.floor(solved.x * factor + 1e-8) / factor;
+        candidate = Math.min(range.max, Math.max(range.min, candidate));
+        var guard = 0;
+        while (guard++ < 500) {
+          var trial = Object.assign({}, logScenarioData.currentInputs || {});
+          trial[name] = candidate;
+          var pred = calculateLogisticScenario(trial);
+          if (pred && pred.value + 1e-8 >= pct / 100) break;
+          var next = b >= 0 ? Math.round((candidate + 0.01) * 100) / 100 : Math.round((candidate - 0.01) * 100) / 100;
+          if (next < range.min - 1e-9 || next > range.max + 1e-9) {
+            host.textContent = "Target cannot be reached within this predictor’s allowed range after the scenario input’s 0.01 precision. Maximum attainable probability: " + ((solved.maxP || pred.value) * 100).toFixed(1) + "%.";
+            return;
+          }
+          candidate = next;
+        }
+      }
+      var finalTrial = Object.assign({}, logScenarioData.currentInputs || {});
+      finalTrial[name] = candidate;
+      var finalPred = calculateLogisticScenario(finalTrial);
+      var currentPred = calculateLogisticScenario(logScenarioData.currentInputs || {});
+      if (!finalPred || finalPred.value + 1e-8 < pct / 100) {
+        host.textContent = "Target cannot be reached within this predictor’s allowed range.";
+        return;
+      }
+      _targetCandidate = { name: name, x: candidate, p: finalPred.value };
+      window.__logTargetMark = { name: name, x: candidate };
+      host.textContent = "Fitted-model scenario. " + name + " " + Number(currentPred && logScenarioData.currentInputs[name]).toFixed(2) + " → " + candidate.toFixed(2) +
+        ". Probability " + formatProbPct(currentPred.value) + " → " + formatProbPct(finalPred.value) +
+        " (" + ((finalPred.value - currentPred.value) >= 0 ? "+" : "") + ((finalPred.value - currentPred.value) * 100).toFixed(2) + " percentage points). Other inputs stay fixed.";
+      if (apply) apply.disabled = false;
+      drawLogisticScenarioViz(currentPred);
+    }
+    function fillTargetSelectors() {
+      ["logTargetVar", "logLinkVar"].forEach(function (id) {
+        var sel = document.getElementById(id);
+        if (!sel) return;
+        var names = logScenarioData.numericVars || [];
+        var current = sel.value;
+        sel.innerHTML = names.map(function (name) { return "<option value=\"" + esc(name) + "\">" + esc(friendlyVarName(name)) + "</option>"; }).join("");
+        if (current && names.indexOf(current) >= 0) sel.value = current;
+      });
+    }
+    function renderLogLink() {
+      var host = document.getElementById("logLinkConversion");
+      var api = exploreApi();
+      if (!host || !api || !logScenarioData.initialized) return;
+      fillTargetSelectors();
+      var pred = calculateLogisticScenario(logScenarioData.currentInputs || {});
+      if (!pred) return;
+      host.textContent = "Linear predictor η = " + pred.eta.toFixed(3) + " → odds " + api.oddsText(pred.eta) + " → event probability " + formatProbPct(pred.value) + ". This is the current scenario profile.";
+      var name = (document.getElementById("logLinkVar") || {}).value || (logScenarioData.numericVars || [])[0];
+      var range = name && (logScenarioData.numericRanges || {})[name];
+      if (!name || !range) return;
+      var xs = [], etas = [], ps = [];
+      for (var i = 0; i <= 40; i++) {
+        var x = range.min + (range.max - range.min) * i / 40;
+        var trial = Object.assign({}, logScenarioData.currentInputs || {});
+        trial[name] = x;
+        var one = calculateLogisticScenario(trial);
+        xs.push(x); etas.push(one.eta); ps.push(one.value);
+      }
+      var mark = Number((logScenarioData.currentInputs || {})[name]);
+      var hover = typeof _linkHover === "number" && isFinite(_linkHover) ? _linkHover : mark;
+      drawExploreLine(document.getElementById("logLinkEta"), xs, etas, hover, friendlyVarName(name), "η");
+      drawExploreLine(document.getElementById("logLinkProb"), xs, ps, hover, friendlyVarName(name), "Probability");
+      var read = document.getElementById("logLinkReadout");
+      if (read) {
+        var xShow = hover;
+        var trial2 = Object.assign({}, logScenarioData.currentInputs || {});
+        trial2[name] = xShow;
+        var shown = calculateLogisticScenario(trial2);
+        read.textContent = friendlyVarName(name) + " from " + range.min.toFixed(2) + " to " + range.max.toFixed(2) + ". Pointer x = " + xShow.toFixed(2) + ", η = " + shown.eta.toFixed(3) + ", probability " + formatProbPct(shown.value) + ". Hover does not change the scenario.";
+      }
+    }
+    function linkXFromEvent(event, canvas) {
+      var name = (document.getElementById("logLinkVar") || {}).value;
+      var range = (logScenarioData.numericRanges || {})[name];
+      if (!range) return NaN;
+      var rect = canvas.getBoundingClientRect();
+      var padL = 36, padR = 8;
+      var frac = (event.clientX - rect.left - padL) / Math.max(1, rect.width - padL - padR);
+      frac = Math.max(0, Math.min(1, frac));
+      return range.min + (range.max - range.min) * frac;
+    }
+    function scoreWithMap(betaMap, inputs) {
+      var saved = logScenarioData.betaMap;
+      logScenarioData.betaMap = betaMap;
+      var pred = calculateLogisticScenario(inputs);
+      logScenarioData.betaMap = saved;
+      return pred;
+    }
+    function renderCompareOverlay() {
+      var canvas = document.getElementById("diagCompareChart");
+      var meta = document.getElementById("diagCompareMeta");
+      if (!canvas || !_compareBundle) { if (canvas) canvas.hidden = true; return; }
+      ensureLogScenarioProfile();
+      var originalNames = (state.coefficients || []).map(function (c) { return String(c.Variable); }).sort().join("|");
+      var tempNames = (_compareBundle.coefficients || []).map(function (c) { return String(c.Variable); }).sort().join("|");
+      if (originalNames !== tempNames) {
+        canvas.hidden = true;
+        if (meta) meta.textContent = "The temporary fit does not estimate the same terms, so the probability overlay is unavailable. The original model is unchanged.";
+        return;
+      }
+      var name = (document.getElementById("diagCompareVar") || {}).value || (logScenarioData.numericVars || [])[0];
+      var range = name && logScenarioData.numericRanges[name];
+      if (!range) { canvas.hidden = true; return; }
+      var base = Object.assign({}, logScenarioData.currentInputs || {});
+      var tempMap = buildLogScenarioBetaMap(_compareBundle.coefficients);
+      var origMap = buildLogScenarioBetaMap(state.coefficients);
+      var xs = [], a = [], b = [];
+      for (var i = 0; i <= 40; i++) {
+        var x = range.min + (range.max - range.min) * i / 40;
+        var trial = Object.assign({}, base);
+        trial[name] = x;
+        xs.push(x);
+        a.push(scoreWithMap(origMap, trial).value);
+        b.push(scoreWithMap(tempMap, trial).value);
+      }
+      canvas.hidden = false;
+      drawExploreLine(canvas, xs, a, Number(base[name]), friendlyVarName(name), "Probability", b);
+      if (meta) meta.textContent = "Original fit is blue. Temporary fit is rose. Both curves use " + friendlyVarName(name) + " from " + range.min.toFixed(2) + " to " + range.max.toFixed(2) + ", with the other inputs fixed at the current scenario profile. This is a fitted-sample sensitivity comparison, not a validated result.";
+    }
+    function runCaseComparison(rowNumber) {
+      var out = document.getElementById("diagCompareOut");
+      var close = document.getElementById("diagCompareClose");
+      if (!canRefitLogistic()) {
+        if (out) out.textContent = "Source data is not available, so the case cannot be left out. The original model is unchanged.";
+        return;
+      }
+      var token = ++_compareToken;
+      var revision = modelRevision();
+      if (out) out.textContent = "Refitting without fitted row " + rowNumber + "…";
+      if (close) close.hidden = false;
+      var spec = Object.assign({}, (state.dataContext && state.dataContext.modelSpec) || {});
+      spec.excludeFittedRow = rowNumber - 1;
+      refitLogistic(spec).then(function (bundle) {
+        if (token !== _compareToken || revision !== modelRevision()) return;
+        _compareBundle = bundle;
+        var origN = (state.predictions || []).length;
+        var tempN = (bundle.results && bundle.results.observations) || "";
+        var lines = (bundle.coefficients || []).slice(0, 6).map(function (c) { return friendlyVarName(c.Variable) + " OR " + c.OR; });
+        var sel = document.getElementById("diagCompareVar");
+        var label = document.getElementById("diagCompareVarLabel");
+        if (sel) {
+          var names = logScenarioData.numericVars || [];
+          sel.innerHTML = names.map(function (name) { return "<option>" + esc(name) + "</option>"; }).join("");
+          if (label) label.hidden = !names.length;
+        }
+        var caseItem = analysisCases().filter(function (c) { return c.id === rowNumber; })[0];
+        var caseText = "";
+        var aucText = "";
+        if (caseItem) {
+          var inputs = caseInputs(caseItem) || Object.assign({}, logScenarioData.currentInputs || {});
+          var orig = scoreWithMap(buildLogScenarioBetaMap(state.coefficients), inputs);
+          var temp = scoreWithMap(buildLogScenarioBetaMap(bundle.coefficients), inputs);
+          if (orig && temp) caseText = " Case " + rowNumber + " was left out of training and can still be scored: original probability " + orig.value.toFixed(3) + ", temporary probability " + temp.value.toFixed(3) + ", difference " + (temp.value - orig.value).toFixed(3) + ".";
+        }
+        var sameTerms = (state.coefficients || []).map(function (c) { return c.Variable; }).sort().join("|") === (bundle.coefficients || []).map(function (c) { return c.Variable; }).sort().join("|");
+        if (sameTerms && exploreApi()) {
+          var scored = analysisCases().map(function (c) {
+            var inputs = caseInputs(c);
+            if (!inputs) return null;
+            return { y: c.y, orig: scoreWithMap(buildLogScenarioBetaMap(state.coefficients), inputs).value, temp: scoreWithMap(buildLogScenarioBetaMap(bundle.coefficients), inputs).value };
+          }).filter(Boolean);
+          if (scored.length) {
+            var maxAbs = scored.reduce(function (m, row) { return Math.max(m, Math.abs(row.temp - row.orig)); }, 0);
+            var aucO = exploreApi().mannWhitneyAuc(scored.map(function (row) { return { y: row.y, p: row.orig }; }));
+            var aucT = exploreApi().mannWhitneyAuc(scored.map(function (row) { return { y: row.y, p: row.temp }; }));
+            aucText = " On the original " + scored.length + " analyzed cases, original AUC " + (isFinite(aucO) ? aucO.toFixed(3) : "unavailable") + " and temporary AUC " + (isFinite(aucT) ? aucT.toFixed(3) : "unavailable") + ". Largest absolute probability change " + maxAbs.toFixed(3) + ".";
+          }
+        }
+        if (out) out.textContent = "Original fit, N = " + origN + ". Temporary fit without case " + rowNumber + ", N = " + tempN + ". The original model is unchanged. " + lines.join("; ") + "." + caseText + aucText;
+        renderCompareOverlay();
+      }).catch(function (err) {
+        if (token !== _compareToken) return;
+        _compareBundle = null;
+        var chart = document.getElementById("diagCompareChart");
+        if (chart) chart.hidden = true;
+        if (out) out.textContent = "Comparison did not run: " + ((err && err.message) || "the refit failed") + ". The original model is unchanged.";
+      });
+    }
+
     function renderThresholdMetrics(threshold) {
       var pairs = predictionPairs();
       if (!pairs.length) return;
       var counts = confusionCounts(pairs, threshold);
       var m = metricsFromCounts(counts, pairs.length);
-      document.getElementById("thrSens").textContent = isFinite(m.sensitivity) ? (m.sensitivity * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrSpec").textContent = isFinite(m.specificity) ? (m.specificity * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrFpr").textContent = isFinite(m.fpr) ? (m.fpr * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrFnr").textContent = isFinite(m.fnr) ? (m.fnr * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrPrec").textContent = isFinite(m.precision) ? (m.precision * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrAcc").textContent = isFinite(m.accuracy) ? (m.accuracy * 100).toFixed(1) + "%" : "-";
-      document.getElementById("thrF1").textContent = isFinite(m.f1) ? (m.f1 * 100).toFixed(1) + "%" : "-";
+      function rateText(v) { return isFinite(v) ? (v * 100).toFixed(1) + "%" : "unavailable"; }
+      document.getElementById("thrSens").textContent = rateText(m.sensitivity);
+      document.getElementById("thrSpec").textContent = rateText(m.specificity);
+      document.getElementById("thrFpr").textContent = rateText(m.fpr);
+      document.getElementById("thrFnr").textContent = rateText(m.fnr);
+      document.getElementById("thrPrec").textContent = rateText(m.precision);
+      document.getElementById("thrAcc").textContent = rateText(m.accuracy);
+      document.getElementById("thrF1").textContent = rateText(m.f1);
     }
     function renderRoc() {
       var pairs = predictionPairs();
@@ -6737,7 +7377,7 @@
       if (typeof StatisticoHeader !== "undefined") {
         StatisticoHeader.init("logistic-results", "", 0, "logistic");
         StatisticoHeader.registerActions({
-          getData: function() { return null; },
+          getData: function() { return logisticViewData(); },
           exportHtml: function() { sendToHost("exportLogisticHtml", {}); },
           moduleName: "Save logistic regression model"
         });
@@ -6792,6 +7432,111 @@
         }
       });
     });
+
+    function setScenarioNumeric(name, value) {
+      var slider = document.getElementById("log-input-" + name);
+      if (!slider) return;
+      var min = Number(slider.min);
+      var max = Number(slider.max);
+      var v = Math.min(max, Math.max(min, value));
+      slider.step = "any";
+      slider.value = String(v);
+      syncLogSliderFill(slider);
+      var display = document.getElementById("log-value-" + name);
+      if (display) display.value = Number(v).toFixed(2);
+      updateLogisticScenario();
+    }
+    document.addEventListener("click", function (event) {
+      var cell = event.target.closest && event.target.closest("[data-cm-cell]");
+      if (cell) { selectCmCell(cell.getAttribute("data-cm-cell")); return; }
+      var caseBtn = event.target.closest && event.target.closest("[data-cm-case]");
+      if (caseBtn) {
+        _cmCaseId = Number(caseBtn.getAttribute("data-cm-case"));
+        _cmMovedNote = "";
+        renderCmInspector();
+        return;
+      }
+      if (event.target.id === "cmClearBtn") { _cmCell = ""; _cmCaseId = null; _cmMovedNote = ""; renderPredictivePerformance(); return; }
+      if (event.target.id === "cmSortBtn") { _cmSortDesc = !_cmSortDesc; event.target.textContent = _cmSortDesc ? "Probability high to low" : "Probability low to high"; _cmPage = 0; renderCmInspector(); return; }
+      if (event.target.id === "cmPrev") { _cmPage--; renderCmInspector(); return; }
+      if (event.target.id === "cmNext") { _cmPage++; renderCmInspector(); return; }
+      if (event.target.id === "cmViewData") { openSelectedCaseData(); return; }
+      if (event.target.id === "cmOpenCases") { openSelectedCasePredictions(); return; }
+      if (event.target.id === "logModeExplore" || event.target.id === "logModeTarget") {
+        var find = event.target.id === "logModeTarget";
+        document.getElementById("logModeExplore").setAttribute("aria-pressed", find ? "false" : "true");
+        document.getElementById("logModeTarget").setAttribute("aria-pressed", find ? "true" : "false");
+        document.getElementById("logFindTarget").hidden = !find;
+        if (find) scheduleTargetSolve();
+        else window.__logTargetMark = null;
+        return;
+      }
+      if (event.target.id === "logTargetApply" && _targetCandidate) {
+        setScenarioNumeric(_targetCandidate.name, _targetCandidate.x);
+        return;
+      }
+      var preset = event.target.closest && event.target.closest("[data-cost-preset]");
+      if (preset) {
+        var parts = preset.getAttribute("data-cost-preset").split(",");
+        document.getElementById("logCostFp").value = parts[0];
+        document.getElementById("logCostFn").value = parts[1];
+        document.getElementById("logCostFpSlider").value = parts[0];
+        document.getElementById("logCostFnSlider").value = parts[1];
+        renderDecisionCosts();
+        return;
+      }
+      if (event.target.id === "diagCompareClose") {
+        _compareToken++;
+        _compareBundle = null;
+        var out = document.getElementById("diagCompareOut");
+        if (out) out.textContent = "";
+        var chart = document.getElementById("diagCompareChart");
+        if (chart) chart.hidden = true;
+        var meta = document.getElementById("diagCompareMeta");
+        if (meta) meta.textContent = "";
+        event.target.hidden = true;
+      }
+    });
+    ["logCostFp", "logCostFn"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", function () {
+        var slider = document.getElementById(id + "Slider");
+        if (slider && Number(el.value) >= 0 && Number(el.value) <= 20) slider.value = el.value;
+        renderDecisionCosts();
+      });
+    });
+    ["logCostFpSlider", "logCostFnSlider"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", function () {
+        document.getElementById(id.replace("Slider", "")).value = el.value;
+        renderDecisionCosts();
+      });
+    });
+    ["logTargetVar", "logTargetPct"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener("input", scheduleTargetSolve);
+      if (el) el.addEventListener("change", scheduleTargetSolve);
+    });
+    var linkVar = document.getElementById("logLinkVar");
+    if (linkVar) linkVar.addEventListener("change", function () { _linkHover = null; renderLogLink(); });
+    ["logLinkEta", "logLinkProb"].forEach(function (id) {
+      var canvas = document.getElementById(id);
+      if (!canvas) return;
+      canvas.addEventListener("mousemove", function (event) {
+        _linkHover = linkXFromEvent(event, canvas);
+        renderLogLink();
+      });
+      canvas.addEventListener("mouseleave", function () { _linkHover = null; renderLogLink(); });
+      canvas.addEventListener("click", function (event) {
+        var name = (document.getElementById("logLinkVar") || {}).value;
+        var x = linkXFromEvent(event, canvas);
+        if (name && isFinite(x)) setScenarioNumeric(name, x);
+      });
+    });
+    var compareVar = document.getElementById("diagCompareVar");
+    if (compareVar) compareVar.addEventListener("change", renderCompareOverlay);
 
     window.switchTab = switchTab;
     window.switchSub = switchSub;

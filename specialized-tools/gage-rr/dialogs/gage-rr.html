@@ -111,7 +111,11 @@
     }
   </style>
 </head>
-<body class="gage-config">
+<body>
+  <script>
+    if (/(?:^|[?&])results=1(?:&|$)/.test(window.location.search || '')) document.body.classList.remove('gage-config');
+    else document.body.classList.add('gage-config');
+  </script>
   <div class="sb-layout">
     <nav class="sb-nav" id="sidebarNav" aria-label="Gage R&amp;R"></nav>
     <div class="right-col">
@@ -208,8 +212,10 @@
   <script>
     (function () {
       var Engine = window.StatisticoGageRR;
-      var view = 'setup';
+      var resultsMode = /(?:^|[?&])results=1(?:&|$)/.test(window.location.search || '');
+      var view = resultsMode ? 'overview' : 'setup';
       var table = null;
+      var tableSource = '';
       var last = null;
       var hasRun = false;
       var selection = null;
@@ -243,6 +249,37 @@
       function post(action) {
         if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
           Office.context.ui.messageParent(JSON.stringify({ action: action }));
+        }
+      }
+      function studyPayload() {
+        return {
+          table: table ? {
+            headers: (table.headers || []).slice(),
+            rows: (table.rows || []).map(function (row) { return Array.isArray(row) ? row.slice() : row; }),
+            address: table.address || ''
+          } : null,
+          mapping: { part: mapping.part, operator: mapping.operator, measurement: mapping.measurement },
+          spec: { lsl: spec.lsl, usl: spec.usl },
+          source: tableSource || 'worksheet'
+        };
+      }
+      function postStudy(action) {
+        if (!window.Office || !Office.context || !Office.context.ui || !Office.context.ui.messageParent) return false;
+        Office.context.ui.messageParent(JSON.stringify({ action: action, payload: studyPayload() }));
+        return true;
+      }
+      function applySaved(saved) {
+        if (!saved) return;
+        if (saved.mapping) {
+          if (saved.mapping.part) el('map-part').value = saved.mapping.part;
+          if (saved.mapping.operator) el('map-operator').value = saved.mapping.operator;
+          if (saved.mapping.measurement) el('map-measure').value = saved.mapping.measurement;
+          readMap();
+        }
+        if (saved.spec) {
+          spec.lsl = saved.spec.lsl == null ? '' : String(saved.spec.lsl);
+          spec.usl = saved.spec.usl == null ? '' : String(saved.spec.usl);
+          writeSpec('setup');
         }
       }
       function download(filename, mime, text) {
@@ -284,8 +321,14 @@
         if (typeof StatisticoHeader._syncViewGuide === 'function') StatisticoHeader._syncViewGuide();
       }
       function showView(next) {
+        if (resultsMode && next === 'setup') {
+          readMap();
+          readSpec('setup');
+          postStudy('editInput');
+          return;
+        }
         view = next;
-        document.body.classList.toggle('gage-config', view === 'setup');
+        document.body.classList.toggle('gage-config', !resultsMode && view === 'setup');
         if (view === 'setup' && window.CfgTheme) CfgTheme.apply(CfgTheme.get());
         else if (window.StatisticoHeader && typeof StatisticoHeader.applyTheme === 'function') {
           StatisticoHeader.applyTheme(StatisticoHeader.resolveTheme(), { savePreference: false, preference: StatisticoHeader.getThemePreference() });
@@ -364,8 +407,9 @@
         if (!el('map-operator').value) el('map-operator').value = pick('Operator');
         if (!el('map-measure').value) el('map-measure').value = pick('Measurement');
       }
-      function loadTable(next, source) {
+      function loadTable(next, source, options) {
         table = next;
+        tableSource = source || 'worksheet';
         invalidate();
         fillSelects();
         guessMap();
@@ -386,7 +430,7 @@
           writeSpec('setup');
         }
         paintSetup();
-        showView('setup');
+        if (!(options && options.keepView)) showView('setup');
       }
       function currentSpec() {
         return { lsl: spec.lsl, usl: spec.usl };
@@ -479,6 +523,7 @@
           return;
         }
         syncExport();
+        if (postStudy('gageModel')) return;
         showView('overview');
       }
       function componentRows(role) {
@@ -748,13 +793,29 @@
       function onParentMessage(arg) {
         var msg;
         try { msg = JSON.parse(arg.message || '{}'); } catch (e) { return; }
+        if (msg.type === 'GAGE_RR_RESULT') {
+          var study = msg.payload || {};
+          if (!study.table || !study.table.headers || !study.table.headers.length) return;
+          loadTable(study.table, study.source || 'worksheet', { keepView: true });
+          applySaved(study);
+          readMap();
+          readSpec('setup');
+          selection = null;
+          last = Engine.analyze(table, mapping, currentSpec());
+          hasRun = !!(last && last.ok);
+          syncExport();
+          showView(hasRun ? 'overview' : 'setup');
+          return;
+        }
         if (msg.type === 'GAGE_RR_DATA') {
           var payload = msg.payload || {};
           if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
             el('data-note').textContent = 'No worksheet range is loaded. Change the range, or use the demo data.';
             return;
           }
-          loadTable({ headers: payload.headers, rows: payload.rows || [], address: payload.address || '' }, 'worksheet');
+          loadTable({ headers: payload.headers, rows: payload.rows || [], address: payload.address || '' }, payload.source === 'demo' ? 'demo' : 'worksheet');
+          applySaved(payload);
+          paintSetup();
           return;
         }
         if (msg.type === 'GAGE_RR_ERROR') {
@@ -763,13 +824,21 @@
         }
       }
       function boot() {
-        window.__gageView = 'setup';
+        window.__gageView = resultsMode ? 'overview' : 'setup';
         window.__gageFitted = false;
         if (window.StatisticoHeader && typeof StatisticoHeader.init === 'function') {
-          StatisticoHeader.init('gage-setup', 'Measurement', 0, 'gage-rr');
+          StatisticoHeader.init(resultsMode ? 'gage-overview' : 'gage-setup', 'Measurement', 0, 'gage-rr');
           StatisticoHeader.initSidebarPage();
         }
         syncExport();
+        if (resultsMode) {
+          showView('overview');
+          if (window.Office && Office.context && Office.context.ui) {
+            Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);
+            post('ready');
+          }
+          return;
+        }
         showView('setup');
         if (/(?:^|[?&])demo=1(?:&|$)/.test(window.location.search || '') || typeof Office === 'undefined' || !Office.context || !Office.context.ui) {
           loadTable(Engine.demoTable(), 'demo');

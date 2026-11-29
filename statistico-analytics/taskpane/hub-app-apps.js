@@ -4286,7 +4286,8 @@ function dismissAllHubDialogs() {
     hubParetoResultsDialog,
     hubBuilderDialog,
     hubPublicationTablesResultsDialog,
-    hubCapabilityDialog
+    hubCapabilityDialog,
+    hubGageDialog
   ].forEach(function (dlg) {
     if (dlg) {
       hadOpen = true;
@@ -4309,6 +4310,8 @@ function dismissAllHubDialogs() {
   hubBuilderDialog = null;
   hubPublicationTablesResultsDialog = null;
   hubCapabilityDialog = null;
+  hubGageDialog = null;
+  hubGageModel = null;
   if (window.HubResultsBridge) HubResultsBridge.dismissAll();
   if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
   return hadOpen;
@@ -4491,6 +4494,9 @@ function openProcessSettingsFromHub() {
 }
 
 var hubGageDialog = null;
+var hubGageModel = null;
+var hubGageKind = "input";
+var hubGageHandoff = false;
 
 function gagePayload(gr) {
   var values = gr && gr.values;
@@ -4508,23 +4514,41 @@ function gagePayload(gr) {
 function sendGagePayload(dlg) {
   if (!dlg) return;
   try {
-    dlg.messageChild(JSON.stringify({
-      type: "GAGE_RR_DATA",
-      payload: gagePayload(getGlobalRangePayload())
-    }));
+    if (hubGageKind === "results" && hubGageModel) {
+      dlg.messageChild(JSON.stringify({ type: "GAGE_RR_RESULT", payload: hubGageModel }));
+      return;
+    }
+    var payload = gagePayload(getGlobalRangePayload());
+    if (hubGageModel && hubGageModel.source === "demo" && hubGageModel.table) {
+      payload = {
+        headers: hubGageModel.table.headers || [],
+        rows: hubGageModel.table.rows || [],
+        address: hubGageModel.table.address || "",
+        source: "demo"
+      };
+    }
+    if (hubGageModel) {
+      payload.mapping = hubGageModel.mapping;
+      payload.spec = hubGageModel.spec;
+    }
+    dlg.messageChild(JSON.stringify({ type: "GAGE_RR_DATA", payload: payload }));
   } catch (e) {}
 }
 
-function openGageRrFromHub() {
-  var rangeReady = armModuleInputRange();
-  var base = getDialogsBaseUrl() + "gage-rr/gage-rr.html?v=" + Date.now();
+function openGageRrDialog(kind) {
+  hubGageKind = kind || "input";
+  var rangeReady = hubGageKind === "input" && !(hubGageModel && hubGageModel.source === "demo" && hubGageModel.table)
+    ? armModuleInputRange()
+    : Promise.resolve();
+  var base = getDialogsBaseUrl() + "gage-rr/gage-rr.html?v=" + Date.now() + (hubGageKind === "results" ? "&results=1" : "");
+  var size = hubGageKind === "results" ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER;
   setSelectedModuleCard("gage-rr", true);
   if (!Office || !Office.context || !Office.context.ui || typeof Office.context.ui.displayDialogAsync !== "function") {
-    window.open(base + "&demo=1", "_blank");
+    if (hubGageKind === "input") window.open(base + "&demo=1", "_blank");
     setSelectedModuleCard("gage-rr", false);
     return true;
   }
-  Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.REGRESSION_BUILDER, function (res) {
+  Office.context.ui.displayDialogAsync(base, size, function (res) {
     if (res.status === Office.AsyncResultStatus.Failed) {
       setSelectedModuleCard("gage-rr", false);
       var err = res.error || {};
@@ -4549,6 +4573,7 @@ function openGageRrFromHub() {
         return;
       }
       if (msg.action === "refreshData") {
+        if (hubGageModel && hubGageModel.source === "demo") hubGageModel.source = "worksheet";
         var refresh = window.hubRefreshGlobalRange;
         Promise.resolve(typeof refresh === "function" ? refresh() : null).then(function () {
           sendGagePayload(dlg);
@@ -4557,22 +4582,47 @@ function openGageRrFromHub() {
         });
         return;
       }
-      if (handleInputRangeMessage(msg, dlg, null, "GAGE_RR_ERROR", function () { openGageRrFromHub(); })) return;
+      if (typeof inputRangeAction === "function" && inputRangeAction(msg) && inputRangeAction(msg).mode !== "list") {
+        hubGageHandoff = true;
+        hubGageModel = null;
+      }
+      if (handleInputRangeMessage(msg, dlg, null, "GAGE_RR_ERROR", function () { openGageRrDialog("input"); })) return;
+      if (msg.action === "gageModel" || msg.action === "editInput") {
+        if (msg.payload) hubGageModel = msg.payload;
+        hubGageHandoff = true;
+        try { dlg.close(); } catch (e) {}
+        dlg = null;
+        hubGageDialog = null;
+        var nextKind = msg.action === "gageModel" ? "results" : "input";
+        setTimeout(function () { openGageRrDialog(nextKind); }, 450);
+        return;
+      }
       if (msg.action === "close") {
         try { dlg.close(); } catch (e) {}
         dlg = null;
         hubGageDialog = null;
+        hubGageModel = null;
         setSelectedModuleCard("gage-rr", false);
       }
     });
     dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
       dlg = null;
       hubGageDialog = null;
+      if (hubGageHandoff) {
+        hubGageHandoff = false;
+        return;
+      }
+      hubGageModel = null;
       setSelectedModuleCard("gage-rr", false);
       if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
     });
   });
   return true;
+}
+
+function openGageRrFromHub() {
+  hubGageModel = null;
+  return openGageRrDialog("input");
 }
 
 var hubCapabilityDialog = null;

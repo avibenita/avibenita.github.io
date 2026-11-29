@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Check &amp; Prepare Data</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20261129prep2"/>
+  <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261129prep2"></script>
+  <script src="prepare-demo.js?v=20261129prep2"></script>
+  <style>
+    :root { --prep-acc: #14b8a6; }
+    [data-theme="light"] { --prep-acc: #0f766e; }
+    .prep-in { display:flex; flex-direction:column; gap:8px; padding:10px 12px 8px; flex:1; min-height:0; overflow:auto; }
+    .prep-lead { margin:0; font-size:12.5px; line-height:1.45; color:var(--cfg-text2); }
+    .prep-dims { font-size:12px; color:var(--cfg-text3); }
+    .prep-vars { border:1px solid var(--cfg-border); border-radius:8px; background:var(--cfg-surface); overflow:auto; min-height:120px; }
+    .prep-var { display:flex; gap:8px; align-items:center; padding:6px 8px; border-bottom:1px solid var(--cfg-border); font-size:12px; cursor:pointer; }
+    .prep-var:last-child { border-bottom:none; }
+    .prep-var.on { background:rgba(20,184,166,.1); }
+    .prep-var input { margin:0; }
+    .prep-actions { display:flex; gap:8px; }
+    .prep-actions button { background:none; border:none; color:var(--prep-acc); font-size:11px; font-weight:700; cursor:pointer; padding:0; }
+    .prep-status { font-size:12px; color:var(--cfg-text3); min-height:1.2em; }
+    .prep-status.demo { color:var(--prep-acc); font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell">
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-broom"></i></div>
+      <span class="cfg-header-title">Check &amp; Prepare Data</span>
+      <span class="cfg-meta-badge" id="metaBadge">Input</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch to light mode" type="button">
+        <span class="cfg-toggle-icon">&#x1F319;</span>
+        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+        <span class="cfg-toggle-label">Dark</span>
+      </button>
+    </header>
+    <div id="loadingSpinner" class="cfg-spinner" style="display:none;"></div>
+    <div class="prep-in" id="mainContent">
+      <p class="prep-lead">Choose the worksheet range and the columns that enter the check. Continue opens the results, where you scan, reshape, and build the recipe. The original worksheet stays unchanged.</p>
+      <div class="prep-dims"><strong id="tbRange">Loading range…</strong> <span id="prepDims">0 rows</span></div>
+      <div class="prep-actions">
+        <button type="button" id="btnAll">Select all</button>
+        <button type="button" id="btnNone">Clear</button>
+      </div>
+      <div class="prep-vars" id="varList"></div>
+      <div class="prep-status" id="prepStatus"></div>
+    </div>
+    <footer class="cfg-footer">
+      <button type="button" class="cfg-btn cancel" id="btnClose">Cancel</button>
+      <button type="button" class="cfg-btn" id="btnDemo">Load demo data</button>
+      <button type="button" class="cfg-btn run" id="btnContinue" disabled>Continue</button>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var headers = [];
+      var rows = [];
+      var address = '';
+      var included = {};
+      var usingDemo = false;
+
+      function qs(id) { return document.getElementById(id); }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch];
+        });
+      }
+      function send(action, payload) {
+        var msg = JSON.stringify({ action: action, payload: payload || {} });
+        try {
+          if (typeof Office !== 'undefined' && Office.context && Office.context.ui && Office.context.ui.messageParent) {
+            Office.context.ui.messageParent(msg);
+          }
+        } catch (e) {}
+      }
+      function names() {
+        return headers.map(function (h, i) {
+          var name = h == null ? '' : String(h).trim();
+          return name || ('Column ' + (i + 1));
+        });
+      }
+      function render() {
+        var list = names();
+        qs('varList').innerHTML = list.map(function (name) {
+          var on = included[name] !== false;
+          return '<label class="prep-var' + (on ? ' on' : '') + '"><input type="checkbox" data-var="' + esc(name) + '"' + (on ? ' checked' : '') + '/>' + esc(name) + '</label>';
+        }).join('') || '<div class="prep-var">No columns yet. Change the range, or load the demo data.</div>';
+        var n = list.filter(function (name) { return included[name] !== false; }).length;
+        qs('prepDims').textContent = rows.length + ' rows · ' + list.length + ' columns · ' + n + ' included';
+        qs('metaBadge').textContent = rows.length ? (rows.length + ' × ' + list.length) : 'Input';
+        qs('tbRange').textContent = address || 'No range yet';
+        qs('prepStatus').textContent = usingDemo ? 'Demo data · Orders' : '';
+        qs('prepStatus').className = 'prep-status' + (usingDemo ? ' demo' : '');
+        qs('btnContinue').disabled = !(rows.length && n);
+      }
+      function setTable(nextHeaders, nextRows, nextAddress, demo) {
+        headers = nextHeaders || [];
+        rows = nextRows || [];
+        address = nextAddress || '';
+        usingDemo = !!demo;
+        included = {};
+        names().forEach(function (name) { included[name] = true; });
+        render();
+      }
+      function applyPayload(p) {
+        p = p || {};
+        if (usingDemo && p.address && String(p.address).indexOf('Demo data') !== 0 && !p.force) return;
+        setTable(p.headers || [], p.rows || [], p.address || '', false);
+      }
+      function chosen() {
+        return names().filter(function (name) { return included[name] !== false; });
+      }
+      function continueOn() {
+        var keep = {};
+        chosen().forEach(function (name) { keep[name] = true; });
+        var list = names();
+        var idx = [];
+        list.forEach(function (name, i) { if (keep[name]) idx.push(i); });
+        send('continue', {
+          headers: idx.map(function (i) { return list[i]; }),
+          rows: rows.map(function (row) { return idx.map(function (i) { return row ? row[i] : ''; }); }),
+          address: address,
+          demo: usingDemo
+        });
+      }
+
+      qs('varList').addEventListener('change', function (e) {
+        var box = e.target.closest('input[data-var]');
+        if (!box) return;
+        included[box.getAttribute('data-var')] = box.checked;
+        render();
+      });
+      qs('btnAll').addEventListener('click', function () {
+        names().forEach(function (name) { included[name] = true; });
+        render();
+      });
+      qs('btnNone').addEventListener('click', function () {
+        names().forEach(function (name) { included[name] = false; });
+        render();
+      });
+      qs('btnDemo').addEventListener('click', function () {
+        var demo = window.StatisticoPrepareDemo && StatisticoPrepareDemo.table();
+        if (!demo) return;
+        setTable(demo.headers, demo.rows, demo.address, true);
+      });
+      qs('btnContinue').addEventListener('click', continueOn);
+      qs('btnClose').addEventListener('click', function () { send('close'); });
+
+      if (/[?&]demo=1(?:&|$)/.test(location.search)) {
+        var demo = window.StatisticoPrepareDemo && StatisticoPrepareDemo.table();
+        if (demo) setTable(demo.headers, demo.rows, demo.address, true);
+      }
+
+      if (typeof Office !== 'undefined' && Office.onReady) {
+        Office.onReady(function () {
+          try {
+            Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+              try {
+                var msg = JSON.parse(arg.message || '{}');
+                if (msg.type === 'PREPARE_INPUT_DATA') applyPayload(msg.payload || msg);
+              } catch (e) {}
+            });
+          } catch (e2) {}
+          send('ready');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -37,17 +37,28 @@ function listWorksheetNames() {
   }).catch(function () { return []; });
 }
 
+var prepareSourceOverride = null;
+
+function sourceFromRange(range) {
+  return {
+    headers: range ? (range.values[0] || []) : [],
+    rows: range ? range.values.slice(1) : [],
+    address: range ? (range.address || '') : '',
+    worksheetName: range && range.address ? String(range.address).split('!')[0].replace(/'/g, '') : ''
+  };
+}
+
 function buildPreparePayload(extra) {
-  var range = getPrepareRangeValues();
+  var source = prepareSourceOverride || sourceFromRange(getPrepareRangeValues());
   var recipe = window.StatisticoPrepareIntent ? StatisticoPrepareIntent.getRecipe() : { steps: [] };
   var intent = extra && extra.keepIntent
     ? (window.StatisticoPrepareIntent && StatisticoPrepareIntent.peek())
     : (window.StatisticoPrepareIntent && StatisticoPrepareIntent.consume());
   return {
-    headers: range ? (range.values[0] || []) : [],
-    rows: range ? range.values.slice(1) : [],
-    address: range ? range.address : '',
-    worksheetName: range && range.address ? String(range.address).split('!')[0].replace(/'/g, '') : '',
+    headers: source.headers || [],
+    rows: source.rows || [],
+    address: source.address || '',
+    worksheetName: source.worksheetName || '',
     recipe: recipe,
     intent: intent || null
   };
@@ -65,20 +76,26 @@ function sendPrepareDialogData(dialog, type, extra) {
 }
 
 var prepareDialog = null;
+var prepareHandoff = false;
 
-function openPrepareBuilder(kind) {
-  var startTab = kind === 'dataset' ? 'configure' : 'check';
+function prepareDialogSize(kind) {
+  var base = (typeof DIALOG_SIZES !== 'undefined' && (kind === 'results' ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER))
+    ? (kind === 'results' ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER)
+    : { height: 74, width: 38, displayInIframe: false };
+  return { height: base.height || 74, width: kind === 'results' ? (base.width || 80) : 38, displayInIframe: base.displayInIframe === true };
+}
+
+function isPrepareRangeAction(msg) {
+  if (!msg) return false;
+  return msg.action === 'useUsed' || msg.action === 'pickRange' || msg.action === 'useSelection' ||
+    msg.action === 'useNamed' || msg.action === 'setInputRange' || msg.action === 'listNamedRanges';
+}
+
+function openPrepareDialog(path, sizeKind, onOpened) {
   var moduleId = 'prepare-data';
-  var path = 'prepare/prepare-dataset-n.html';
-  var dataType = 'PREPARE_DATASET_DATA';
-  if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', true);
+  if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard(moduleId, true);
   var url = getPrepareDialogsBaseUrl() + path + '?v=' + Date.now();
-  var opts = (typeof DIALOG_SIZES !== 'undefined' && DIALOG_SIZES.REGRESSION_BUILDER)
-    ? DIALOG_SIZES.REGRESSION_BUILDER
-    : { height: 74, width: 30, displayInIframe: false };
-  opts = { height: opts.height || 74, width: 38, displayInIframe: opts.displayInIframe === true };
-
-  Office.context.ui.displayDialogAsync(url, opts, function (result) {
+  Office.context.ui.displayDialogAsync(url, prepareDialogSize(sizeKind), function (result) {
     if (result.status === Office.AsyncResultStatus.Failed) {
       if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard(moduleId, false);
       try {
@@ -87,9 +104,64 @@ function openPrepareBuilder(kind) {
       return;
     }
     prepareDialog = result.value;
-    var dlg = prepareDialog;
-    if (window.HubResultsBridge) HubResultsBridge.registerDialog(dlg);
-    var send = function () { sendPrepareDialogData(dlg, dataType, { keepIntent: false, startTab: startTab }); };
+    if (window.HubResultsBridge) HubResultsBridge.registerDialog(prepareDialog);
+    onOpened(prepareDialog);
+  });
+  return true;
+}
+
+function openPrepareInput() {
+  prepareSourceOverride = null;
+  return openPrepareDialog('prepare/prepare-input.html', 'input', function (dlg) {
+    var send = function () { sendPrepareDialogData(dlg, 'PREPARE_INPUT_DATA', { keepIntent: true, startTab: 'check' }); };
+    setTimeout(send, 550);
+    dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+      var msg = {};
+      try { msg = JSON.parse(arg.message || '{}'); } catch (e) { return; }
+      if (isPrepareRangeAction(msg) && typeof handleInputRangeMessage === 'function') {
+        prepareHandoff = true;
+        if (handleInputRangeMessage(msg, dlg, null, '', function () { openPrepareInput(); })) return;
+        prepareHandoff = false;
+      }
+      if (msg.action === 'ready' || msg.action === 'requestData') {
+        send();
+        return;
+      }
+      if (msg.action === 'continue') {
+        var payload = msg.payload || {};
+        prepareSourceOverride = {
+          headers: payload.headers || [],
+          rows: payload.rows || [],
+          address: payload.address || '',
+          worksheetName: ''
+        };
+        prepareHandoff = true;
+        try { dlg.close(); } catch (e2) {}
+        prepareDialog = null;
+        setTimeout(function () { openPrepareResults(); }, 220);
+        return;
+      }
+      if (msg.action === 'close' || msg.action === 'cancel') {
+        try { dlg.close(); } catch (e3) {}
+        prepareDialog = null;
+        if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', false);
+      }
+    });
+    dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+      prepareDialog = null;
+      if (prepareHandoff) {
+        prepareHandoff = false;
+        return;
+      }
+      if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', false);
+      if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
+    });
+  });
+}
+
+function openPrepareResults() {
+  return openPrepareDialog('prepare/prepare-dataset-n.html', 'results', function (dlg) {
+    var send = function () { sendPrepareDialogData(dlg, 'PREPARE_DATASET_DATA', { keepIntent: false, startTab: 'check' }); };
     setTimeout(send, 550);
     dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
       var msg = {};
@@ -110,7 +182,7 @@ function openPrepareBuilder(kind) {
         }
         try { dlg.close(); } catch (e) {}
         prepareDialog = null;
-        setTimeout(function () { openPrepareBuilder('dataset'); }, 220);
+        setTimeout(function () { openPrepareResults(); }, 220);
         return;
       }
       if (msg.action === 'createPreparedSheet') {
@@ -118,7 +190,7 @@ function openPrepareBuilder(kind) {
         try { dlg.close(); } catch (e2) {}
         prepareDialog = null;
         writePreparedWorksheet(payload).then(function (res) {
-          if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard(moduleId, false);
+          if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', false);
           if (!res.ok) {
             try { window.alert(res.error || 'Could not create the prepared worksheet.'); } catch (e3) {}
             return;
@@ -137,12 +209,12 @@ function openPrepareBuilder(kind) {
       if (msg.action === 'close' || msg.action === 'cancel') {
         try { dlg.close(); } catch (e5) {}
         prepareDialog = null;
-        if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard(moduleId, false);
+        if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', false);
       }
     });
     dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
       prepareDialog = null;
-      if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard(moduleId, false);
+      if (typeof setSelectedModuleCard === 'function') setSelectedModuleCard('prepare-data', false);
       if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
     });
   });
@@ -191,7 +263,7 @@ function writePreparedWorksheet(payload) {
 function runPrepareQualityFromHub() {
   loadPrepareEngine(function (err) {
     if (err) { try { window.alert(err.message); } catch (e) {} return; }
-    openPrepareBuilder('quality');
+    openPrepareInput();
   });
   return true;
 }
@@ -199,7 +271,7 @@ function runPrepareQualityFromHub() {
 function runPrepareDatasetFromHub() {
   loadPrepareEngine(function (err) {
     if (err) { try { window.alert(err.message); } catch (e) {} return; }
-    openPrepareBuilder('dataset');
+    openPrepareInput();
   });
   return true;
 }
@@ -207,7 +279,7 @@ function runPrepareDatasetFromHub() {
 function runPrepareDataFromHub() {
   loadPrepareEngine(function (err) {
     if (err) { try { window.alert(err.message); } catch (e) {} return; }
-    openPrepareBuilder('check');
+    openPrepareInput();
   });
   return true;
 }

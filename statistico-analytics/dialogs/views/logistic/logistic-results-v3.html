@@ -17,11 +17,12 @@
   </script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" />
   <script src="https://code.highcharts.com/highcharts.js"></script>
+  <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass" />
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta" />
   <link rel="stylesheet" href="../shared-logistic-power.css?v=20260708b" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261129change2"></script>
+  <script src="../shared-header.js?v=20261129ix1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <script src="../shared-logistic-power.js?v=20260708c"></script>
 
@@ -1621,12 +1622,38 @@
     }
     .roc-layout .panel { min-width: 0; }
     #rocChart, #calChart { min-height: 280px; }
-    #logIxPlot svg {
-      display: block;
-      width: 100%;
-      max-width: 760px;
-      height: 200px;
+    .log-ix-banner {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+      margin: 0 0 12px; padding: 8px 12px;
+      background: rgba(120,200,255,.05); border: 1px solid rgba(120,200,255,.14); border-radius: 6px;
     }
+    .log-ix-banner label { font-size: 13px; color: var(--text-secondary); }
+    .log-ix-banner select {
+      font-size: 14px; padding: 4px 8px; min-width: 180px;
+      background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .log-ix-chip { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+    .log-ix-chip span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+    .log-ix-chip strong { color: var(--text-primary); font-weight: 700; }
+    .log-ix-swap, .log-ix-ci {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1);
+      color: var(--accent-2); font-size: 13px; font-weight: 700; padding: 5px 10px; cursor: pointer;
+    }
+    .log-ix-swap { margin-left: auto; }
+    .log-ix-swap.is-active { border-color: var(--accent-1); background: rgba(232,118,58,.12); color: var(--accent-1); }
+    .log-ix-finding { margin: 0 0 12px; font-size: 15px; line-height: 1.45; font-weight: 650; color: var(--text-primary); }
+    .log-ix-layout { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(220px, 0.9fr); gap: 16px; align-items: start; }
+    @media (max-width: 1100px) { .log-ix-layout { grid-template-columns: 1fr; } }
+    .log-ix-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+    #logIxPlot { height: 420px; min-height: 320px; }
+    .log-ix-note { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
+    .log-ix-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .log-ix-card { background: var(--surface-0); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .log-ix-card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+    .log-ix-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+    .log-ix-stat strong { color: var(--text-primary); font-weight: 700; }
+    .log-ix-tech { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-0); padding: 0 14px 12px; }
+    .log-ix-tech > summary { cursor: pointer; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent-2); padding: 12px 0 10px; }
     .prediction-viz {
       height: 220px;
       min-height: 200px;
@@ -2315,9 +2342,39 @@
 
             <section class="tab-panel" data-view="interactions">
               <section class="subview active" data-parent="interactions" data-sub="workspace">
-                <div class="panel">
-                  <div class="panel-h">Interaction</div>
-                  <div class="panel-b" id="logIxOverview"></div>
+                <p id="logIxEmpty" class="log-chart-note">No interaction terms in this model. Edit the model and check a pair, then run the analysis again.</p>
+                <div id="logIxWorkspace" hidden>
+                  <div class="log-ix-banner">
+                    <label for="logIxSelect">Interaction</label>
+                    <select id="logIxSelect"></select>
+                    <div class="log-ix-chip"><span>Focal</span><strong id="logIxFocal">—</strong></div>
+                    <div class="log-ix-chip"><span>Moderator</span><strong id="logIxMod">—</strong></div>
+                    <button type="button" class="log-ix-swap" id="logIxSwap">Swap roles</button>
+                  </div>
+                  <p id="logIxFinding" class="log-ix-finding" hidden></p>
+                  <div class="log-ix-layout">
+                    <div>
+                      <div class="log-ix-toolbar">
+                        <button type="button" class="log-ix-ci" id="logIxCi">Show CI bands</button>
+                      </div>
+                      <div id="logIxPlot"></div>
+                      <p id="logIxNote" class="log-ix-note"></p>
+                    </div>
+                    <aside class="log-ix-side">
+                      <div class="log-ix-card">
+                        <h3>Interaction coefficient</h3>
+                        <div id="logIxCoeff"></div>
+                      </div>
+                      <div class="log-ix-card">
+                        <h3>Model comparison</h3>
+                        <div id="logIxCompare"></div>
+                      </div>
+                    </aside>
+                  </div>
+                  <details class="log-ix-tech">
+                    <summary>Technical details</summary>
+                    <div id="logIxTech"></div>
+                  </details>
                 </div>
               </section>
             </section>
@@ -3069,6 +3126,8 @@
     }
     var _perfCache = { optimalThreshold: 0.5, brier: NaN, calQuality: "Moderate", meanAbsCalErr: NaN };
     var _rocChartInst = null;
+    var _logIxChartInst = null;
+    var logIxCompareToken = 0;
     var _calChartInst = null;
     var _probRiskChartInst = null;
     var _probHistChartInst = null;
@@ -4382,7 +4441,7 @@
       if (panel) panel.scrollTop = 0;
     }
     function reflowLogCharts() {
-      [_rocChartInst, _calChartInst, _probRiskChartInst, _probHistChartInst].forEach(function (chart) {
+      [_rocChartInst, _calChartInst, _probRiskChartInst, _probHistChartInst, _logIxChartInst].forEach(function (chart) {
         if (!chart || !chart.reflow) return;
         try { chart.reflow(); } catch (_e) {}
       });
@@ -5413,46 +5472,40 @@
         });
       }
     }
-    function initLogisticScenarioEngine() {
-      var container = document.getElementById("logScenarioInputsContainer");
-      if (!container) return;
+    function ensureLogScenarioProfile() {
       var ctx = state.dataContext;
       var coeffs = state.coefficients || [];
-      if (!ctx || !Array.isArray(ctx.headers) || !Array.isArray(ctx.rows) || !coeffs.length) {
-        container.innerHTML = "<div class='log-scenario-empty'>Waiting for model coefficients and source data...</div>";
-        logScenarioData.initialized = false;
-        return;
-      }
-      var key = logScenarioDataKey();
-      if (logScenarioData.initialized && logScenarioData.dataKey === key) {
-        updateLogisticScenario();
-        return;
-      }
+      if (!ctx || !Array.isArray(ctx.headers) || !Array.isArray(ctx.rows) || !coeffs.length) return false;
       var spec = ctx.modelSpec || {};
+      var key = logScenarioDataKey();
+      logScenarioData.betaMap = buildLogScenarioBetaMap(coeffs);
+      logScenarioData.includeIntercept = (state.results || {}).includeIntercept !== false;
+      var ready = logScenarioData.dataKey === key &&
+        ((logScenarioData.numericVars && logScenarioData.numericVars.length) ||
+         (logScenarioData.categoricalVars && logScenarioData.categoricalVars.length));
+      if (ready) return true;
       var headers = ctx.headers;
       var rows = ctx.rows;
       var xnVars = Array.isArray(spec.xn) ? spec.xn.slice() : [];
       var xcVars = Array.isArray(spec.xc) ? spec.xc.slice() : [];
-      logScenarioData.betaMap = buildLogScenarioBetaMap(coeffs);
-      logScenarioData.includeIntercept = (state.results || {}).includeIntercept !== false;
       logScenarioData.numericVars = xnVars;
       logScenarioData.categoricalVars = xcVars;
       logScenarioData.categoricalLevels = {};
       logScenarioData.numericRanges = {};
       logScenarioData.currentInputs = {};
       logScenarioData.dataKey = key;
-
       xnVars.forEach(function (varName) {
         var colIndex = headers.indexOf(varName);
         if (colIndex < 0) return;
         var values = rows.map(function (row) { return Number(row[colIndex]); }).filter(function (v) { return isFinite(v); });
         if (!values.length) return;
-        values.sort(function (a, b) { return a - b; });
+        var mean = values.reduce(function (a, b) { return a + b; }, 0) / values.length;
         logScenarioData.numericRanges[varName] = {
           min: Math.min.apply(null, values),
           max: Math.max.apply(null, values),
-          mean: values.reduce(function (a, b) { return a + b; }, 0) / values.length
+          mean: mean
         };
+        logScenarioData.currentInputs[varName] = mean;
       });
       xcVars.forEach(function (varName) {
         var colIndex = headers.indexOf(varName);
@@ -5466,7 +5519,25 @@
         });
         levels.sort();
         logScenarioData.categoricalLevels[varName] = levels;
+        if (levels.length) logScenarioData.currentInputs[varName] = levels[0];
       });
+      return xnVars.length > 0 || xcVars.length > 0;
+    }
+    function initLogisticScenarioEngine() {
+      var container = document.getElementById("logScenarioInputsContainer");
+      if (!container) return;
+      if (!ensureLogScenarioProfile()) {
+        container.innerHTML = "<div class='log-scenario-empty'>Waiting for model coefficients and source data...</div>";
+        logScenarioData.initialized = false;
+        return;
+      }
+      var key = logScenarioDataKey();
+      if (logScenarioData.initialized && logScenarioData.dataKey === key) {
+        updateLogisticScenario();
+        return;
+      }
+      var xnVars = logScenarioData.numericVars;
+      var xcVars = logScenarioData.categoricalVars;
 
       container.innerHTML = "";
       var hasControls = false;
@@ -5928,182 +5999,376 @@
       });
       return families;
     }
-    function renderLogisticInteractions() {
-      var host = document.getElementById("logIxOverview");
-      if (!host) return;
-      var rows = (state.coefficients || []).filter(function (c) {
-        return String(c.Variable || "").indexOf(" × ") >= 0;
+    function logIxFamilies() {
+      return interactionFamilies((state.coefficients || []).filter(function (c) {
+        return String(c.Variable || "").indexOf(" \u00d7 ") >= 0 && !logExcluded.has(String(c.Variable));
+      }));
+    }
+    function logIxRoles(family) {
+      var focal = family.left;
+      var moderator = family.right;
+      if (!family.left.numeric && family.right.numeric) {
+        focal = family.right;
+        moderator = family.left;
+      }
+      if (window.__logIxSwap) {
+        var swapped = focal;
+        focal = moderator;
+        moderator = swapped;
+      }
+      return { focal: focal, moderator: moderator };
+    }
+    function logIxPlotAxes(family) {
+      var roles = logIxRoles(family);
+      if (family.left.numeric && family.right.numeric) {
+        return window.__logIxSwap
+          ? { x: family.right, mod: family.left, roles: roles, bothCat: false }
+          : { x: family.left, mod: family.right, roles: roles, bothCat: false };
+      }
+      if (family.left.numeric || family.right.numeric) {
+        var numeric = family.left.numeric ? family.left : family.right;
+        var other = family.left.numeric ? family.right : family.left;
+        return { x: numeric, mod: other, roles: roles, bothCat: false };
+      }
+      return { x: family.left, mod: family.right, roles: roles, bothCat: true };
+    }
+    function logIxNumericStats(name) {
+      var headers = (state.dataContext && state.dataContext.headers) || [];
+      var rows = (state.dataContext && state.dataContext.rows) || [];
+      var idx = headers.indexOf(name);
+      if (idx < 0) return null;
+      var values = rows.map(function (row) { return Number(row[idx]); }).filter(function (v) { return isFinite(v); });
+      if (values.length < 2) return null;
+      var mean = values.reduce(function (a, b) { return a + b; }, 0) / values.length;
+      var sd = Math.sqrt(values.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / values.length);
+      return { mean: mean, sd: sd, min: Math.min.apply(null, values), max: Math.max.apply(null, values) };
+    }
+    function logIxBaseInputs() {
+      var inputs = {};
+      (logScenarioData.numericVars || []).forEach(function (name) {
+        var range = (logScenarioData.numericRanges || {})[name];
+        inputs[name] = range ? range.mean : 0;
       });
-      if (!rows.length) {
-        host.innerHTML = "<p class='tiny'>No interaction terms in this model. Edit the model and check a pair, then run the analysis again.</p>";
+      (logScenarioData.categoricalVars || []).forEach(function (name) {
+        var levels = (logScenarioData.categoricalLevels || {})[name] || [];
+        inputs[name] = levels.length ? levels[0] : "";
+      });
+      return inputs;
+    }
+    function logIxStat(label, value) {
+      return "<div class='log-ix-stat'><span>" + esc(label) + "</span><strong>" + value + "</strong></div>";
+    }
+    function logIxTermP(term) {
+      return displayP(term && term.PValue);
+    }
+    function renderLogisticInteractions() {
+      var empty = document.getElementById("logIxEmpty");
+      var workspace = document.getElementById("logIxWorkspace");
+      if (!empty || !workspace) return;
+      var families = logIxFamilies();
+      if (!families.length) {
+        workspace.hidden = true;
+        empty.hidden = false;
+        if (_logIxChartInst) { try { _logIxChartInst.destroy(); } catch (_e) {} _logIxChartInst = null; }
         return;
       }
-      var families = interactionFamilies(rows);
+      empty.hidden = true;
+      workspace.hidden = false;
       var selected = window.__logIxName && families.some(function (f) { return f.key === window.__logIxName; })
         ? window.__logIxName
         : families[0].key;
       window.__logIxName = selected;
-      var family = families.filter(function (f) { return f.key === selected; })[0] || families[0];
-      var options = families.map(function (f) {
-        return "<option value='" + esc(f.key) + "'" + (f.key === selected ? " selected" : "") + ">" + esc(friendlyVarName(f.key)) + "</option>";
-      }).join("");
-      var body = family.rows.map(function (term) {
-        return "<tr><td>" + esc(friendlyVarName(term.Variable)) + "</td><td>" + esc(term.Beta) + "</td><td>" + esc(term.OR) + "</td><td>" + esc(coefCiText(term)) + "</td><td>" + esc(term.PValue) + "</td></tr>";
-      }).join("");
-      host.innerHTML =
-        "<label for='logIxSelect'>Interaction term</label> <select id='logIxSelect'>" + options + "</select>" +
-        "<p class='log-chart-note'>Selecting a term only changes this plot. It does not refit the model. Other predictors stay at the Scenario Engine values, or at their means when the scenario has not been opened.</p>" +
-        "<div id='logIxPlot'></div>" +
-        "<table class='metric-table'><thead><tr><th>Term</th><th>Beta</th><th>Odds ratio</th><th>95% CI</th><th>p</th></tr></thead><tbody>" +
-        body +
-        "</tbody></table>" +
-        "<p class='log-chart-note'>Each row is one design column. A factor interaction can use several columns, and those p-values are not a joint test of the whole interaction.</p>";
       var sel = document.getElementById("logIxSelect");
-      if (sel) sel.addEventListener("change", function () {
-        window.__logIxName = sel.value;
-        renderLogisticInteractions();
-      });
-      drawLogInteractionPlot(family);
+      if (sel) {
+        var options = families.map(function (f) {
+          return "<option value='" + esc(f.key) + "'" + (f.key === selected ? " selected" : "") + ">" + esc(friendlyVarName(f.key)) + "</option>";
+        }).join("");
+        if (sel.innerHTML !== options) sel.innerHTML = options;
+        sel.value = selected;
+      }
+      if (workspace.dataset.bound !== "1") {
+        workspace.dataset.bound = "1";
+        workspace.addEventListener("change", function (event) {
+          if (event.target && event.target.id === "logIxSelect") {
+            window.__logIxName = event.target.value;
+            renderLogIxView();
+          }
+        });
+        var swap = document.getElementById("logIxSwap");
+        if (swap) swap.addEventListener("click", function () {
+          window.__logIxSwap = !window.__logIxSwap;
+          swap.classList.toggle("is-active", !!window.__logIxSwap);
+          renderLogIxView();
+        });
+        var ci = document.getElementById("logIxCi");
+        if (ci) ci.addEventListener("click", function () {
+          window.__logIxShowCi = !window.__logIxShowCi;
+          ci.textContent = window.__logIxShowCi ? "Hide CI bands" : "Show CI bands";
+          ci.classList.toggle("is-active", !!window.__logIxShowCi);
+          renderLogIxView();
+        });
+      }
+      renderLogIxView();
     }
-    function drawLogInteractionPlot(family) {
+    function renderLogIxView() {
+      var families = logIxFamilies();
+      var family = families.filter(function (f) { return f.key === window.__logIxName; })[0] || families[0];
+      if (!family) return;
+      var plotHost = document.getElementById("logIxPlot");
+      if (!ensureLogScenarioProfile()) {
+        if (plotHost) plotHost.innerHTML = "<p class='log-chart-note'>Source data is not available, so the interaction curves cannot be drawn.</p>";
+        return;
+      }
+      var axes = logIxPlotAxes(family);
+      var focalEl = document.getElementById("logIxFocal");
+      var modEl = document.getElementById("logIxMod");
+      if (focalEl) focalEl.textContent = friendlyVarName(axes.roles.focal.variable);
+      if (modEl) modEl.textContent = friendlyVarName(axes.roles.moderator.variable);
+      renderLogIxFinding(family, axes);
+      renderLogIxCoeff(family);
+      renderLogIxTech(family, axes);
+      drawLogInteractionPlot(family, axes);
+      var compareKey = family.key + "|" + String((state.results || {}).mcfaddenR2 || "");
+      if (currentPrimary === "interactions" && window.__logIxCompareKey !== compareKey) {
+        window.__logIxCompareKey = compareKey;
+        scheduleLogIxCompare(family);
+      }
+    }
+    function renderLogIxFinding(family, axes) {
+      var el = document.getElementById("logIxFinding");
+      if (!el) return;
+      var yName = friendlyVarName((((state.dataContext || {}).modelSpec || {}).y) || "the event");
+      var focal = friendlyVarName(axes.roles.focal.variable);
+      var moderator = friendlyVarName(axes.roles.moderator.variable);
+      if (family.rows.length > 1) {
+        var smallest = family.rows.map(function (term) { return n(term.PValue); }).filter(isFinite).sort(function (a, b) { return a - b; })[0];
+        el.textContent = "This interaction is coded as " + family.rows.length + " product terms. The smallest Wald p is " + displayP(smallest) + ". That is not a joint test of " + focal + " \u00d7 " + moderator + ".";
+      } else {
+        var pText = logIxTermP(family.rows[0]);
+        var pNum = n(family.rows[0] && family.rows[0].PValue);
+        var raw = String((family.rows[0] && family.rows[0].PValue) || "");
+        var sig = raw.charAt(0) === "<" || (isFinite(pNum) && pNum < 0.05);
+        el.textContent = sig
+          ? ("Evidence that " + moderator + " moderates the effect of " + focal + " on " + yName + " (p = " + pText + ").")
+          : ("No clear evidence of interaction between " + focal + " and " + moderator + " (p = " + pText + ").");
+      }
+      el.hidden = false;
+    }
+    function renderLogIxCoeff(family) {
+      var el = document.getElementById("logIxCoeff");
+      if (!el) return;
+      if (family.rows.length === 1) {
+        var term = family.rows[0];
+        el.innerHTML =
+          logIxStat("\u03b2", esc(term.Beta)) +
+          logIxStat("Odds ratio", esc(displayNumber(term.OR, 3))) +
+          logIxStat("95% CI", esc(coefCiText(term))) +
+          logIxStat("p-value", esc(logIxTermP(term)));
+        return;
+      }
+      el.innerHTML = family.rows.map(function (term) {
+        return logIxStat(friendlyVarName(term.Variable), esc(logIxTermP(term)));
+      }).join("") + "<p class='log-ix-note'>Each p-value is one product term, not a joint test. Odds ratios and intervals are in Technical details.</p>";
+    }
+    function renderLogIxTech(family, axes) {
+      var el = document.getElementById("logIxTech");
+      if (!el) return;
+      var body = family.rows.map(function (term) {
+        return "<tr><td>" + esc(friendlyVarName(term.Variable)) + "</td><td>" + esc(term.Beta) + "</td><td>" + esc(term.SE) + "</td><td>" + esc(term.WaldZ) + "</td><td>" + esc(displayNumber(term.OR, 3)) + "</td><td>" + esc(coefCiText(term)) + "</td><td>" + esc(logIxTermP(term)) + "</td></tr>";
+      }).join("");
+      el.innerHTML =
+        "<table class='metric-table'><thead><tr><th>Term</th><th>Beta</th><th>SE</th><th>z</th><th>Odds ratio</th><th>95% CI</th><th>p</th></tr></thead><tbody>" +
+        body + "</tbody></table>" +
+        logIxSimpleSlopes(family, axes) +
+        "<p class='log-ix-note'>Other predictors are held at their means. Factors stay at the reference level. The curves are predicted event probabilities from the current model.</p>";
+    }
+    function logIxSimpleSlopes(family, axes) {
+      if (!axes.x || !axes.x.numeric || axes.bothCat) return "";
+      var focalCoef = (state.coefficients || []).filter(function (c) { return String(c.Variable) === axes.x.variable; })[0];
+      if (!focalCoef || !isFinite(n(focalCoef.Beta))) return "";
+      var betaF = n(focalCoef.Beta);
+      var rows = "";
+      if (axes.mod.numeric && family.rows.length === 1) {
+        var stats = logIxNumericStats(axes.mod.variable);
+        var betaIx = n(family.rows[0].Beta);
+        if (!stats || !isFinite(betaIx)) return "";
+        rows = [
+          { label: "\u22121 SD", val: stats.mean - stats.sd },
+          { label: "Mean", val: stats.mean },
+          { label: "+1 SD", val: stats.mean + stats.sd }
+        ].map(function (level) {
+          return "<tr><td>" + esc(level.label) + "</td><td>" + esc(displayNumber(level.val, 3)) + "</td><td>" + esc(displayNumber(betaF + betaIx * level.val, 4)) + "</td></tr>";
+        }).join("");
+      } else if (!axes.mod.numeric) {
+        var levels = (logFactorLevels()[axes.mod.variable] || []).slice();
+        rows = levels.map(function (level, i) {
+          var ix = null;
+          if (i > 0) {
+            ix = family.rows.filter(function (term) {
+              return String(term.Variable).indexOf(axes.mod.variable + "_" + level) >= 0;
+            })[0] || null;
+          }
+          var betaIx = ix ? n(ix.Beta) : 0;
+          return "<tr><td>" + esc(i === 0 ? level + " (ref)" : level) + "</td><td>\u2014</td><td>" + esc(displayNumber(betaF + (isFinite(betaIx) ? betaIx : 0), 4)) + "</td></tr>";
+        }).join("");
+      }
+      if (!rows) return "";
+      return "<p class='log-ix-note'>Simple slopes of " + esc(friendlyVarName(axes.x.variable)) + " on the log-odds scale.</p>" +
+        "<table class='metric-table'><thead><tr><th>Moderator level</th><th>Value</th><th>Log-odds slope</th></tr></thead><tbody>" +
+        rows + "</tbody></table>";
+    }
+    function scheduleLogIxCompare(family) {
+      var el = document.getElementById("logIxCompare");
+      if (!el) return;
+      var current = n((state.results || {}).mcfaddenR2);
+      var pText = family.rows.length === 1 ? logIxTermP(family.rows[0]) : "See product terms";
+      var token = ++logIxCompareToken;
+      el.innerHTML =
+        logIxStat("McFadden R\u00b2", esc(displayNumber(current, 3))) +
+        logIxStat("\u0394 McFadden R\u00b2", "\u2026") +
+        logIxStat("p (Wald)", esc(pText));
+      if (!canRefitLogistic()) return;
+      var spec = reducedModelSpec();
+      spec.excludedTerms = (spec.excludedTerms || []).concat(family.rows.map(function (term) { return String(term.Variable); }));
+      refitLogistic(spec).then(function (bundle) {
+        if (token !== logIxCompareToken) return;
+        var reduced = n(bundle && bundle.results && bundle.results.mcfaddenR2);
+        var sameN = n(bundle && bundle.results && bundle.results.observations) === n((state.results || {}).observations);
+        var delta = (isFinite(current) && isFinite(reduced) && sameN) ? formatSignedChange(reduced, current, 3) : "\u2014";
+        el.innerHTML =
+          logIxStat("McFadden R\u00b2", esc(displayNumber(current, 3))) +
+          logIxStat("\u0394 McFadden R\u00b2", esc(delta)) +
+          logIxStat("p (Wald)", esc(pText));
+      }).catch(function () {
+        if (token !== logIxCompareToken) return;
+        el.innerHTML =
+          logIxStat("McFadden R\u00b2", esc(displayNumber(current, 3))) +
+          logIxStat("\u0394 McFadden R\u00b2", "\u2014") +
+          logIxStat("p (Wald)", esc(pText));
+      });
+    }
+    function drawLogInteractionPlot(family, axes) {
       var host = document.getElementById("logIxPlot");
       if (!host || !family) return;
-      var headers = (state.dataContext && state.dataContext.headers) || [];
-      var rows = (state.dataContext && state.dataContext.rows) || [];
-      function colValues(name) {
-        var idx = headers.indexOf(name);
-        if (idx < 0) return [];
-        return rows.map(function (row) { return Number(row[idx]); }).filter(function (v) { return isFinite(v); }).sort(function (a, b) { return a - b; });
+      if (_logIxChartInst) { try { _logIxChartInst.destroy(); } catch (_e) {} _logIxChartInst = null; }
+      if (typeof Highcharts === "undefined") {
+        host.innerHTML = "<p class='log-chart-note'>Chart library is still loading.</p>";
+        return;
       }
-      function pct(arr, p) {
-        var i = Math.min(arr.length - 1, Math.max(0, Math.round((arr.length - 1) * p)));
-        return arr[i];
+      var yName = friendlyVarName((((state.dataContext || {}).modelSpec || {}).y) || "event");
+      var showCi = !!window.__logIxShowCi;
+      var palette = ["#78c8ff", "#fbbf24", "#fb7185", "#4ade80", "#a78bfa", "#f472b6"];
+      var note = document.getElementById("logIxNote");
+      if (axes.bothCat) {
+        drawLogIxFactorBars(host, family, axes, yName, palette);
+        if (note) note.textContent = "Each bar is the predicted event probability for one combination. Other predictors stay at their means.";
+        return;
       }
-      var base = {};
-      (logScenarioData.numericVars || []).forEach(function (name) {
-        var range = (logScenarioData.numericRanges || {})[name];
-        base[name] = range ? range.mean : 0;
-      });
-      var factorLevels = logFactorLevels();
-      Object.keys(factorLevels).forEach(function (name) {
-        if (factorLevels[name] && factorLevels[name].length) base[name] = factorLevels[name][0];
-      });
-      if (logScenarioData.currentInputs) {
-        Object.keys(logScenarioData.currentInputs).forEach(function (name) {
-          base[name] = logScenarioData.currentInputs[name];
-        });
+      var xStats = logIxNumericStats(axes.x.variable);
+      if (!xStats || xStats.max === xStats.min) {
+        host.innerHTML = "<p class='log-chart-note'>The focal predictor does not vary enough to draw this interaction.</p>";
+        return;
       }
-      var left = family.left;
-      var right = family.right;
-      var numericSide = left.numeric ? left : (right.numeric ? right : null);
-      var otherSide = numericSide === left ? right : left;
-      if (left.numeric && right.numeric) {
-        var xVals = colValues(left.variable);
-        var mVals = colValues(right.variable);
-        if (xVals.length < 2 || mVals.length < 2) {
-          host.innerHTML = "<p class='tiny'>The observed values do not vary enough to draw this interaction.</p>";
+      var xPoints = [];
+      for (var i = 0; i < 40; i++) xPoints.push(xStats.min + (xStats.max - xStats.min) * i / 39);
+      var lines = [];
+      if (axes.mod.numeric) {
+        var mStats = logIxNumericStats(axes.mod.variable);
+        if (!mStats || !(mStats.sd > 0)) {
+          host.innerHTML = "<p class='log-chart-note'>The moderator does not vary enough to draw separate lines.</p>";
           return;
         }
-        var mods = [pct(mVals, 0.25), pct(mVals, 0.5), pct(mVals, 0.75)];
-        var seen = {};
-        mods = mods.filter(function (v) {
-          var key = v.toFixed(6);
-          if (seen[key]) return false;
-          seen[key] = true;
-          return true;
-        });
-        host.innerHTML = probabilityCurveSvg(left.variable, xVals[0], xVals[xVals.length - 1], mods.map(function (mod) {
-          return {
-            label: friendlyVarName(right.variable) + " = " + displayNumber(mod, 2),
-            inputsFor: function (x) {
-              var inputs = Object.assign({}, base);
-              inputs[left.variable] = x;
-              inputs[right.variable] = mod;
-              return inputs;
-            }
-          };
-        }), mods.length < 3 ? "Repeated percentiles were combined because the moderator takes fewer than three distinct values." : "Moderator lines are the observed 25th, 50th, and 75th percentiles.");
-        return;
-      }
-      if (numericSide && !otherSide.numeric) {
-        var xName = numericSide.variable;
-        var xRange = colValues(xName);
-        var levels = factorLevels[otherSide.variable] || [];
-        if (xRange.length < 2 || levels.length < 2) {
-          host.innerHTML = "<p class='tiny'>The observed values do not vary enough to draw one curve per factor level.</p>";
+        var mName = friendlyVarName(axes.mod.variable);
+        lines = [
+          { label: "Low " + mName + " (\u22121 SD)", value: mStats.mean - mStats.sd },
+          { label: "Average " + mName, value: mStats.mean },
+          { label: "High " + mName + " (+1 SD)", value: mStats.mean + mStats.sd }
+        ];
+        if (note) note.textContent = "Moderator " + mName + ": lines show \u22121 SD, the mean, and +1 SD. Other predictors stay at their means.";
+      } else {
+        var levels = logFactorLevels()[axes.mod.variable] || [];
+        if (levels.length < 2) {
+          host.innerHTML = "<p class='log-chart-note'>The moderator needs at least two observed levels.</p>";
           return;
         }
-        host.innerHTML = probabilityCurveSvg(xName, xRange[0], xRange[xRange.length - 1], levels.map(function (level) {
-          return {
-            label: friendlyVarName(otherSide.variable) + " = " + level,
-            inputsFor: function (x) {
-              var inputs = Object.assign({}, base);
-              inputs[xName] = x;
-              inputs[otherSide.variable] = level;
-              return inputs;
-            }
-          };
-        }), "One curve for each observed level, including the reference level.");
+        lines = levels.map(function (level, idx) {
+          return { label: idx === 0 ? level + " (ref)" : String(level), value: level };
+        });
+        if (note) note.textContent = "Moderator " + friendlyVarName(axes.mod.variable) + ": one curve for each observed level, including the reference level. Other predictors stay at their means.";
+      }
+      var series = [];
+      lines.forEach(function (line, li) {
+        var color = palette[li % palette.length];
+        var data = [];
+        var band = [];
+        xPoints.forEach(function (x) {
+          var inputs = logIxBaseInputs();
+          inputs[axes.x.variable] = x;
+          inputs[axes.mod.variable] = line.value;
+          var pred = calculateLogisticScenario(inputs);
+          if (!pred || !isFinite(pred.value)) return;
+          data.push([x, pred.value]);
+          if (showCi && isFinite(pred.ci_lower) && isFinite(pred.ci_upper)) band.push([x, pred.ci_lower, pred.ci_upper]);
+        });
+        if (!data.length) return;
+        series.push({ name: line.label, type: "line", data: data, color: color, zIndex: 2, marker: { enabled: false }, lineWidth: 2 });
+        if (showCi && band.length) {
+          series.push({
+            name: line.label + " 95% CI", type: "arearange", data: band, color: color,
+            fillOpacity: 0.12, lineWidth: 0, zIndex: 1, enableMouseTracking: false, showInLegend: false, marker: { enabled: false }
+          });
+        }
+      });
+      if (!series.length) {
+        host.innerHTML = "<p class='log-chart-note'>Could not compute predicted probabilities for this interaction.</p>";
         return;
       }
-      var levelsA = factorLevels[left.variable] || [];
-      var levelsB = factorLevels[right.variable] || [];
-      if (levelsA.length < 2 || levelsB.length < 2) {
-        host.innerHTML = "<p class='tiny'>Both factors need at least two observed levels to draw this interaction.</p>";
-        return;
-      }
-      var bars = [];
+      var xTitle = friendlyVarName(axes.x.variable);
+      _logIxChartInst = Highcharts.chart(host, {
+        chart: { backgroundColor: "transparent", animation: false, height: Math.max(320, host.clientHeight || 420) },
+        title: { text: friendlyVarName(family.key), style: { color: "var(--text-primary)", fontSize: "15px" } },
+        subtitle: { text: "Predicted probability of " + yName + (showCi ? " \u00b7 shaded = 95% CI" : ""), style: { color: "var(--text-muted)", fontSize: "13px" } },
+        xAxis: { title: { text: xTitle, style: { color: "var(--text-secondary)", fontSize: "13px" } }, labels: { style: { color: "var(--text-secondary)", fontSize: "13px" } }, gridLineColor: "rgba(255,255,255,0.06)" },
+        yAxis: { title: { text: "Predicted event probability", style: { color: "var(--text-secondary)", fontSize: "13px" } }, labels: { style: { color: "var(--text-secondary)", fontSize: "13px" } }, gridLineColor: "rgba(255,255,255,0.06)" },
+        legend: { itemStyle: { color: "var(--text-secondary)", fontSize: "13px", fontWeight: "500" } },
+        tooltip: { formatter: function () {
+          if (this.series.type === "arearange") return false;
+          return "<b>" + this.series.name + "</b><br>" + xTitle + ": " + Highcharts.numberFormat(this.x, 2) + "<br>Predicted probability: " + Highcharts.numberFormat(this.y * 100, 1) + "%";
+        }},
+        plotOptions: { series: { animation: false } },
+        series: series,
+        credits: { enabled: false }
+      });
+    }
+    function drawLogIxFactorBars(host, family, axes, yName, palette) {
+      var focalName = axes.roles.focal.variable;
+      var modName = axes.roles.moderator.variable;
+      var levelsA = logFactorLevels()[focalName] || [];
+      var levelsB = logFactorLevels()[modName] || [];
+      var seriesMap = {};
+      levelsB.forEach(function (b, bi) { seriesMap[b] = { name: String(b), data: [], color: palette[bi % palette.length] }; });
       levelsA.forEach(function (a) {
         levelsB.forEach(function (b) {
-          var inputs = Object.assign({}, base);
-          inputs[left.variable] = a;
-          inputs[right.variable] = b;
+          var inputs = logIxBaseInputs();
+          inputs[focalName] = a;
+          inputs[modName] = b;
           var pred = calculateLogisticScenario(inputs);
-          bars.push({ label: a + " × " + b, p: pred && isFinite(pred.value) ? pred.value : NaN });
+          seriesMap[b].data.push(pred && isFinite(pred.value) ? pred.value : null);
         });
       });
-      var w = 520;
-      var h = 220;
-      var pad = 36;
-      var gap = (w - pad * 2) / bars.length;
-      var svg = "<svg viewBox='0 0 " + w + " " + h + "' preserveAspectRatio='xMidYMid meet' role='img' aria-label='Predicted event probability by factor combination'>";
-      bars.forEach(function (bar, i) {
-        if (!isFinite(bar.p)) return;
-        var bh = (h - pad * 2) * bar.p;
-        var x = pad + i * gap + 4;
-        svg += "<rect x='" + x.toFixed(1) + "' y='" + (h - pad - bh).toFixed(1) + "' width='" + Math.max(4, gap - 8).toFixed(1) + "' height='" + bh.toFixed(1) + "' fill='#7eb6ff'/>";
+      _logIxChartInst = Highcharts.chart(host, {
+        chart: { type: "column", backgroundColor: "transparent", animation: false, height: Math.max(320, host.clientHeight || 420) },
+        title: { text: friendlyVarName(family.key), style: { color: "var(--text-primary)", fontSize: "15px" } },
+        subtitle: { text: "Predicted probability of " + yName, style: { color: "var(--text-muted)", fontSize: "13px" } },
+        xAxis: { categories: levelsA.map(String), title: { text: friendlyVarName(focalName), style: { color: "var(--text-secondary)", fontSize: "13px" } }, labels: { style: { color: "var(--text-secondary)", fontSize: "13px" } } },
+        yAxis: { title: { text: "Predicted event probability", style: { color: "var(--text-secondary)", fontSize: "13px" } }, labels: { style: { color: "var(--text-secondary)", fontSize: "13px" } }, gridLineColor: "rgba(255,255,255,0.06)" },
+        legend: { itemStyle: { color: "var(--text-secondary)", fontSize: "13px" } },
+        plotOptions: { column: { animation: false } },
+        series: levelsB.map(function (b) { return seriesMap[b]; }),
+        credits: { enabled: false }
       });
-      svg += "</svg>";
-      host.innerHTML = svg + "<p class='log-chart-note'>" + bars.map(function (bar) {
-        return esc(bar.label) + " " + (isFinite(bar.p) ? formatProbPct(bar.p) : "unavailable");
-      }).join(" · ") + ". Other predictors stay at the current scenario.</p>";
     }
-    function probabilityCurveSvg(xName, x0, x1, series, note) {
-      var w = 520;
-      var h = 220;
-      var pad = 36;
-      var colors = ["#7eb6ff", "#f0c674", "#e07a7a", "#8fd18f", "#d4a5ff"];
-      function sx(x) { return pad + (w - pad * 2) * ((x - x0) / Math.max(1e-9, x1 - x0)); }
-      function sy(p) { return h - pad - (h - pad * 2) * Math.min(1, Math.max(0, p)); }
-      var svg = "<svg viewBox='0 0 " + w + " " + h + "' preserveAspectRatio='xMidYMid meet' role='img' aria-label='Predicted event probability across " + esc(xName) + "'>";
-      svg += "<line x1='" + pad + "' y1='" + (h - pad) + "' x2='" + (w - pad) + "' y2='" + (h - pad) + "' stroke='currentColor' opacity='0.35'/>";
-      svg += "<line x1='" + pad + "' y1='" + pad + "' x2='" + pad + "' y2='" + (h - pad) + "' stroke='currentColor' opacity='0.35'/>";
-      series.forEach(function (item, si) {
-        var d = "";
-        for (var s = 0; s <= 24; s++) {
-          var x = x0 + (x1 - x0) * (s / 24);
-          var pred = calculateLogisticScenario(item.inputsFor(x));
-          if (!pred || !isFinite(pred.value)) continue;
-          d += (d ? "L" : "M") + sx(x).toFixed(1) + " " + sy(pred.value).toFixed(1);
-        }
-        svg += "<path d='" + d + "' fill='none' stroke='" + colors[si % colors.length] + "' stroke-width='2'/>";
-      });
-      svg += "</svg>";
-      var legend = series.map(function (item, i) {
-        return "<span style='color:" + colors[i % colors.length] + "'>" + esc(item.label) + "</span>";
-      }).join(" · ");
-      return svg + "<p class='log-chart-note'>Curves use the observed range of " + esc(friendlyVarName(xName)) + ". " + esc(note) + " " + legend + "</p>";
-    }
+
     function renderAll() {
       rememberFullModel();
       syncLogScopeBanner();

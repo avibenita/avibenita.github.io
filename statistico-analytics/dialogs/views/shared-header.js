@@ -10073,6 +10073,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-probabilities-overview':       'Predict & Explore — Overview',
       'logistic-probabilities-scenario-engine':'Predict & Explore — Scenario Engine',
       'logistic-probabilities-risk-profiles':  'Predict & Explore — Risk Profiles',
+      'logistic-interactions-workspace':       'Interactions',
       'logistic-interactions-overview':        'Interactions — Overview',
       'logistic-interactions-visualization':   'Interactions — Visualization',
       'logistic-interactions-technical':       'Interactions — Technical',
@@ -10315,12 +10316,14 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'Adjust the predictor sliders / inputs to generate the predicted probability for one synthetic case, with its odds and log-odds. Use this view to communicate "if the predictor changes by X, the probability becomes Y" to a non-technical audience.',
       'logistic-probabilities-risk-profiles':
         'Compare predicted probabilities across user-defined subgroups or covariate strata. Read whether the absolute risk gap between profiles is clinically meaningful, not only whether the predictor is statistically significant.',
+      'logistic-interactions-workspace':
+        'Read the finding line, then the interaction plot: predicted event probability with the focal predictor on the x-axis and the moderator as separate lines at −1 SD, the mean, and +1 SD, or one curve per category. Diverging curves indicate moderation. The side cards show the interaction coefficient and the change in McFadden R² when that interaction is removed. Technical details holds the product-term table and log-odds simple slopes. Other predictors are held at their means. Do not invent a joint test when several product terms are shown.',
       'logistic-interactions-overview':
-        'Read the interpretation cards and simple-slopes summary for each Predictor x Moderator term. Use this view to understand whether and how a moderator changes the effect of the focal predictor on the log-odds.',
+        'Read the finding line, then the interaction plot: predicted event probability with the focal predictor on the x-axis and the moderator as separate lines at −1 SD, the mean, and +1 SD, or one curve per category. Diverging curves indicate moderation. The side cards show the interaction coefficient and the change in McFadden R² when that interaction is removed. Technical details holds the product-term table and log-odds simple slopes. Other predictors are held at their means. Do not invent a joint test when several product terms are shown.',
       'logistic-interactions-visualization':
-        'Inspect the interaction plot — predicted probability curves at representative moderator levels with the focal predictor on the x-axis. Diverging curves indicate stronger moderation; parallel curves indicate weak/no moderation. Read the spread on the probability scale, not just the log-odds.',
+        'Inspect the interaction plot — predicted probability curves at −1 SD, the mean, and +1 SD of a numeric moderator, or one curve per category, with the focal predictor on the x-axis. Diverging curves indicate stronger moderation; parallel curves indicate weak or no moderation. Read the spread on the probability scale.',
       'logistic-interactions-technical':
-        'Read interaction coefficients on the log-odds scale, the likelihood-ratio test for the interaction term, and any coding notes. Use this view for the technical write-up.',
+        'Read interaction coefficients on the log-odds scale, the Wald p-value, the odds-ratio interval, and the simple slopes. Several product terms are not a joint test of the interaction.',
       'logistic-diagnostics-overview':
         'Read the residual and influence counts in the Checks table, and any computation warning shown above it. Use the computed payload for separation risk, sparse cells, and whether influence was computed. Do not add a trust or readiness rating.',
       'logistic-diagnostics-residuals':
@@ -10461,8 +10464,10 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'This is an interactive predictor-input panel that emits a single probability + odds. Describe how the controls move the probability, not the coefficient table.',
       'logistic-probabilities-risk-profiles':
         'This compares predicted probabilities across subgroups / covariate strata. Describe absolute risk gaps, not coefficient inference.',
+      'logistic-interactions-workspace':
+        'This is an interaction plot of predicted event probability, with the focal predictor on the x-axis and moderator lines at −1 SD, the mean, and +1 SD, or one curve per category. Describe diverging versus parallel curves, the coefficient card, and the McFadden change. Do not invent a joint test.',
       'logistic-interactions-visualization':
-        'This is an interaction plot of predicted probability at representative moderator levels. Describe diverging vs parallel curves on the probability scale, not coefficient inference.',
+        'This is an interaction plot of predicted probability at −1 SD, the mean, and +1 SD of the moderator. Describe diverging vs parallel curves on the probability scale, not coefficient inference.',
       'logistic-diagnostics-residuals':
         'These are deviance/Pearson residual plots, often by probability bin. Describe pattern, large residuals, and curvature — not coefficient values.',
       'logistic-diagnostics-influence':

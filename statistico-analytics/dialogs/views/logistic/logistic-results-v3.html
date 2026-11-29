@@ -5263,6 +5263,9 @@
         threshold: threshold
       };
     }
+    function setScenarioAxis(name) {
+      if (name && (logScenarioData.numericVars || []).indexOf(name) >= 0) window.__logScenarioAxis = name;
+    }
     function drawLogisticScenarioViz(prediction) {
       var canvas = document.getElementById("logScenarioChart");
       if (!canvas || !prediction) return;
@@ -5301,8 +5304,8 @@
         var pred = calculateLogisticScenario(trial);
         pts.push(pred && isFinite(pred.value) ? pred.value : NaN);
       }
-      var padL = 36;
-      var padR = 12;
+      var padL = 42;
+      var padR = 16;
       var padT = 16;
       var padB = 28;
       function sx(x) { return padL + (width - padL - padR) * ((x - x0) / (x1 - x0)); }
@@ -5328,6 +5331,7 @@
       });
       ctx.stroke();
       var currentX = Number(base[plotName]);
+      var pointLabel = "";
       if (isFinite(currentX) && isFinite(prediction.value)) {
         var mx = sx(Math.min(x1, Math.max(x0, currentX)));
         var my = sy(prediction.value);
@@ -5335,6 +5339,16 @@
         ctx.beginPath();
         ctx.arc(mx, my, 5, 0, 2 * Math.PI);
         ctx.fill();
+        pointLabel = currentX.toFixed(2) + " · " + formatProbPct(prediction.value);
+        ctx.font = '12px "Segoe UI", sans-serif';
+        ctx.fillStyle = ink;
+        var tw = ctx.measureText(pointLabel).width;
+        var lx = mx + 8;
+        var ly = my - 8;
+        if (lx + tw > width - padR) lx = mx - tw - 8;
+        if (ly < padT + 12) ly = my + 16;
+        ctx.textAlign = "left";
+        ctx.fillText(pointLabel, lx, ly);
       }
       var mark = window.__logTargetMark;
       if (mark && mark.name === plotName && isFinite(mark.x)) {
@@ -5352,8 +5366,14 @@
       ctx.font = '13px "Segoe UI", sans-serif';
       ctx.textAlign = "left";
       ctx.fillText(friendlyVarName(plotName), padL, height - 8);
-      ctx.textAlign = "right";
-      ctx.fillText("Event probability", width - padR, 12);
+      ctx.save();
+      ctx.translate(13, (padT + height - padB) / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Event probability", 0, 0);
+      ctx.restore();
+      canvas.setAttribute("aria-label", "Event probability versus " + friendlyVarName(plotName) + (pointLabel ? ". Current point " + pointLabel : ""));
     }
     function updateLogisticScenario() {
       if (!logScenarioData.initialized) return;
@@ -5785,6 +5805,7 @@
         slider.addEventListener("input", function () {
           if (valueDisplay) valueDisplay.value = Number(this.value).toFixed(2);
           syncLogSliderFill(this);
+          setScenarioAxis(varName);
           updateLogisticScenario();
         });
         if (valueDisplay) {
@@ -5795,6 +5816,7 @@
             slider.value = String(num);
             valueDisplay.value = num.toFixed(2);
             syncLogSliderFill(slider);
+            setScenarioAxis(varName);
             updateLogisticScenario();
           });
         }
@@ -7655,6 +7677,7 @@
       syncLogSliderFill(slider);
       var display = document.getElementById("log-value-" + name);
       if (display) display.value = Number(v).toFixed(2);
+      setScenarioAxis(name);
       updateLogisticScenario();
     }
     document.addEventListener("click", function (event) {

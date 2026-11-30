@@ -242,10 +242,6 @@
     .corr-sim-svg,
     .dsp-chart-host .corr-sim-svg.scatter-svg { display:block; width:100%; height:100%; min-height:0; }
     .corr-sim-point { cursor:pointer; }
-    .corr-sim-point-label {
-      fill:var(--text-primary); font-size:11px; font-weight:700;
-      font-family:"Segoe UI", Tahoma, sans-serif; pointer-events:none;
-    }
     .corr-sim-legend {
       display:flex; flex-wrap:wrap; gap:6px 14px; padding:8px 2px 2px;
     }
@@ -2223,12 +2219,6 @@
       registerHeaderActions();
     }
 
-    function shortVarName(name, max) {
-      const s = String(name || '');
-      const limit = max || 16;
-      return s.length > limit ? `${s.slice(0, limit - 1)}…` : s;
-    }
-
     function getFilteredRows() {
       const rows = getSortedRows();
       if (!pairVarFilter) return rows;
@@ -2955,7 +2945,7 @@
       const host = document.getElementById('corrSimChartHost');
       const w = Math.max(520, Math.round((host && host.clientWidth) || 720));
       const h = Math.max(360, Math.round(((host && host.clientHeight) || 420) - 8));
-      const pad = { l: 54, r: 86, t: 20, b: 44 };
+      const pad = { l: 54, r: 18, t: 20, b: 44 };
       const plotW = w - pad.l - pad.r;
       const plotH = h - pad.t - pad.b;
       const sx = (r) => pad.l + ((r + 1) / 2) * plotW;
@@ -2979,19 +2969,13 @@
         const varA = row ? row.varA : '';
         const varB = row ? row.varB : '';
         const label = row ? row.pair : `pair ${i + 1}`;
-        const shortLabel = row
-          ? `${shortVarName(row.varA, 12)}–${shortVarName(row.varB, 12)}`
-          : label;
         const style = congruenceStyle(i);
         const px = sx(x);
         const py = sy(y);
-        const labelRight = px < pad.l + plotW - 70;
-        const lx = labelRight ? px + 8 : px - 8;
         const tip = `${escapeHtml(label)}<br>${escapeHtml(prettyGroupLabel(pair.a))} r=${fmtR(x)} · ${escapeHtml(prettyGroupLabel(pair.b))} r=${fmtR(y)}`;
         const hit = `data-var-a="${escapeHtml(varA)}" data-var-b="${escapeHtml(varB)}" data-st-tip-html="${tipAttr(tip)}"`;
         dots += `<g class="corr-sim-point" ${hit}>
           ${congruenceMarker(style.shape, px, py, style.color)}
-          <text class="corr-sim-point-label" x="${lx.toFixed(1)}" y="${(py - 7).toFixed(1)}" text-anchor="${labelRight ? 'start' : 'end'}">${escapeHtml(shortLabel)}</text>
         </g>`;
         legend.push(`<span class="corr-sim-legend-item">
           <svg class="corr-sim-legend-mark" viewBox="0 0 14 14" aria-hidden="true">${congruenceMarker(style.shape, 7, 7, style.color, '', 4.4)}</svg>

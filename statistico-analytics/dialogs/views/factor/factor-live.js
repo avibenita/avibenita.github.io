@@ -31,7 +31,20 @@
   function fmtP(p) {
     if (!isFinite(p)) return "—";
     if (p < 0.001) return "< 0.001";
-    return fmt(p);
+    return Number(p).toFixed(3);
+  }
+
+  function fmtTick(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return "";
+    if (Math.abs(n - Math.round(n)) < 1e-8) return String(Math.round(n));
+    return fmt(n);
+  }
+
+  function fmtCount(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return v == null || v === "" ? "—" : String(v);
+    return String(Math.round(n));
   }
 
   function factorName(i) {
@@ -740,14 +753,24 @@
       },
       yAxis: {
         title: { text: "Eigenvalue", style: { color: "rgba(255,255,255,.85)" } },
-        labels: { style: { color: "rgba(255,255,255,.78)" } },
+        labels: { style: { color: "rgba(255,255,255,.78)" }, formatter: function () { return fmtTick(this.value); } },
         gridLineColor: "rgba(255,255,255,.12)",
         plotLines: [{
           value: 1, color: "rgba(255,165,120,.75)", width: 1.5, dashStyle: "ShortDash", zIndex: 3,
           label: { text: "Kaiser λ = 1", align: "right", style: { color: "rgba(255,165,120,.9)", fontSize: "10px" } }
         }]
       },
-      tooltip: { shared: true },
+      tooltip: {
+        shared: true,
+        formatter: function () {
+          var html = "<b>" + this.x + "</b><br/>";
+          (this.points || []).forEach(function (p) {
+            if (!isFinite(p.y)) return;
+            html += p.series.name + ": <b>" + fmt(p.y) + "</b><br/>";
+          });
+          return html;
+        }
+      },
       plotOptions: {
         column: {
           pointPadding: 0.08, borderWidth: 0, cursor: "pointer",
@@ -906,9 +929,10 @@
       xAxis: axisOpts(nameX),
       yAxis: axisOpts(nameY),
       tooltip: {
+        headerFormat: "",
         pointFormatter: function () {
           if (!this.caseId) return "<b>" + (this.name || "") + "</b>";
-          return "<b>Row " + this.caseId + "</b><br>" + nameX + ": " + fmt(this.x) + "<br>" + nameY + ": " + fmt(this.y);
+          return "<b>Row " + fmtCount(this.caseId) + "</b><br>" + nameX + ": " + fmt(this.x) + "<br>" + nameY + ": " + fmt(this.y);
         }
       },
       plotOptions: {
@@ -951,6 +975,15 @@
       title: { text: null }, credits: { enabled: false },
       xAxis: axisOpts(names[0]), yAxis: axisOpts(names[1]), zAxis: axisOpts(names[2]),
       legend: { enabled: false },
+      tooltip: {
+        formatter: function () {
+          var p = this.point || this;
+          return "<b>Row " + fmtCount(p.caseId) + "</b><br>"
+            + names[0] + ": " + fmt(p.x) + "<br>"
+            + names[1] + ": " + fmt(p.y) + "<br>"
+            + names[2] + ": " + fmt(p.z);
+        }
+      },
       series: [{ name: "Cases", color: "rgba(120,200,255,.8)", data: data }]
     });
   }
@@ -958,7 +991,7 @@
   function axisOpts(title) {
     return {
       title: { text: title, style: { color: "rgba(255,255,255,.85)" } },
-      labels: { style: { color: "rgba(255,255,255,.78)" } },
+      labels: { style: { color: "rgba(255,255,255,.78)" }, formatter: function () { return fmtTick(this.value); } },
       gridLineColor: "rgba(255,255,255,.12)",
       lineColor: "rgba(255,255,255,.22)"
     };

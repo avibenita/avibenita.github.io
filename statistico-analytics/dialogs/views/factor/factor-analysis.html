@@ -1874,12 +1874,31 @@
     function formatNumber(val) {
       var n = parseMaybeNumber(val);
       if (!isFinite(n)) return val === undefined || val === null ? "N/A" : String(val);
-      if (globalDecimalPrecision === "auto") {
-        if (Math.abs(n) < 0.01 && n !== 0) return n.toExponential(3);
-        if (Math.abs(n) < 1 && n !== 0) return n.toFixed(4);
-        return n.toFixed(2);
-      }
-      return n.toFixed(parseInt(globalDecimalPrecision, 10));
+      var digits = globalDecimalPrecision === "auto" ? 2 : parseInt(globalDecimalPrecision, 10);
+      if (!isFinite(digits)) digits = 2;
+      var text = n.toFixed(digits);
+      if (Number(text) === 0) return (0).toFixed(digits);
+      return text;
+    }
+
+    function formatCount(val) {
+      var n = parseMaybeNumber(val);
+      if (!isFinite(n)) return val === undefined || val === null || val === "" ? "—" : String(val);
+      return String(Math.round(n));
+    }
+
+    function formatDeterminant(val) {
+      var n = parseMaybeNumber(val);
+      if (!isFinite(n)) return val === undefined || val === null ? "N/A" : String(val);
+      if (n !== 0 && Math.abs(n) < 0.0005) return n.toExponential(2);
+      return formatNumber(n);
+    }
+
+    function formatAxisTick(val) {
+      var n = parseMaybeNumber(val);
+      if (!isFinite(n)) return "";
+      if (Math.abs(n - Math.round(n)) < 1e-8) return String(Math.round(n));
+      return formatNumber(n);
     }
 
     function setDecimalPrecision() {
@@ -2047,7 +2066,7 @@
         },
         yAxis: {
           title: { text: "Eigenvalue", style: { color: "rgba(255,255,255,0.85)" } },
-          labels: { style: { color: "rgba(255,255,255,0.78)" } },
+          labels: { style: { color: "rgba(255,255,255,0.78)" }, formatter: function () { return formatAxisTick(this.value); } },
           gridLineColor: "rgba(255,255,255,0.12)",
           plotLines: [{
             value: 1,
@@ -2065,7 +2084,14 @@
         },
         tooltip: {
           shared: true,
-          pointFormat: "<b>{point.y:.3f}</b>"
+          formatter: function () {
+            var html = "<b>" + this.x + "</b><br/>";
+            (this.points || []).forEach(function (p) {
+              if (!isFinite(p.y)) return;
+              html += p.series.name + ": <b>" + formatNumber(p.y) + "</b><br/>";
+            });
+            return html;
+          }
         },
         plotOptions: {
           series: {
@@ -2959,7 +2985,7 @@
       setText("kmoValue", formatNumber(kmoDisplay), "...");
       setText("bartlettChi2", formatNumber(d.bartlettChi2), "...");
       setText("bartlettP", d.bartlettP !== undefined ? formatNumber(d.bartlettP) : "...", "...");
-      setText("determinantR", formatNumber(d.determinantR), "...");
+      setText("determinantR", formatDeterminant(d.determinantR), "...");
       setText("faVarCount", d.variableCount, "...");
       setText("faCaseCount", d.caseCount, "...");
       setText("faMissingPattern", d.missingPattern, "...");
@@ -3746,6 +3772,7 @@
           var td = document.createElement("td");
           var raw = row[col];
           if (raw === undefined || raw === null || raw === "") td.textContent = "\u2014";
+          else if (col === caseCol) td.textContent = formatCount(raw);
           else {
             var parsed = parseMaybeNumber(raw);
             td.textContent = isFinite(parsed) && (typeof raw === "number" || /^-?\d+([.,]\d+)?([eE]-?\d+)?$/.test(String(raw).trim()))
@@ -3892,7 +3919,7 @@
           legend: { enabled: true, itemStyle: { color: "rgba(255,255,255,.78)" } },
           xAxis: {
             title: { text: xTitle, style: { color: "rgba(255,255,255,0.85)" } },
-            labels: { style: { color: "rgba(255,255,255,0.78)" } },
+            labels: { style: { color: "rgba(255,255,255,0.78)" }, formatter: function () { return formatAxisTick(this.value); } },
             lineColor: "rgba(255,255,255,0.22)", tickColor: "rgba(255,255,255,0.22)"
           },
           yAxis: {
@@ -3926,7 +3953,7 @@
         title: { text: null }, credits: { enabled: false }, legend: { enabled: false },
         xAxis: {
           title: { text: mode + " score", style: { color: "rgba(255,255,255,0.85)" } },
-          labels: { style: { color: "rgba(255,255,255,0.78)" } },
+          labels: { style: { color: "rgba(255,255,255,0.78)" }, formatter: function () { return formatAxisTick(this.value); } },
           lineColor: "rgba(255,255,255,0.22)", tickColor: "rgba(255,255,255,0.22)"
         },
         yAxis: {
@@ -4022,18 +4049,19 @@
         legend: { enabled: outlierPts.length > 0, itemStyle: { color: "rgba(255,255,255,.78)" } },
         xAxis: {
           title: { text: colX, style: { color: "rgba(255,255,255,0.85)" } },
-          labels: { style: { color: "rgba(255,255,255,0.78)" } },
+          labels: { style: { color: "rgba(255,255,255,0.78)" }, formatter: function () { return formatAxisTick(this.value); } },
           lineColor: "rgba(255,255,255,0.22)", tickColor: "rgba(255,255,255,0.22)",
           gridLineColor: "rgba(255,255,255,0.08)", gridLineWidth: 1, plotLines: plotLinesX
         },
         yAxis: {
           title: { text: colY, style: { color: "rgba(255,255,255,0.85)" } },
-          labels: { style: { color: "rgba(255,255,255,0.78)" } },
+          labels: { style: { color: "rgba(255,255,255,0.78)" }, formatter: function () { return formatAxisTick(this.value); } },
           gridLineColor: "rgba(255,255,255,0.12)", plotLines: plotLinesY
         },
         tooltip: {
+          headerFormat: "",
           pointFormatter: function() {
-            var label = this.caseId ? ("Case " + this.caseId) : "Case";
+            var label = this.caseId ? ("Case " + formatCount(this.caseId)) : "Case";
             return "<b>" + label + "</b><br>" + colX + ": " + formatNumber(this.x) + "<br>" + colY + ": " + formatNumber(this.y);
           }
         },
@@ -4344,7 +4372,9 @@
           html += "<tr>";
           _faVdCols.forEach(function(c) {
             var v = row[c];
-            var display = (v === null || v === undefined) ? "—" : (typeof v === "number" ? formatNumber(v) : String(v));
+            var display = formatCount(v);
+            var rawNum = parseMaybeNumber(v);
+            if (v !== null && v !== undefined && v !== "" && isFinite(rawNum) && Math.abs(rawNum - Math.round(rawNum)) >= 1e-9) display = formatNumber(v);
             html += "<td>" + display + "</td>";
           });
           html += "</tr>";
@@ -4753,7 +4783,7 @@
     });
   </script>
   <script src="factor-sandbox.js?v=20261130efa"></script>
-  <script src="factor-live.js?v=20261130efa2"></script>
+  <script src="factor-live.js?v=20261130dp"></script>
   </div><!-- /right-col -->
 
   <!-- ── Score Distribution Help Modal ───────────────────────────────── -->

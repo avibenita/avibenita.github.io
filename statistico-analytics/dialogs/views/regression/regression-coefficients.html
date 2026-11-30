@@ -1365,7 +1365,12 @@
     .pred-surface-bar label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted); }
     .pred-surface-bar select { font:600 13px/1.3 inherit; color:var(--text-primary); background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:6px 8px; }
     .pred-surface-note { margin:0 0 8px; font-size:12px; color:var(--text-secondary); line-height:1.4; }
-    #predSurfaceChart { height:420px; min-height:280px; }
+    #predSurfacePanel.chart-panel,
+    #predSurfacePanel .chart-panel-b,
+    #predSurfaceChart,
+    #predSurfaceChart .highcharts-container { overflow: visible; }
+    #predSurfacePanel .chart-panel-b { min-height: 460px; }
+    #predSurfaceChart { height:420px; min-height:420px; flex: 0 0 420px; }
     .res-plot-card { background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 4px 20px rgba(0,0,0,.3); min-width:0; }
     .res-plot-title { font-size:13px; font-weight:600; color:var(--accent-2); margin-bottom:6px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .res-plot-desc  { font-size:10px; color:var(--text-muted); margin-bottom:10px; font-style:italic; line-height:1.3; }
@@ -6304,8 +6309,8 @@
                     <label><input type="checkbox" id="predSurfaceObserved" onchange="setSurfaceObserved(this.checked)"> Observed cases</label>
                   </div>
                   <p class="pred-surface-note" id="predSurfaceHeld"></p>
-                  <p class="pred-surface-note" id="predSurfaceCopy"></p>
                   <div id="predSurfaceChart"></div>
+                  <p class="pred-surface-note" id="predSurfaceCopy"></p>
                 </div>
               </div>
 
@@ -13875,43 +13880,66 @@ ${sectionsHtml}
         if (!document.getElementById('predSurfaceChart')) return;
         disposeResponseSurface();
         const th = _resChartTheme();
-        const series = [{
-          name: 'Predicted outcome',
-          type: 'line',
-          data: is3d ? line : line.filter(function (point) { return point[1] != null || point[0] == null; }).map(function (point) { return [point[0], point[1]]; }),
-          color: '#2dd4bf',
-          lineWidth: is3d ? 1 : 2,
-          marker: { enabled: false },
-          enableMouseTracking: false
-        }];
+        const outcomeName = window.globalYVar || 'Predicted outcome';
+        const series = [];
+        if (is3d) {
+          ys.forEach(function (y) {
+            const row = [];
+            xs.forEach(function (x) {
+              const value = predictAt(x, y);
+              if (value != null) row.push([x, value, y]);
+            });
+            if (row.length > 1) series.push({ type: 'scatter3d', data: row, color: '#2dd4bf', lineWidth: 1.4, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false });
+          });
+          xs.forEach(function (x) {
+            const col = [];
+            ys.forEach(function (y) {
+              const value = predictAt(x, y);
+              if (value != null) col.push([x, value, y]);
+            });
+            if (col.length > 1) series.push({ type: 'scatter3d', data: col, color: 'rgba(45,212,191,.4)', lineWidth: 1, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false });
+          });
+        } else {
+          series.push({
+            type: 'line',
+            name: 'Predicted outcome',
+            data: xs.map(function (x) { return [x, predictAt(x, Number(inputs[yName]))]; }),
+            color: '#2dd4bf',
+            lineWidth: 2.5,
+            marker: { enabled: false },
+            enableMouseTracking: false
+          });
+        }
         series.push({
+          type: is3d ? 'scatter3d' : 'scatter',
           name: 'Current scenario',
-          type: 'scatter',
           data: is3d ? [[Number(inputs[xName]), marker.value, Number(inputs[yName])]] : [[Number(inputs[xName]), marker.value]],
           color: '#fb923c',
-          marker: { symbol: 'triangle', radius: 8 },
+          marker: { symbol: 'diamond', radius: 8, lineColor: '#ffffff', lineWidth: 1 },
           enableMouseTracking: false,
           zIndex: 6
         });
         if (observedPoints.length) {
           series.push({
+            type: is3d ? 'scatter3d' : 'scatter',
             name: 'Observed',
-            type: 'scatter',
             data: observedPoints,
             color: 'rgba(120,200,255,.8)',
             cursor: 'pointer',
             point: { events: { click: regCaseClick } },
             zIndex: 5
           });
-          series.push({
-            name: 'Observed residual',
-            type: 'line',
-            data: residualSegments,
-            color: 'rgba(251,191,36,.8)',
-            lineWidth: 1,
-            marker: { enabled: false },
-            enableMouseTracking: false
-          });
+          if (!is3d) {
+            series.push({
+              type: 'line',
+              name: 'Observed residual',
+              data: residualSegments,
+              color: 'rgba(251,191,36,.8)',
+              lineWidth: 1,
+              marker: { enabled: false },
+              enableMouseTracking: false
+            });
+          }
         }
         const chartOptions = {
           chart: {
@@ -13919,18 +13947,43 @@ ${sectionsHtml}
             backgroundColor: 'transparent',
             style: { fontFamily: 'inherit' },
             animation: false,
-            options3d: is3d ? { enabled: true, alpha: state.alpha, beta: state.beta, depth: 280, viewDistance: 8 } : undefined
+            spacing: [12, 12, 12, 12]
           },
           title: { text: null },
-          xAxis: { title: { text: xName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
-          yAxis: { title: { text: is3d ? (window.globalYVar || 'Predicted outcome') : (window.globalYVar || 'Predicted outcome'), style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
-          zAxis: is3d ? { title: { text: yName, style: { color: th.textColor } }, labels: { style: { color: th.axisText } } } : undefined,
+          xAxis: { title: { text: xName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, lineColor: th.gridLine, tickColor: th.gridLine },
+          yAxis: { title: { text: outcomeName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
           legend: { enabled: false },
           credits: { enabled: false },
+          plotOptions: { series: { animation: false, turboThreshold: 0 } },
           series: series
         };
-        state.chart = Highcharts.chart('predSurfaceChart', chartOptions);
-        if (is3d) attachSurfaceDrag(state.chart);
+        if (is3d) {
+          chartOptions.chart.options3d = { enabled: true, alpha: state.alpha, beta: state.beta, depth: 140, viewDistance: 18 };
+          chartOptions.zAxis = { title: { text: yName, style: { color: th.textColor } }, labels: { style: { color: th.axisText } } };
+        }
+        try {
+          state.chart = Highcharts.chart('predSurfaceChart', chartOptions);
+          if (is3d) attachSurfaceDrag(state.chart);
+          setTimeout(function () {
+            if (predSurfaceState().chart) {
+              try { predSurfaceState().chart.reflow(); } catch (_e) {}
+            }
+          }, 60);
+        } catch (err) {
+          console.error('Response surface chart failed:', err);
+          if (state.chart) {
+            try { state.chart.destroy(); } catch (_e) {}
+            state.chart = null;
+          }
+          if (is3d) {
+            predSurfaceState().mode = 'slice';
+            if (copyEl) copyEl.textContent = '3D view is unavailable. The 2D slice is still available.';
+            syncSurfaceChrome(surfaceEligiblePredictors());
+            draw(false);
+            return;
+          }
+          if (copyEl) copyEl.textContent = 'The response surface could not be drawn.';
+        }
       };
       if (state.mode === '3d') {
         const token = ++state.token;

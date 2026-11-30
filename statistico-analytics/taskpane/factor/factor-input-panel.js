@@ -343,6 +343,104 @@ function computeCommunality(row, phi) {
   return h2;
 }
 
+function columnIndex(letters) {
+  let n = 0;
+  const s = String(letters || "").toUpperCase();
+  for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n;
+}
+
+function columnLetters(n) {
+  let s = "";
+  while (n > 0) {
+    const m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s || "A";
+}
+
+function parseSheetAddress(address) {
+  const raw = String(address || "").trim();
+  if (!raw) return null;
+  const bang = raw.lastIndexOf("!");
+  let sheetName = null;
+  let local = raw;
+  if (bang > 0) {
+    sheetName = raw.slice(0, bang);
+    if (sheetName.charAt(0) === "'" && sheetName.charAt(sheetName.length - 1) === "'") {
+      sheetName = sheetName.slice(1, -1).replace(/''/g, "'");
+    }
+    local = raw.slice(bang + 1);
+  }
+  const parts = local.split(":");
+  const start = /^([A-Za-z]+)(\d+)$/.exec(parts[0] || "");
+  const end = /^([A-Za-z]+)(\d+)$/.exec(parts[1] || parts[0] || "");
+  if (!start || !end) return null;
+  return {
+    sheetName: sheetName,
+    startCol: columnIndex(start[1]),
+    startRow: Number(start[2]),
+    endCol: columnIndex(end[1]),
+    endRow: Number(end[2])
+  };
+}
+
+function factorWorksheet(ctx, parsed) {
+  if (parsed && parsed.sheetName) return ctx.workbook.worksheets.getItem(parsed.sheetName);
+  return ctx.workbook.worksheets.getActiveWorksheet();
+}
+
+async function highlightFactorRows(data) {
+  const rows = ((data && data.rows) || []).map(Number).filter(function (n) { return n > 0; });
+  if (!rows.length || typeof Excel === "undefined") return;
+  const parsed = parseSheetAddress(factorRangeAddress);
+  await Excel.run(async function (ctx) {
+    const sheet = factorWorksheet(ctx, parsed);
+    const c1 = parsed ? columnLetters(parsed.startCol) : "A";
+    const c2 = parsed ? columnLetters(parsed.endCol) : "A";
+    const uniq = Array.from(new Set(rows)).slice(0, 40);
+    const addr = uniq.map(function (r) { return c1 + r + ":" + c2 + r; }).join(",");
+    try {
+      sheet.getRanges(addr).select();
+    } catch (e) {
+      sheet.getRange(c1 + uniq[0] + ":" + c2 + uniq[0]).select();
+    }
+    await ctx.sync();
+  });
+}
+
+async function exportFactorScoresToSheet(data) {
+  const headers = (data && data.headers) || [];
+  const values = (data && data.values) || [];
+  const excelRows = (data && data.excelRows) || [];
+  if (!headers.length || !values.length || typeof Excel === "undefined") return;
+  const parsed = parseSheetAddress(factorRangeAddress);
+  await Excel.run(async function (ctx) {
+    const sheet = factorWorksheet(ctx, parsed);
+    const headerRow = parsed ? parsed.startRow : 1;
+    const startCol = parsed ? parsed.endCol + 1 : 1;
+    const lastDataRow = excelRows.length ? Math.max.apply(null, excelRows.map(Number)) : headerRow + values.length;
+    const nRows = Math.max(1, lastDataRow - headerRow);
+    const block = Array.from({ length: nRows }, function () { return headers.map(function () { return null; }); });
+    values.forEach(function (row, i) {
+      const er = Number(excelRows[i]);
+      const dest = (isFinite(er) ? er : headerRow + 1 + i) - headerRow - 1;
+      if (dest < 0 || dest >= block.length) return;
+      headers.forEach(function (_, j) { block[dest][j] = row[j]; });
+    });
+    const c1 = columnLetters(startCol);
+    const c2 = columnLetters(startCol + headers.length - 1);
+    const headRange = sheet.getRange(c1 + headerRow + ":" + c2 + headerRow);
+    headRange.values = [headers];
+    headRange.format.font.bold = true;
+    const body = sheet.getRange(c1 + (headerRow + 1) + ":" + c2 + (headerRow + nRows));
+    body.values = block;
+    body.numberFormat = block.map(function (row) { return row.map(function () { return "0.000"; }); });
+    await ctx.sync();
+  });
+}
+
 function buildFactorBundle(headers, rows, modelSpec) {
   const allVars = headers.slice();
   const seen = new Set();
@@ -368,14 +466,20 @@ function buildFactorBundle(headers, rows, modelSpec) {
 
   const indices = numericNames.map(name => headers.indexOf(name));
   const X = [];
+  const excelRows = [];
+  const sheetHeaderRow = (function () {
+    const parsed = parseSheetAddress(factorRangeAddress);
+    return parsed ? parsed.startRow : 1;
+  })();
   let missingRows = 0;
-  rows.forEach(r => {
+  rows.forEach((r, idx) => {
     const vals = indices.map(i => parseNum(r[i]));
     if (vals.some(v => !isFinite(v))) {
       missingRows++;
       return;
     }
     X.push(vals);
+    excelRows.push(sheetHeaderRow + 1 + idx);
   });
 
   if (!X.length || numericNames.length < 2) {
@@ -459,8 +563,8 @@ function buildFactorBundle(headers, rows, modelSpec) {
 
   const scoreCols = ["Case"];
   for (let f = 1; f <= retained; f++) scoreCols.push(`Factor ${f}`);
-  const scores = X.slice(0, Math.min(60, X.length)).map((xRow, idx) => {
-    const row = { Case: idx + 1 };
+  const scores = X.slice(0, Math.min(2000, X.length)).map((xRow, idx) => {
+    const row = { Case: excelRows[idx], excelRow: excelRows[idx] };
     for (let f = 0; f < retained; f++) {
       let s = 0;
       for (let j = 0; j < xRow.length; j++) s += xRow[j] * (eig.eigenvectors[j][f] || 0);
@@ -473,9 +577,9 @@ function buildFactorBundle(headers, rows, modelSpec) {
   const rmsr = Math.max(0, 0.12 - (meanComm * 0.05));
 
   /* ── Raw data preview (first 500 rows, all selected numeric cols) ── */
-  const maxViewRows = Math.min(500, X.length);
+  const maxViewRows = Math.min(2000, X.length);
   const rawDataRows = X.slice(0, maxViewRows).map((xRow, idx) => {
-    const row = { '#': idx + 1 };
+    const row = { "#": idx + 1, excelRow: excelRows[idx] };
     numericNames.forEach((name, j) => { row[name] = xRow[j]; });
     return row;
   });
@@ -572,6 +676,25 @@ function openFactorResultsDialog() {
               sendFactorBundle();
             } else if (message.action === "HOST_EVENT") {
               const cmd = message.cmd || "";
+              const data = message.data || {};
+              if (cmd === "factorHighlightRows") {
+                highlightFactorRows(data).catch(function (err) { console.error(err); });
+                return;
+              }
+              if (cmd === "factorExportScores") {
+                exportFactorScoresToSheet(data).catch(function (err) { console.error(err); });
+                return;
+              }
+              if (cmd === "factorSandboxSync") {
+                const modelSpec = JSON.parse(sessionStorage.getItem("factorModelSpec") || "{}");
+                if (data.rotationMethod) modelSpec.rotationMethod = String(data.rotationMethod);
+                if (data.extractionMethod) modelSpec.extractionMethod = String(data.extractionMethod);
+                if (data.factors) modelSpec.factors = Number(data.factors);
+                if (Array.isArray(data.variables) && data.variables.length >= 2) modelSpec.variables = data.variables.slice();
+                if (Array.isArray(data.factorNames)) modelSpec.factorNames = data.factorNames.slice();
+                sessionStorage.setItem("factorModelSpec", JSON.stringify(modelSpec));
+                return;
+              }
               if (cmd === "applyFactorRefinement") {
                 const modelSpec = JSON.parse(sessionStorage.getItem("factorModelSpec") || "{}");
                 if (message.data && Array.isArray(message.data.variables) && message.data.variables.length >= 2) {

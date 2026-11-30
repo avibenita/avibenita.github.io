@@ -27,9 +27,10 @@
   
   <!-- Regression computation library -->
   <script src="../../../src/shared/js/core/regression-compute.js"></script>
-  <script src="../../shared/regression-case-trace.js?v=20261109multi"></script>
+  <script src="../../shared/regression-case-trace.js?v=20261130rmse"></script>
   <script src="../../shared/regression-predictor-contribution.js?v=20261127cat"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261105factor"></script>
+  <script src="../../shared/regression-interactive.js?v=20261130surface"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
@@ -1342,6 +1343,29 @@
     @media (max-width: 800px) {
       .res-plots-grid { grid-template-columns: 1fr; grid-template-rows: none; }
     }
+    .res-link-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px 20px; margin-bottom:16px; }
+    .res-case-card, .res-simple-panel, .res-leverage-note {
+      margin:0 0 14px; padding:12px 14px; border:1px solid var(--border); border-radius:10px;
+      background:rgba(120,200,255,.04); color:var(--text-secondary); font-size:13px; line-height:1.45;
+    }
+    .res-case-card strong { color:var(--text-primary); font-variant-numeric:tabular-nums; }
+    .res-simple-controls { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:center; margin-top:8px; }
+    .res-simple-controls label { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--text-primary); }
+    @media (max-width: 980px) { .res-link-grid { grid-template-columns:1fr; } }
+    .pred-view-switch { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+    .pred-view-switch button, .pred-surface-modes button {
+      border:1px solid var(--border); background:transparent; color:var(--text-primary);
+      border-radius:999px; padding:6px 12px; font:600 12px/1.2 inherit; cursor:pointer;
+    }
+    .pred-view-switch button.is-on, .pred-surface-modes button.is-on { background:rgba(45,212,191,.16); border-color:rgba(45,212,191,.55); }
+    .pred-view-switch button:disabled { opacity:.45; cursor:not-allowed; }
+    .pred-surface-modes { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+    .pred-surface-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; margin-bottom:8px; }
+    .pred-surface-bar label:last-child { flex-direction:row; align-items:center; text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; color:var(--text-primary); }
+    .pred-surface-bar label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted); }
+    .pred-surface-bar select { font:600 13px/1.3 inherit; color:var(--text-primary); background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:6px 8px; }
+    .pred-surface-note { margin:0 0 8px; font-size:12px; color:var(--text-secondary); line-height:1.4; }
+    #predSurfaceChart { height:420px; min-height:280px; }
     .res-plot-card { background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 4px 20px rgba(0,0,0,.3); min-width:0; }
     .res-plot-title { font-size:13px; font-weight:600; color:var(--accent-2); margin-bottom:6px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .res-plot-desc  { font-size:10px; color:var(--text-muted); margin-bottom:10px; font-style:italic; line-height:1.3; }
@@ -2570,7 +2594,7 @@
       flex-direction: column;
     }
     #tab-res-plots .ws-body {
-      overflow: hidden;
+      overflow: auto;
       display: flex;
       flex-direction: column;
     }
@@ -2593,14 +2617,14 @@
     #tab-res-plots .ws-body > .res-workspace {
       flex: 1;
       min-height: 0;
-      overflow: hidden;
+      overflow: auto;
       padding: 0;
       display: flex;
       flex-direction: column;
     }
     #tab-res-plots .res-plots-grid {
       flex: 1;
-      min-height: 0;
+      min-height: 520px;
     }
     #tab-res-plots .res-plot-card {
       position: relative;
@@ -6230,6 +6254,10 @@
               </div>
 
               <div class="pred-scenario-right">
+              <div class="pred-view-switch" role="tablist" aria-label="Scenario views">
+                <button type="button" id="predViewScenario" class="is-on" role="tab" aria-selected="true" onclick="setPredView('scenario')">Scenario</button>
+                <button type="button" id="predViewSurface" role="tab" aria-selected="false" onclick="setPredView('surface')">Response Surface</button>
+              </div>
               <div class="chart-panel pred-profile" id="predProfilePanel" hidden>
                 <div class="chart-panel-h pred-profile-head">
                   <div class="pred-profile-copy">
@@ -6259,6 +6287,25 @@
                       <tbody id="predCompareBody"></tbody>
                     </table>
                   </div>
+                </div>
+              </div>
+
+              <div class="chart-panel pred-profile" id="predSurfacePanel" hidden>
+                <div class="chart-panel-h">Response surface</div>
+                <div class="chart-panel-b">
+                  <div class="pred-surface-modes" role="tablist" aria-label="Surface display">
+                    <button type="button" id="predSurfaceSlice" class="is-on" onclick="setSurfaceMode('slice')">2D Slice</button>
+                    <button type="button" id="predSurface3d" onclick="setSurfaceMode('3d')">3D Surface</button>
+                    <button type="button" id="predSurfaceReset" onclick="resetSurfaceView()" hidden>Reset view</button>
+                  </div>
+                  <div class="pred-surface-bar">
+                    <label>Horizontal<select id="predSurfaceX" onchange="setSurfaceAxis('x', this.value)"></select></label>
+                    <label>Second predictor<select id="predSurfaceY" onchange="setSurfaceAxis('y', this.value)"></select></label>
+                    <label><input type="checkbox" id="predSurfaceObserved" onchange="setSurfaceObserved(this.checked)"> Observed cases</label>
+                  </div>
+                  <p class="pred-surface-note" id="predSurfaceHeld"></p>
+                  <p class="pred-surface-note" id="predSurfaceCopy"></p>
+                  <div id="predSurfaceChart"></div>
                 </div>
               </div>
 
@@ -7328,6 +7375,8 @@
         if (!window.predictionsLoaded) {
           initializePredictions();
           window.predictionsLoaded = true;
+        } else if (predSurfaceState().view === 'surface') {
+          setTimeout(function () { try { updateResponseSurface(); } catch (_e) {} }, 80);
         } else if (window._predProfileChart) {
           setTimeout(function() {
             try { window._predProfileChart.setSize(null, PRED_PROFILE_CHART_H, false); } catch (_e) {}
@@ -7486,6 +7535,7 @@
         ixCtx.setAttribute('aria-hidden', showIxCtx ? 'false' : 'true');
       }
       // ANCOVA: toggle internal subpanels for the current ancova-* tab
+      if (tabName !== 'pred-scenario' && typeof disposeResponseSurface === 'function') disposeResponseSurface();
       if (!beginViewHandoff(document.querySelector('.tab-content.active'), tabName)) {
         if (document.body.classList.contains('jmp-busy')) clearViewHandoff();
         commitRegTab(tabName);
@@ -10490,6 +10540,10 @@ ${sectionsHtml}
     let _resData = null;   // { residuals, fitted, standardized, leverage, cooksD, k, n }
     let _diagOmitInfluential = false;
     let _diagReduced = null;
+    let _resFitChart = null;
+    let _resSquareGroup = null;
+    let _resShowLines = false;
+    let _resShowSquares = false;
 
     function _resChartTheme() {
       const light = document.documentElement.getAttribute('data-theme') === 'light';
@@ -10532,13 +10586,19 @@ ${sectionsHtml}
       const fitted = results.fitted || results.fittedValues || results.Y_fit;
       const n = residuals.length;
       const k = results.k || 2;
-      const MSE = results.MSE || (residuals.reduce(function (s, r) { return s + r * r; }, 0) / Math.max(1, n - k));
-      const scale = Math.sqrt(MSE) || 1;
-      const standardized = residuals.map(function (r) { return r / scale; });
+      const mseFromResiduals = residuals.reduce(function (s, r) { return s + r * r; }, 0) / Math.max(1, n - k);
+      const MSE = Number.isFinite(results.MSE) ? results.MSE : mseFromResiduals;
+      const scale = Math.sqrt(MSE);
+      const standardized = residuals.map(function (r) {
+        return scale > 0 && Number.isFinite(r) ? r / scale : null;
+      });
       const leverage = _resHatDiagonals(results, xMatrix);
       const cooksD = standardized.map(function (sr, i) {
+        if (!Number.isFinite(sr)) return null;
         const h = leverage[i];
-        return (sr * sr) / k * (h / Math.pow(1 - h, 2));
+        if (!Number.isFinite(h) || h >= 1) return null;
+        const value = (sr * sr) / k * (h / Math.pow(1 - h, 2));
+        return Number.isFinite(value) ? value : null;
       });
       const index = sourceIndex || residuals.map(function (_, i) { return i; });
       return {
@@ -10774,35 +10834,178 @@ ${sectionsHtml}
     }
 
     // ── Diag Plots tab ────────────────────────────────────────────
+    function regSimpleUnweighted(bundle) {
+      if (!bundle || bundle.includeIntercept === false || !bundle.xMatrix || !bundle.xMatrix[0] || bundle.xMatrix[0].length !== 1) return false;
+      const spec = (typeof receivedModelSpec !== 'undefined') ? receivedModelSpec : null;
+      const weights = spec && (spec.weights || spec.weight);
+      if (Array.isArray(weights) ? weights.some(function (w) { return Number(w) !== 1; }) : !!weights) return false;
+      const cols = Array.isArray(window._regActiveColumns) ? window._regActiveColumns : null;
+      if (cols && cols.length) {
+        const numeric = cols.filter(function (col) { return col.kind === 'numeric'; });
+        const extra = cols.some(function (col) { return col.kind && col.kind !== 'numeric'; });
+        return numeric.length === 1 && !extra;
+      }
+      return !(window.globalCategoricalInfo || []).length && !(window.globalInteractionInfo || []).length;
+    }
+    function _resFmtDiag(value, digits) {
+      return Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
+    }
+    function renderRegResidualCard() {
+      const card = document.getElementById('resCaseCard');
+      if (!card || !_resData) return;
+      const keys = regSelectedKeys();
+      if (!keys.length) {
+        card.textContent = 'Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.';
+      } else {
+        const d = _resData;
+        card.innerHTML = keys.map(function (key) {
+          let index = -1;
+          for (let i = 0; i < d.n; i++) if (regCaseKeyAt(i) === key) { index = i; break; }
+          if (index < 0) return escapeHtmlText(key) + ': not in this fitted sample.';
+          const fitted = d.fitted[index];
+          const residual = d.residuals[index];
+          const observed = Number.isFinite(fitted) && Number.isFinite(residual) ? fitted + residual : null;
+          const fmt = function (v) { return Number.isFinite(v) ? formatNumber(v) : 'Unavailable'; };
+          return '<strong>' + escapeHtmlText(regCaseLabelAt(index)) + '</strong> · observed ' + fmt(observed) + ' · fitted ' + fmt(fitted) + ' · raw residual ' + fmt(residual);
+        }).join('<br>');
+      }
+      _resSyncFitOverlay();
+    }
+    function _resSyncFitOverlay() {
+      const chart = _resFitChart;
+      if (_resSquareGroup) {
+        try { _resSquareGroup.destroy(); } catch (_e) {}
+        _resSquareGroup = null;
+      }
+      if (!chart || !_resData || !_resShowSquares || !regSimpleUnweighted(_resData)) return;
+      const api = window.StatisticoRegressionInteractive;
+      const scale = api && api.squareSides(_resData.residuals, 46);
+      const scope = document.getElementById('resSquareScope');
+      if (!scale) {
+        if (scope) scope.textContent = 'Squared residuals are unavailable for this fit.';
+        return;
+      }
+      const selected = {};
+      regSelectedKeys().forEach(function (key) { selected[key] = true; });
+      if (scope) {
+        scope.textContent = !scale.crowded
+          ? 'Squared residuals; total = SSE.'
+          : (regSelectedKeys().length
+            ? 'Showing the squared residual for the selected case. SSE still uses every analyzed row.'
+            : 'Select a case to show its squared residual. SSE still uses every analyzed row.');
+      }
+      const group = chart.renderer.g('res-squares').attr({ zIndex: 4 }).add();
+      _resSquareGroup = group;
+      _resData.residuals.forEach(function (residual, i) {
+        const key = regCaseKeyAt(i);
+        if (scale.crowded && !selected[key]) return;
+        const side = scale.sides[i];
+        const x = _resData.xMatrix[i] && _resData.xMatrix[i][0];
+        const yhat = _resData.fitted[i];
+        if (!(side > 0) || !Number.isFinite(x) || !Number.isFinite(yhat)) return;
+        const px = chart.xAxis[0].toPixels(x);
+        const py = chart.yAxis[0].toPixels(yhat);
+        const top = residual >= 0 ? py - side : py;
+        chart.renderer.rect(px - side / 2, top, side, side, 0)
+          .attr({ fill: 'rgba(45,212,191,0.28)', stroke: 'rgba(45,212,191,0.85)', 'stroke-width': 1 })
+          .add(group);
+      });
+    }
+    window.setResOverlay = function (kind, on) {
+      if (kind === 'lines') _resShowLines = !!on;
+      if (kind === 'squares') _resShowSquares = !!on;
+      if (_resFitChart) {
+        const lines = _resFitChart.get('res-lines');
+        if (lines) lines.setVisible(!!_resShowLines, false);
+        try { _resFitChart.redraw(); } catch (_e) {}
+      }
+      _resSyncFitOverlay();
+    };
     function loadResPlots() {
       if (!_resData) { _resData = _resCalc(); if(!_resData) return; }
+      const simple = regSimpleUnweighted(_resData);
+      const sseValue = window.StatisticoRegressionInteractive ? StatisticoRegressionInteractive.sse(_resData.residuals) : null;
+      const sseLabel = sseValue == null ? 'SSE is unavailable.' : ('Squared residuals; total = SSE = ' + formatNumber(sseValue) + '.');
+      const sampleNote = _resData.n > 250 ? (' All ' + _resData.n + ' analyzed rows are plotted.') : '';
       document.getElementById('resPlotsPanel').innerHTML = `
+          <div class="res-case-card" id="resCaseCard">Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.</div>
+          <div class="res-link-grid">
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Observed vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">Observed outcome against the fitted value, with the identity line. A point uses the same case in every linked chart.</div><div id="resChartObs" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Residuals vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">Raw residual, observed minus fitted. This chart does not use standardized residuals.${sampleNote}</div><div id="resChart1" class="res-chart-container"></div></div></div>
+          </div>
+          ${simple ? `<div class="res-simple-panel" id="resSimplePanel">
+            <strong>Fitted line</strong>
+            <div class="res-plot-desc">Ordinary unweighted regression with one numeric predictor. Squares use one screen scale, so their areas follow the raw squared residuals. The horizontal side is not a change in the predictor.</div>
+            <div id="resSseLabel">${sseLabel}</div>
+            <div class="res-simple-controls">
+              <label><input type="checkbox" id="resLinesToggle" ${_resShowLines ? 'checked' : ''} onchange="setResOverlay('lines', this.checked)"> Residual lines</label>
+              <label><input type="checkbox" id="resSquaresToggle" ${_resShowSquares ? 'checked' : ''} onchange="setResOverlay('squares', this.checked)"> Error squares</label>
+            </div>
+            <div id="resSquareScope"></div>
+            <div id="resChartFit" class="res-chart-container"></div>
+          </div>` : ''}
           <div class="res-plots-grid">
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Residuals vs Fitted</div><div class="chart-panel-b"><div class="res-plot-desc">Checks linearity &amp; homoscedasticity.</div><div id="resChart1" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-line"></i> Normal Q-Q Plot</div><div class="chart-panel-b"><div class="res-plot-desc">Points should follow the diagonal line.</div><div id="resChart2" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-area"></i> Scale-Location</div><div class="chart-panel-b"><div class="res-plot-desc">Checks if prediction error increases with fitted value.</div><div id="resChart3" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-bullseye"></i> Residuals vs Leverage</div><div class="chart-panel-b"><div class="res-plot-desc">Identifies influential observations.</div><div id="resChart4" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-line"></i> Normal Q-Q Plot</div><div class="chart-panel-b"><div class="res-plot-desc">Standardized residual quantiles. Points should follow the diagonal line.</div><div id="resChart2" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-area"></i> Scale-Location</div><div class="chart-panel-b"><div class="res-plot-desc">Square root of the absolute standardized residual. Checks whether prediction error increases with the fitted value.</div><div id="resChart3" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-bullseye"></i> Residuals vs leverage</div><div class="chart-panel-b"><div class="res-plot-desc">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. Marker area follows Cook's distance. High leverage alone is not influence. The vertical axis is the standardized residual.</div><div id="resChart4" class="res-chart-container"></div></div></div>
           </div>`;
       const d = _resData, th = _resChartTheme();
-      // Chart 1: Residuals vs Fitted
-      Highcharts.chart('resChart1',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Fitted Values',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Residuals',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return`<b>Fitted:</b>${this.x.toFixed(2)}<br><b>Residual:</b>${this.y.toFixed(2)}`;}},series:[{name:'Residuals',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:regCasePoints(d.fitted.map((f,i)=>[f,d.residuals[i]]))}],credits:{enabled:false}});
-      // Chart 2: Q-Q
-      const qqOrder=d.standardized.map((_,i)=>i).sort((a,b)=>d.standardized[a]-d.standardized[b]);
-      const sorted=qqOrder.map(i=>d.standardized[i]),n=sorted.length,theoretical=sorted.map((_,i)=>jStat.normal.inv((i+0.5)/n,0,1));
-      const qqPoints=theoretical.map((t,i)=>({x:t,y:sorted[i],caseKey:regCaseKeyAt(qqOrder[i]),baseRadius:4}));
-      Highcharts.chart('resChart2',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Theoretical Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Sample Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return '<b>Theoretical:</b> '+this.x.toFixed(2)+'<br><b>Sample:</b> '+this.y.toFixed(2);}},series:[{name:'Quantiles',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:qqPoints},{name:'Reference',type:'line',color:'rgba(255,165,120,.8)',lineWidth:2,marker:{enabled:false},data:[[Math.min(...theoretical),Math.min(...theoretical)],[Math.max(...theoretical),Math.max(...theoretical)]],enableMouseTracking:false}],credits:{enabled:false}});
+      const linkedResidual = [];
+      const linkedObserved = [];
+      for (let i = 0; i < d.n; i++) {
+        const fitted = d.fitted[i];
+        const residual = d.residuals[i];
+        if (!Number.isFinite(fitted) || !Number.isFinite(residual)) continue;
+        const point = { caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 };
+        linkedResidual.push(Object.assign({ x: fitted, y: residual }, point));
+        linkedObserved.push(Object.assign({ x: fitted, y: fitted + residual }, point));
+      }
+      const ident = linkedObserved.map(function (p) { return p.x; }).concat(linkedObserved.map(function (p) { return p.y; }));
+      const identLo = ident.length ? Math.min.apply(null, ident) : 0;
+      const identHi = ident.length ? Math.max.apply(null, ident) : 1;
+      Highcharts.chart('resChartObs',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:'Fitted value',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Observed',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name}</b><br>Fitted: ${this.x.toFixed(2)}<br>Observed: ${this.y.toFixed(2)}`;}},series:[{name:'Observed',color:'rgba(120,200,255,.7)',cursor:'pointer',point:{events:{click:regCaseClick}},data:linkedObserved},{name:'Identity',type:'line',color:'rgba(255,165,120,.85)',lineWidth:2,marker:{enabled:false},enableMouseTracking:false,data:[[identLo,identLo],[identHi,identHi]]}],credits:{enabled:false}});
+      Highcharts.chart('resChart1',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:'Fitted value',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Raw residual',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name}</b><br>Fitted: ${this.x.toFixed(2)}<br>Raw residual: ${this.y.toFixed(2)}`;}},series:[{name:'Raw residual',color:'rgba(120,200,255,.7)',cursor:'pointer',point:{events:{click:regCaseClick}},data:linkedResidual}],credits:{enabled:false}});
+      _resFitChart = null;
+      if (simple && d.xMatrix) {
+        const fitPoints = [];
+        const linePoints = [];
+        const segments = [];
+        for (let i = 0; i < d.n; i++) {
+          const x = d.xMatrix[i] && d.xMatrix[i][0];
+          const yhat = d.fitted[i];
+          const residual = d.residuals[i];
+          if (!Number.isFinite(x) || !Number.isFinite(yhat) || !Number.isFinite(residual)) continue;
+          fitPoints.push({ x: x, y: yhat + residual, caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 });
+          linePoints.push([x, yhat]);
+          segments.push([x, yhat + residual], [x, yhat], [null, null]);
+        }
+        linePoints.sort(function (a, b) { return a[0] - b[0]; });
+        const xName = (window._regActiveColumns || []).filter(function (col) { return col.kind === 'numeric'; })[0];
+        _resFitChart = Highcharts.chart('resChartFit',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:(xName && xName.name) || 'Predictor',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:window.globalYVar || 'Observed',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name || ''}</b><br>${this.x.toFixed(2)}, ${this.y.toFixed(2)}`;}},series:[{id:'res-lines',name:'Residual lines',type:'line',data:segments,color:'rgba(251,191,36,.8)',lineWidth:1,marker:{enabled:false},enableMouseTracking:false,visible:_resShowLines,zIndex:2},{name:'Fitted',type:'line',data:linePoints,color:'#2dd4bf',lineWidth:2,marker:{enabled:false},enableMouseTracking:false,zIndex:3},{name:'Observed',color:'rgba(120,200,255,.75)',cursor:'pointer',point:{events:{click:regCaseClick}},data:fitPoints,zIndex:4}],credits:{enabled:false}});
+      }
+      const qqOrder=d.standardized.map(function (_, i) { return i; }).filter(function (i) { return Number.isFinite(d.standardized[i]); }).sort(function (a, b) { return d.standardized[a] - d.standardized[b]; });
+      const sorted=qqOrder.map(function (i) { return d.standardized[i]; }), n=sorted.length, theoretical=n ? sorted.map(function (_, i) { return jStat.normal.inv((i + 0.5) / n, 0, 1); }) : [];
+      const qqPoints=theoretical.map(function (t, i) { return { x: t, y: sorted[i], caseKey: regCaseKeyAt(qqOrder[i]), baseRadius: 4 }; });
+      Highcharts.chart('resChart2',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Theoretical Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Sample Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return '<b>Theoretical:</b> '+this.x.toFixed(2)+'<br><b>Sample:</b> '+this.y.toFixed(2);}},series:[{name:'Quantiles',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:qqPoints},{name:'Reference',type:'line',color:'rgba(255,165,120,.8)',lineWidth:2,marker:{enabled:false},data:(theoretical.length ? [[Math.min(...theoretical),Math.min(...theoretical)],[Math.max(...theoretical),Math.max(...theoretical)]] : []),enableMouseTracking:false}],credits:{enabled:false}});
       // Chart 3: Scale-Location
-      const sqrtStd=d.standardized.map(s=>Math.sqrt(Math.abs(s)));
+      const sqrtStd=d.standardized.map(function (s) { return Number.isFinite(s) ? Math.sqrt(Math.abs(s)) : null; });
       Highcharts.chart('resChart3',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Fitted Values',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'√|Std Residuals|',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return '<b>Fitted:</b> '+this.x.toFixed(2)+'<br><b>√|Std residual|:</b> '+this.y.toFixed(2);}},series:[{name:'Scale-Location',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:regCasePoints(d.fitted.map((f,i)=>[f,sqrtStd[i]]))}],credits:{enabled:false}});
       // Chart 4: Res vs Leverage
       const maxLev=Math.max(...d.leverage),k=d.k,c05p=[],c05n=[],c10p=[],c10n=[];
       for(let h=0.001;h<=maxLev;h+=maxLev/50){const s05=Math.sqrt(Math.abs(0.5*k*(1-h)*(1-h)/h));const s10=Math.sqrt(Math.abs(1.0*k*(1-h)*(1-h)/h));if(isFinite(s05)){c05p.push([h,s05]);c05n.push([h,-s05]);}if(isFinite(s10)){c10p.push([h,s10]);c10n.push([h,-s10]);}}
-      const obsData=d.leverage.map((l,i)=>({x:l,y:d.standardized[i],name:regCaseLabelAt(i),caseKey:regCaseKeyAt(i),baseRadius:d.cooksD[i]>0.5?7:4,cookD:d.cooksD[i],color:d.cooksD[i]>1?'rgba(239,68,68,.9)':d.cooksD[i]>0.5?'rgba(245,158,11,.8)':'rgba(120,200,255,.6)',marker:{radius:d.cooksD[i]>0.5?7:4}}));
-      Highcharts.chart('resChart4',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Leverage',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Std Residuals',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:true,itemStyle:{color:'#fff'}},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){if(this.series.name==='Observations'){return`<b>${this.point.name}</b><br>Leverage: ${this.x.toFixed(4)}<br>Std Res: ${this.y.toFixed(2)}<br>Cook's D: ${this.point.cookD.toFixed(4)}`;}return false;}},series:[{name:"Cook's D=0.5",type:'line',data:c05p.concat(c05n.reverse()),color:'#f59e0b',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:"Cook's D=1.0",type:'line',data:c10p.concat(c10n.reverse()),color:'#ef4444',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:'Observations',type:'scatter',cursor:'pointer',point:{events:{click:regCaseClick}},data:obsData,zIndex:3}],credits:{enabled:false}});
+      const obsData=[];
+      d.leverage.forEach(function (l, i) {
+        if (!Number.isFinite(l) || !Number.isFinite(d.standardized[i])) return;
+        const cook = d.cooksD[i];
+        const hot = Number.isFinite(cook) && cook > 0.5;
+        obsData.push({ x: l, y: d.standardized[i], name: regCaseLabelAt(i), caseKey: regCaseKeyAt(i), baseRadius: hot ? 7 : 4, cookD: Number.isFinite(cook) ? cook : null, color: Number.isFinite(cook) && cook > 1 ? 'rgba(239,68,68,.9)' : hot ? 'rgba(245,158,11,.8)' : 'rgba(120,200,255,.6)', marker: { radius: hot ? 7 : 4 } });
+      });
+      Highcharts.chart('resChart4',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Leverage',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Standardized residual',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:true,itemStyle:{color:'#fff'}},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){if(this.series.name==='Observations'){return `<b>${this.point.name}</b><br>Leverage: ${this.x.toFixed(4)}<br>Standardized residual: ${this.y.toFixed(2)}<br>Cook's D: ${_resFmtDiag(this.point.cookD, 4)}`;}return false;}},series:[{name:"Cook's D=0.5",type:'line',data:c05p.concat(c05n.reverse()),color:'#f59e0b',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:"Cook's D=1.0",type:'line',data:c10p.concat(c10n.reverse()),color:'#ef4444',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:'Observations',type:'scatter',cursor:'pointer',point:{events:{click:regCaseClick}},data:obsData,zIndex:3}],credits:{enabled:false}});
       window.resPlotsLoaded = true;
       applyRegCaseHighlight();
+      renderRegResidualCard();
       setTimeout(function () {
-        ['resChart1', 'resChart2', 'resChart3', 'resChart4'].forEach(function (id) {
+        ['resChartObs', 'resChart1', 'resChartFit', 'resChart2', 'resChart3', 'resChart4'].forEach(function (id) {
           const el = document.getElementById(id);
           if (!el || typeof Highcharts === 'undefined') return;
           Highcharts.charts.forEach(function (chart) {
@@ -11134,7 +11337,7 @@ ${sectionsHtml}
           + '<button type="button" class="reg-case-btn reg-case-btn--primary" onclick="retryRegComparison()">Retry</button></div>';
       } else if (comparison && comparison.payload && comparison.payload.status === 'unavailable') {
         body += '<div class="reg-sens"><p class="reg-case-note">' + escapeHtmlText(comparison.payload.reason || 'The temporary fit is unavailable.') + '</p>'
-          + '<button type="button" class="reg-case-btn" onclick="closeRegComparison()">Close comparison</button></div>';
+          + '<button type="button" class="reg-case-btn" onclick="closeRegComparison()">Reset comparison</button></div>';
       } else if (comparison && comparison.payload && comparison.payload.status === 'ready') {
         body += renderRegSensitivity(comparison.payload);
       }
@@ -11178,7 +11381,7 @@ ${sectionsHtml}
           + '</div></div>';
       }
       return '<div class="reg-sens" id="regSensitivity">'
-        + '<div class="reg-sens-head"><h3>Influence sensitivity</h3><button type="button" class="reg-case-btn" onclick="closeRegComparison()">Close comparison</button></div>'
+        + '<div class="reg-sens-head"><h3>Influence sensitivity</h3><button type="button" class="reg-case-btn" onclick="closeRegComparison()">Reset comparison</button></div>'
         + '<p class="reg-sens-samples"><span>Original fit · n = ' + escapeHtmlText(String(payload.nOriginal)) + '</span><span>Without ' + escapeHtmlText(omitted) + ' · n = ' + escapeHtmlText(String(payload.nTemporary)) + '</span></p>'
         + '<p class="reg-case-note">' + escapeHtmlText(payload.note || '') + '</p>'
         + '<div class="reg-sens-block"><h4>Model fit</h4>' + rows.join('') + '</div>'
@@ -11231,15 +11434,19 @@ ${sectionsHtml}
         if (box) box.checked = on;
       });
       if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.syncCaseSelection) StatisticoHeader.syncCaseSelection();
+      if (document.getElementById('resCaseCard')) renderRegResidualCard();
     }
 
     // ── Influential Obs tab ───────────────────────────────────────
     function loadResInfluential() {
       if (!_resData) { _resData = _resCalc(); if(!_resData) return; }
       const d = _resData;
-      const maxCooksD = Math.max(...d.cooksD);
+      const finiteCooks = d.cooksD.filter(function (v) { return Number.isFinite(v); });
+      const maxCooksD = finiteCooks.length ? Math.max.apply(null, finiteCooks) : 0;
       const yAxis = { min:0, max: maxCooksD<0.5?0.55:Math.max(1.2,maxCooksD*1.1), tickInterval: maxCooksD<0.5?0.05:0.1 };
-      const cooksBarData = d.cooksD.map((val,i)=>({x:i+1,y:val,color:val>1?'#ef4444':val>0.5?'#f59e0b':'#3b82f6',caseKey:regCaseKeyAt(i),baseRadius:4,name:regCaseLabelAt(i)}));
+      const cooksBarData = d.cooksD.map(function (val, i) {
+        return { x: i + 1, y: Number.isFinite(val) ? val : null, color: val > 1 ? '#ef4444' : val > 0.5 ? '#f59e0b' : '#3b82f6', caseKey: regCaseKeyAt(i), baseRadius: 4, name: regCaseLabelAt(i) };
+      });
       const influentialRows = d.residuals.map((r,i)=>({i,r,s:d.standardized[i],l:d.leverage[i],c:d.cooksD[i]}))
         .filter(o=>Math.abs(o.s)>2||o.l>(3*d.k/d.n)||o.c>0.5).sort((a,b)=>b.c-a.c);
       const tracedRows = d.residuals.map((r,i)=>({i,r,s:d.standardized[i],l:d.leverage[i],c:d.cooksD[i],key:regCaseKeyAt(i),label:regCaseLabelAt(i)}))
@@ -11254,6 +11461,7 @@ ${sectionsHtml}
       const leverageCut = 3 * d.k / d.n;
 
       document.getElementById('resInfluentialPanel').innerHTML = `
+          <p class="res-leverage-note">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. A case is not called influential only because its leverage is high. Compare without this case keeps the original fit and shows a temporary refit.</p>
           <div class="chart-panel chart-panel--solo res-hist-panel">
             <div class="chart-panel-h">
               <i class="fa-solid fa-chart-simple"></i> Cook's Distance by Observation
@@ -11276,19 +11484,16 @@ ${sectionsHtml}
               <table class="res-outliers-table">
                 <thead><tr><th class="reg-case-check-col" aria-label="Include in comparison"></th><th>Obs</th><th>Residual</th><th>Std</th><th>Leverage</th><th>Cook's D</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>${tracedRows.map(o=>{
-                    const hl=o.l>leverageCut, hi=o.c>0.5, residual=Math.abs(o.s)>2;
-                    const flags=[];
-                    if (o.c>1) flags.push("Cook's D &gt; 1");
-                    else if (hi) flags.push("Cook's D &gt; 0.5");
-                    if (hl) flags.push('High leverage');
-                    if (residual) flags.push('Residual outlier');
-                    const cls=hi?'res-high-influence':hl?'res-high-leverage':'';
-                    const status=flags.length?flags.join(', '):'—';
-                    const action=hi?'Consider exclusion':hl?'Validate data':residual?'Review data':'—';
+                    const judged = window.StatisticoRegressionInteractive
+                      ? StatisticoRegressionInteractive.influenceStatus({ cooks: o.c, standardized: o.s, leverage: o.l, leverageCut: leverageCut })
+                      : { status: '—', action: '—', influential: false, leverageOnly: false };
+                    const cls = judged.influential ? 'res-high-influence' : (judged.leverageOnly ? 'res-high-leverage' : '');
+                    const status = escapeHtmlText(judged.status).replace(/Cook's D > /g, "Cook's D &gt; ");
+                    const action = judged.action;
                     const on = !!(o.key && selectedKeys.indexOf(o.key) >= 0);
                     const keyAttr = o.key ? ` data-case-key="${escapeHtmlText(o.key)}" tabindex="0" aria-selected="${on?'true':'false'}"` : '';
                     const check = o.key ? `<input type="checkbox" class="reg-case-check" data-case-key="${escapeHtmlText(o.key)}"${on?' checked':''} aria-label="Include ${escapeHtmlText(o.label)} in the comparison">` : '';
-                    return `<tr class="${on?'reg-case-selected':''}"${keyAttr}><td class="reg-case-check-col">${check}</td><td><button type="button" class="reg-case-pick">${on?'<span class="reg-case-mark">◆</span>':''}${escapeHtmlText(o.label)}</button></td><td>${o.r.toFixed(3)}</td><td>${o.s.toFixed(3)}</td><td>${o.l.toFixed(4)}</td><td>${o.c.toFixed(4)}</td><td class="${cls}">${status}</td><td style="font-size:12px;color:var(--text-muted);">${action}</td></tr>`;
+                    return `<tr class="${on?'reg-case-selected':''}"${keyAttr}><td class="reg-case-check-col">${check}</td><td><button type="button" class="reg-case-pick">${on?'<span class="reg-case-mark">◆</span>':''}${escapeHtmlText(o.label)}</button></td><td>${_resFmtDiag(o.r, 3)}</td><td>${_resFmtDiag(o.s, 3)}</td><td>${_resFmtDiag(o.l, 4)}</td><td>${_resFmtDiag(o.c, 4)}</td><td class="${cls}">${status}</td><td style="font-size:12px;color:var(--text-muted);">${action}</td></tr>`;
                   }).join('')
                 }</tbody>
               </table>
@@ -13133,6 +13338,7 @@ ${sectionsHtml}
         }
       });
       predictionData.numericRanges = numericRanges;
+      resetResponseSurfaceAxes();
       if (!predictionData.profileVar || !xnVars.includes(predictionData.profileVar)) {
         predictionData.profileVar = xnVars[0] || null;
       }
@@ -13346,9 +13552,407 @@ ${sectionsHtml}
       } catch (err) {
         console.error('updatePredictionProfileChart failed:', err);
       }
+      try { updateResponseSurface(); } catch (err) { console.error('updateResponseSurface failed:', err); }
     }
     // Expose on window so inline handlers (legacy) and other modules can call it.
     window.updatePrediction = updatePrediction;
+
+    function predSurfaceState() {
+      if (!window._predSurface) {
+        window._predSurface = { view: 'scenario', mode: 'slice', xName: null, yName: null, showObserved: false, alpha: 15, beta: 20, chart: null, dragCleanup: null, token: 0 };
+      }
+      return window._predSurface;
+    }
+    function surfaceEligiblePredictors() {
+      const ranges = predictionData.numericRanges || {};
+      const order = [];
+      (window._regActiveColumns || []).forEach(function (col) {
+        if (col.kind === 'numeric' && order.indexOf(col.name) < 0) order.push(col.name);
+      });
+      (predictionData.numericVars || []).forEach(function (name) {
+        if (order.indexOf(name) < 0) order.push(name);
+      });
+      return order.filter(function (name) {
+        const range = ranges[name];
+        return range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.max !== range.min;
+      });
+    }
+    function disposeResponseSurface() {
+      const state = predSurfaceState();
+      state.token += 1;
+      if (state.dragCleanup) state.dragCleanup();
+      if (state.chart) {
+        try { state.chart.destroy(); } catch (_e) {}
+        state.chart = null;
+      }
+    }
+    function resetResponseSurfaceAxes() {
+      const eligible = surfaceEligiblePredictors();
+      const state = predSurfaceState();
+      state.xName = eligible[0] || null;
+      state.yName = eligible[1] || null;
+      state.showObserved = false;
+      state.mode = 'slice';
+      disposeResponseSurface();
+    }
+    function surfaceAxisRange(name) {
+      const observed = (predictionData.numericRanges || {})[name];
+      if (!observed || !Number.isFinite(observed.min) || !Number.isFinite(observed.max)) return null;
+      let min = observed.min;
+      let max = observed.max;
+      const current = Number((predictionData.currentInputs || {})[name]);
+      if (Number.isFinite(current)) {
+        if (current < min) min = current;
+        if (current > max) max = current;
+      }
+      return { min: min, max: max, observedMin: observed.min, observedMax: observed.max };
+    }
+    function surfaceValueMatches(actual, expected) {
+      const an = Number(actual);
+      const en = Number(expected);
+      if (Number.isFinite(an) && Number.isFinite(en) && /^-?\d/.test(String(expected))) return Math.abs(an - en) <= 1e-6;
+      return String(actual) === String(expected);
+    }
+    function surfaceCaseRows() {
+      const data = window.regressionData;
+      if (!data || !Array.isArray(data.xMatrix) || !Array.isArray(data.yVector)) return [];
+      const cols = window._regActiveColumns || [];
+      const rows = [];
+      for (let i = 0; i < data.xMatrix.length; i++) {
+        const row = data.xMatrix[i];
+        const inputs = {};
+        for (let c = 0; c < cols.length && c < row.length; c++) {
+          const col = cols[c];
+          if (col.kind === 'numeric') inputs[col.name] = row[c];
+          else if (col.kind === 'dummy' && Number(row[c]) === 1) inputs[col.factor] = String(col.level);
+        }
+        (predictionData.categoricalVars || []).forEach(function (factor) {
+          if (inputs[factor] == null) {
+            const levels = predictionData.categoricalLevels[factor] || [];
+            if (levels.length) inputs[factor] = String(levels[0]);
+          }
+        });
+        if (!Number.isFinite(data.yVector[i])) continue;
+        rows.push({
+          index: i,
+          inputs: inputs,
+          observed: data.yVector[i],
+          caseKey: regCaseKeyAt(i),
+          name: regCaseLabelAt(i)
+        });
+      }
+      return rows;
+    }
+    function ensureHighcharts3d() {
+      if (window.Highcharts && Highcharts.seriesTypes && Highcharts.seriesTypes.scatter3d) return Promise.resolve(true);
+      if (window._hc3dPromise) return window._hc3dPromise;
+      window._hc3dPromise = new Promise(function (resolve) {
+        const script = document.createElement('script');
+        script.src = 'https://code.highcharts.com/highcharts-3d.js';
+        script.onload = function () { resolve(!!(window.Highcharts && Highcharts.seriesTypes && Highcharts.seriesTypes.scatter3d)); };
+        script.onerror = function () { resolve(false); };
+        document.head.appendChild(script);
+      });
+      return window._hc3dPromise;
+    }
+    function attachSurfaceDrag(chart) {
+      const state = predSurfaceState();
+      if (state.dragCleanup) state.dragCleanup();
+      let origin = null;
+      const box = chart.container;
+      function down(ev) {
+        if (ev.button !== 0) return;
+        origin = { x: ev.clientX, y: ev.clientY, alpha: state.alpha, beta: state.beta };
+      }
+      function move(ev) {
+        if (!origin || !state.chart || !state.chart.options.chart.options3d) return;
+        state.alpha = origin.alpha + (ev.clientY - origin.y) * 0.35;
+        state.beta = origin.beta + (origin.x - ev.clientX) * 0.35;
+        state.chart.options.chart.options3d.alpha = state.alpha;
+        state.chart.options.chart.options3d.beta = state.beta;
+        state.chart.redraw(false);
+      }
+      function up() { origin = null; }
+      box.addEventListener('mousedown', down);
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+      state.dragCleanup = function () {
+        box.removeEventListener('mousedown', down);
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        state.dragCleanup = null;
+      };
+    }
+    window.setPredView = function (view) {
+      const state = predSurfaceState();
+      const eligible = surfaceEligiblePredictors();
+      state.view = view === 'surface' && eligible.length >= 2 ? 'surface' : 'scenario';
+      if (state.view !== 'surface') disposeResponseSurface();
+      try { updateResponseSurface(); } catch (_e) {}
+      if (state.view === 'scenario') {
+        try { updatePredictionProfileChart(); } catch (_e) {}
+      }
+    };
+    window.setSurfaceMode = function (mode) {
+      predSurfaceState().mode = mode === '3d' ? '3d' : 'slice';
+      try { updateResponseSurface(); } catch (_e) {}
+    };
+    window.setSurfaceAxis = function (which, name) {
+      const state = predSurfaceState();
+      const eligible = surfaceEligiblePredictors();
+      if (eligible.indexOf(name) < 0) return;
+      if (which === 'y') state.yName = name;
+      else state.xName = name;
+      if (state.xName === state.yName) {
+        const other = eligible.filter(function (item) { return item !== name; })[0] || null;
+        if (which === 'y') state.xName = other;
+        else state.yName = other;
+      }
+      try { updateResponseSurface(); } catch (_e) {}
+    };
+    window.setSurfaceObserved = function (on) {
+      predSurfaceState().showObserved = !!on;
+      try { updateResponseSurface(); } catch (_e) {}
+    };
+    window.resetSurfaceView = function () {
+      const state = predSurfaceState();
+      state.alpha = 15;
+      state.beta = 20;
+      if (state.chart && state.chart.options.chart.options3d) {
+        state.chart.options.chart.options3d.alpha = state.alpha;
+        state.chart.options.chart.options3d.beta = state.beta;
+        state.chart.redraw(false);
+      }
+    };
+    function syncSurfaceChrome(eligible) {
+      const state = predSurfaceState();
+      const surfaceBtn = document.getElementById('predViewSurface');
+      const scenarioBtn = document.getElementById('predViewScenario');
+      const panel = document.getElementById('predSurfacePanel');
+      const profile = document.getElementById('predProfilePanel');
+      const showing = state.view === 'surface' && eligible.length >= 2;
+      if (surfaceBtn) {
+        surfaceBtn.disabled = eligible.length < 2;
+        surfaceBtn.title = eligible.length < 2 ? 'A response surface needs two continuous predictors that are not constant.' : 'Predicted outcome across two predictors';
+        surfaceBtn.classList.toggle('is-on', showing);
+        surfaceBtn.setAttribute('aria-selected', showing ? 'true' : 'false');
+      }
+      if (scenarioBtn) {
+        scenarioBtn.classList.toggle('is-on', !showing);
+        scenarioBtn.setAttribute('aria-selected', showing ? 'false' : 'true');
+      }
+      if (panel) panel.hidden = !showing;
+      if (profile && showing) profile.hidden = true;
+      ['predSurfaceSlice', 'predSurface3d'].forEach(function (id) {
+        const button = document.getElementById(id);
+        if (!button) return;
+        const on = (id === 'predSurface3d') === (state.mode === '3d');
+        button.classList.toggle('is-on', on);
+      });
+      const reset = document.getElementById('predSurfaceReset');
+      if (reset) reset.hidden = state.mode !== '3d';
+      ['x', 'y'].forEach(function (which) {
+        const select = document.getElementById(which === 'x' ? 'predSurfaceX' : 'predSurfaceY');
+        if (!select) return;
+        const chosen = which === 'x' ? state.xName : state.yName;
+        select.innerHTML = eligible.map(function (name) {
+          return '<option value="' + escapeHtmlText(name) + '"' + (name === chosen ? ' selected' : '') + '>' + escapeHtmlText(name) + '</option>';
+        }).join('');
+      });
+    }
+    function updateResponseSurface() {
+      const state = predSurfaceState();
+      const eligible = surfaceEligiblePredictors();
+      if (!state.xName || eligible.indexOf(state.xName) < 0) state.xName = eligible[0] || null;
+      if (!state.yName || eligible.indexOf(state.yName) < 0 || state.yName === state.xName) {
+        state.yName = eligible.filter(function (name) { return name !== state.xName; })[0] || null;
+      }
+      if (eligible.length < 2) state.view = 'scenario';
+      syncSurfaceChrome(eligible);
+      const showing = state.view === 'surface' && eligible.length >= 2;
+      if (!showing) {
+        disposeResponseSurface();
+        return;
+      }
+      const api = window.StatisticoRegressionInteractive;
+      const xName = state.xName;
+      const yName = state.yName;
+      const xRange = surfaceAxisRange(xName);
+      const yRange = surfaceAxisRange(yName);
+      const heldEl = document.getElementById('predSurfaceHeld');
+      const copyEl = document.getElementById('predSurfaceCopy');
+      const mount = document.getElementById('predSurfaceChart');
+      if (!api || !xRange || !yRange || !mount) {
+        if (copyEl) copyEl.textContent = 'The response surface is unavailable for this model.';
+        disposeResponseSurface();
+        return;
+      }
+      const xs = api.gridValues(xRange.min, xRange.max, 31);
+      const ys = api.gridValues(yRange.min, yRange.max, 31);
+      if (!xs.length || !ys.length) {
+        if (copyEl) copyEl.textContent = 'A constant predictor cannot form a surface axis.';
+        disposeResponseSurface();
+        return;
+      }
+      const inputs = predictionData.currentInputs || {};
+      const heldNames = Object.keys(inputs).filter(function (name) {
+        if (name === xName) return false;
+        if (state.mode === '3d' && name === yName) return false;
+        return inputs[name] != null && inputs[name] !== '';
+      });
+      const heldBits = [];
+      if (state.mode !== '3d') heldBits.push(yName + ' = ' + inputs[yName]);
+      api.holdingFixed(inputs, state.mode === '3d' ? [xName, yName] : [xName]).forEach(function (part) {
+        if (state.mode !== '3d' && part.name === yName) return;
+        heldBits.push(part.name + ' = ' + part.value);
+      });
+      if (heldEl) heldEl.textContent = 'Holding fixed: ' + (heldBits.length ? heldBits.join(', ') : 'none') + '.';
+      const varying = api.varyingInputs(window._regActiveColumns || []);
+      const overlay = api.overlayEligible(varying, [xName, yName]);
+      const observedBox = document.getElementById('predSurfaceObserved');
+      if (observedBox) {
+        observedBox.disabled = !overlay.ok;
+        observedBox.checked = overlay.ok && state.showObserved;
+        observedBox.title = overlay.ok ? 'Cases whose other inputs match the held settings' : 'Observed cases have different held-fixed values, so they are not drawn on this surface.';
+      }
+      const extended = api.rangeExtension(xRange.min, xRange.max, xRange.observedMin, xRange.observedMax)
+        || api.rangeExtension(yRange.min, yRange.max, yRange.observedMin, yRange.observedMax);
+      const notes = ['Predictions from the fitted model; other predictors held at the values shown.', 'The rectangular grid is not fully supported by the data.'];
+      if (extended) notes.push('Part of this range is beyond the observed predictor values (extrapolation).');
+      if (state.mode === '3d') notes.push('Height shows the model\'s predicted outcome.');
+      const markerInputs = Object.assign({}, inputs);
+      const marker = calculatePrediction(markerInputs);
+      if (!marker || !Number.isFinite(marker.value)) {
+        if (copyEl) copyEl.textContent = 'Prediction unavailable for this scenario. The surface is not shown.';
+        disposeResponseSurface();
+        return;
+      }
+      notes.unshift('Current predicted outcome: ' + formatNumber(marker.value) + '.');
+      function predictAt(x, y) {
+        const next = Object.assign({}, inputs);
+        next[xName] = x;
+        next[yName] = y;
+        const point = calculatePrediction(next);
+        return point && Number.isFinite(point.value) ? point.value : null;
+      }
+      let missing = 0;
+      const line = [];
+      const ySteps = state.mode === '3d' ? ys : [Number(inputs[yName])];
+      ySteps.forEach(function (y) {
+        xs.forEach(function (x) {
+          const value = predictAt(x, y);
+          if (value == null) {
+            missing += 1;
+            line.push([null, null, null]);
+          } else line.push([x, value, y]);
+        });
+        line.push([null, null, null]);
+      });
+      if (missing) notes.push(missing + ' surface points are unavailable.');
+      const observedPoints = [];
+      const residualSegments = [];
+      if (overlay.ok && state.showObserved) {
+        surfaceCaseRows().forEach(function (row) {
+          const matches = heldNames.every(function (name) { return surfaceValueMatches(row.inputs[name], inputs[name]); });
+          if (!matches || !Number.isFinite(row.inputs[xName])) return;
+          const yObs = Number(row.inputs[yName]);
+          if (state.mode !== '3d' && !surfaceValueMatches(yObs, inputs[yName])) return;
+          const fitted = predictAt(row.inputs[xName], state.mode === '3d' ? yObs : Number(inputs[yName]));
+          if (fitted == null) return;
+          const point = { x: row.inputs[xName], y: row.observed, name: row.name, caseKey: row.caseKey, baseRadius: 4 };
+          if (state.mode === '3d') {
+            observedPoints.push({ x: row.inputs[xName], y: row.observed, z: yObs, name: row.name, caseKey: row.caseKey });
+            residualSegments.push([row.inputs[xName], row.observed, yObs], [row.inputs[xName], fitted, yObs], [null, null, null]);
+          } else {
+            observedPoints.push(point);
+            residualSegments.push([row.inputs[xName], row.observed], [row.inputs[xName], fitted], [null, null]);
+          }
+        });
+        if (!observedPoints.length) notes.push('No analyzed case matches the held settings.');
+      }
+      if (copyEl) copyEl.textContent = notes.join(' ');
+      const draw = function (is3d) {
+        if (!document.getElementById('predSurfaceChart')) return;
+        disposeResponseSurface();
+        const th = _resChartTheme();
+        const series = [{
+          name: 'Predicted outcome',
+          type: 'line',
+          data: is3d ? line : line.filter(function (point) { return point[1] != null || point[0] == null; }).map(function (point) { return [point[0], point[1]]; }),
+          color: '#2dd4bf',
+          lineWidth: is3d ? 1 : 2,
+          marker: { enabled: false },
+          enableMouseTracking: false
+        }];
+        series.push({
+          name: 'Current scenario',
+          type: 'scatter',
+          data: is3d ? [[Number(inputs[xName]), marker.value, Number(inputs[yName])]] : [[Number(inputs[xName]), marker.value]],
+          color: '#fb923c',
+          marker: { symbol: 'triangle', radius: 8 },
+          enableMouseTracking: false,
+          zIndex: 6
+        });
+        if (observedPoints.length) {
+          series.push({
+            name: 'Observed',
+            type: 'scatter',
+            data: observedPoints,
+            color: 'rgba(120,200,255,.8)',
+            cursor: 'pointer',
+            point: { events: { click: regCaseClick } },
+            zIndex: 5
+          });
+          series.push({
+            name: 'Observed residual',
+            type: 'line',
+            data: residualSegments,
+            color: 'rgba(251,191,36,.8)',
+            lineWidth: 1,
+            marker: { enabled: false },
+            enableMouseTracking: false
+          });
+        }
+        const chartOptions = {
+          chart: {
+            type: is3d ? 'scatter3d' : 'line',
+            backgroundColor: 'transparent',
+            style: { fontFamily: 'inherit' },
+            animation: false,
+            options3d: is3d ? { enabled: true, alpha: state.alpha, beta: state.beta, depth: 280, viewDistance: 8 } : undefined
+          },
+          title: { text: null },
+          xAxis: { title: { text: xName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
+          yAxis: { title: { text: is3d ? (window.globalYVar || 'Predicted outcome') : (window.globalYVar || 'Predicted outcome'), style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
+          zAxis: is3d ? { title: { text: yName, style: { color: th.textColor } }, labels: { style: { color: th.axisText } } } : undefined,
+          legend: { enabled: false },
+          credits: { enabled: false },
+          series: series
+        };
+        state.chart = Highcharts.chart('predSurfaceChart', chartOptions);
+        if (is3d) attachSurfaceDrag(state.chart);
+      };
+      if (state.mode === '3d') {
+        const token = ++state.token;
+        if (copyEl) copyEl.textContent = notes.join(' ') + ' Loading the 3D view.';
+        ensureHighcharts3d().then(function (ok) {
+          if (token !== predSurfaceState().token || predSurfaceState().mode !== '3d' || predSurfaceState().view !== 'surface') return;
+          if (!ok) {
+            predSurfaceState().mode = 'slice';
+            if (copyEl) copyEl.textContent = '3D view is unavailable. The 2D slice is still available.';
+            syncSurfaceChrome(surfaceEligiblePredictors());
+            draw(false);
+            return;
+          }
+          if (copyEl) copyEl.textContent = notes.join(' ');
+          draw(true);
+        });
+        return;
+      }
+      draw(false);
+    }
+    window.updateResponseSurface = updateResponseSurface;
+    window.disposeResponseSurface = disposeResponseSurface;
 
     /**
      * Calculate prediction with confidence and prediction intervals
@@ -13404,10 +14008,15 @@ ${sectionsHtml}
 
       if (xVector.length !== results.coefficients.length) return null;
 
-      // Calculate point prediction: y_hat = X * beta
-      let prediction = 0;
-      for (let i = 0; i < xVector.length; i++) {
-        prediction += xVector[i] * results.coefficients[i];
+      // Point prediction shares the scenario design row, including interactions.
+      let prediction = null;
+      const surfaceApi = window.StatisticoRegressionInteractive;
+      if (useColumns && surfaceApi && typeof surfaceApi.predict === 'function') {
+        prediction = surfaceApi.predict(window._regActiveColumns, includeIntercept, results.coefficients, inputs, { missingNumeric: 'zero' });
+      } else {
+        prediction = 0;
+        for (let i = 0; i < xVector.length; i++) prediction += xVector[i] * results.coefficients[i];
+        if (!Number.isFinite(prediction)) prediction = null;
       }
       if (!Number.isFinite(prediction)) return null;
 

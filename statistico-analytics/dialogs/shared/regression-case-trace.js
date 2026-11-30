@@ -551,6 +551,9 @@
 
     function finiteOrNull(value) { return Number.isFinite(value) ? value : null; }
     var r2ok = Number.isFinite(original.R2) && Number.isFinite(temporary.R2);
+    var rmse0 = finiteOrNull(original.RMSE);
+    var rmse1 = finiteOrNull(temporary.RMSE);
+    var rmseOk = rmse0 != null && rmse1 != null;
     var modelFit = [
       {
         key: 'n',
@@ -566,6 +569,14 @@
         temporary: finiteOrNull(temporary.R2),
         change: r2ok ? (temporary.R2 - original.R2) : null,
         unavailableReason: r2ok ? '' : 'R² is undefined for one of these fits.'
+      },
+      {
+        key: 'rmse',
+        label: 'Residual error (RMSE)',
+        original: rmse0,
+        temporary: rmse1,
+        change: rmseOk ? (rmse1 - rmse0) : null,
+        unavailableReason: rmseOk ? '' : 'Residual error is undefined for one of these fits.'
       }
     ];
 
@@ -607,12 +618,13 @@
     return {
       status: 'ready',
       exploratory: true,
-      note: many
+      note: (many
         ? 'This comparison shows how sensitive the model is to these observations.'
-        : 'This comparison shows how sensitive the model is to this observation.',
+        : 'This comparison shows how sensitive the model is to this observation.')
+        + ' Each model’s fit statistics use its own analysis sample. A change does not by itself show better generalization.',
       sensitivityNote: sensitivity
-        ? 'Exploratory only: an estimate changed, or a confidence interval crosses zero.'
-        : 'Exploratory only. This comparison does not replace the fitted model.',
+        ? 'Exploratory only: an estimate changed, or a confidence interval crosses zero. R² and residual error are the summary; p-values stay in the results tables.'
+        : 'Exploratory only. This comparison does not replace the fitted model. R² and residual error are the summary; p-values stay in the results tables.',
       omittedLabel: omittedLabel,
       omittedCount: indices.length,
       caseKey: omittedCases[0].caseKey,

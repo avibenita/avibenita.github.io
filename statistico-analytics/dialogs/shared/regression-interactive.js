@@ -1,0 +1,270 @@
+/**
+ * Linked residual diagnostics, influence wording, and response-surface
+ * predictions for the linear regression workspace.
+ *
+ * Point predictions use the same column rules as the scenario design row:
+ * numeric values, reference-coded factors, and interaction products.
+ * A missing numeric is not treated as zero unless the caller asks for that
+ * legacy scenario fallback.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.StatisticoRegressionInteractive = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var SQUARE_CROWD_N = 24;
+
+  function finite(value) {
+    return typeof value === 'number' && isFinite(value);
+  }
+
+  function sse(residuals) {
+    var total = 0;
+    var list = residuals || [];
+    for (var i = 0; i < list.length; i++) {
+      if (!finite(list[i])) return null;
+      total += list[i] * list[i];
+    }
+    return total;
+  }
+
+  function fitSimple(x, y) {
+    var n = x && y && x.length;
+    if (!n || y.length !== n) return null;
+    var sx = 0;
+    var sy = 0;
+    var i;
+    for (i = 0; i < n; i++) {
+      if (!finite(x[i]) || !finite(y[i])) return null;
+      sx += x[i];
+      sy += y[i];
+    }
+    var mx = sx / n;
+    var my = sy / n;
+    var sxx = 0;
+    var sxy = 0;
+    for (i = 0; i < n; i++) {
+      var dx = x[i] - mx;
+      sxx += dx * dx;
+      sxy += dx * (y[i] - my);
+    }
+    if (!(sxx > 0)) return null;
+    var slope = sxy / sxx;
+    var intercept = my - slope * mx;
+    var fitted = [];
+    var residuals = [];
+    for (i = 0; i < n; i++) {
+      var yhat = intercept + slope * x[i];
+      fitted.push(yhat);
+      residuals.push(y[i] - yhat);
+    }
+    return { intercept: intercept, slope: slope, fitted: fitted, residuals: residuals, sse: sse(residuals), n: n };
+  }
+
+  function squareSides(residuals, maxPx) {
+    var cap = finite(maxPx) && maxPx > 0 ? maxPx : 48;
+    var list = residuals || [];
+    var maxAbs = 0;
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (!finite(list[i])) return null;
+      maxAbs = Math.max(maxAbs, Math.abs(list[i]));
+    }
+    if (!(maxAbs > 0)) {
+      return { sides: list.map(function () { return 0; }), maxAbs: 0, crowded: list.length > SQUARE_CROWD_N };
+    }
+    return {
+      sides: list.map(function (value) { return cap * (Math.abs(value) / maxAbs); }),
+      maxAbs: maxAbs,
+      crowded: list.length > SQUARE_CROWD_N,
+      scope: list.length > SQUARE_CROWD_N ? 'selected' : 'all'
+    };
+  }
+
+  function termValue(col, inputs, missingNumeric) {
+    if (!col) return NaN;
+    if (col.kind === 'numeric') {
+      var num = Number(inputs[col.name]);
+      if (finite(num)) return num;
+      return missingNumeric === 'zero' ? 0 : NaN;
+    }
+    if (col.kind === 'dummy') return String(inputs[col.factor]) === String(col.level) ? 1 : 0;
+    if (col.kind === 'interaction') {
+      var prod = 1;
+      var factors = col.factors || [];
+      for (var i = 0; i < factors.length; i++) {
+        var part = termValue(factors[i], inputs, missingNumeric);
+        if (!finite(part)) return NaN;
+        prod *= part;
+      }
+      return prod;
+    }
+    return NaN;
+  }
+
+  function predict(columns, includeIntercept, coefficients, inputs, opts) {
+    if (!Array.isArray(coefficients)) return null;
+    var missingNumeric = opts && opts.missingNumeric;
+    var row = [];
+    if (includeIntercept) row.push(1);
+    var cols = columns || [];
+    for (var i = 0; i < cols.length; i++) row.push(termValue(cols[i], inputs || {}, missingNumeric));
+    if (row.length !== coefficients.length) return null;
+    var yhat = 0;
+    for (var j = 0; j < row.length; j++) {
+      if (!finite(row[j]) || !finite(coefficients[j])) return null;
+      yhat += row[j] * coefficients[j];
+    }
+    return finite(yhat) ? yhat : null;
+  }
+
+  function varyingInputs(columns) {
+    var names = [];
+    var seen = {};
+    function add(name) {
+      if (!name || seen[name]) return;
+      seen[name] = true;
+      names.push(name);
+    }
+    (columns || []).forEach(function (col) {
+      if (col.kind === 'numeric') add(col.name);
+      else if (col.kind === 'dummy') add(col.factor);
+      (col.factors || []).forEach(function (factor) {
+        if (factor.kind === 'numeric') add(factor.name);
+        else if (factor.kind === 'dummy') add(factor.factor);
+      });
+    });
+    return names;
+  }
+
+  function overlayEligible(varying, axes) {
+    var allowed = {};
+    (axes || []).forEach(function (name) { if (name) allowed[name] = true; });
+    var extra = (varying || []).filter(function (name) { return !allowed[name]; });
+    return { ok: extra.length === 0 && (axes || []).length >= 2, extra: extra };
+  }
+
+  function holdingFixed(inputs, axes) {
+    var skip = {};
+    (axes || []).forEach(function (name) { skip[name] = true; });
+    var parts = [];
+    Object.keys(inputs || {}).forEach(function (name) {
+      if (skip[name]) return;
+      var value = inputs[name];
+      if (value == null || value === '') return;
+      parts.push({ name: name, value: value });
+    });
+    return parts;
+  }
+
+  function gridValues(min, max, count) {
+    var steps = count || 31;
+    if (!finite(min) || !finite(max) || !(steps >= 2)) return [];
+    if (min === max) return [];
+    var out = [];
+    var last = steps - 1;
+    for (var i = 0; i < steps; i++) out.push(min + (max - min) * (i / last));
+    return out;
+  }
+
+  function rangeExtension(displayedMin, displayedMax, observedMin, observedMax) {
+    if (![displayedMin, displayedMax, observedMin, observedMax].every(finite)) return false;
+    var eps = Math.max(Math.abs(observedMax - observedMin) * 1e-9, 1e-12);
+    return displayedMin < observedMin - eps || displayedMax > observedMax + eps;
+  }
+
+  function influenceStatus(info) {
+    info = info || {};
+    var cooks = info.cooks;
+    var standardized = info.standardized;
+    var leverage = info.leverage;
+    var cooksKnown = finite(cooks);
+    var stdKnown = finite(standardized);
+    var levKnown = finite(leverage) && finite(info.leverageCut);
+    var cooksSevere = cooksKnown && cooks > 1;
+    var cooksHigh = cooksKnown && cooks > 0.5;
+    var leverageHigh = levKnown && leverage > info.leverageCut;
+    var residualOutlier = stdKnown && Math.abs(standardized) > 2;
+    var labels = [];
+    if (cooksSevere) labels.push("Cook's D > 1");
+    else if (cooksHigh) labels.push("Cook's D > 0.5");
+    if (leverageHigh) labels.push('High leverage');
+    if (residualOutlier) labels.push('Residual outlier');
+    var action = '—';
+    if (cooksHigh) action = 'Consider exclusion';
+    else if (leverageHigh) action = 'Not influence by itself';
+    else if (residualOutlier) action = 'Review data';
+    return {
+      labels: labels,
+      status: labels.length ? labels.join(', ') : '—',
+      influential: cooksHigh,
+      leverageOnly: leverageHigh && !cooksHigh,
+      action: action,
+      cooksKnown: cooksKnown,
+      standardizedKnown: stdKnown
+    };
+  }
+
+  function qrLeastSquares(X, y) {
+    if (!X || !X.length || !X[0] || y.length !== X.length) return null;
+    var n = X.length;
+    var p = X[0].length;
+    var Q = [];
+    var V = [];
+    var r;
+    for (r = 0; r < n; r++) {
+      Q.push(new Array(p).fill(0));
+      V.push(X[r].slice());
+    }
+    var R = [];
+    for (r = 0; r < p; r++) R.push(new Array(p).fill(0));
+    var j;
+    var i;
+    for (j = 0; j < p; j++) {
+      var v = [];
+      for (r = 0; r < n; r++) v.push(V[r][j]);
+      for (i = 0; i < j; i++) {
+        var dot = 0;
+        for (r = 0; r < n; r++) dot += Q[r][i] * V[r][j];
+        R[i][j] = dot;
+        for (r = 0; r < n; r++) v[r] -= dot * Q[r][i];
+      }
+      var norm = 0;
+      for (r = 0; r < n; r++) norm += v[r] * v[r];
+      norm = Math.sqrt(norm);
+      R[j][j] = norm;
+      if (!(norm > 0)) return null;
+      for (r = 0; r < n; r++) Q[r][j] = v[r] / norm;
+    }
+    var qty = new Array(p).fill(0);
+    for (j = 0; j < p; j++) {
+      var sum = 0;
+      for (r = 0; r < n; r++) sum += Q[r][j] * y[r];
+      qty[j] = sum;
+    }
+    var beta = new Array(p).fill(0);
+    for (j = p - 1; j >= 0; j--) {
+      var acc = qty[j];
+      for (var k = j + 1; k < p; k++) acc -= R[j][k] * beta[k];
+      beta[j] = acc / R[j][j];
+    }
+    return beta;
+  }
+
+  return {
+    SQUARE_CROWD_N: SQUARE_CROWD_N,
+    sse: sse,
+    fitSimple: fitSimple,
+    squareSides: squareSides,
+    predict: predict,
+    varyingInputs: varyingInputs,
+    overlayEligible: overlayEligible,
+    holdingFixed: holdingFixed,
+    gridValues: gridValues,
+    rangeExtension: rangeExtension,
+    influenceStatus: influenceStatus,
+    qrLeastSquares: qrLeastSquares
+  };
+});

@@ -522,7 +522,8 @@
       '.cfg-demo-btn:disabled{opacity:.65;cursor:progress;}',
       '.statistico-demo-status{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.3;color:inherit;}',
       '.statistico-demo-status.is-error{color:#b91c1c;}',
-      '.cfg-header + #statistico-demo-row .statistico-demo-status.is-error{color:#fecaca;}'
+      '.cfg-header + #statistico-demo-row .statistico-demo-status.is-error{color:#fecaca;}',
+      '#statistico-demo-example{max-width:280px;}'
     ].join('');
     document.head.appendChild(style);
   }
@@ -799,6 +800,57 @@
     returnNode.hidden = !on;
   }
 
+  var DIAGNOSTIC_EXAMPLES = [
+    { id: 'linear', label: 'Synthetic · linear, constant spread' },
+    { id: 'curve', label: 'Synthetic · curved mean, straight-line fit' },
+    { id: 'spread', label: 'Synthetic · linear mean, increasing spread' }
+  ];
+
+  function buildDiagnostic(id) {
+    var seed = id === 'curve' ? 20261131 : (id === 'spread' ? 20261132 : 20261130);
+    var label = id === 'curve'
+      ? 'curved mean, straight-line fit'
+      : (id === 'spread' ? 'linear mean, increasing spread' : 'linear, constant spread');
+    var rand = mulberry32(seed);
+    var rows = [];
+    var i;
+    for (i = 0; i < 24; i++) {
+      var x = i;
+      var noise = rand() - 0.5;
+      var y = 10 + 2 * x + noise * 1.2;
+      if (id === 'curve') y = 2 + 0.4 * x + 0.08 * x * x + noise * 1.5;
+      else if (id === 'spread') y = 4 + 1.2 * x + noise * 2 * (0.4 + 0.35 * x);
+      rows.push([i + 1, x, round2(y)]);
+    }
+    return withSpec({
+      headers: ['record_id', 'x', 'y'],
+      rows: rows,
+      address: 'Demo data · Synthetic · ' + label
+    }, { y: 'y', xn: ['x'], xc: [], intercept: 1 });
+  }
+
+  function runDiagnostic(id) {
+    if (!ROUTES.regression || !id) return;
+    if (!realDialogUi()) ensureDialogStubs();
+    var serial = ++loadSerial;
+    setStatus('Loading synthetic example…', false);
+    root.setTimeout(function () {
+      if (serial !== loadSerial) return;
+      try {
+        var pack = buildDiagnostic(id);
+        remember(pack);
+        ROUTES.regression(pack);
+        if (serial !== loadSerial) return;
+        setStatus(pack.address, false);
+        showReturn(true);
+      } catch (err) {
+        console.error(err);
+        if (serial !== loadSerial) return;
+        setStatus('Couldn’t load demo data. Try again.', true);
+      }
+    }, 0);
+  }
+
   function runDemo(kind) {
     if (!ROUTES[kind]) return;
     if (!realDialogUi()) ensureDialogStubs();
@@ -918,6 +970,28 @@
         statusNode.className = 'statistico-demo-status';
       }
       row.appendChild(btn);
+      if (kind === 'regression' && !document.getElementById('statistico-demo-example')) {
+        var example = document.createElement('select');
+        example.id = 'statistico-demo-example';
+        example.className = 'cfg-demo-btn';
+        example.setAttribute('aria-label', 'Synthetic diagnostic examples');
+        var blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = 'Diagnostic examples';
+        example.appendChild(blank);
+        DIAGNOSTIC_EXAMPLES.forEach(function (item) {
+          var opt = document.createElement('option');
+          opt.value = item.id;
+          opt.textContent = item.label;
+          example.appendChild(opt);
+        });
+        example.addEventListener('change', function () {
+          var chosen = example.value;
+          example.value = '';
+          if (chosen) runDiagnostic(chosen);
+        });
+        row.appendChild(example);
+      }
       row.appendChild(returnNode);
       row.appendChild(statusNode);
       var header = title.closest ? title.closest('.cfg-header') : null;
@@ -961,6 +1035,7 @@
     mount: mount,
     remember: remember,
     longTable: longTable,
-    build: build
+    build: build,
+    buildDiagnostic: buildDiagnostic
   };
 })(window);

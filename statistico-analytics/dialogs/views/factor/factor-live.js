@@ -1268,10 +1268,85 @@
     else attachRaw(d, true);
   };
 
+  function r2(v) {
+    if (typeof v !== "number" || !isFinite(v)) return null;
+    var n = Math.round(v * 100) / 100;
+    return Object.is(n, -0) ? 0 : n;
+  }
+
+  function guidePayload() {
+    if (!session || !session.solution) return null;
+    var sol = session.solution;
+    var names = factorNames();
+    var dropped = Object.keys(session.dropped).filter(function (key) { return session.dropped[key]; });
+    var det = null;
+    if (window.FactorSandbox && sol.R) {
+      try { det = FactorSandbox.determinant(sol.R); } catch (err) { det = null; }
+    }
+    return {
+      display: "Figures on screen use 2 decimal places. Case numbers are integers. A p-value below 0.001 is shown as < 0.001.",
+      suitability: {
+        kmo: r2(sol.kmo),
+        bartlettChi2: r2(sol.bartlettChi2),
+        bartlettP: isFinite(sol.bartlettP) && sol.bartlettP < 0.001 ? "< 0.001" : r2(sol.bartlettP),
+        determinantR: det != null && Math.abs(det) < 0.0005 && det !== 0 ? Number(det).toExponential(2) : r2(det),
+        variablesKept: sol.labels.slice(),
+        variablesExcluded: dropped,
+        cases: sol.n,
+        itemMsa: (sol.labels || []).map(function (label, i) {
+          return { variable: label, msa: r2(sol.msa && sol.msa[i]), excluded: !!session.dropped[label] };
+        })
+      },
+      extraction: {
+        method: session.method,
+        factorsKept: sol.k,
+        factorNames: names,
+        varianceRetainedPct: r2(sol.varianceRetained),
+        eigenvalues: (sol.eigenvalues || []).map(r2),
+        parallelAnalysis95: (sol.parallel || []).map(r2),
+        kaiserLine: 1,
+        rmsea: session.method === "PCA" || !sol.fit ? null : r2(sol.fit.rmsea),
+        tli: session.method === "PCA" || !sol.fit ? null : r2(sol.fit.tli)
+      },
+      rotation: {
+        method: session.rotation,
+        oblique: !!sol.oblique,
+        loadingCutoff: r2(sessionThreshold()),
+        maxFactorCorrelation: r2(sol.phiMax),
+        factorCorrelation: (sol.phi || []).map(function (row) { return row.map(r2); }),
+        crossLoadingItems: sol.crossCount,
+        reliability: (sol.reliability || []).map(function (rel) {
+          return {
+            factor: names[rel.factor] || ("Factor " + (rel.factor + 1)),
+            items: rel.items,
+            cronbachAlpha: r2(rel.alpha),
+            mcdonaldOmega: r2(rel.omega)
+          };
+        })
+      },
+      diagnostics: {
+        rmsr: sol.fit ? r2(sol.fit.rmsr) : null,
+        meanCommunality: r2(sol.meanCommunality),
+        heywoodCases: sol.diagnostics ? sol.diagnostics.heywoodCases : 0,
+        rmsea: session.method === "PCA" || !sol.fit ? "n/a · PCA" : r2(sol.fit.rmsea),
+        tli: session.method === "PCA" || !sol.fit ? "n/a · PCA" : r2(sol.fit.tli)
+      },
+      scores: {
+        method: session.scoreMethod,
+        cases: sol.scores ? sol.scores.length : 0,
+        selectedOutliers: Object.keys(session.selected).length,
+        refitWithoutOutliers: !!session.refitActive,
+        plot: session.plot3d ? "3D" : "2D"
+      }
+    };
+  }
+
+  window.buildAIPayload = guidePayload;
   window.FactorLive = {
     setK: setK,
     setRotation: setRotation,
     toggleVar: toggleVar,
+    guidePayload: guidePayload,
     session: function () { return session; }
   };
 

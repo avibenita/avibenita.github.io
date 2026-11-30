@@ -2958,16 +2958,32 @@
       };
     };
 
+    function roundFactorAiTree(value, key) {
+      if (Array.isArray(value)) return value.map(function(v) { return roundFactorAiTree(v, key); });
+      if (value && typeof value === "object") {
+        var out = {};
+        Object.keys(value).forEach(function(k) { out[k] = roundFactorAiTree(value[k], k); });
+        return out;
+      }
+      if (typeof value !== "number" || !isFinite(value)) return value;
+      if (key === "bartlettP" || /pValue$/i.test(key)) return value < 0.001 ? "< 0.001" : Math.round(value * 1000) / 1000;
+      if (Math.abs(value - Math.round(value)) < 1e-8) return Math.round(value);
+      return Math.round(value * 100) / 100;
+    }
+
     window.buildFactorSuitabilityAiPrompt = function() {
       var payload = window.buildFactorSuitabilityAiPayload();
       if (!payload) return null;
-      return 'You are interpreting the Suitability (factorability) view of an Exploratory Factor Analysis in Statistico.\n'
+      var live = window.FactorLive && typeof FactorLive.guidePayload === "function" ? FactorLive.guidePayload() : null;
+      return 'You are interpreting the Suitability view of an Exploratory Factor Analysis in Statistico.\n'
         + 'Use ONLY the JSON below. Do NOT recompute statistics.\n'
-        + 'Give actionable guidance: which variables weaken factorability, whether removal is warranted, and how cautiously to proceed.\n'
-        + 'If lowMsaVariables is non-empty, name them explicitly with their MSA values and explain why they share insufficient variance.\n'
-        + 'If suggestedRemoval is present, explain the estimated KMO after removal.\n'
-        + 'If factorability is present, reference the interactive refinement dialog and theoretical-importance warnings.\n\n'
-        + 'JSON:\n' + JSON.stringify(payload, null, 2) + '\n\n'
+        + 'Figures on screen use 2 decimal places. Quote them that way. A p-value below 0.001 is written < 0.001.\n'
+        + 'Each item has a checkbox. Unchecking it drops that variable and refits KMO, variance, loadings, and reliability immediately.\n'
+        + 'Give actionable guidance: which variables weaken factorability, whether unchecking them is warranted, and how cautiously to proceed.\n'
+        + 'If lowMsaVariables is non-empty, name them with their MSA values.\n'
+        + 'If a live solution is included, use its kept factors, rotation, and excluded variables.\n'
+        + 'Improve Factorability still compares removal strategies before a full re-run.\n\n'
+        + 'JSON:\n' + JSON.stringify(roundFactorAiTree(Object.assign({}, payload, live ? { liveSolution: live } : {}), ""), null, 2) + '\n\n'
         + (typeof StatisticoHeader._localAiReplyFormat === 'function' ? StatisticoHeader._localAiReplyFormat() : '');
     };
 
@@ -4205,7 +4221,7 @@
           n_factors: nFactors,
           rotation: (factorPayloadForAI.rotation && factorPayloadForAI.rotation.rotationMethod) || "Unknown",
           factors: factors,
-          task: "For EACH factor: 1) Suggest the most appropriate AI-Suggested Dimension name. 2) Provide 2 alternative names. 3) Explain briefly why the variables represent this dimension. 4) Identify if any variable does not clearly belong."
+          task: "For EACH factor: 1) Suggest the most appropriate AI-Suggested Dimension name. 2) Provide 2 alternative names. 3) Explain briefly why the variables represent this dimension. 4) Identify if any variable does not clearly belong. If name is not the default Factor N, treat it as the analyst's label and still propose alternatives. Loadings are already rounded to 2 decimals; quote them that way."
         }
       };
     }
@@ -4453,7 +4469,7 @@
 
         if (btn) btn.disabled = true;
 
-        var aiViews = ["Suitability", "Extraction", "Structure and Rotation", "Diagnostics"];
+        var aiViews = ["Suitability", "Extraction", "Structure and Rotation", "Interpretation", "Diagnostics", "Factor Scores"];
         for (var vi = 0; vi < aiViews.length; vi++) {
           if (btn) btn.innerHTML =
             '<i class="fa-solid fa-spinner fa-spin"></i><span>' + (vi + 1) + '/' + aiViews.length + ' \u2014 ' + aiViews[vi] + '</span>';
@@ -4480,7 +4496,8 @@
             });
           }
 
-          var payload = {
+          var livePayload = window.FactorLive && typeof FactorLive.guidePayload === "function" ? FactorLive.guidePayload() : null;
+          var payload = livePayload || {
             suitability: {
               kmo: s.kmo, bartlettChi2: s.bartlettChi2, bartlettP: s.bartlettP,
               determinantR: s.determinantR, variables: s.variableCount,
@@ -4507,15 +4524,18 @@
                 .map(function(c){ return { variable: c.variable, extracted: c.extracted }; })
             }
           };
+          if (!livePayload && typeof roundFactorAiTree === "function") payload = roundFactorAiTree(payload, "");
 
           if (typeof StatisticoHeader._showRuleAssessment === 'function' && StatisticoHeader._showRuleAssessment('factor', payload, 'factor-analysis')) return;
           var prompt =
-'You are interpreting an Exploratory Factor Analysis (EFA) computed by Statistico.\n' +
+'You are interpreting the whole Exploratory Factor Analysis in Statistico: suitability, the scree cutoff, rotation, interpretation, diagnostics, and factor scores.\n' +
 'Do NOT recompute any statistic. Use only the values in the JSON below.\n' +
+'Figures on screen use 2 decimal places. Quote them that way. A p-value below 0.001 is written < 0.001. Case numbers are integers.\n' +
+'Use the analyst\'s factor names when they are not the default Factor 1, Factor 2, and so on.\n' +
+'Cover factorability, how many factors are kept against Kaiser and parallel analysis, whether the rotation is orthogonal or oblique, defining items, cross-loads, low communalities, Cronbach alpha and McDonald omega, RMSEA and TLI only when they are not marked n/a, and cases outside the 95% score ellipse when a score summary is present.\n' +
 'Use cautious language ("suggests", "indicates") unless evidence is clear.\n' +
 'If a field is null or missing, do not mention it.\n\n' +
 'JSON:\n' + JSON.stringify(payload, null, 2) + '\n\n' +
-'Prioritize factorability, retained dimensions, loadings, communalities, and factor meaning.\n' +
 (typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeader._overallAiReplyFormat() : '');
 
           var raw = await StatisticoHeader._callAiForSidebar(prompt);
@@ -4783,7 +4803,7 @@
     });
   </script>
   <script src="factor-sandbox.js?v=20261130efa"></script>
-  <script src="factor-live.js?v=20261130dp"></script>
+  <script src="factor-live.js?v=20261130guide"></script>
   </div><!-- /right-col -->
 
   <!-- ── Score Distribution Help Modal ───────────────────────────────── -->
@@ -4797,7 +4817,7 @@
         <div class="hrm-icon" style="background:rgba(120,200,255,.1); color:rgba(120,200,255,.9);"><i class="fa-solid fa-circle-question"></i></div>
         <div>
           <h4>What this shows</h4>
-          <p>Each bar counts how many cases fall in a score bin for the selected factor. You are looking at the <b>distribution of estimated factor scores</b>, not raw item scores. Switch factors with the dropdown, or choose <b>Overlay both factors</b> to compare Factor 1 and Factor 2 on the same axis with shared bins.</p>
+          <p>Each bar counts how many cases fall in a score bin for the selected factor. You are looking at the <b>distribution of estimated factor scores</b>, not raw item scores. The dropdown uses the factor’s current name, including any name you typed on the loadings matrix. Choose <b>Overlay both factors</b> to compare the first two on the same axis. Axis labels and the score table use <b>2 decimal places</b>. The histogram follows the score method selected on the map: Regression, Bartlett, or Anderson–Rubin.</p>
         </div>
       </div>
       <div class="hrm-rule">
@@ -4831,21 +4851,21 @@
         <div class="hrm-icon" style="background:rgba(120,200,255,.1); color:rgba(120,200,255,.9);"><i class="fa-solid fa-circle-question"></i></div>
         <div>
           <h4>What this shows</h4>
-          <p>Every point is one case positioned by its scores on the X and Y factors you select. It answers: <b>who is high on both, low on both, or mixed?</b> Dashed blue lines mark each factor's <b>mean</b>, splitting the plot into quadrants. Faint zero lines appear when the mean is far from zero.</p>
+          <p>Every point is one case positioned by its scores on the two factors you select. Orange arrows are the variable loadings, drawn from the origin. The axis titles use the factor’s current name. Hover a point for the worksheet row and scores to <b>2 decimal places</b>. Choose <b>3D</b> when at least three factors are kept to add the third factor.</p>
         </div>
       </div>
       <div class="hrm-rule">
         <div class="hrm-icon" style="background:rgba(255,165,120,.1); color:rgba(255,165,120,.9);"><i class="fa-solid fa-triangle-exclamation"></i></div>
         <div>
           <h4>Orange outliers</h4>
-          <p>Points turn <b>orange</b> when they are extreme on either axis (beyond 2 SD from that factor's mean) or by <b>Mahalanobis distance</b> in the 2D score space (multivariate outlier). Inspect these cases — they often drive cross-loadings or distort group comparisons.</p>
+          <p>Points outside the <b>95% Hotelling T²</b> ellipse are marked in orange. They are unusual on the two factors together, not merely far from one axis. Inspect them before deciding they are errors.</p>
         </div>
       </div>
       <div class="hrm-rule">
         <div class="hrm-icon" style="background:rgba(196,165,255,.15); color:rgba(196,165,255,.9);"><i class="fa-solid fa-ellipsis"></i></div>
         <div>
           <h4>95% ellipse &amp; interaction</h4>
-          <p>Toggle <b>95% ellipse</b> to see the bulk of the cloud under a bivariate normal assumption — useful with oblique factors. <b>Hover</b> a point for Case ID and exact scores; <b>click</b> to highlight and scroll to that row in the export table below.</p>
+          <p>Leave <b>95% ellipse</b> on to draw the Hotelling boundary. <b>Click</b> a point or drag a lasso to select cases. The matching rows highlight in the table and in the active Excel worksheet. <b>Refit without selected outliers</b> drops those cases and refits; <b>Restore</b> brings them back. <b>Export factor scores to Excel</b> writes the chosen method — Regression, Bartlett, or Anderson–Rubin — into new columns, using the current factor names as headers.</p>
         </div>
       </div>
       <div class="hrm-rule">
@@ -4900,7 +4920,7 @@
         </div>
         <div>
           <h4>The 0.10 rule of thumb</h4>
-          <p>Cells with <b>|residual| &gt; 0.10</b> get a red outline. A few isolated flags are normal sampling noise. But if <b>many</b> cells are flagged — a common benchmark is more than ~5% of the off-diagonal cells — the model is systematically missing structure, and the summary line under the matrix turns into a warning.</p>
+          <p>Cells with <b>|residual| &gt; 0.10</b> get a red outline. Displayed cells are rounded to <b>2 decimal places</b>. A few isolated flags are normal sampling noise. But if <b>many</b> cells are flagged — a common benchmark is more than ~5% of the off-diagonal cells — the model is systematically missing structure, and the summary line under the matrix turns into a warning.</p>
         </div>
       </div>
 
@@ -5012,7 +5032,7 @@
         </div>
         <div>
           <h4>What to do with a weak variable</h4>
-          <p>1&#41; Remove the variable with the <b>lowest MSA below 0.50</b> and re-run the analysis.<br>
+          <p>1&#41; Uncheck the weakest item in this MSA list or in the loadings matrix. The solution <b>refits immediately</b> — KMO, variance, loadings, and reliability update without reopening setup.<br>
           2&#41; Remove <b>one variable at a time</b> — every removal changes all other MSA values.<br>
           3&#41; Re-check the overall KMO after each pass; it usually rises as weak items leave.<br>
           4&#41; If many variables sit below 0.50, the data may lack a common factor structure altogether — consider whether factor analysis is the right tool.</p>
@@ -5035,7 +5055,7 @@
         </div>
         <div>
           <h4>Threshold (slider)</h4>
-          <p>Only loadings with an absolute value <b>≥ the slider value</b> receive colour and weight. Everything below is greyed-out at <b>38% opacity</b> to suppress visual noise from near-zero loadings.</p>
+          <p>The slider runs from <b>0.00 to 0.60</b> in steps of <b>0.05</b>, starting at <b>0.40</b>. Loadings below the cutoff fade to about <b>38% opacity</b>. Loadings at or above it stay full strength. Every loading in the matrix is shown to <b>2 decimal places</b>.</p>
         </div>
       </div>
 
@@ -5044,10 +5064,8 @@
           <i class="fa-solid fa-droplet"></i>
         </div>
         <div>
-          <h4>Colour intensity</h4>
-          <p>Within the highlighted range, brightness scales linearly with how far a loading exceeds the threshold:</p>
-          <code class="hrm-formula">intensity = ( |loading| − threshold ) / ( 1 − threshold )</code>
-          <p>A loading just above the threshold is faint; a loading of <b>1.0</b> is fully saturated.</p>
+          <h4>Colour</h4>
+          <p>A loading that clears the cutoff is <b style="color:rgba(120,200,255,1);">blue</b> when positive and <b style="color:rgba(255,165,120,1);">orange</b> when negative. The strongest loading on a row is <b>bold</b> when it clears the cutoff.</p>
         </div>
       </div>
 
@@ -5056,12 +5074,8 @@
           <i class="fa-solid fa-palette"></i>
         </div>
         <div>
-          <h4>Colour direction</h4>
-          <p>
-            <span style="color:rgba(120,200,255,1); font-weight:700;">● Blue</span> &nbsp;=&nbsp; positive loading<br>
-            <span style="color:rgba(255,165,120,1); font-weight:700;">● Amber</span> &nbsp;=&nbsp; negative loading<br><br>
-            Both use the same intensity formula — only the hue differs.
-          </p>
+          <h4>Badges and checkboxes</h4>
+          <p><b>Cross-load</b> means the item’s |loading| exceeds <b>0.30</b> on two or more factors. That rule does not follow the slider. <b>Low h²</b> means the communality is below <b>0.30</b>. Uncheck a variable to drop it and refit immediately. Click a factor header to rename it; Enter saves, Escape cancels. The name follows the scree, the score map, the reliability cards, and the Excel headers.</p>
         </div>
       </div>
 
@@ -5070,12 +5084,8 @@
           <i class="fa-solid fa-bold"></i>
         </div>
         <div>
-          <h4>Bold weight</h4>
-          <p>A loading becomes <b>bold (700)</b> when its intensity is ≥ 0.6 — meaning it sits in the <b>top 40 % of the highlighted range</b>. Below that it uses semi-bold (600).</p>
-          <p style="margin-top:6px; color:rgba(140,170,200,.6); font-size:11px;">
-            Example: threshold = 0.30, loading = 0.72<br>
-            → intensity = (0.72 − 0.30) / (1 − 0.30) = <b style="color:#cde6ff;">0.60</b> → bold ✓
-          </p>
+          <h4>Reliability cards</h4>
+          <p>Under the matrix, each factor shows <b>Cronbach’s α</b> and <b>McDonald’s ω</b> for the items whose primary |loading| is at least 0.30. Both are shown to 2 decimal places. A factor with no defining items shows a dash.</p>
         </div>
       </div>
 
@@ -5099,28 +5109,29 @@
       document.querySelector(".hl-info-btn") && document.querySelector(".hl-info-btn").addEventListener("click", updateSwatches);
       function updateSwatches(){
         var t = typeof _loadingThreshold !== "undefined" ? _loadingThreshold : 0.40;
-        var vals = [t, t + (1-t)*0.3, t + (1-t)*0.6, t + (1-t)*0.85, 1.0];
-        var lbls = ["threshold", "+30%", "+60%", "+85%", "max"];
+        var samples = [
+          { v: Math.max(0, t - 0.10), label: "below", color: "rgba(255,255,255,.45)", weight: "400", opacity: "0.38" },
+          { v: Math.max(t, 0.40), label: "cutoff", color: "rgba(120,200,255,1)", weight: "600", opacity: "1" },
+          { v: -Math.max(t, 0.40), label: "negative", color: "rgb(255,165,120)", weight: "600", opacity: "1" },
+          { v: Math.min(0.95, t + 0.20), label: "primary", color: "rgba(120,200,255,1)", weight: "800", opacity: "1" }
+        ];
         var box = document.getElementById("hrmSwatches");
         if (!box) return;
         box.innerHTML = "";
-        vals.forEach(function(v, i){
-          if (v > 1) v = 1;
+        samples.forEach(function(sample){
           var cell = document.createElement("div");
           cell.className = "hrm-swatch-cell";
           var span = document.createElement("span");
           span.className = "hrm-swatch";
-          var intensity = (1 - t) > 0 ? Math.min(1, (v - t) / (1 - t)) : 1;
-          var alpha = (0.55 + intensity * 0.45).toFixed(2);
-          var bold = intensity >= 0.6 ? "700" : "600";
-          span.style.color = "rgba(120,200,255," + alpha + ")";
-          span.style.fontWeight = bold;
+          span.style.color = sample.color;
+          span.style.fontWeight = sample.weight;
+          span.style.opacity = sample.opacity;
           span.style.background = "rgba(120,200,255,.08)";
-          span.style.border = "1px solid rgba(120,200,255," + (0.1 + intensity * 0.25).toFixed(2) + ")";
-          span.textContent = v.toFixed(2);
+          span.style.border = "1px solid rgba(120,200,255,.2)";
+          span.textContent = sample.v.toFixed(2);
           var lbl = document.createElement("span");
           lbl.className = "hrm-swatch-lbl";
-          lbl.textContent = lbls[i];
+          lbl.textContent = sample.label;
           cell.appendChild(span);
           cell.appendChild(lbl);
           box.appendChild(cell);

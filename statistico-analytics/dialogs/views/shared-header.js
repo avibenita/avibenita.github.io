@@ -1634,9 +1634,10 @@ const StatisticoHeader = {
         'Is it more efficient to add subjects or add repeated measurements?'
       ],
       'factor analysis': [
-        'Which variables define each latent factor?',
-        'Are there problematic cross-loadings?',
-        'Can factors be interpreted coherently?'
+        'How many factors should stay, given Kaiser and parallel analysis?',
+        'Which items define each factor, and which cross-load or have low communality?',
+        'Do the factors correlate enough to keep an oblique rotation?',
+        'Which cases sit outside the 95% score ellipse?'
       ],
       'principal component analysis': [
         'How many components capture most variance?',
@@ -1723,9 +1724,10 @@ const StatisticoHeader = {
         'What operating threshold is most appropriate?'
       ],
       'factor': [
-        'What latent dimensions explain covariance patterns?',
-        'Which indicators map cleanly to each factor?',
-        'Is the factor solution interpretable and stable?'
+        'Is the variable set suitable, and did dropping a weak item help?',
+        'What do the retained factors mean under the current rotation?',
+        'Are the scales reliable after pruning?',
+        'Which cases are outliers on the factor-score map?'
       ],
       'reliability': [
         'How internally consistent are the selected items?',
@@ -2586,12 +2588,12 @@ const StatisticoHeader = {
         groups: [{
           title: 'Analysis',
           items: [
-            { type: 'tab', tab: 'suitability', icon: 'fa-circle-check', label: 'Suitability', active: true },
-            { type: 'tab', tab: 'extraction', icon: 'fa-magnifying-glass-chart', label: 'Extraction' },
-            { type: 'tab', tab: 'rotation', icon: 'fa-diagram-project', label: 'Structure and Rotation', description: 'Apply rotation and interpret the loading pattern.' },
-            { type: 'tab', tab: 'interpretation', icon: 'fa-lightbulb', label: 'Interpretation', description: 'Name factors, AI details & cross-loadings.' },
-            { type: 'tab', tab: 'diagnostics', icon: 'fa-stethoscope', label: 'Diagnostics' },
-            { type: 'tab', tab: 'scores', icon: 'fa-chart-scatter', label: 'Factor Scores', description: 'Distribution, map, and export of case-level factor scores.' }
+            { type: 'tab', tab: 'suitability', icon: 'fa-circle-check', label: 'Suitability', active: true, description: 'KMO, Bartlett, MSA, and a checkbox on each item that refits immediately.' },
+            { type: 'tab', tab: 'extraction', icon: 'fa-magnifying-glass-chart', label: 'Extraction', description: 'Drag the scree cutoff. Kaiser and parallel analysis update the solution.' },
+            { type: 'tab', tab: 'rotation', icon: 'fa-diagram-project', label: 'Structure and Rotation', description: 'Switch rotation, fade weak loadings, flag cross-loads, and rename factors.' },
+            { type: 'tab', tab: 'interpretation', icon: 'fa-lightbulb', label: 'Interpretation', description: 'Rename factors and review the AI-suggested labels against the defining items.' },
+            { type: 'tab', tab: 'diagnostics', icon: 'fa-stethoscope', label: 'Diagnostics', description: 'Residuals, RMSR, and RMSEA / TLI when extraction is not PCA.' },
+            { type: 'tab', tab: 'scores', icon: 'fa-chart-scatter', label: 'Factor Scores', description: 'Histogram, biplot with a 95% ellipse, outlier refit, and export to Excel.' }
           ]
         }]
       };
@@ -10124,6 +10126,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'factor-suitability': 'Suitability',
       'factor-extraction': 'Extraction',
       'factor-rotation': 'Structure and Rotation',
+      'factor-interpretation': 'Interpretation',
       'factor-diagnostics': 'Diagnostics',
       'factor-scores': 'Scores',
       'factor-ai': 'AI Summary',
@@ -10252,13 +10255,21 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'meta-studies':
         'Read the study audit table (study, arm n, effect, 95% CI, weight %; optional Technical columns for SE, sampling variance, IV weight). Note the pooled footer row and any sensitivity banner if studies were unchecked. Use Source data for continuous means/SDs. Identify influential or heavily weighted studies — do not restate I² or Egger results.',
       'factor-suitability':
-        'Read KMO, Bartlett, the determinant, the correlation heatmap (Avg |r|), MSA summary bars, the suggested refinement panel, and the optional Optimize Variables path. The suitability judgment is in the computed readings, not printed as a banner. Explain whether factor analysis is appropriate and which variables to remove — use exact MSA and KMO values.',
-      'factor-extraction': 'Review eigenvalues, variance explained, communalities, and extraction choice.',
-      'factor-rotation': 'Apply rotation (Varimax, Promax, etc.) and inspect rotated loadings for simple structure.',
-      'factor-diagnostics': 'Check residuals, model fit, cross-loadings, and problematic variables.',
-      'factor-scores': 'Read estimated factor scores per case + their summary statistics. Use this view to inspect score distributions, between-factor correlations of scores, and any saved-score export options.',
-      'factor-ai': 'Read an AI-assisted narrative summary of the factor solution: extraction quality, factor labels, and reporting suggestions. Use this view to draft the write-up, not to make extraction decisions.',
-      'factor-viewdata': 'Inspect the raw data window used for the analysis (rows, columns, missingness). Use this view to verify the input rather than interpret factors.',
+        'Read overall KMO, Bartlett’s chi-square and p, the determinant of R, the correlation heatmap, and the item-level MSA bars. Each item has a checkbox: unchecking it drops that variable and refits the factor solution immediately, so KMO, variance, loadings, and reliability all update. MSA below 0.50 is weak. Improve Factorability still compares removal strategies before a full re-run. Numbers on screen are shown to 2 decimal places. Bartlett p below 0.001 is shown as < 0.001. A very small determinant stays in scientific notation so it does not collapse to 0.00. The suitability judgment is in the computed readings. Quote the figures as shown.',
+      'factor-extraction':
+        'The scree is a bar chart of PCA eigenvalues. Kept factors are blue; the tail is dim. Drag the dashed orange Keep k cutoff, or click a bar or a row in the eigenvalue table, to change how many factors are retained. Cumulative variance, loadings, and communalities update immediately. The horizontal dashed line is Kaiser’s criterion (λ = 1). The orange dashed curve is Horn’s parallel analysis (95th percentile of random eigenvalues). The method switch (PCA, Principal axis, Maximum likelihood) changes extraction without reopening setup. RMSEA and TLI are shown for principal axis and maximum likelihood, and marked n/a for PCA. Eigenvalues, percents, and fit indices are shown to 2 decimal places. Quote them as shown.',
+      'factor-rotation':
+        'A segmented switch above the loadings matrix sets the rotation: Unrotated, Varimax (orthogonal), Promax (oblique), or Oblimin (oblique). Changing it re-rotates immediately. When an oblique rotation is on, the Factor correlation matrix (Φ) drawer opens; |r| > 0.30 is highlighted, and the note says whether the factors actually correlate. The loading cutoff slider runs from 0.00 to 0.60 in steps of 0.05 (default 0.40): loadings below it fade, positive loadings at or above it are blue, negative ones are orange, and the primary loading on a row is bold. A Cross-load badge means |loading| > 0.30 on two or more factors, independent of the slider. A Low h² badge means communality below 0.30. A checkbox beside each variable drops or restores that item and refits. Click a factor header to rename it; Enter saves and Escape cancels. Custom names follow through the scree, the score map, the reliability cards, and exported Excel headers. Reliability cards show Cronbach’s α and McDonald’s ω for items whose primary |loading| is at least 0.30. Loadings and coefficients are shown to 2 decimal places. Quote them as shown.',
+      'factor-interpretation':
+        'This page names the factors and reviews simple structure. Click a factor title to rename it. AI-suggested names are labeled as suggestions and should be checked against the defining items. If a header is no longer the default Factor 1, Factor 2, and so on, that is the analyst’s name — use it, and treat any AI label as an alternative. Cross-loading items and low-communality items are called out. Quoted loadings are to 2 decimal places.',
+      'factor-diagnostics':
+        'Read RMSR, mean communality, the residual correlation matrix, and — when extraction is principal axis or maximum likelihood — RMSEA and TLI. Residual cells are shown to 2 decimal places. |residual| > 0.10 is outlined. For Promax or Oblimin this matrix uses the LL′ approximation, so a small discrepancy can come from ignoring Φ; the Φ drawer on Structure and Rotation is where the factor correlations are shown. A cluster of large residuals among the same items is a reason to keep one more factor on the scree or to uncheck a noisy item. Quote the fit figures as shown.',
+      'factor-scores':
+        'The histogram shows the distribution of the selected factor’s scores, or an overlay of two factors. The map plots cases on any pair of factors, with variable loading vectors from the origin and a 95% Hotelling T² ellipse. Points outside the ellipse are marked. Click a point or lasso a region to select cases; those rows are highlighted in the table and in the active Excel worksheet. Refit without selected outliers drops them and refits; Restore brings them back. Export factor scores to Excel writes Regression, Bartlett, or Anderson–Rubin scores into new columns, using the current factor names as headers. The 3D button plots the first three factors when at least three are kept. Scores and tooltips are shown to 2 decimal places. Case numbers are worksheet rows, shown as integers. Quote scores as shown.',
+      'factor-ai':
+        'The AI summary drafts a write-up from the current solution: factorability, the factors kept on the scree, the rotation in force, defining loadings, reliability, and cautions. Use the analyst’s factor names and the 2-decimal figures on screen. This view does not choose how many factors to keep; that is done by dragging the scree cutoff.',
+      'factor-viewdata':
+        'The table is the numeric input used for the analysis. Whole-number source values are shown as integers. Other values are shown to 2 decimal places. Use it to confirm the range, not to interpret factors.',
       'pca-summary': 'Review sample adequacy, total variance, and the high-level component solution.',
       'pca-components': 'Use scree/eigenvalue views to judge how many components are worth retaining.',
       'pca-interpretation': 'Interpret the component solution: rotation choice (varimax, promax, etc.), loading matrix, communalities, Φ matrix, variable contributions, and simple-structure diagnostics. Use this view to decide what each component means.',

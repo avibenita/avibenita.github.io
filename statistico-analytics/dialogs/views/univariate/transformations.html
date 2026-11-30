@@ -22,19 +22,53 @@
     body { display: flex; flex-direction: column; overflow: hidden; }
     .right-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .sb-layout { display: flex; flex: 1; min-height: 0; }
-    #results-container { display: flex; flex-direction: column; gap: 0; padding: 8px 8px 20px; min-height: 0; flex: 1; overflow: auto; }
-    .panel { background: #242c37; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; }
-    .panel-heading { padding: 8px 12px 4px; }
-    .uni-transform-board { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
-    .uni-transform-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-    .uni-transform-page .uni-transform-chart { height: 188px; min-height: 188px; }
+    #results-container { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; min-height: 0; flex: 1; overflow: hidden; }
+    .uni-transform-page .uni-live-bar,
+    .uni-transform-page .uni-boxcox-bar,
+    .uni-transform-page .uni-export-row { flex: none; margin: 0; }
+    .uni-transform-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    .uni-section {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      overflow: hidden;
+    }
+    .uni-section-current {
+      background: rgba(34, 211, 238, 0.07);
+      box-shadow: inset 4px 0 0 #22d3ee;
+    }
+    .uni-section-transformed {
+      background: rgba(255, 165, 120, 0.08);
+      box-shadow: inset 4px 0 0 rgb(255, 165, 120);
+    }
+    .uni-section-head { flex: none; padding: 8px 12px 4px; }
+    .uni-section-name {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .uni-section-current .uni-section-name { color: #22d3ee; }
+    .uni-section-transformed .uni-section-name { color: rgb(255, 165, 120); }
+    .uni-section-transformed .uni-compare { flex: none; margin: 0 8px 6px; background: rgba(8, 12, 18, 0.35); }
+    .uni-pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; }
+    .uni-chart-card { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .panel-heading { padding: 2px 4px 0; flex: none; }
+    .uni-transform-page .uni-transform-chart { flex: 1 1 auto; height: 100%; min-height: 0; }
+    .uni-section-transformed .uni-transform-block { grid-column: 1 / -1; margin: 8px 4px; }
     .uni-transform-page .uni-live-pills button[aria-pressed="true"] {
       background: rgb(255, 165, 120);
       color: #1c140f;
       border-color: rgb(255, 165, 120);
     }
+    html[data-theme="light"] .uni-section-current { background: rgba(14, 116, 144, 0.08); }
+    html[data-theme="light"] .uni-section-transformed { background: rgba(194, 65, 12, 0.08); }
+    html[data-theme="light"] .uni-section-transformed .uni-compare { background: rgba(255, 255, 255, 0.72); }
     @media (max-width: 640px) {
-      .uni-transform-board { grid-template-columns: 1fr; }
+      .uni-pair { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -59,41 +93,35 @@
         <button type="button" id="estimateLambda" title="Chooses λ from −2 to 2, in steps of 0.05, by maximizing the Box–Cox profile log-likelihood. That λ is the power in this family that brings the sample closest to a normal distribution.">Estimate λ</button>
         <button type="button" id="resetLambda">Reset</button>
       </div>
-      <div class="uni-compare" id="compareStrip"></div>
-      <div class="uni-transform-board">
-        <div class="uni-transform-col">
-          <section class="panel uni-card-original">
-            <div class="panel-heading">
-              <div class="uni-card-kicker">Histogram</div>
-              <div class="uni-card-title" id="originalTitle">Variable</div>
+      <div class="uni-transform-stage">
+        <section class="uni-section uni-section-current">
+          <header class="uni-section-head"><span class="uni-section-name">Current</span></header>
+          <div class="uni-pair">
+            <div class="uni-chart-card uni-card-original">
+              <div class="panel-heading"><div class="uni-card-kicker">Histogram</div></div>
+              <div id="originalHist" class="uni-transform-chart"></div>
             </div>
-            <div id="originalHist" class="uni-transform-chart"></div>
-          </section>
-          <section class="panel uni-card-transformed">
-            <div class="panel-heading">
-              <div class="uni-card-kicker">Histogram</div>
-              <div class="uni-card-title" id="transformedTitle">Variable</div>
+            <div class="uni-chart-card uni-card-original">
+              <div class="panel-heading"><div class="uni-card-kicker">Normal Q–Q</div></div>
+              <div id="originalQq" class="uni-transform-chart"></div>
             </div>
-            <div id="transformedHist" class="uni-transform-chart"></div>
+          </div>
+        </section>
+        <section class="uni-section uni-section-transformed">
+          <header class="uni-section-head"><span class="uni-section-name">Transformed</span></header>
+          <div class="uni-compare" id="compareStrip"></div>
+          <div class="uni-pair">
+            <div class="uni-chart-card uni-card-transformed">
+              <div class="panel-heading"><div class="uni-card-kicker">Histogram</div></div>
+              <div id="transformedHist" class="uni-transform-chart"></div>
+            </div>
+            <div class="uni-chart-card uni-card-transformed">
+              <div class="panel-heading"><div class="uni-card-kicker">Normal Q–Q</div></div>
+              <div id="transformedQq" class="uni-transform-chart"></div>
+            </div>
             <p id="transformedBlock" class="uni-transform-block" hidden></p>
-          </section>
-        </div>
-        <div class="uni-transform-col">
-          <section class="panel uni-card-original">
-            <div class="panel-heading">
-              <div class="uni-card-kicker">Normal Q–Q</div>
-              <div class="uni-card-title" id="originalQqTitle">Variable</div>
-            </div>
-            <div id="originalQq" class="uni-transform-chart"></div>
-          </section>
-          <section class="panel uni-card-transformed">
-            <div class="panel-heading">
-              <div class="uni-card-kicker">Normal Q–Q</div>
-              <div class="uni-card-title" id="transformedQqTitle">Variable</div>
-            </div>
-            <div id="transformedQq" class="uni-transform-chart"></div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
       <div class="uni-export-row">
         <button type="button" class="uni-live-export" id="exportTransformed">Export as new Excel column</button>
@@ -183,6 +211,33 @@
       return el;
     }
 
+    function chartBox(id) {
+      var el = document.getElementById(id);
+      var card = el ? el.parentElement : null;
+      var head = card ? card.querySelector('.panel-heading') : null;
+      var h = card ? card.clientHeight - (head ? head.offsetHeight : 0) : 0;
+      return h > 48 ? h : 120;
+    }
+
+    function chartFor(id) {
+      var el = document.getElementById(id);
+      var found = null;
+      (Highcharts.charts || []).forEach(function (chart) {
+        if (chart && chart.renderTo === el) found = chart;
+      });
+      return found;
+    }
+
+    function fitCharts() {
+      ['originalHist', 'originalQq', 'transformedHist', 'transformedQq'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el || el.hidden) return;
+        var chart = chartFor(id);
+        var h = chartBox(id);
+        if (chart && Math.abs(chart.chartHeight - h) > 4) chart.setSize(null, h, false);
+      });
+    }
+
     function drawDistribution(id, values, color, axis) {
       mount(id);
       var bins = Math.max(6, Math.min(16, UniLiveMath.binCount('sturges', values)));
@@ -202,7 +257,7 @@
         data.push({ y: n, name: compact(start) + '–' + compact(end), custom: { pct: pct } });
       }
       Highcharts.chart(id, {
-        chart: { backgroundColor: 'transparent', height: 188, animation: false, spacing: [18, 8, 4, 8] },
+        chart: { backgroundColor: 'transparent', height: chartBox(id), animation: false, spacing: [18, 8, 4, 8] },
         title: { text: null },
         credits: { enabled: false },
         legend: { enabled: false },
@@ -259,7 +314,7 @@
       var lo = Math.min(theo[0], points[0][1]);
       var hi = Math.max(theo[theo.length - 1], points[points.length - 1][1]);
       Highcharts.chart(id, {
-        chart: { backgroundColor: 'transparent', height: 188, animation: false, spacing: [8, 8, 4, 8] },
+        chart: { backgroundColor: 'transparent', height: chartBox(id), animation: false, spacing: [8, 8, 4, 8] },
         title: { text: null },
         credits: { enabled: false },
         legend: { enabled: false },
@@ -288,8 +343,6 @@
       var key = stamp();
       if (key === originalStamp) return;
       originalStamp = key;
-      document.getElementById('originalTitle').textContent = columnName;
-      document.getElementById('originalQqTitle').textContent = columnName;
       drawDistribution('originalHist', rawValues, seriesColor('original'), columnName);
       drawQq('originalQq', rawValues, seriesColor('original'), columnName);
     }
@@ -306,8 +359,6 @@
       document.getElementById('estimateLambda').title = ESTIMATE_TIP;
       paintOriginal();
 
-      var transformedTitle = document.getElementById('transformedTitle');
-      var transformedQqTitle = document.getElementById('transformedQqTitle');
       var histEl = document.getElementById('transformedHist');
       var qqEl = document.getElementById('transformedQq');
       var note = document.getElementById('transformedBlock');
@@ -316,11 +367,11 @@
       var nextValues = block ? [] : transformedValues();
       var nextStats = nextValues.length ? UniLiveMath.sampleMoments(nextValues) : null;
       var nextTest = nextValues.length ? UniLiveMath.normality(nextValues).shapiro.pValue : NaN;
-      transformedTitle.textContent = label;
-      transformedQqTitle.textContent = label;
       if (block) {
         histEl.hidden = true;
         qqEl.hidden = true;
+        histEl.parentElement.hidden = true;
+        qqEl.parentElement.hidden = true;
         note.hidden = false;
         note.textContent = block;
         mount('transformedHist');
@@ -328,6 +379,8 @@
       } else {
         histEl.hidden = false;
         qqEl.hidden = false;
+        histEl.parentElement.hidden = false;
+        qqEl.parentElement.hidden = false;
         note.hidden = true;
         note.textContent = '';
         drawDistribution('transformedHist', nextValues, seriesColor('transformed'), label);
@@ -360,6 +413,7 @@
       } else {
         preview.textContent = 'Choose Log, Square root, or Box–Cox to name the new column.';
       }
+      requestAnimationFrame(function () { requestAnimationFrame(fitCharts); });
     }
 
     function setLambda(next) {
@@ -427,6 +481,9 @@
         if (Office.context && Office.context.ui) Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
       }
     });
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { fitCharts(); }).observe(document.querySelector('.uni-transform-stage'));
+    }
     SR.whenDomReady(function () {
       StatisticoHeader.init('transformations', 'Variable', 0);
       StatisticoHeader.initSidebarPage();

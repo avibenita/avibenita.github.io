@@ -564,9 +564,9 @@
           'Coefficients, standard errors, t statistics, p-values, and intervals answer the adjusted association of each term.',
           'R², adjusted R², and the residual scale answer how tightly the outcome follows the fit.',
           'VIF answers whether predictors are too entangled to separate.',
-          'Residual plots answer whether the straight line, and the spread of errors, look reasonable.',
-          'Cook’s distance and related flags answer which cases pull the fit. Compare without this case is a temporary refit and leaves the saved analysis in place.',
-          'The scenario page answers a what-if fitted value, and Response Surface draws that same equation as a slice, a contour, or a 3D surface.',
+          'Residual plots answer whether the straight line, and the spread of errors, look reasonable. A selected case stays linked across those charts.',
+          'Leverage marks an unusual predictor value. Influence marks a case that moves the fit. Compare without this case is a temporary refit and leaves the saved analysis in place.',
+          'The scenario page answers a what-if fitted value. Response Surface draws that same equation: 2D Slice is the default, Contour compares two predictors by color, and 3D only turns the picture. The marker is the current scenario. Pale or gray marks combinations outside the observed data. A flat surface means those predictors have no interaction or curvature.',
           'By Group answers whether the same specification looks similar inside categories.'
         ]
       }),

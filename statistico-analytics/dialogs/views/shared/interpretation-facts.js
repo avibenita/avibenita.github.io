@@ -1185,7 +1185,7 @@
       findings: findings,
       diagnostics: ['The overall fit and an individual coefficient answer different questions. A coefficient is not the model R².'],
       interpretation: 'The coefficients describe association in the fitted model. They do not establish that a predictor causes the outcome.',
-      limitations: ['Units follow the stored outcome and predictors. A temporary case-omission refit, when present, is not the original fit. A scenario value and a response surface use the fitted equation. They are not a new model.'],
+      limitations: ['Units follow the stored outcome and predictors. Leverage is an unusual predictor value and is not, by itself, influence. A temporary case-omission refit, when present, is not the original fit. A scenario value and a response surface use the fitted equation and do not refit. 2D Slice is the default surface, Contour compares two predictors, and 3D only turns that picture. Pale or gray regions are outside the observed combinations. The surface is flat when the displayed predictors have no interaction or curvature.'],
       signal: results.yVariable || 'Regression',
       source: 'regression'
     });

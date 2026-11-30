@@ -25,6 +25,17 @@
     #results-container { display: flex; flex-direction: column; gap: 0; padding: 8px 8px 20px; min-height: 0; flex: 1; overflow: auto; }
     .panel { background: #242c37; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; }
     .panel-heading { padding: 8px 12px 4px; }
+    .uni-transform-board { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+    .uni-transform-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .uni-transform-page .uni-transform-chart { height: 188px; min-height: 188px; }
+    .uni-transform-page .uni-live-pills button[aria-pressed="true"] {
+      background: rgb(255, 165, 120);
+      color: #1c140f;
+      border-color: rgb(255, 165, 120);
+    }
+    @media (max-width: 640px) {
+      .uni-transform-board { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body class="uni-transform-page">
@@ -39,10 +50,6 @@
           <button type="button" data-mode="sqrt">Square root</button>
           <button type="button" data-mode="boxcox">Box–Cox</button>
         </div>
-        <div class="uni-live-pills" id="chartPills" aria-label="Chart for both cards">
-          <button type="button" data-chart="distribution" aria-pressed="true">Distribution</button>
-          <button type="button" data-chart="qq">Q–Q</button>
-        </div>
       </div>
       <div class="uni-boxcox-bar" id="boxcoxControls" hidden>
         <label class="uni-live-slider">λ
@@ -53,22 +60,40 @@
         <button type="button" id="resetLambda">Reset</button>
       </div>
       <div class="uni-compare" id="compareStrip"></div>
-      <div class="uni-transform-layout">
-        <section class="panel uni-card-original">
-          <div class="panel-heading">
-            <div class="uni-card-kicker">Original data</div>
-            <div class="uni-card-title" id="originalTitle">Variable</div>
-          </div>
-          <div id="originalChart" class="uni-transform-chart"></div>
-        </section>
-        <section class="panel uni-card-transformed">
-          <div class="panel-heading">
-            <div class="uni-card-kicker">Transformed data</div>
-            <div class="uni-card-title" id="transformedTitle">Variable</div>
-          </div>
-          <div id="transformedChart" class="uni-transform-chart"></div>
-          <p id="transformedBlock" class="uni-transform-block" hidden></p>
-        </section>
+      <div class="uni-transform-board">
+        <div class="uni-transform-col">
+          <section class="panel uni-card-original">
+            <div class="panel-heading">
+              <div class="uni-card-kicker">Histogram</div>
+              <div class="uni-card-title" id="originalTitle">Variable</div>
+            </div>
+            <div id="originalHist" class="uni-transform-chart"></div>
+          </section>
+          <section class="panel uni-card-transformed">
+            <div class="panel-heading">
+              <div class="uni-card-kicker">Histogram</div>
+              <div class="uni-card-title" id="transformedTitle">Variable</div>
+            </div>
+            <div id="transformedHist" class="uni-transform-chart"></div>
+            <p id="transformedBlock" class="uni-transform-block" hidden></p>
+          </section>
+        </div>
+        <div class="uni-transform-col">
+          <section class="panel uni-card-original">
+            <div class="panel-heading">
+              <div class="uni-card-kicker">Normal Q–Q</div>
+              <div class="uni-card-title" id="originalQqTitle">Variable</div>
+            </div>
+            <div id="originalQq" class="uni-transform-chart"></div>
+          </section>
+          <section class="panel uni-card-transformed">
+            <div class="panel-heading">
+              <div class="uni-card-kicker">Normal Q–Q</div>
+              <div class="uni-card-title" id="transformedQqTitle">Variable</div>
+            </div>
+            <div id="transformedQq" class="uni-transform-chart"></div>
+          </section>
+        </div>
       </div>
       <div class="uni-export-row">
         <button type="button" class="uni-live-export" id="exportTransformed">Export as new Excel column</button>
@@ -80,7 +105,6 @@
     var rawValues = [];
     var columnName = 'Variable';
     var mode = 'original';
-    var chartKind = 'distribution';
     var lambda = 1;
     var originalStamp = '';
     var ESTIMATE_TIP = 'Chooses λ from −2 to 2, in steps of 0.05, by maximizing the Box–Cox profile log-likelihood. That λ is the power in this family that brings the sample closest to a normal distribution.';
@@ -174,26 +198,53 @@
           var v = values[j];
           if (v >= start && (i === bins - 1 ? v <= end : v < end)) n++;
         }
-        data.push({ y: n, name: compact(start) + '–' + compact(end) });
+        var pct = values.length ? (n / values.length) * 100 : 0;
+        data.push({ y: n, name: compact(start) + '–' + compact(end), custom: { pct: pct } });
       }
       Highcharts.chart(id, {
-        chart: { backgroundColor: 'transparent', height: 210, animation: false, spacing: [6, 8, 4, 8] },
+        chart: { backgroundColor: 'transparent', height: 188, animation: false, spacing: [18, 8, 4, 8] },
         title: { text: null },
         credits: { enabled: false },
         legend: { enabled: false },
         xAxis: {
           categories: data.map(function (d) { return d.name; }),
           title: { text: axis, style: { color: color, fontSize: '13px', fontWeight: '650' } },
-          labels: { style: { color: ink(), fontSize: '12px' }, step: Math.ceil(bins / 5), rotation: 0 },
+          labels: { style: { color: ink(), fontSize: '11px' }, step: Math.ceil(bins / 4), rotation: 0 },
           lineColor: 'rgba(148,163,184,0.35)'
         },
         yAxis: {
-          title: { text: 'Frequency', style: { color: ink(), fontSize: '13px' } },
+          title: { text: 'Frequency', style: { color: ink(), fontSize: '12px' } },
           gridLineColor: 'rgba(148,163,184,0.16)',
-          labels: { style: { color: ink(), fontSize: '12px' } }
+          labels: { style: { color: ink(), fontSize: '11px' } },
+          maxPadding: 0.18
         },
-        plotOptions: { column: { pointPadding: 0.12, groupPadding: 0.06, borderWidth: 0, borderRadius: 1 } },
-        tooltip: { pointFormat: '<b>{point.y}</b> observations' },
+        plotOptions: {
+          column: {
+            pointPadding: 0.08,
+            groupPadding: 0.06,
+            borderWidth: 0,
+            borderRadius: 1,
+            dataLabels: {
+              enabled: true,
+              crop: false,
+              overflow: 'allow',
+              formatter: function () {
+                var p = this.point && this.point.options && this.point.options.custom ? this.point.options.custom.pct : 0;
+                if (!(p > 0)) return null;
+                if (p < 1) return '<1%';
+                return (p >= 10 ? Math.round(p) : Math.round(p * 10) / 10) + '%';
+              },
+              style: { color: ink(), fontSize: '11px', fontWeight: '700', textOutline: 'none' }
+            }
+          }
+        },
+        tooltip: {
+          pointFormatter: function () {
+            var p = this.options && this.options.custom ? this.options.custom.pct : 0;
+            var shown = p < 1 && p > 0 ? '<1' : (Math.round(p * 10) / 10);
+            return '<b>' + this.y + '</b> observations (' + shown + '%)';
+          }
+        },
         series: [{ type: 'column', data: data, color: color }]
       });
     }
@@ -208,7 +259,7 @@
       var lo = Math.min(theo[0], points[0][1]);
       var hi = Math.max(theo[theo.length - 1], points[points.length - 1][1]);
       Highcharts.chart(id, {
-        chart: { backgroundColor: 'transparent', height: 210, animation: false, spacing: [6, 8, 4, 8] },
+        chart: { backgroundColor: 'transparent', height: 188, animation: false, spacing: [8, 8, 4, 8] },
         title: { text: null },
         credits: { enabled: false },
         legend: { enabled: false },
@@ -229,14 +280,8 @@
       });
     }
 
-    function drawCard(id, values, color, axis) {
-      if (!values.length) return;
-      if (chartKind === 'qq') drawQq(id, values, color, axis);
-      else drawDistribution(id, values, color, axis);
-    }
-
     function stamp() {
-      return chartKind + '|' + columnName + '|' + rawValues.length + '|' + (rawValues[0] || 0) + '|' + document.documentElement.getAttribute('data-theme');
+      return columnName + '|' + rawValues.length + '|' + (rawValues[0] || 0) + '|' + document.documentElement.getAttribute('data-theme');
     }
 
     function paintOriginal() {
@@ -244,8 +289,9 @@
       if (key === originalStamp) return;
       originalStamp = key;
       document.getElementById('originalTitle').textContent = columnName;
-      document.getElementById('originalChart').hidden = false;
-      drawCard('originalChart', rawValues, seriesColor('original'), columnName);
+      document.getElementById('originalQqTitle').textContent = columnName;
+      drawDistribution('originalHist', rawValues, seriesColor('original'), columnName);
+      drawQq('originalQq', rawValues, seriesColor('original'), columnName);
     }
 
     function paint() {
@@ -257,14 +303,13 @@
       document.querySelectorAll('#familyPills button').forEach(function (btn) {
         btn.setAttribute('aria-pressed', btn.getAttribute('data-mode') === mode ? 'true' : 'false');
       });
-      document.querySelectorAll('#chartPills button').forEach(function (btn) {
-        btn.setAttribute('aria-pressed', btn.getAttribute('data-chart') === chartKind ? 'true' : 'false');
-      });
       document.getElementById('estimateLambda').title = ESTIMATE_TIP;
       paintOriginal();
 
       var transformedTitle = document.getElementById('transformedTitle');
-      var chartEl = document.getElementById('transformedChart');
+      var transformedQqTitle = document.getElementById('transformedQqTitle');
+      var histEl = document.getElementById('transformedHist');
+      var qqEl = document.getElementById('transformedQq');
       var note = document.getElementById('transformedBlock');
       var originalStats = UniLiveMath.sampleMoments(rawValues);
       var originalTest = UniLiveMath.normality(rawValues).shapiro.pValue;
@@ -272,16 +317,21 @@
       var nextStats = nextValues.length ? UniLiveMath.sampleMoments(nextValues) : null;
       var nextTest = nextValues.length ? UniLiveMath.normality(nextValues).shapiro.pValue : NaN;
       transformedTitle.textContent = label;
+      transformedQqTitle.textContent = label;
       if (block) {
-        chartEl.hidden = true;
+        histEl.hidden = true;
+        qqEl.hidden = true;
         note.hidden = false;
         note.textContent = block;
-        mount('transformedChart');
+        mount('transformedHist');
+        mount('transformedQq');
       } else {
-        chartEl.hidden = false;
+        histEl.hidden = false;
+        qqEl.hidden = false;
         note.hidden = true;
         note.textContent = '';
-        drawCard('transformedChart', nextValues, seriesColor('transformed'), label);
+        drawDistribution('transformedHist', nextValues, seriesColor('transformed'), label);
+        drawQq('transformedQq', nextValues, seriesColor('transformed'), label);
       }
 
       var judged = block ? NaN : nextTest;
@@ -340,13 +390,6 @@
       var btn = event.target.closest('button');
       if (!btn) return;
       mode = btn.getAttribute('data-mode');
-      paint();
-    });
-    document.getElementById('chartPills').addEventListener('click', function (event) {
-      var btn = event.target.closest('button');
-      if (!btn) return;
-      chartKind = btn.getAttribute('data-chart');
-      originalStamp = '';
       paint();
     });
     document.getElementById('lambdaSlider').addEventListener('input', function (event) {

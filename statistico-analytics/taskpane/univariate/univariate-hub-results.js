@@ -80,6 +80,8 @@
           var message = JSON.parse(arg.message || '{}');
           if (message.status === 'ready' || message.action === 'ready' || message.action === 'requestData') {
             sendData();
+          } else if (window.UniExcelHost && UniExcelHost.handle(message)) {
+            return;
           } else if (message.action === 'switchView') {
             if (dialog !== resultsDialog) return;
             queueViewSwitch(message.view);

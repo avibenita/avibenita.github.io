@@ -42,13 +42,16 @@
   
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261123row2">
+  <link rel="stylesheet" href="../shared-header.css?v=20261130live1">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261124box"></script>
+  <script src="../shared-header.js?v=20261130live1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
+  <link rel="stylesheet" href="uni-live.css?v=20261130live1">
+  <script src="uni-live-math.js?v=20261130live1"></script>
+  <script src="uni-live.js?v=20261130live3"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -1352,23 +1355,28 @@
       <div class="panel-body" style="padding: 8px;">
         <!-- Main Controls -->
         <div class="controls">
-          <div class="control-group">
-            <label for="binningMethod">Binning Method:</label>
-            <select id="binningMethod" onchange="updateBinningMethod()">
+          <div class="uni-live-bar" id="uniDistBar">
+            <div class="uni-live-pills" id="binPills">
+              <button type="button" data-bin="sturges" aria-pressed="true">Sturges</button>
+              <button type="button" data-bin="scott">Scott</button>
+              <button type="button" data-bin="fd">Freedman-Diaconis</button>
+            </div>
+            <label class="uni-live-slider" id="manualBinsControl">Bins
+              <input type="range" id="numBins" min="5" max="60" value="12" step="1" oninput="updateBins()" aria-label="Bin count">
+              <span class="uni-live-value" id="numBinsValue">12</span>
+            </label>
+            <label class="uni-live-slider">KDE
+              <input type="range" id="kdeBandwidth" min="0.25" max="2.5" value="1" step="0.05" oninput="updateKdeBandwidth()" aria-label="KDE bandwidth multiplier">
+              <span class="uni-live-value" id="kdeBandValue">1.00x</span>
+            </label>
+            <select id="binningMethod" hidden>
               <option value="manual">Manual</option>
-              <option value="sturges">Sturges</option>
+              <option value="sturges" selected>Sturges</option>
               <option value="scott">Scott</option>
               <option value="fd">Freedman-Diaconis</option>
             </select>
           </div>
-
-          <div class="control-group" id="manualBinsControl">
-            <label for="numBins">Bins:</label>
-            <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
-              <span id="numBinsValue" class="value-display">5</span>
-              <input type="range" id="numBins" min="1" max="15" value="5" step="1" oninput="updateBins()" style="flex: 1;">
-            </div>
-          </div>
+          <div class="uni-group-pill" id="uniGroupPill"></div>
 
           <div class="control-group overlay-toggles" id="overlayControls">
             <label class="overlay-toggle" for="showNormalCurve">
@@ -1745,6 +1753,16 @@
       setTimeout(loadStoredResultsIfAvailable, 300);
 
       StatisticoHeader.init('histogram', 'Variable', 0);
+      const binPills = document.getElementById('binPills');
+      if (binPills) {
+        binPills.addEventListener('click', function (event) {
+          const btn = event.target.closest('button');
+          if (!btn) return;
+          const method = document.getElementById('binningMethod');
+          if (method) method.value = btn.getAttribute('data-bin');
+          updateBinningMethod();
+        });
+      }
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.initSidebarPage();
         StatisticoHeader.updateTitle('Distribution \u00B7 Histogram');
@@ -1820,6 +1838,10 @@
           sourceRows: data.sourceRows || null
         };
         if (typeof StatisticoHeader !== 'undefined') StatisticoHeader._setUniFilterMeta(_uniMeta);
+        if (window.UniLive) {
+          UniLive.bind(_uniMeta);
+          UniLive.onSplit(function () { createHistogram(); });
+        }
 
         originalData = resolveAnalysisValues(data);
         if (typeof UniRowFilter !== 'undefined' && _uniMeta.sourceHeaders && (_uniMeta.sourceRowsAll || _uniMeta.sourceRows)) {
@@ -1917,7 +1939,9 @@
         const descriptive = calculateDescriptiveStats(sampleData);
         console.log('? Calculated descriptive stats:', descriptive);
         
-        const payload = {
+        const payload = window.UniLive
+          ? Object.assign(UniLive.demoFrame('modes'), { descriptive: descriptive })
+          : {
           values: sampleData,
           descriptive: descriptive,
           column: 'Horsepower',
@@ -2028,10 +2052,24 @@
     }
 
     // Update binning method
+    function syncBinPills(method) {
+      document.querySelectorAll('#binPills button').forEach(function (btn) {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-bin') === method ? 'true' : 'false');
+      });
+    }
+
     function updateBinningMethod() {
-      const method = document.getElementById('binningMethod').value;
-      document.getElementById('manualBinsControl').style.display = 
-        method === 'manual' ? 'flex' : 'none';
+      syncBinPills(document.getElementById('binningMethod').value);
+      createHistogram();
+    }
+
+    function updateKdeBandwidth() {
+      const el = document.getElementById('kdeBandwidth');
+      const label = document.getElementById('kdeBandValue');
+      if (label && el) label.textContent = parseFloat(el.value).toFixed(2) + 'x';
+      isSliderMoving = true;
+      clearTimeout(sliderTimeout);
+      sliderTimeout = setTimeout(function () { isSliderMoving = false; }, 300);
       createHistogram();
     }
 
@@ -2039,6 +2077,9 @@
     function updateBins() {
       const value = document.getElementById('numBins').value;
       document.getElementById('numBinsValue').textContent = value;
+      const method = document.getElementById('binningMethod');
+      if (method) method.value = 'manual';
+      syncBinPills('manual');
       
       // Set slider moving flag to disable animation
       isSliderMoving = true;
@@ -2062,7 +2103,17 @@
     let sliderTimeout = null;
 
     function createHistogram() {
+      if (window.UniLive && UniLive.groupedActive()) {
+        if (histogramChart) {
+          try { histogramChart.destroy(); } catch (_e) {}
+          histogramChart = null;
+        }
+        UniLive.renderGroupedDistribution('histogram-chart');
+        return;
+      }
       if (!isSliderMoving) applyHistogramChrome();
+      const groupPill = document.getElementById('uniGroupPill');
+      if (groupPill) groupPill.innerHTML = '';
       const numBinsInput = document.getElementById('numBins');
       const showNormal = document.getElementById('showNormalCurve').checked;
       const showMeanLine = document.getElementById('showMeanLine').checked;
@@ -2073,9 +2124,11 @@
       
       // Calculate bins based on method
       if (method !== 'manual') {
-        numBins = calculateOptimalBins(method, currentData);
+        numBins = window.UniLiveMath
+          ? UniLiveMath.binCount(method, currentData)
+          : calculateOptimalBins(method, currentData);
       }
-      numBins = Math.max(1, Math.min(15, isFinite(numBins) ? numBins : 5));
+      numBins = Math.max(5, Math.min(60, isFinite(numBins) ? numBins : 12));
       numBinsInput.value = numBins;
       document.getElementById('numBinsValue').textContent = numBins;
       
@@ -2179,6 +2232,11 @@
         });
       }
       const _chartPlotBands = [];
+      if (window.UniLive && typeof UniLive.distributionExtras === 'function' && currentData.length) {
+        const extras = UniLive.distributionExtras(currentData, min, max, numBins, binWidth);
+        extras.series.forEach(function (seriesItem) { series.push(seriesItem); });
+        extras.bands.forEach(function (band) { _chartPlotBands.push(band); });
+      }
 
       // Create chart. While a handle is moving, update the live chart instead of
       // destroying it — a full rebuild on every pointer move makes the slider lag.

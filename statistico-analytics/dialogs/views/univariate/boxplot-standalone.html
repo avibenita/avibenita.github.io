@@ -7,7 +7,7 @@
   <script>
     if (new URLSearchParams(location.search).get('classic') === '1') {
       document.documentElement.classList.add('classic-box');
-      document.title = 'Distribution \u00B7 Boxplot';
+      document.title = 'Summary & location';
     }
   </script>
   
@@ -22,9 +22,12 @@
   <script src="https://code.highcharts.com/modules/annotations.js"></script>
   
   <!-- Shared Components -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261122glass">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261130live1ss">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261124box"></script>
+  <script src="../shared-header.js?v=20261130live1"></script>
+  <link rel="stylesheet" href="uni-live.css?v=20261130live1">
+  <script src="uni-live-math.js?v=20261130live1"></script>
+  <script src="uni-live.js?v=20261130live3"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -283,6 +286,22 @@
       
       <!-- Tab 1: both box plots stacked -->
       <div id="boxplotPanel-main" class="boxplot-panel">
+        <div class="uni-location-bar" id="uniLocationBar">
+          <label class="uni-live-slider">Trim / winsorize
+            <input id="uniTrim" type="range" min="0" max="25" value="0" step="1" aria-label="Symmetric trim or winsorize percent">
+            <span class="uni-live-value" id="uniTrimValue">0%</span>
+          </label>
+          <div class="uni-live-pills" id="uniEdgeMode">
+            <button type="button" data-mode="winsor" aria-pressed="true">Winsorize</button>
+            <button type="button" data-mode="trim" aria-pressed="false">Trim</button>
+          </div>
+          <div class="uni-live-pills" id="uniMetricMode">
+            <button type="button" data-metric="parametric" aria-pressed="true">Parametric (Mean / SD)</button>
+            <button type="button" data-metric="robust" aria-pressed="false">Robust (Median / IQR / MAD)</button>
+          </div>
+          <span class="uni-live-pill" id="uniLocationReadout">Mean — · SD —</span>
+        </div>
+        <div class="uni-group-pill" id="uniGroupPill"></div>
         <div class="chart-panel">
           <div class="chart-container" id="withOutliers"></div>
         </div>
@@ -384,7 +403,7 @@
       if (activeBoxplotTab === 'outliers') ensureOutliersEmbed();
       if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.updateTitle) {
         StatisticoHeader.updateTitle(classicBox
-          ? 'Distribution \u00B7 Boxplot'
+          ? 'Summary & location'
           : (activeBoxplotTab === 'outliers'
             ? 'Outliers impact \u00B7 Outliers'
             : 'Outliers impact \u00B7 Box plot'));
@@ -463,8 +482,33 @@
       StatisticoHeader.init(classicBox ? 'box-chart' : 'boxplot', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.initSidebarPage();
-        StatisticoHeader.updateTitle(classicBox ? 'Distribution \u00B7 Boxplot' : 'Outliers impact \u00B7 Outliers');
+        StatisticoHeader.updateTitle(classicBox ? 'Summary & location' : 'Outliers impact · Outliers');
       }
+      const trim = document.getElementById('uniTrim');
+      if (trim) {
+        trim.addEventListener('input', function () {
+          UniLive.setTrim(trim.value);
+          if (classicBox) displayBoxPlot();
+        });
+      }
+      document.getElementById('uniEdgeMode').addEventListener('click', function (event) {
+        const btn = event.target.closest('button');
+        if (!btn) return;
+        UniLive.setTrim(document.getElementById('uniTrim').value, btn.getAttribute('data-mode'));
+        document.querySelectorAll('#uniEdgeMode button').forEach(function (el) {
+          el.setAttribute('aria-pressed', el === btn ? 'true' : 'false');
+        });
+        if (classicBox) displayBoxPlot();
+      });
+      document.getElementById('uniMetricMode').addEventListener('click', function (event) {
+        const btn = event.target.closest('button');
+        if (!btn) return;
+        UniLive.setMetric(btn.getAttribute('data-metric'));
+        document.querySelectorAll('#uniMetricMode button').forEach(function (el) {
+          el.setAttribute('aria-pressed', el === btn ? 'true' : 'false');
+        });
+        if (classicBox) displayBoxPlot();
+      });
       if (classicBox) switchBoxplotTab('main');
       else ensureOutliersEmbed();
       console.log('? Shared header initialized');
@@ -535,6 +579,20 @@
         }
         
         originalData = data.values || data.trimmedValues || data.transformedValues || data.rawValues || [];
+        if (window.UniLive) {
+          UniLive.bind({
+            column: data.column || data.variable || data.variableName || 'Variable',
+            columnIndex: data.columnIndex != null ? Number(data.columnIndex) : 0,
+            transform: data.transform || 'none',
+            trim: data.trim || { min: 0, max: 100 },
+            dataSource: data.dataSource || null,
+            sourceHeaders: data.sourceHeaders || null,
+            sourceRowsAll: data.sourceRowsAll || data.sourceRows || null,
+            sourceRows: data.sourceRows || null,
+            values: originalData
+          });
+          UniLive.onSplit(function () { if (classicBox) displayBoxPlot(); });
+        }
         
         // Extract variable name with priority to column field
         currentVariableName = data.column || data.variable || data.variableName || 'Variable';
@@ -602,7 +660,7 @@
         sampleData.push(201.17 + z * 60.64);
       }
       
-      handleDataReceived({
+      handleDataReceived(window.UniLive ? UniLive.demoFrame('modes') : {
         values: sampleData,
         column: 'Horsepower',
         n: sampleData.length
@@ -653,15 +711,19 @@
 
     // Display box plot
     function displayBoxPlot() {
-      const boxData = calculateBoxPlot(originalData);
+      let series = originalData;
+      if (classicBox && window.UniLive) {
+        series = UniLive.paintLocation('withOutliers');
+        if (!series || !series.length) series = originalData;
+      }
+      const boxData = calculateBoxPlot(classicBox && window.UniLive ? series : originalData);
       console.log('Box plot data:', boxData);
       
       // Get n display string (with asterisk if modified)
       const nDisplay = String(currentSampleSize).includes('*') ? currentSampleSize : originalData.length;
       
-      // Create charts with n display
-      createBoxPlotWithOutliers(boxData, nDisplay);
-      createBoxPlotWithoutOutliers(boxData, nDisplay);
+      if (!(classicBox && window.UniLive)) createBoxPlotWithOutliers(boxData, nDisplay);
+      createBoxPlotWithoutOutliers(calculateBoxPlot(series), nDisplay);
     }
 
     if (!window.__uniBoxHighlightBound) {

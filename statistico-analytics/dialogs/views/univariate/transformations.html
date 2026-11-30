@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Statistico — Transformations</title>
+  <script>
+    if (new URLSearchParams(location.search).get('embed') !== '1') {
+      document.write('<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"><\/script>');
+    }
+  </script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261130live1">
+  <link rel="stylesheet" href="uni-live.css?v=20261130live1">
+  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <script src="../shared-header.js?v=20261130live1"></script>
+  <script src="../runtime-core.js?v=20260329a"></script>
+  <script src="https://code.highcharts.com/highcharts.js"></script>
+  <script src="uni-live-math.js?v=20261130live1"></script>
+  <script src="uni-live.js?v=20261130live3"></script>
+  <style>
+    html, body { height: 100%; margin: 0; background: #0e141b; color: #fff; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    .right-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .sb-layout { display: flex; flex: 1; min-height: 0; }
+    #results-container { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 28px; min-height: 0; flex: 1; overflow: auto; }
+    .uni-transform-layout { min-height: 280px; }
+    .uni-transform-chart { height: 260px; min-height: 260px; }
+    .panel { background: #242c37; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; }
+    .panel-heading { color: rgb(255,165,120); font-weight: 650; padding: 8px 10px; }
+  </style>
+</head>
+<body>
+  <nav class="sb-nav" id="sidebarNav"></nav>
+  <div class="right-col">
+    <div id="header-container"></div>
+    <div id="results-container">
+      <div class="uni-live-bar" id="lambdaBar">
+        <div class="uni-live-pills" id="lambdaPills">
+          <button type="button" data-lambda="1">Raw (λ=1)</button>
+          <button type="button" data-lambda="0">Log (λ=0)</button>
+          <button type="button" data-lambda="0.5">Square Root (λ=0.5)</button>
+          <button type="button" data-lambda="-1">Inverse (λ=-1)</button>
+          <button type="button" data-lambda="optimal">Optimal λ</button>
+        </div>
+        <label class="uni-live-slider">λ
+          <input id="lambdaSlider" type="range" min="-2" max="2" step="0.05" value="1" aria-label="Box-Cox or Yeo-Johnson lambda">
+          <span class="uni-live-value" id="lambdaValue">1.00</span>
+        </label>
+        <span class="uni-live-pill" id="lambdaKind">Box-Cox</span>
+        <button type="button" class="uni-live-export" id="exportTransformed">Export transformed column to Excel</button>
+      </div>
+      <div class="uni-transform-stats" id="normalityStats"></div>
+      <div class="uni-transform-layout">
+        <section class="panel">
+          <div class="panel-heading" id="histHeading">Histogram &amp; KDE</div>
+          <div id="transformHist" class="uni-transform-chart"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading">Normal Q-Q</div>
+          <div id="transformQq" class="uni-transform-chart"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <script>
+    var rawValues = [];
+    var columnName = 'Variable';
+    var lambda = 1;
+
+    function fmt(n) {
+      return isFinite(n) ? Number(n).toFixed(3) : '—';
+    }
+
+    function currentSeries() {
+      var kind = UniLiveMath.transformKind(rawValues);
+      return {
+        kind: kind,
+        values: UniLiveMath.transformSeries(rawValues, lambda, kind)
+      };
+    }
+
+    function paint() {
+      var series = currentSeries();
+      var values = series.values;
+      var stats = UniLiveMath.sampleMoments(values);
+      var tests = UniLiveMath.normality(values);
+      var holds = UniLiveMath.normalityHolds(tests);
+      document.getElementById('lambdaValue').textContent = lambda.toFixed(2);
+      document.getElementById('lambdaSlider').value = String(lambda);
+      document.getElementById('lambdaKind').textContent = series.kind === 'boxcox' ? 'Box-Cox' : 'Yeo-Johnson';
+      document.querySelectorAll('#lambdaPills button').forEach(function (btn) {
+        var preset = btn.getAttribute('data-lambda');
+        var on = preset !== 'optimal' && Math.abs(parseFloat(preset) - lambda) < 0.001;
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var badge = holds ? 'is-ok' : 'is-warn';
+      var label = holds ? 'Normality assumptions hold' : 'Normality assumptions not met';
+      document.getElementById('normalityStats').innerHTML =
+        '<span class="uni-live-pill">Skewness ' + fmt(stats.skewness) + '</span>'
+        + '<span class="uni-live-pill">Kurtosis ' + fmt(stats.kurtosis) + '</span>'
+        + '<span class="uni-live-pill">Shapiro–Wilk p = ' + fmt(tests.shapiro.pValue) + '</span>'
+        + '<span class="uni-live-pill">Anderson–Darling p = ' + fmt(tests.anderson.pValue) + '</span>'
+        + '<span class="uni-live-pill">Jarque–Bera p = ' + fmt(tests.jarque.pValue) + '</span>'
+        + '<span class="uni-live-pill ' + badge + '">' + label + '</span>';
+      document.getElementById('histHeading').textContent = columnName + ' · Histogram & KDE';
+      drawHist(values);
+      drawQq(values, stats);
+    }
+
+    function axisStyle() {
+      return { color: 'rgba(228,232,240,0.85)', fontSize: '12px' };
+    }
+
+    function drawHist(values) {
+      var bins = UniLiveMath.binCount('fd', values);
+      var min = Math.min.apply(null, values);
+      var max = Math.max.apply(null, values);
+      var width = (max - min) / bins || 1;
+      var counts = [];
+      for (var i = 0; i < bins; i++) {
+        var start = min + i * width;
+        var end = start + width;
+        var n = values.filter(function (v) {
+          return v >= start && (i === bins - 1 ? v <= end : v < end);
+        }).length;
+        counts.push({ x: i, y: n });
+      }
+      var grid = UniLiveMath.kde(values, 1, 60);
+      var kde = grid.xs.map(function (x, i) {
+        var cat = ((x - min) / ((max - min) || 1)) * (bins - 1);
+        return [cat, grid.ys[i] * values.length * width];
+      });
+      Highcharts.chart('transformHist', {
+        chart: { backgroundColor: 'transparent', height: 280, animation: false },
+        title: { text: null },
+        credits: { enabled: false },
+        legend: { enabled: true, itemStyle: { color: '#e8eef6' } },
+        xAxis: { title: { text: null }, labels: { style: axisStyle() }, lineColor: 'rgba(255,255,255,.15)' },
+        yAxis: { title: { text: 'Frequency', style: axisStyle() }, gridLineColor: 'rgba(255,255,255,.08)', labels: { style: axisStyle() } },
+        series: [
+          { type: 'column', name: 'Frequency', data: counts, color: 'rgba(99,102,241,0.9)', borderWidth: 0 },
+          { type: 'spline', name: 'KDE', data: kde, color: 'rgb(255,165,120)', marker: { enabled: false }, lineWidth: 2.4 }
+        ]
+      });
+    }
+
+    function drawQq(values, stats) {
+      var sorted = values.slice().sort(function (a, b) { return a - b; });
+      var theo = UniLiveMath.theoreticalQuantiles(sorted.length);
+      var sd = stats.sd || 1;
+      var points = sorted.map(function (y, i) { return [theo[i], (y - stats.mean) / sd]; });
+      var lo = Math.min(theo[0], points[0][1]);
+      var hi = Math.max(theo[theo.length - 1], points[points.length - 1][1]);
+      Highcharts.chart('transformQq', {
+        chart: { backgroundColor: 'transparent', height: 280, animation: false },
+        title: { text: null },
+        credits: { enabled: false },
+        legend: { enabled: false },
+        xAxis: { title: { text: 'Theoretical quantile', style: axisStyle() }, labels: { style: axisStyle() }, lineColor: 'rgba(255,255,255,.15)' },
+        yAxis: { title: { text: 'Sample quantile', style: axisStyle() }, gridLineColor: 'rgba(255,255,255,.08)', labels: { style: axisStyle() } },
+        series: [
+          { type: 'line', data: [[lo, lo], [hi, hi]], color: 'rgba(255,165,120,.8)', enableMouseTracking: false, marker: { enabled: false } },
+          { type: 'scatter', data: points, color: '#e8eef6', marker: { radius: 2.4 } }
+        ]
+      });
+    }
+
+    function setLambda(next) {
+      lambda = Math.max(-2, Math.min(2, Math.round(next * 20) / 20));
+      paint();
+    }
+
+    function loadPayload(data) {
+      columnName = data.column || data.variableName || 'Variable';
+      var rows = data.sourceRows || data.sourceRowsAll;
+      var col = data.columnIndex != null ? Number(data.columnIndex) : 0;
+      if (rows && rows.length) {
+        rawValues = rows.map(function (row) { return parseFloat(row[col]); }).filter(function (v) { return isFinite(v); });
+      } else {
+        rawValues = (data.values || data.data || []).map(Number).filter(function (v) { return isFinite(v); });
+      }
+      if (window.UniLive) {
+        UniLive.bind(Object.assign({}, data, { transform: 'none', column: columnName, columnIndex: col }));
+      }
+      if (window.StatisticoHeader) {
+        StatisticoHeader.updateVariable(columnName, rawValues.length);
+      }
+      setLambda(1);
+    }
+
+    document.getElementById('lambdaSlider').addEventListener('input', function (event) {
+      setLambda(parseFloat(event.target.value));
+    });
+    document.getElementById('lambdaPills').addEventListener('click', function (event) {
+      var btn = event.target.closest('button');
+      if (!btn) return;
+      var preset = btn.getAttribute('data-lambda');
+      if (preset === 'optimal') setLambda(UniLiveMath.optimalLambda(rawValues).lambda);
+      else setLambda(parseFloat(preset));
+    });
+    document.getElementById('exportTransformed').addEventListener('click', function () {
+      UniLive.writeTransformed(lambda);
+    });
+
+    var SR = window.StatisticoRuntime;
+    var runtime = SR.createRuntime();
+    function onMessage(arg) {
+      var message = JSON.parse(arg.message);
+      if (message.action === 'loadData' || message.type === 'data') loadPayload(message.data);
+    }
+    SR.installOfficeBootstrap(runtime, {
+      onOfficeReady: function () {
+        if (Office.context && Office.context.ui) {
+          Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onMessage);
+        }
+        if (Office.context && Office.context.ui) Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+      }
+    });
+    SR.whenDomReady(function () {
+      StatisticoHeader.init('transformations', 'Variable', 0);
+      StatisticoHeader.initSidebarPage();
+      StatisticoHeader.updateTitle('Transformations');
+      var params = new URLSearchParams(location.search);
+      var stored = SR.tryLoadUnivariateFromStorage();
+      if (stored && params.get('demo') !== '1') loadPayload(stored);
+      else loadPayload(UniLive.demoFrame('skew'));
+    });
+  </script>
+</body>
+</html>

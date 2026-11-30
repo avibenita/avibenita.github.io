@@ -1207,7 +1207,8 @@ const StatisticoHeader = {
       'hypothesis': 'One-Sample Test',
       'outliers': 'Outliers',
       'percentile': 'Distribution \u00B7 Percentiles',
-      'box-chart': 'Distribution \u00B7 Boxplot',
+      'box-chart': 'Summary & location',
+      'transformations': 'Transformations',
       'outlier-impact': 'Explore outlier impact',
       // Correlation views
       'correlation-matrix': 'Correlation Matrix',
@@ -1394,6 +1395,12 @@ const StatisticoHeader = {
     try {
       this._renderUnivariateResultsTabs();
     } catch (_e) {}
+
+    try {
+      if (this.module === 'univariate' && window.UniLive && typeof UniLive.fillSplitSelect === 'function') {
+        UniLive.fillSplitSelect();
+      }
+    } catch (_e2) {}
 
     // Inject website link into the footer (create footer if absent)
     (function injectSiteLink() {
@@ -1853,6 +1860,7 @@ const StatisticoHeader = {
     const univariateViews = [
       { id: 'group-core', label: 'Core Descriptive', file: null, isGroup: true },
       { id: 'histogram', label: 'Histogram', file: 'univariate/histogram-standalone-v2.html' },
+      { id: 'transformations', label: 'Transformations', file: 'univariate/transformations.html' },
       { id: 'cdf', label: 'CDF', file: 'univariate/cumulative-distribution.html' },
       { id: 'percentile', label: 'Percentiles', file: 'univariate/percentile-standalone.html' },
       { id: 'boxplot', label: 'Outliers impact', file: 'univariate/boxplot-standalone.html' },
@@ -2154,9 +2162,10 @@ const StatisticoHeader = {
                 description: 'Histogram, CDF, percentiles, and the box plot.',
                 facets: [
                   { view: 'histogram',  file: 'univariate/histogram-standalone-v2.html', label: 'Histogram' },
+                  { view: 'transformations', file: 'univariate/transformations.html', label: 'Transformations' },
                   { view: 'cdf',        file: 'univariate/cumulative-distribution.html', label: 'CDF' },
                   { view: 'percentile', file: 'univariate/percentile-standalone.html',   label: 'Percentiles' },
-                  { view: 'box-chart', file: 'univariate/boxplot-standalone.html?classic=1', label: 'Boxplot' }
+                  { view: 'box-chart', file: 'univariate/boxplot-standalone.html?classic=1', label: 'Summary & location' }
                 ]
               },
               {
@@ -2725,14 +2734,15 @@ const StatisticoHeader = {
         tabKey: 'uni-core',
         label: 'Core descriptive',
         icon: 'fa-chart-area',
-        views: ['histogram', 'cdf', 'percentile', 'box-chart', 'boxplot', 'kernel', 'outlier-impact'],
+        views: ['histogram', 'transformations', 'cdf', 'percentile', 'box-chart', 'boxplot', 'kernel', 'outlier-impact'],
         defaultFile: 'univariate/histogram-standalone-v2.html',
-        resultTabLimit: 4,
+        resultTabLimit: 5,
         tabs: [
           { view: 'histogram', tabKey: 'histogram', label: 'Histogram', icon: 'fa-chart-column', file: 'univariate/histogram-standalone-v2.html' },
+          { view: 'transformations', tabKey: 'transformations', label: 'Transformations', icon: 'fa-wand-magic-sparkles', file: 'univariate/transformations.html' },
           { view: 'cdf', tabKey: 'cdf', label: 'Cumulative', icon: 'fa-chart-line', file: 'univariate/cumulative-distribution.html' },
           { view: 'percentile', tabKey: 'percentile', label: 'Percentiles', icon: 'fa-percent', file: 'univariate/percentile-standalone.html' },
-          { view: 'box-chart', tabKey: 'box-chart', label: 'Boxplot', icon: 'fa-chart-simple', file: 'univariate/boxplot-standalone.html?classic=1' },
+          { view: 'box-chart', tabKey: 'box-chart', label: 'Summary & location', icon: 'fa-chart-simple', file: 'univariate/boxplot-standalone.html?classic=1' },
           { view: 'boxplot', tabKey: 'boxplot', label: 'Outliers impact', icon: 'fa-chart-gantt', file: 'univariate/boxplot-standalone.html' },
           { view: 'kernel', tabKey: 'kernel', label: 'Kernel', icon: 'fa-bezier-curve', file: 'univariate/kernel-standalone.html' }
         ]
@@ -2780,8 +2790,10 @@ const StatisticoHeader = {
   _getUniViewCaption(tabKey) {
     const captions = {
       histogram: 'Explore frequency, shape, and possible departures from normality.',
+      transformations: 'Drag lambda and watch skewness, the density, and the normal Q-Q plot respond.',
       cdf: 'See how probability accumulates across the value range.',
       percentile: 'Look up cut points and rank-based values.',
+      'box-chart': 'Compare the mean and median while trimming or winsorizing the tails.',
       boxplot: 'Compare quartiles, fences, and extreme observations.',
       'boxplot-main': 'Inspect the full range and IQR fence in one view.',
       'boxplot-outliers': 'Review flagged points by detection method.',
@@ -4282,7 +4294,7 @@ const StatisticoHeader = {
     if (!viewTabs.length) return false;
     if (activeSection.id === 'group' && this.currentView === 'by-group') return true;
     if (this.currentView === 'boxplot' || this.currentView === 'outlier-impact') return true;
-    if (activeSection.id === 'core' && ['histogram', 'cdf', 'percentile', 'box-chart'].indexOf(this.currentView) !== -1) return true;
+    if (activeSection.id === 'core' && ['histogram', 'transformations', 'cdf', 'percentile', 'box-chart'].indexOf(this.currentView) !== -1) return true;
     return viewTabs.some((t) => t.view === this.currentView);
   },
 
@@ -5276,8 +5288,17 @@ const StatisticoHeader = {
         </div>`
       : '';
 
+    const splitHtml = this.module === 'univariate'
+      ? `<label class="header-uni-split" for="uniSplitBy">Split by
+          <select id="uniSplitBy" aria-label="Split by categorical column" onchange="StatisticoHeader.onUniSplitChange(this.value)">
+            <option value="">None</option>
+          </select>
+        </label>`
+      : '';
+
     return `
       <div class="header-global-controls">
+        ${splitHtml}
         ${uniFilterHtml}
         <select id="decimalSelect" class="header-decimals-hidden-select" aria-hidden="true" tabindex="-1" onchange="StatisticoHeader.onDecimalChange(this.value)">
           ${optionsHtml}
@@ -5285,6 +5306,11 @@ const StatisticoHeader = {
         ${this._renderThemeSwitcherHtml()}
       </div>
     `;
+  },
+
+  onUniSplitChange(value) {
+    try { sessionStorage.setItem('statistico.uni.splitBy', value == null ? '' : String(value)); } catch (_e) {}
+    if (window.UniLive && typeof UniLive.onSplitChange === 'function') UniLive.onSplitChange(value);
   },
 
   _shouldRenderHeaderRowFilter() {

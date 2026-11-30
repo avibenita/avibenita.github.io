@@ -30,7 +30,7 @@
   <script src="../../shared/regression-case-trace.js?v=20261130rmse"></script>
   <script src="../../shared/regression-predictor-contribution.js?v=20261127cat"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261105factor"></script>
-  <script src="../../shared/regression-interactive.js?v=20261130surface"></script>
+  <script src="../../shared/regression-interactive.js?v=20261130frame"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
@@ -1380,9 +1380,9 @@
     }
     #predSurfaceChart {
       display: block;
-      height: 320px;
-      min-height: 320px;
-      max-height: 320px;
+      height: 380px;
+      min-height: 380px;
+      max-height: 380px;
       flex: none;
       position: relative;
       overflow: hidden;
@@ -1391,7 +1391,7 @@
     #predSurfaceChart .highcharts-root {
       position: relative !important;
       overflow: hidden !important;
-      max-height: 320px;
+      max-height: 380px;
     }
     #tab-predictions .tab-panel.ix-workspace,
     #tab-predictions .ws-shell {
@@ -6339,6 +6339,7 @@
                 <div class="chart-panel-b">
                   <div class="pred-surface-modes" role="tablist" aria-label="Surface display">
                     <button type="button" id="predSurfaceSlice" class="is-on" onclick="setSurfaceMode('slice')">2D Slice</button>
+                    <button type="button" id="predSurfaceContour" onclick="setSurfaceMode('contour')">Contour</button>
                     <button type="button" id="predSurface3d" onclick="setSurfaceMode('3d')">3D Surface</button>
                     <button type="button" id="predSurfaceReset" onclick="resetSurfaceView()" hidden>Reset view</button>
                   </div>
@@ -13071,9 +13072,9 @@ ${sectionsHtml}
         ? '<select class="pred-factor-value" id="input-' + escapeHtmlText(varName) + '" hidden>' + options + '</select>'
         : '';
       const compareBtn = levels.length > 1
-        ? '<button type="button" class="pred-compare-toggle' + (comparing ? ' is-on' : '') + '" aria-pressed="' + (comparing ? 'true' : 'false') + '">Compare ' + escapeHtmlText(varName) + '</button>'
+        ? '<button type="button" class="pred-compare-toggle' + (comparing ? ' is-on' : '') + '" aria-pressed="' + (comparing ? 'true' : 'false') + '">Compare ' + escapeHtmlText(surfaceFieldLabel(varName)) + '</button>'
         : '';
-      group.innerHTML = '<div class="input-label"><span><i class="fa-solid fa-tags"></i> ' + escapeHtmlText(varName) + '</span></div>' +
+      group.innerHTML = '<div class="input-label"><span><i class="fa-solid fa-tags"></i> ' + escapeHtmlText(surfaceFieldLabel(varName)) + '</span></div>' +
         control + valueSelect + compareBtn;
       const select = group.querySelector('select');
       if (select) select.value = selected;
@@ -13243,7 +13244,7 @@ ${sectionsHtml}
       const diffHead = document.getElementById('predCompareDiffHead');
       const hint = document.getElementById('predCompareHint');
       if (head) head.textContent = factor;
-      if (predHead) predHead.textContent = 'Predicted ' + yVar;
+      if (predHead) predHead.textContent = 'Predicted ' + surfaceFieldLabel(yVar);
       if (diffHead) diffHead.textContent = 'Difference vs ' + (reference || 'reference');
       if (hint) {
         if (!checked.length) hint.textContent = 'Select at least two ' + factor + ' levels.';
@@ -13345,7 +13346,7 @@ ${sectionsHtml}
       // Display the predicted variable name
       const predictedVarNameEl = document.getElementById('predictedVariableName');
       if (predictedVarNameEl) {
-        predictedVarNameEl.textContent = yVar;
+        predictedVarNameEl.textContent = surfaceFieldLabel(yVar);
       }
       const responsePanel = document.querySelector('#tab-predictions .prediction-output');
       if (responsePanel) {
@@ -13433,7 +13434,7 @@ ${sectionsHtml}
         inputGroup.className = 'input-group';
         inputGroup.innerHTML = `
           <div class="input-label">
-            <span><i class="fa-solid fa-chart-line"></i> ${escapeHtmlText(varName)}</span>
+            <span><i class="fa-solid fa-chart-line"></i> ${escapeHtmlText(surfaceFieldLabel(varName))}</span>
             <input type="number" class="input-value-display" id="value-${escapeHtmlText(varName)}"
               min="${range.min}" max="${range.max}" step="${step}" value="${start.toFixed(2)}"
               aria-label="${escapeHtmlText(varName)} value">
@@ -13601,9 +13602,31 @@ ${sectionsHtml}
     // Expose on window so inline handlers (legacy) and other modules can call it.
     window.updatePrediction = updatePrediction;
 
+    function surfaceFieldLabel(name) {
+      const api = window.StatisticoRegressionInteractive;
+      return api && api.fieldLabel ? api.fieldLabel(name) : String(name || '');
+    }
+    function surfaceSetInputs(changes) {
+      Object.keys(changes || {}).forEach(function (name) {
+        const range = (predictionData.numericRanges || {})[name];
+        if (!range || !Number.isFinite(changes[name])) return;
+        const value = Math.min(range.max, Math.max(range.min, changes[name]));
+        const slider = document.getElementById('input-' + name);
+        const readout = document.getElementById('value-' + name);
+        if (slider) {
+          slider.value = String(value);
+          syncSliderFill(slider);
+        }
+        if (readout) setSliderReadout(readout, value);
+        predictionData.currentInputs[name] = value;
+        predictionData.profileVar = name;
+      });
+      try { updatePrediction(); } catch (_e) {}
+    }
+
     function predSurfaceState() {
       if (!window._predSurface) {
-        window._predSurface = { view: 'scenario', mode: 'slice', xName: null, yName: null, showObserved: false, alpha: 15, beta: 20, chart: null, dragCleanup: null, token: 0 };
+        window._predSurface = { view: 'scenario', mode: 'slice', xName: null, yName: null, showObserved: false, alpha: 20, beta: 35, chart: null, dragCleanup: null, token: 0 };
       }
       return window._predSurface;
     }
@@ -13699,6 +13722,18 @@ ${sectionsHtml}
       });
       return window._hc3dPromise;
     }
+    function ensureHighchartsHeatmap() {
+      if (window.Highcharts && Highcharts.seriesTypes && Highcharts.seriesTypes.heatmap) return Promise.resolve(true);
+      if (window._hcHeatPromise) return window._hcHeatPromise;
+      window._hcHeatPromise = new Promise(function (resolve) {
+        const script = document.createElement('script');
+        script.src = 'https://code.highcharts.com/modules/heatmap.js';
+        script.onload = function () { resolve(!!(window.Highcharts && Highcharts.seriesTypes && Highcharts.seriesTypes.heatmap)); };
+        script.onerror = function () { resolve(false); };
+        document.head.appendChild(script);
+      });
+      return window._hcHeatPromise;
+    }
     function attachSurfaceDrag(chart) {
       const state = predSurfaceState();
       if (state.dragCleanup) state.dragCleanup();
@@ -13738,7 +13773,8 @@ ${sectionsHtml}
       }
     };
     window.setSurfaceMode = function (mode) {
-      predSurfaceState().mode = mode === '3d' ? '3d' : 'slice';
+      const next = mode === '3d' ? '3d' : (mode === 'contour' ? 'contour' : 'slice');
+      predSurfaceState().mode = next;
       try { updateResponseSurface(); } catch (_e) {}
     };
     window.setSurfaceAxis = function (which, name) {
@@ -13760,8 +13796,8 @@ ${sectionsHtml}
     };
     window.resetSurfaceView = function () {
       const state = predSurfaceState();
-      state.alpha = 15;
-      state.beta = 20;
+      state.alpha = 20;
+      state.beta = 35;
       if (state.chart && state.chart.options.chart.options3d) {
         state.chart.options.chart.options3d.alpha = state.alpha;
         state.chart.options.chart.options3d.beta = state.beta;
@@ -13787,10 +13823,11 @@ ${sectionsHtml}
       }
       if (panel) panel.hidden = !showing;
       if (profile && showing) profile.hidden = true;
-      ['predSurfaceSlice', 'predSurface3d'].forEach(function (id) {
+      ['predSurfaceSlice', 'predSurfaceContour', 'predSurface3d'].forEach(function (id) {
         const button = document.getElementById(id);
         if (!button) return;
-        const on = (id === 'predSurface3d') === (state.mode === '3d');
+        const mode = id === 'predSurface3d' ? '3d' : (id === 'predSurfaceContour' ? 'contour' : 'slice');
+        const on = state.mode === mode;
         button.classList.toggle('is-on', on);
       });
       const reset = document.getElementById('predSurfaceReset');
@@ -13800,7 +13837,7 @@ ${sectionsHtml}
         if (!select) return;
         const chosen = which === 'x' ? state.xName : state.yName;
         select.innerHTML = eligible.map(function (name) {
-          return '<option value="' + escapeHtmlText(name) + '"' + (name === chosen ? ' selected' : '') + '>' + escapeHtmlText(name) + '</option>';
+          return '<option value="' + escapeHtmlText(name) + '"' + (name === chosen ? ' selected' : '') + '>' + escapeHtmlText(surfaceFieldLabel(name)) + '</option>';
         }).join('');
       });
     }
@@ -13841,14 +13878,14 @@ ${sectionsHtml}
       const inputs = predictionData.currentInputs || {};
       const heldNames = Object.keys(inputs).filter(function (name) {
         if (name === xName) return false;
-        if (state.mode === '3d' && name === yName) return false;
+        if (state.mode !== 'slice' && name === yName) return false;
         return inputs[name] != null && inputs[name] !== '';
       });
       const heldBits = [];
-      if (state.mode !== '3d') heldBits.push(yName + ' = ' + inputs[yName]);
-      api.holdingFixed(inputs, state.mode === '3d' ? [xName, yName] : [xName]).forEach(function (part) {
-        if (state.mode !== '3d' && part.name === yName) return;
-        heldBits.push(part.name + ' = ' + part.value);
+      if (state.mode === 'slice') heldBits.push(surfaceFieldLabel(yName) + ' = ' + inputs[yName]);
+      api.holdingFixed(inputs, state.mode === 'slice' ? [xName] : [xName, yName]).forEach(function (part) {
+        if (state.mode === 'slice' && part.name === yName) return;
+        heldBits.push(surfaceFieldLabel(part.name) + ' = ' + part.value);
       });
       if (heldEl) heldEl.textContent = 'Holding fixed: ' + (heldBits.length ? heldBits.join(', ') : 'none') + '.';
       const varying = api.varyingInputs(window._regActiveColumns || []);
@@ -13861,9 +13898,13 @@ ${sectionsHtml}
       }
       const extended = api.rangeExtension(xRange.min, xRange.max, xRange.observedMin, xRange.observedMax)
         || api.rangeExtension(yRange.min, yRange.max, yRange.observedMin, yRange.observedMax);
-      const notes = ['Predictions from the fitted model; other predictors held at the values shown.', 'The rectangular grid is not fully supported by the data.'];
-      if (extended) notes.push('Part of this range is beyond the observed predictor values (extrapolation).');
-      if (state.mode === '3d') notes.push('Height shows the model\'s predicted outcome.');
+      const notes = ['Predictions from the fitted model; other predictors held at the values shown.'];
+      if (api.surfaceIsPlane && api.surfaceIsPlane(window._regActiveColumns || [], xName, yName)) {
+        notes.push('The surface is flat because this model includes no interaction or curvature.');
+      }
+      notes.push('Pale areas are outside the observed combinations of these predictors.');
+      if (extended) notes.push('Part of this range is beyond the observed predictor values.');
+      if (state.mode === '3d') notes.push('Height shows the predicted outcome. Drag to turn the view.');
       const markerInputs = Object.assign({}, inputs);
       const marker = calculatePrediction(markerInputs);
       if (!marker || !Number.isFinite(marker.value)) {
@@ -13879,18 +13920,24 @@ ${sectionsHtml}
         const point = calculatePrediction(next);
         return point && Number.isFinite(point.value) ? point.value : null;
       }
+      const hull = api.convexHull(surfaceCaseRows().map(function (row) {
+        return { x: Number(row.inputs[xName]), y: Number(row.inputs[yName]) };
+      }));
+      function supportedAt(x, y) {
+        if (x < xRange.observedMin || x > xRange.observedMax || y < yRange.observedMin || y > yRange.observedMax) return false;
+        if (hull.length >= 3) return api.pointInHull(hull, x, y);
+        return true;
+      }
+      const grid = ys.map(function (y) {
+        return xs.map(function (x) { return predictAt(x, y); });
+      });
       let missing = 0;
-      const line = [];
-      const ySteps = state.mode === '3d' ? ys : [Number(inputs[yName])];
-      ySteps.forEach(function (y) {
-        xs.forEach(function (x) {
-          const value = predictAt(x, y);
-          if (value == null) {
-            missing += 1;
-            line.push([null, null, null]);
-          } else line.push([x, value, y]);
+      const predVals = [];
+      grid.forEach(function (row) {
+        row.forEach(function (value) {
+          if (value == null) missing += 1;
+          else predVals.push(value);
         });
-        line.push([null, null, null]);
       });
       if (missing) notes.push(missing + ' surface points are unavailable.');
       const observedPoints = [];
@@ -13900,75 +13947,188 @@ ${sectionsHtml}
           const matches = heldNames.every(function (name) { return surfaceValueMatches(row.inputs[name], inputs[name]); });
           if (!matches || !Number.isFinite(row.inputs[xName])) return;
           const yObs = Number(row.inputs[yName]);
-          if (state.mode !== '3d' && !surfaceValueMatches(yObs, inputs[yName])) return;
+          if (state.mode === 'contour') {
+            if (Number.isFinite(yObs)) observedPoints.push({ x: row.inputs[xName], y: yObs, name: row.name, caseKey: row.caseKey });
+            return;
+          }
+          if (state.mode === 'slice' && !surfaceValueMatches(yObs, inputs[yName])) return;
           const fitted = predictAt(row.inputs[xName], state.mode === '3d' ? yObs : Number(inputs[yName]));
           if (fitted == null) return;
-          const point = { x: row.inputs[xName], y: row.observed, name: row.name, caseKey: row.caseKey, baseRadius: 4 };
           if (state.mode === '3d') {
             observedPoints.push({ x: row.inputs[xName], y: row.observed, z: yObs, name: row.name, caseKey: row.caseKey });
-            residualSegments.push([row.inputs[xName], row.observed, yObs], [row.inputs[xName], fitted, yObs], [null, null, null]);
           } else {
-            observedPoints.push(point);
+            observedPoints.push({ x: row.inputs[xName], y: row.observed, name: row.name, caseKey: row.caseKey, baseRadius: 4 });
             residualSegments.push([row.inputs[xName], row.observed], [row.inputs[xName], fitted], [null, null]);
           }
         });
         if (!observedPoints.length) notes.push('No analyzed case matches the held settings.');
       }
       if (copyEl) copyEl.textContent = notes.join(' ');
-      const draw = function (is3d) {
+      const draw = function (kind) {
         if (!document.getElementById('predSurfaceChart')) return;
         disposeResponseSurface();
         const th = _resChartTheme();
-        const outcomeName = window.globalYVar || 'Predicted outcome';
+        const outcomeName = surfaceFieldLabel(window.globalYVar || 'Predicted outcome');
+        const xLabel = surfaceFieldLabel(xName);
+        const yLabel = surfaceFieldLabel(yName);
         const series = [];
-        if (is3d) {
-          ys.forEach(function (y) {
-            const row = [];
-            xs.forEach(function (x) {
-              const value = predictAt(x, y);
-              if (value != null) row.push([x, value, y]);
+        function outcomeExtent(values) {
+          const finiteVals = values.filter(function (v) { return Number.isFinite(v); });
+          if (!finiteVals.length) return {};
+          let lo = Math.min.apply(null, finiteVals);
+          let hi = Math.max.apply(null, finiteVals);
+          const pad = Math.max((hi - lo) * 0.18, Math.abs((hi + lo) / 2) * 0.03, 1);
+          return { min: lo - pad, max: hi + pad, startOnTick: false, endOnTick: false };
+        }
+        function titled(text) {
+          return { text: text, style: { color: th.textColor, fontSize: '14px', fontWeight: '600' } };
+        }
+        const tickLabels = { style: { color: th.axisText, fontSize: '13px' } };
+        const markerLabel = formatNumber(marker.value);
+        const markerPoint = kind === '3d'
+          ? { x: Number(inputs[xName]), y: marker.value, z: Number(inputs[yName]), labelText: markerLabel }
+          : (kind === 'contour'
+            ? { x: Number(inputs[xName]), y: Number(inputs[yName]), labelText: markerLabel }
+            : { x: Number(inputs[xName]), y: marker.value, labelText: markerLabel });
+        if (kind === '3d') {
+          function pushWire(items) {
+            let run = [];
+            let runOk = null;
+            function flush() {
+              if (run.length > 1) {
+                series.push({
+                  type: 'scatter3d',
+                  data: run.slice(),
+                  color: runOk ? '#2dd4bf' : 'rgba(148,163,184,0.42)',
+                  dashStyle: 'Solid',
+                  lineWidth: runOk ? 1.8 : 1,
+                  marker: { enabled: false },
+                  enableMouseTracking: false,
+                  showInLegend: false
+                });
+              }
+              run = [];
+            }
+            items.forEach(function (item) {
+              if (!item) { flush(); runOk = null; return; }
+              if (runOk !== null && item.ok !== runOk) {
+                run.push(item.coord);
+                flush();
+                run.push(item.coord);
+              }
+              runOk = item.ok;
+              run.push(item.coord);
             });
-            if (row.length > 1) series.push({ type: 'scatter3d', data: row, color: '#2dd4bf', lineWidth: 1.4, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false });
+            flush();
+          }
+          ys.forEach(function (y, yi) {
+            pushWire(xs.map(function (x, xi) {
+              const value = grid[yi][xi];
+              return value == null ? null : { ok: supportedAt(x, y), coord: [x, value, y] };
+            }));
           });
-          xs.forEach(function (x) {
-            const col = [];
-            ys.forEach(function (y) {
-              const value = predictAt(x, y);
-              if (value != null) col.push([x, value, y]);
+          xs.forEach(function (x, xi) {
+            pushWire(ys.map(function (y, yi) {
+              const value = grid[yi][xi];
+              return value == null ? null : { ok: supportedAt(x, y), coord: [x, value, y] };
+            }));
+          });
+        } else if (kind === 'contour') {
+          const xStep = xs.length > 1 ? xs[1] - xs[0] : 1;
+          const yStep = ys.length > 1 ? ys[1] - ys[0] : 1;
+          const heat = [];
+          ys.forEach(function (y, yi) {
+            xs.forEach(function (x, xi) {
+              const value = grid[yi][xi];
+              if (value == null) return;
+              const ok = supportedAt(x, y);
+              heat.push({ x: x, y: y, value: value, color: ok ? undefined : 'rgba(100,116,139,0.62)' });
             });
-            if (col.length > 1) series.push({ type: 'scatter3d', data: col, color: 'rgba(45,212,191,.4)', lineWidth: 1, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false });
+          });
+          series.push({
+            type: 'heatmap',
+            name: 'Predicted outcome',
+            data: heat,
+            colsize: xStep,
+            rowsize: yStep,
+            borderWidth: 0,
+            cursor: 'pointer',
+            point: {
+              events: {
+                click: function () {
+                  const changes = {};
+                  changes[xName] = this.x;
+                  changes[yName] = this.y;
+                  surfaceSetInputs(changes);
+                }
+              }
+            }
           });
         } else {
-          series.push({
-            type: 'line',
-            name: 'Predicted outcome',
-            data: xs.map(function (x) { return [x, predictAt(x, Number(inputs[yName]))]; }),
-            color: '#2dd4bf',
-            lineWidth: 2.5,
-            marker: { enabled: false },
-            enableMouseTracking: false
+          const heldY = Number(inputs[yName]);
+          const slicePts = [];
+          xs.forEach(function (x) {
+            const value = predictAt(x, heldY);
+            if (value != null) slicePts.push({ x: x, y: value, ok: supportedAt(x, heldY) });
           });
+          let run = [];
+          let runOk = null;
+          function flushSlice() {
+            if (run.length > 1) {
+              series.push({
+                type: 'line',
+                name: 'Predicted outcome',
+                data: run.slice(),
+                color: runOk ? '#2dd4bf' : 'rgba(148,163,184,0.95)',
+                dashStyle: runOk ? 'Solid' : 'ShortDash',
+                lineWidth: runOk ? 2.8 : 2.2,
+                marker: { enabled: false },
+                enableMouseTracking: false,
+                showInLegend: false
+              });
+            }
+            run = [];
+          }
+          slicePts.forEach(function (point) {
+            if (runOk !== null && point.ok !== runOk) {
+              run.push([point.x, point.y]);
+              flushSlice();
+              run.push([point.x, point.y]);
+            }
+            runOk = point.ok;
+            run.push([point.x, point.y]);
+          });
+          flushSlice();
         }
         series.push({
-          type: is3d ? 'scatter3d' : 'scatter',
+          type: kind === '3d' ? 'scatter3d' : 'scatter',
           name: 'Current scenario',
-          data: is3d ? [[Number(inputs[xName]), marker.value, Number(inputs[yName])]] : [[Number(inputs[xName]), marker.value]],
+          data: [markerPoint],
           color: '#fb923c',
-          marker: { symbol: 'diamond', radius: 8, lineColor: '#ffffff', lineWidth: 1 },
-          enableMouseTracking: false,
-          zIndex: 6
+          colorAxis: false,
+          marker: { symbol: 'diamond', radius: 11, fillColor: '#fb923c', lineColor: '#ffffff', lineWidth: 2 },
+          dataLabels: {
+            enabled: true,
+            crop: false,
+            overflow: 'allow',
+            formatter: function () { return this.point.labelText; },
+            style: { fontSize: '14px', fontWeight: '700', color: '#fff7ed', textOutline: '2px #0f172a' },
+            y: -16
+          },
+          zIndex: 8,
+          showInLegend: false
         });
         if (observedPoints.length) {
           series.push({
-            type: is3d ? 'scatter3d' : 'scatter',
+            type: kind === '3d' ? 'scatter3d' : 'scatter',
             name: 'Observed',
             data: observedPoints,
-            color: 'rgba(120,200,255,.8)',
+            color: 'rgba(120,200,255,.9)',
             cursor: 'pointer',
             point: { events: { click: regCaseClick } },
             zIndex: 5
           });
-          if (!is3d) {
+          if (kind === 'slice' && residualSegments.length) {
             series.push({
               type: 'line',
               name: 'Observed residual',
@@ -13976,50 +14136,128 @@ ${sectionsHtml}
               color: 'rgba(251,191,36,.8)',
               lineWidth: 1,
               marker: { enabled: false },
-              enableMouseTracking: false
+              enableMouseTracking: false,
+              showInLegend: false
             });
           }
         }
+        const xPad = Math.max((xRange.max - xRange.min) * 0.04, 0.5);
+        const yPad = Math.max((yRange.max - yRange.min) * 0.04, 0.5);
+        const sliceValues = [];
+        if (kind === 'slice') {
+          xs.forEach(function (x) {
+            const value = predictAt(x, Number(inputs[yName]));
+            if (value != null) sliceValues.push(value);
+          });
+        }
+        const fittedOutcome = outcomeExtent((kind === 'slice' ? sliceValues : predVals).concat([marker.value]));
         const chartOptions = {
           chart: {
-            type: is3d ? 'scatter3d' : 'line',
-            height: 320,
+            type: kind === '3d' ? 'scatter3d' : (kind === 'contour' ? 'heatmap' : 'line'),
+            height: 380,
             backgroundColor: 'transparent',
             style: { fontFamily: 'inherit' },
             animation: false,
-            spacing: [16, 16, 16, 16],
-            marginTop: 24,
-            marginRight: 24,
-            marginBottom: is3d ? 70 : 48,
-            marginLeft: is3d ? 70 : 56
+            spacing: [8, 12, 8, 8],
+            marginTop: 32,
+            marginBottom: kind === '3d' ? 76 : 62,
+            marginLeft: kind === '3d' ? 86 : 78
           },
           title: { text: null },
-          xAxis: { title: { text: xName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, lineColor: th.gridLine, tickColor: th.gridLine },
-          yAxis: { title: { text: outcomeName, style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } },
-          legend: { enabled: false },
+          xAxis: {
+            title: titled(xLabel),
+            min: xRange.min - xPad,
+            max: xRange.max + xPad,
+            startOnTick: false,
+            endOnTick: false,
+            gridLineColor: th.gridLine,
+            labels: tickLabels,
+            lineColor: th.gridLine,
+            tickColor: th.gridLine
+          },
+          yAxis: {
+            title: titled(kind === 'contour' ? yLabel : outcomeName),
+            gridLineColor: th.gridLine,
+            labels: tickLabels,
+            startOnTick: false,
+            endOnTick: false
+          },
+          legend: {
+            enabled: kind === 'contour',
+            layout: 'vertical',
+            align: 'right',
+            verticalAlign: 'middle'
+          },
           credits: { enabled: false },
           exporting: { enabled: false },
           plotOptions: { series: { animation: false, turboThreshold: 0 } },
           series: series
         };
-        if (is3d) {
-          chartOptions.chart.options3d = { enabled: true, alpha: state.alpha, beta: state.beta, depth: 90, viewDistance: 25, fitToPlot: true };
-          chartOptions.zAxis = { title: { text: yName, style: { color: th.textColor } }, labels: { style: { color: th.axisText } } };
+        if (kind === 'contour') {
+          chartOptions.yAxis.min = yRange.min - yPad;
+          chartOptions.yAxis.max = yRange.max + yPad;
+          if (predVals.length) {
+            const colorVals = [];
+            ys.forEach(function (y, yi) {
+              xs.forEach(function (x, xi) {
+                if (grid[yi][xi] != null && supportedAt(x, y)) colorVals.push(grid[yi][xi]);
+              });
+            });
+            const scale = colorVals.length ? colorVals : predVals;
+            const colorLo = Math.min.apply(null, scale);
+            const colorHi = Math.max.apply(null, scale);
+            chartOptions.colorAxis = {
+              min: colorHi > colorLo ? colorLo : colorLo - 1,
+              max: colorHi > colorLo ? colorHi : colorHi + 1,
+              stops: [[0, '#1e3a5f'], [0.5, '#14b8a6'], [1, '#f59e0b']],
+              labels: tickLabels
+            };
+          }
+          chartOptions.legend.itemStyle = { color: th.axisText, fontSize: '12px' };
+        } else {
+          chartOptions.chart.marginRight = 28;
+          chartOptions.yAxis.min = fittedOutcome.min;
+          chartOptions.yAxis.max = fittedOutcome.max;
+        }
+        if (kind === 'slice') {
+          const bands = [];
+          if (xRange.observedMin > xRange.min) bands.push({ from: xRange.min, to: xRange.observedMin, color: 'rgba(148,163,184,0.16)' });
+          if (xRange.observedMax < xRange.max) bands.push({ from: xRange.observedMax, to: xRange.max, color: 'rgba(148,163,184,0.16)' });
+          chartOptions.xAxis.plotBands = bands;
+          chartOptions.chart.events = {
+            click: function (ev) {
+              if (!ev.xAxis || !ev.xAxis[0]) return;
+              const changes = {};
+              changes[xName] = ev.xAxis[0].value;
+              surfaceSetInputs(changes);
+            }
+          };
+        }
+        if (kind === '3d') {
+          chartOptions.chart.options3d = { enabled: true, alpha: state.alpha, beta: state.beta, depth: 110, viewDistance: 6, fitToPlot: true };
+          chartOptions.zAxis = {
+            title: titled(yLabel),
+            min: yRange.min - yPad,
+            max: yRange.max + yPad,
+            startOnTick: false,
+            endOnTick: false,
+            labels: tickLabels
+          };
         }
         try {
           state.chart = Highcharts.chart('predSurfaceChart', chartOptions);
-          if (is3d) attachSurfaceDrag(state.chart);
+          if (kind === '3d') attachSurfaceDrag(state.chart);
         } catch (err) {
           console.error('Response surface chart failed:', err);
           if (state.chart) {
             try { state.chart.destroy(); } catch (_e) {}
             state.chart = null;
           }
-          if (is3d) {
+          if (kind !== 'slice') {
             predSurfaceState().mode = 'slice';
-            if (copyEl) copyEl.textContent = '3D view is unavailable. The 2D slice is still available.';
+            if (copyEl) copyEl.textContent = (kind === '3d' ? '3D view is unavailable. ' : 'Contour view is unavailable. ') + 'The 2D slice is still available.';
             syncSurfaceChrome(surfaceEligiblePredictors());
-            draw(false);
+            draw('slice');
             return;
           }
           if (copyEl) copyEl.textContent = 'The response surface could not be drawn.';
@@ -14034,15 +14272,32 @@ ${sectionsHtml}
             predSurfaceState().mode = 'slice';
             if (copyEl) copyEl.textContent = '3D view is unavailable. The 2D slice is still available.';
             syncSurfaceChrome(surfaceEligiblePredictors());
-            draw(false);
+            draw('slice');
             return;
           }
           if (copyEl) copyEl.textContent = notes.join(' ');
-          draw(true);
+          draw('3d');
         });
         return;
       }
-      draw(false);
+      if (state.mode === 'contour') {
+        const token = ++state.token;
+        if (copyEl) copyEl.textContent = notes.join(' ') + ' Loading the contour view.';
+        ensureHighchartsHeatmap().then(function (ok) {
+          if (token !== predSurfaceState().token || predSurfaceState().mode !== 'contour' || predSurfaceState().view !== 'surface') return;
+          if (!ok) {
+            predSurfaceState().mode = 'slice';
+            if (copyEl) copyEl.textContent = 'Contour view is unavailable. The 2D slice is still available.';
+            syncSurfaceChrome(surfaceEligiblePredictors());
+            draw('slice');
+            return;
+          }
+          if (copyEl) copyEl.textContent = notes.join(' ');
+          draw('contour');
+        });
+        return;
+      }
+      draw('slice');
     }
     window.updateResponseSurface = updateResponseSurface;
     window.disposeResponseSurface = disposeResponseSurface;
@@ -14313,16 +14568,16 @@ ${sectionsHtml}
         const level = factor === v ? focus : predictionData.currentInputs[v];
         if (level != null && level !== '') heldBits.push(String(level));
       });
-      if (Number.isFinite(curX)) heldBits.push(focal + ' ' + curX.toFixed(2));
+      if (Number.isFinite(curX)) heldBits.push(surfaceFieldLabel(focal) + ' ' + curX.toFixed(2));
       vars.filter(v => v !== focal).forEach(v => {
         const val = predictionData.currentInputs[v];
-        heldBits.push(v + ' held at ' + (Number.isFinite(val) ? Number(val).toFixed(2) : val));
+        heldBits.push(surfaceFieldLabel(v) + ' held at ' + (Number.isFinite(val) ? Number(val).toFixed(2) : val));
       });
       const titleEl = document.getElementById('predProfileTitle');
       const heldEl = document.getElementById('predProfileHeld');
       if (titleEl) {
         titleEl.textContent = (curP && Number.isFinite(curP.value))
-          ? ('Predicted ' + yVar + ': ' + curP.value.toFixed(2))
+          ? ('Predicted ' + surfaceFieldLabel(yVar) + ': ' + curP.value.toFixed(2))
           : 'Prediction unavailable';
       }
       if (heldEl) heldEl.textContent = heldBits.join(' · ');
@@ -14387,9 +14642,9 @@ ${sectionsHtml}
         window._predProfileChart.series.forEach((s, i) => {
           if (series[i]) s.setData(series[i].data, false);
         });
-        window._predProfileChart.xAxis[0].setTitle({ text: focal }, false);
+        window._predProfileChart.xAxis[0].setTitle({ text: surfaceFieldLabel(focal) }, false);
         window._predProfileChart.yAxis[0].update({
-          title: { text: 'Predicted ' + yVar, style: { color: th.textColor } },
+          title: { text: 'Predicted ' + surfaceFieldLabel(yVar), style: { color: th.textColor } },
           min: yRange ? yRange.min : undefined,
           max: yRange ? yRange.max : undefined,
           tickAmount: 6
@@ -14409,12 +14664,12 @@ ${sectionsHtml}
         chart: { backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, spacing: [28, 12, 8, 8], height: PRED_PROFILE_CHART_H },
         title: { text: null },
         xAxis: Object.assign({
-          title: { text: focal, style: { color: th.textColor } },
+          title: { text: surfaceFieldLabel(focal), style: { color: th.textColor } },
           labels: { style: { color: th.axisText }, format: '{value:.1f}' },
           plotLines: plotLine ? [plotLine] : []
         }, axisCommon),
         yAxis: Object.assign({
-          title: { text: 'Predicted ' + yVar, style: { color: th.textColor } },
+          title: { text: 'Predicted ' + surfaceFieldLabel(yVar), style: { color: th.textColor } },
           labels: { style: { color: th.axisText }, format: '{value:.1f}' },
           min: yRange ? yRange.min : undefined,
           max: yRange ? yRange.max : undefined,

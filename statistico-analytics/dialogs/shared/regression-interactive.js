@@ -253,6 +253,122 @@
     return beta;
   }
 
+  function fieldLabel(name) {
+    var raw = String(name || '');
+    var unit = '';
+    var body = raw;
+    var units = [
+      [/_kusd$/i, 'thousand USD'],
+      [/_usd$/i, 'USD'],
+      [/_m2$/i, 'm²'],
+      [/_sqm$/i, 'm²'],
+      [/_pct$/i, '%'],
+      [/_percent$/i, '%'],
+      [/_kg$/i, 'kg']
+    ];
+    var i;
+    for (i = 0; i < units.length; i++) {
+      if (units[i][0].test(body)) {
+        unit = units[i][1];
+        body = body.replace(units[i][0], '');
+        break;
+      }
+    }
+    body = body.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!body) body = raw;
+    body = body.replace(/\b[a-z]/g, function (ch) { return ch.toUpperCase(); });
+    return unit ? (body + ' (' + unit + ')') : body;
+  }
+
+  function surfaceIsPlane(columns, xName, yName) {
+    var cols = columns || [];
+    var i;
+    for (i = 0; i < cols.length; i++) {
+      var col = cols[i];
+      if (col.kind === 'interaction') {
+        var names = [];
+        (col.factors || []).forEach(function (factor) {
+          var factorName = factor.name || factor.factor;
+          if (factorName) names.push(factorName);
+        });
+        var hits = 0;
+        names.forEach(function (factorName) {
+          if (factorName === xName || factorName === yName) hits += 1;
+        });
+        if (hits >= 2) return false;
+      }
+      var label = String(col.name || '');
+      if (/(?:\^|\*\*|²|_sq\b|squared)/i.test(label) && (label.indexOf(xName) !== -1 || label.indexOf(yName) !== -1)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function convexHull(points) {
+    var pts = [];
+    (points || []).forEach(function (point) {
+      if (point && finite(point.x) && finite(point.y)) pts.push({ x: point.x, y: point.y });
+    });
+    pts.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+    var uniq = [];
+    pts.forEach(function (point) {
+      var last = uniq[uniq.length - 1];
+      if (!last || last.x !== point.x || last.y !== point.y) uniq.push(point);
+    });
+    if (uniq.length < 3) return uniq;
+    function cross(o, a, b) {
+      return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    }
+    var lower = [];
+    var upper = [];
+    uniq.forEach(function (point) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
+      lower.push(point);
+    });
+    for (var n = uniq.length - 1; n >= 0; n--) {
+      var point = uniq[n];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
+      upper.push(point);
+    }
+    lower.pop();
+    upper.pop();
+    return lower.concat(upper);
+  }
+
+  function pointInHull(hull, x, y) {
+    if (!finite(x) || !finite(y) || !hull || hull.length < 3) return false;
+    var inside = false;
+    var j = hull.length - 1;
+    var i;
+    for (i = 0; i < hull.length; i++) {
+      var yi = hull[i].y;
+      var yj = hull[j].y;
+      var xi = hull[i].x;
+      var xj = hull[j].x;
+      var crosses = (yi > y) !== (yj > y);
+      if (crosses && x < ((xj - xi) * (y - yi) / ((yj - yi) || 1e-15)) + xi) inside = !inside;
+      j = i;
+    }
+    if (inside) return true;
+    for (i = 0; i < hull.length; i++) {
+      var a = hull[i];
+      var b = hull[(i + 1) % hull.length];
+      var dx = b.x - a.x;
+      var dy = b.y - a.y;
+      var len2 = dx * dx + dy * dy;
+      var t = len2 ? ((x - a.x) * dx + (y - a.y) * dy) / len2 : 0;
+      if (t < 0) t = 0;
+      if (t > 1) t = 1;
+      var px = a.x + t * dx;
+      var py = a.y + t * dy;
+      var span = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+      var tol = Math.max(span * 1e-6, 1e-8);
+      if ((x - px) * (x - px) + (y - py) * (y - py) <= tol * tol) return true;
+    }
+    return false;
+  }
+
   return {
     SQUARE_CROWD_N: SQUARE_CROWD_N,
     sse: sse,
@@ -265,6 +381,10 @@
     gridValues: gridValues,
     rangeExtension: rangeExtension,
     influenceStatus: influenceStatus,
-    qrLeastSquares: qrLeastSquares
+    qrLeastSquares: qrLeastSquares,
+    fieldLabel: fieldLabel,
+    surfaceIsPlane: surfaceIsPlane,
+    convexHull: convexHull,
+    pointInHull: pointInHull
   };
 });

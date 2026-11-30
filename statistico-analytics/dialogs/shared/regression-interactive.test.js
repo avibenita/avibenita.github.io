@@ -129,6 +129,20 @@ describe('response surface prediction', () => {
     expect(IX.rangeExtension(0, 12, 1, 10)).toBe(true);
     expect(IX.rangeExtension(1, 10, 1, 10)).toBe(false);
   });
+
+  test('field names become readable labels and a flat model is recognized', () => {
+    expect(IX.fieldLabel('ad_spend_kusd')).toBe('Ad Spend (thousand USD)');
+    expect(IX.fieldLabel('floor_area_m2')).toBe('Floor Area (m²)');
+    expect(IX.fieldLabel('region')).toBe('Region');
+    const main = [{ kind: 'numeric', name: 'A' }, { kind: 'numeric', name: 'B' }];
+    expect(IX.surfaceIsPlane(main, 'A', 'B')).toBe(true);
+    const curved = main.concat([{ kind: 'interaction', factors: [{ kind: 'numeric', name: 'A' }, { kind: 'numeric', name: 'B' }] }]);
+    expect(IX.surfaceIsPlane(curved, 'A', 'B')).toBe(false);
+    const hull = IX.convexHull([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0.2, y: 0.2 }]);
+    expect(hull).toHaveLength(4);
+    expect(IX.pointInHull(hull, 0.5, 0.5)).toBe(true);
+    expect(IX.pointInHull(hull, 2, 2)).toBe(false);
+  });
 });
 
 describe('synthetic diagnostic examples', () => {

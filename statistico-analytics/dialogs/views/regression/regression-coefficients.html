@@ -39,7 +39,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261127adj" />
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261127anc6"></script>
+  <script src="../shared-header.js?v=20261130views"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
@@ -6576,11 +6576,11 @@
                   </button>
                   <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">QQ &amp; leverage plots</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
                   <button type="button" class="ws-mode-tab" data-diag-tab="diag-influence" onclick="switchTab('diag-influence')" data-caption="Cook's distance and flagged observations">
                     <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Cook's distance &amp; flags</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Leverage and influence</span></span>
                   </button>
                 </nav>
               </div>
@@ -6608,11 +6608,11 @@
                   </button>
                   <button type="button" class="ws-mode-tab active" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">QQ &amp; leverage plots</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
                   <button type="button" class="ws-mode-tab" data-diag-tab="diag-influence" onclick="switchTab('diag-influence')" data-caption="Cook's distance and flagged observations">
                     <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Cook's distance &amp; flags</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Leverage and influence</span></span>
                   </button>
                 </nav>
               </div>
@@ -6640,11 +6640,11 @@
                   </button>
                   <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">QQ &amp; leverage plots</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
                   <button type="button" class="ws-mode-tab active" data-diag-tab="diag-influence" onclick="switchTab('diag-influence')" data-caption="Cook's distance and flagged observations">
                     <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Cook's distance &amp; flags</span></span>
+                    <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Leverage and influence</span></span>
                   </button>
                 </nav>
               </div>
@@ -11579,13 +11579,14 @@ ${sectionsHtml}
       if (!_resData) { _resData = _resCalc(); if(!_resData) return; }
       if (!window._resDiagResults) _resRunTests(_resData);
       const r = window._resDiagResults;
-      const maxCook = Math.max(..._resData.cooksD);
+      const cooks = (_resData.cooksD || []).filter(function (v) { return Number.isFinite(v); });
+      const maxCook = cooks.length ? Math.max.apply(null, cooks) : null;
       const findings = [
         r.normality ? {t:'Shapiro–Wilk does not show clear evidence of departure. That does not establish normality.',c:'success'} : {t:'Shapiro–Wilk shows evidence of departure from normality. Residual inference can be sensitive to that departure.',c:'danger'},
         r.homoscedasticity ? {t:'Breusch–Pagan does not show clear evidence of changing variance. That does not prove constant variance.',c:'success'} : {t:'Breusch–Pagan shows evidence of changing variance. Standard errors may be unreliable.',c:'warning'},
         r.independence ? {t:'Durbin–Watson is near 2. That rule does not prove the residuals are independent.',c:'success'} : {t:'Durbin–Watson is away from 2. Check the data order before trusting the standard errors.',c:'warning'},
         r.outlierCount===0 ? {t:`No residuals were flagged by |standardized residual| > 2 (0 of ${r.nObs})`,c:'success'} : r.outlierCount<r.nObs*0.05 ? {t:`${r.outlierCount} of ${r.nObs} residuals were flagged by |standardized residual| > 2`,c:'success'} : {t:`${r.outlierCount} of ${r.nObs} residuals were flagged by |standardized residual| > 2`,c:'warning'},
-        maxCook>1 ? {t:'At least one Cook\'s distance exceeds 1. The fit may be sensitive to that case.',c:'warning'} : maxCook>0.5 ? {t:'At least one Cook\'s distance exceeds 0.5.',c:'warning'} : {t:'No Cook\'s distance exceeded 0.5. That threshold does not certify the fit.',c:'success'}
+        maxCook == null ? {t:'Cook\'s distance is unavailable for this fit. It is not treated as zero.',c:'warning'} : maxCook>1 ? {t:'At least one Cook\'s distance exceeds 1. The fit may be sensitive to that case.',c:'warning'} : maxCook>0.5 ? {t:'At least one Cook\'s distance exceeds 0.5.',c:'warning'} : {t:'No Cook\'s distance exceeded 0.5. That threshold does not certify the fit.',c:'success'}
       ];
       if (window.StatisticoViewReadings) {
         window.StatisticoViewReadings.add('regression-diag-overview', findings.map(f => f.t));
@@ -13853,6 +13854,11 @@ ${sectionsHtml}
       const showing = state.view === 'surface' && eligible.length >= 2;
       if (!showing) {
         disposeResponseSurface();
+        if (window.StatisticoViewReadings) {
+          window.StatisticoViewReadings.set('regression-pred-scenario', [
+            'Scenario view. The card is the current fitted value. Response Surface is the same prediction: 2D Slice is the default, then Contour, then 3D.'
+          ]);
+        }
         return;
       }
       const api = window.StatisticoRegressionInteractive;
@@ -13964,6 +13970,16 @@ ${sectionsHtml}
         if (!observedPoints.length) notes.push('No analyzed case matches the held settings.');
       }
       if (copyEl) copyEl.textContent = notes.join(' ');
+      if (window.StatisticoViewReadings) {
+        const modeName = state.mode === '3d' ? '3D surface' : (state.mode === 'contour' ? 'Contour' : '2D slice');
+        window.StatisticoViewReadings.set('regression-pred-scenario', [
+          'Response surface mode: ' + modeName + '.',
+          'Current predicted outcome: ' + formatNumber(marker.value) + '.',
+          notes.filter(function (line) {
+            return line.indexOf('flat because') !== -1 || line.indexOf('Pale areas') !== -1 || line.indexOf('beyond the observed') !== -1;
+          }).join(' ')
+        ].filter(Boolean));
+      }
       const draw = function (kind) {
         if (!document.getElementById('predSurfaceChart')) return;
         disposeResponseSurface();

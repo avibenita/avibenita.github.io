@@ -565,7 +565,8 @@
           'R², adjusted R², and the residual scale answer how tightly the outcome follows the fit.',
           'VIF answers whether predictors are too entangled to separate.',
           'Residual plots answer whether the straight line, and the spread of errors, look reasonable.',
-          'Cook’s distance and related flags answer which cases pull the fit.',
+          'Cook’s distance and related flags answer which cases pull the fit. Compare without this case is a temporary refit and leaves the saved analysis in place.',
+          'The scenario page answers a what-if fitted value, and Response Surface draws that same equation as a slice, a contour, or a 3D surface.',
           'By Group answers whether the same specification looks similar inside categories.'
         ]
       }),
@@ -608,7 +609,7 @@
       section('does', 'What it does', {
         paragraphs: [
           'You set a binary outcome coded 0 and 1, plus numeric and categorical predictors. The model relates those predictors to the log odds of the outcome being 1.',
-          'Results include odds ratios, fit summaries such as McFadden and Nagelkerke R², and a ROC view with a classification threshold you can move.'
+          'Results include odds ratios, fit summaries such as McFadden and Nagelkerke R², a ROC view with a classification threshold you can move, and a way to open the cases behind each cell of the classification matrix.'
         ]
       }),
       section('when', 'When to use it', {
@@ -648,7 +649,8 @@
           'Coefficients and odds ratios answer the adjusted association of each predictor on the odds scale.',
           'Predicted probabilities answer the model’s chance of outcome 1 for each case.',
           'The ROC curve and AUC answer how well the probabilities rank events above non-events.',
-          'The threshold answers what happens if you turn those probabilities into classes at a chosen cutoff. Sensitivity and specificity move together as you move it.',
+          'The threshold answers what happens if you turn those probabilities into classes at a chosen cutoff. Sensitivity and specificity move together as you move it. Threshold trade-offs lists that exchange. Decision costs applies a cost to false positives and false negatives on the fitted sample without changing the probabilities or the AUC.',
+          'A classification cell lists the fitted cases in that cell. A scenario builds one probability from inputs you set, and Find target solves one numeric input for a probability you name. Compare without this case is a temporary refit. It does not replace the model.',
           'Calibration and fit summaries answer whether the probabilities, not only the ranking, look reasonable.'
         ]
       }),
@@ -1057,7 +1059,8 @@
           'Profiles answer what a typical member of each cluster looks like on the variables you used.',
           'The silhouette answers how cleanly the cases sit in their groups.',
           'For hierarchical clustering, the dendrogram answers the order of merges and what happens at several values of k.',
-          'Diagnostics answer whether k-means settled and how much variation the groups capture.'
+          'Diagnostics answer whether k-means settled and how much variation the groups capture.',
+          'The analyst workflow compares k, names the clusters, maps the cases, and scores a what-if profile against the current centroids. A persona name is a label for this solution.'
         ]
       }),
       section('cautions', 'Assumptions and cautions', {

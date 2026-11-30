@@ -1012,18 +1012,24 @@
       ),
       'regression-pred-scenario': guide(
         'Predictions — scenario',
-        'Builds one fitted value from predictor settings you choose.',
+        'Builds one fitted value from predictor settings you choose, and can draw that same prediction as a slice, a contour, or a 3D surface.',
         [
-          'Move the inputs, then read the point prediction. Reset to means returns the baseline case.',
-          'The page shows a confidence interval for the mean response and a prediction interval for one new case. They are not the same band.'
+          'Scenario is the starting view. Move a predictor, then read the point prediction. Reset to means returns the baseline case.',
+          'Response Surface uses the same prediction. 2D Slice is the default. Contour compares the two predictors by color. 3D Surface is a turnable view of the same grid, not the main prediction view.',
+          'The orange marker is the current scenario, with the predicted value beside it. A slider moves the marker. Clicking the slice or the contour sets that predictor. Changing a held predictor redraws the surface. Dragging the 3D view only turns the picture.'
         ],
         [
-          'The prediction interval is wider because it includes the leftover scatter around the line.',
-          'The number is the model’s fitted value at that setting. It is not a causal effect of moving the slider.'
+          'On a 2D slice, one predictor is horizontal and the predicted outcome is vertical. The second predictor stays at the value in Holding fixed.',
+          'On a contour, color is the predicted outcome. On the 3D view, height is the predicted outcome. Axis names are readable labels with units.',
+          'Pale bands, a dashed stretch, and gray cells are predictor combinations outside the observed data.',
+          'When the note says “The surface is flat because this model includes no interaction or curvature,” the displayed predictors enter only as additive terms.',
+          'The prediction interval is wider because it includes the leftover scatter around the fitted value. The number is the model’s fitted value at that setting. It is not a causal effect of moving the slider.'
         ],
         [
-          'Settings outside the observed data are extrapolation. The interval does not repair that.',
-          'Changing two inputs at once is not an interaction test unless an interaction term is in the model.'
+          'The confidence and prediction intervals on the scenario card are approximate. They are not drawn across the surface.',
+          'Gray or dashed regions are poorly supported. An interval does not repair extrapolation.',
+          'Turning the 3D view does not change observations or coefficients.',
+          'The surface follows the model in this workspace. A by-group fit does not have its own surface.'
         ]
       ),
       'regression-viz-partial': guide(
@@ -1091,34 +1097,38 @@
       ),
       'regression-diag-plots': guide(
         'Residual plots',
-        'Shows the leftover pattern: tails, curvature, and spread against the fitted values.',
+        'Shows the leftover pattern and keeps the same case linked across the residual charts.',
         [
-          'Read the QQ plot, residuals versus fitted, scale-location, and leverage panels as a set.',
-          'A single odd panel is a place to look. It is not, by itself, a deleted case.'
+          'The default residual chart puts fitted values on the horizontal axis and the raw residual on the vertical axis, with a zero line. Observed versus fitted sits beside it, with an identity line.',
+          'Click a point to select that case in the other residual chart, the influence view, and View Data. Changing the chart mode does not refit.',
+          'For ordinary unweighted regression with one numeric predictor, Residual lines and Error squares start off. The squares use one screen scale, so their areas follow the squared residuals. The labeled total is SSE for every analyzed row. In a crowded sample, only the selected case is drawn as a square.',
+          'QQ, scale-location, and residual versus leverage follow the same cases. Standardized and studentized residuals are labeled when those modes are on.'
         ],
         [
-          'QQ points along the line support a roughly normal residual. Curvature in residuals versus fitted means the straight model is missing shape.',
-          'A fan shape means the spread changes with the fitted value. Leverage marks cases with unusual predictor combinations.'
+          'A curve in the residual cloud means the straight model is missing shape. A fan means the spread changes with the fitted value.',
+          'Residual versus leverage uses standardized residuals. A perfect fit leaves standardized residuals and Cook’s distance unavailable. They are not shown as zero.',
+          'Multiple regression keeps observed versus fitted. It does not draw one fitted line against a single raw predictor.'
         ],
         [
           'These plots do not report coefficients.',
-          'A patterned residual weakens the intervals and p-values. It does not tell you the correct new model.'
+          'A patterned residual weakens the intervals and p-values. It does not name the next model.',
+          'Error squares are not drawn for a weighted fit. The horizontal side of a square is not a change in the predictor.'
         ]
       ),
       'regression-diag-influence': guide(
         'Influence',
-        'Flags cases that pull the coefficients more than the rest.',
+        'Separates unusual predictor values from cases that move the fitted model.',
         [
-          'Cook’s distance is drawn against the 0.5 and 1.0 guides. The table lists the flagged rows.',
-          'A flag is a reason to look at the case. It is not a decision to delete it.'
+          'Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. A case is not called influential only because its leverage is high.',
+          'Select a row to read it. Compare without this case refits a temporary comparison and leaves the worksheet and the saved analysis in place. Reset comparison restores the baseline. Selecting a case does not exclude it.'
         ],
         [
-          'A tall bar is a case whose removal would move the fit. The table identifies that row.',
-          'Leverage without a large residual may not move the coefficients. Cook’s distance combines the two ideas.'
+          'Cook’s distance above 0.5 is the influence flag. A case whose Cook’s distance is unavailable is omitted from the bar chart. It is not drawn as zero.',
+          'The comparison reports n, the coefficients, and the changes in R² and residual error (RMSE). Each fit uses its own analysis sample.'
         ],
         [
-          'Thresholds are rules of thumb, not tests that the case is wrong.',
-          'Deleting a flagged case and refitting is a new analysis. This view does not do that deletion for you.'
+          'Thresholds are rules of thumb, not proof that the case is wrong.',
+          'The temporary refit is a comparison. It does not replace the primary model. A change in R² or RMSE does not by itself show better generalization.'
         ]
       ),
       'regression-ix-summary': guide(
@@ -1258,8 +1268,10 @@
         'Model results — overview',
         'Summarises a model for a binary outcome: how the sample is split, whether the model beats a null, and the direction of each predictor on the odds.',
         [
-          'Read Sample, model structure, overall fit, and the pseudo-R² figures before the coefficient table.',
-          'AUC, the ROC curve, and sensitivity at a threshold live on Predictive performance, not here.'
+          'Read the three opening cards: observations with the event count and event rate, AUC on the fitted sample, and the likelihood-ratio p-value against an intercept-only model.',
+          'Unchecking a term refits on the same cases and opens the Model change strip: original model, current model, and the signed change in AUC, McFadden pseudo-R², and AIC. Lower AIC is the better penalized fit.',
+          'Predictor contribution is the drop in McFadden pseudo-R² when that predictor is removed. If it belongs to an interaction, that interaction leaves with it.',
+          'The table shows include, predictor, odds ratio, a 95% interval to three decimals, and p. Beta, standard error, z, and the term-by-term comparison are on Coefficients. Classification counts are on Model Performance.'
         ],
         [
           'The likelihood-ratio test asks whether the predictors together improve on a model with no predictors. Pseudo-R² is not linear-regression R².',
@@ -1271,12 +1283,13 @@
           'Separation can send a coefficient toward a huge odds ratio. Treat an enormous estimate as a warning, not as a precise effect.'
         ]
       ),
-      'logistic-model-results-technical': guide(
-        'Coefficients and statistics',
+      'logistic-model-results-coefficients': guide(
+        'Coefficients',
         'Shows the model on the log-odds scale, with odds ratios, intervals, and the omnibus tests.',
         [
-          'Read beta, the odds ratio and its interval, the Wald statistic, and the p-value. The model equation is the same fit written out.',
-          'The likelihood-ratio, Wald, and score omnibus statistics are three readings of the whole model. They can differ in a small or separated sample.'
+          'Read beta, the standard error, z, the odds ratio and its interval, and the p-value. The model equation is the same fit written out.',
+          'The likelihood-ratio, Wald, and score omnibus statistics are three readings of the whole model. They can differ in a small or separated sample.',
+          'The overview table is the shorter odds-ratio list. This tab is the full coefficient row.'
         ],
         [
           'Beta is a change in log odds. The odds ratio is e to that power. A interval for the odds ratio that crosses 1 agrees with a p-value that does not reject zero for beta.',
@@ -1288,11 +1301,11 @@
         ]
       ),
       'logistic-predictive-performance-overview': guide(
-        'Predictive performance — overview',
+        'Model performance — overview',
         'Scores how the fitted probabilities classify cases at the current cutoff.',
         [
           'Read AUC, sensitivity, specificity, precision, accuracy, and F1, plus the confusion-matrix counts.',
-          'The threshold on this summary is the cutoff those counts used. The ROC view moves that cutoff.'
+          'The threshold on this summary is the cutoff those counts used. Classification & ROC moves that cutoff, and the same cutoff is used everywhere on this page.'
         ],
         [
           'Sensitivity is the share of events caught. Specificity is the share of non-events left alone. Precision is the share of positive calls that were events.',
@@ -1304,19 +1317,24 @@
         ]
       ),
       'logistic-predictive-performance-roc-thresholds': guide(
-        'ROC and thresholds',
-        'Plots sensitivity against the false-positive rate across cutoffs, and lets you pick an operating point.',
+        'Classification and ROC',
+        'Plots sensitivity against the false-positive rate across cutoffs, classifies the fitted cases at the cutoff you choose, and lets you inspect those cases.',
         [
-          'The curve is every cutoff. The slider reads sensitivity, specificity, and Youden’s J at the cutoff you choose.',
-          'AUC is the area under that curve. 0.5 is chance discrimination. 1 is perfect separation in this sample.'
+          'Use Youden threshold sets the slider to the cutoff with the largest Youden index on this sample. The slider itself is the cutoff for every count on the page. A case is predicted positive when its probability is at least that cutoff.',
+          'The ROC curve is on the left. The classification matrix is on the right. Each cell is a button: true positive, false positive, false negative, and true negative.',
+          'Open a cell to list the fitted cases in it. The list shows the case, the observed outcome, the predicted probability, and the predicted class. Sort by probability. A case opens its log-odds contributions. View case data and Open in Case Predictions use that same case.',
+          'Threshold trade-offs and Decision costs sit under the ROC curve. Trade-offs is a table of sensitivity and specificity. Decision costs takes a cost for a false positive and a cost for a false negative, with presets, and draws the sample cost across cutoffs.'
         ],
         [
-          'A curve that bows toward the top-left discriminates better than a diagonal.',
-          'Moving the slider trades misses against false alarms. There is no universally correct cutoff. It depends on which mistake is costlier.'
+          'A curve that bows toward the top-left discriminates better than a diagonal. AUC is the area under that curve. 0.5 is chance discrimination. 1 is perfect separation in this sample.',
+          'Moving the slider trades misses against false alarms. The matrix and the metric rows follow that one cutoff.',
+          'Decision cost on this sample is false positives times their cost, plus false negatives times their cost. The chart marks the active cutoff. Changing a cost leaves the probabilities, the AUC, and the ROC curve as they are.'
         ],
         [
           'AUC is not the accuracy at the slider’s cutoff.',
-          'A pretty ROC in the same sample that fitted the model is an optimistic description, not a validation.'
+          'The costs are an illustration on the fitted sample. They are not a recommended policy, and both costs cannot be zero.',
+          'A pretty ROC in the same sample that fitted the model is an optimistic description, not a validation.',
+          'If the selected case leaves the cell after the cutoff moves, the detail clears. The case is still in the fit.'
         ]
       ),
       'logistic-predictive-performance-calibration': guide(
@@ -1353,26 +1371,30 @@
       ),
       'logistic-probabilities-scenario-engine': guide(
         'Scenario engine',
-        'Computes the predicted probability for one case whose predictors you set.',
+        'Computes the predicted probability for one case whose predictors you set, and draws that probability against the predictor you are moving.',
         [
-          'Change the inputs and read the probability, the odds, and the log odds for that synthetic case.',
-          'The values use the fitted model. They do not refit it.'
+          'Move a numeric input. The chart follows that input: the horizontal axis is the predictor, the vertical axis is event probability, and the point is labeled with the current value and the probability.',
+          'Find target opens a dialog. Choose one numeric predictor and a target probability between 0 and 100. Apply writes that input. It does not refit the model and it does not write the worksheet.',
+          'Log-odds contributions, under the scenario, converts the linear predictor to odds and then to a probability, and draws the same predictor on two linked charts. Hover reads a value. Click applies it.'
         ],
         [
           'The probability is the model’s fitted chance of the event at that setting. The odds are that probability divided by one minus it.',
-          'Moving one input shows that predictor’s association on the probability scale, which is not a constant odds ratio along the whole range.'
+          'Moving one input shows that predictor’s association on the probability scale, which is not a constant odds ratio along the whole range.',
+          'Find target solves the fitted equation with the other inputs held at the current profile. If the target is already met, it says so. If the predictor cannot reach it, it reports the highest probability inside the allowed range.'
         ],
         [
           'This is not a causal effect of the slider.',
-          'Settings outside the observed data are extrapolation.'
+          'Settings outside the observed data are extrapolation.',
+          'A nonlinear relationship in the selected input is not solved. The dialog says so instead of searching.',
+          'Hovering the linked charts does not change the scenario. Only a click does.'
         ]
       ),
-      'logistic-probabilities-predictions': guide(
-        'Predictions',
+      'logistic-probabilities-case-predictions': guide(
+        'Case predictions',
         'Lists the fitted class next to the observed class for the cases in the model.',
         [
-          'Each row is a case, with the predicted probability and the class at the current cutoff.',
-          'Use this to see individual agreements and misses. The counts of those misses are on Predictive performance.'
+          'Each row is a case, with the predicted probability and the class at the current cutoff. The table may show a preview. Classification, calibration, and the distribution counts use every fitted case.',
+          'Use this to see individual agreements and misses. The counts of those misses are on Model Performance. Open in Case Predictions from a matrix cell highlights that same case.'
         ],
         [
           'A case called positive has a probability at or above the cutoff. The observed column is what happened, not what the model prefers.',
@@ -1381,6 +1403,24 @@
         [
           'A correct row is not a validation on new data.',
           'Do not read a single surprising row as influence. The influence view is for that.'
+        ]
+      ),
+      'logistic-interactions-workspace': guide(
+        'Interactions',
+        'Shows whether a moderator changes a predictor’s association with the event probability.',
+        [
+          'When the model has no interaction term, Interactions is dimmed. That is the model you fitted. Add a pair and run again to draw this view.',
+          'With an interaction, read the finding line and the plot: the focal predictor on the x-axis, and the moderator as separate curves.',
+          'The side cards show the interaction coefficient and the change in McFadden R² when that interaction is removed. Technical details holds the product-term table and the log-odds simple slopes.'
+        ],
+        [
+          'Diverging curves are a stronger moderation on the probability scale. Parallel curves are a weak one.',
+          'Other predictors are held at their means. The interaction test is about the product term, not about either predictor alone.'
+        ],
+        [
+          'An empty Interactions item is not a test that no interaction exists.',
+          'A log-odds interaction is not automatically large on the probability scale. Read the curves.',
+          'The curves do not establish a causal interaction.'
         ]
       ),
       'logistic-interactions-overview': guide(
@@ -1468,30 +1508,34 @@
         'Shows which cases move the logistic coefficients.',
         [
           'Read Cook’s distance, leverage, and DFBETAS against the guides on the page, and the flagged rows in the table.',
-          'A flag marks a case to inspect. It does not remove the case.'
+          'Compare without this case fits a temporary model with that fitted row left out. It shows the original and temporary probabilities, the training sizes, and, where the terms still match, AUC and the largest probability change on the original cases.',
+          'Close comparison restores the display. The temporary fit never replaces the model, the exports, or the worksheet.'
         ],
         [
           'Leverage is an unusual predictor pattern. Cook’s distance is that unusualness combined with a surprising outcome.',
-          'DFBETAS says which coefficient moves when that case is set aside in the diagnostic, not a refit you have already accepted.'
+          'The comparison is a fitted-sample sensitivity. The two AUC figures, when both are shown, are on the original analyzed cases. A failed, separated, or differently specified refit keeps the original fit on screen.'
         ],
         [
           'Rules of thumb are not tests that the case is an error.',
+          'The temporary fit is not a validation sample and not a new authoritative model.',
           'Influence in the fitting sample is not a statement about future cases.'
         ]
       ),
       'logistic-power': guide(
         'Power and sample size',
-        'Plans whether the binary model has enough events, using the method selected on the page.',
+        'Plans a binary model with three local tabs: a one-exposure power calculation, an events-per-parameter check, and a simulation you start yourself.',
         [
-          'Events-per-predictor is an adequacy check: events divided by predictors. It does not report a power percentage.',
-          'Power for one predictor uses the stated prevalence, exposure, odds ratio, and α. The multiple-predictor option, when you run it, is a simulation and moves a little from run to run.'
+          'Power & Sample Size uses the Hsieh approximation for one binary exposure: overall event probability, exposure prevalence, assumed odds ratio, and alpha. It reports power at the planning N and the N required for the target you select.',
+          'Sample Adequacy is events divided by estimated parameters, excluding the intercept. It does not report a power percentage.',
+          'Simulation runs only when you press Run simulation. It covers settings the one-exposure formula does not, including numeric predictors.'
         ],
         [
-          'About 10 to 15 events per predictor is a stability rule of thumb, not a hypothesis test.',
-          'A power figure from the one-predictor method is the chance of detecting that assumed odds ratio. It is not the probability the predictor matters in this sample.'
+          'Power is the chance of detecting the assumed odds ratio if that odds ratio is real. An assumed odds ratio of 1 has power equal to alpha, and the required N is not finite.',
+          'About 10 to 15 events per parameter is a stability rule of thumb, not a hypothesis test.'
         ],
         [
-          'The events-per-predictor card is not statistical power. Do not quote it as a percent.',
+          'This page does not solve a smallest detectable odds ratio.',
+          'The events-per-parameter card is not statistical power. Do not quote it as a percent.',
           'Planning numbers do not replace the fitted coefficients.'
         ]
       ),
@@ -1951,6 +1995,74 @@
         [
           'The plane can hide separation that exists in other dimensions.',
           'Trails are the hierarchy above the cut. They are not a data trend.'
+        ]
+      ),
+      'cluster-wf-selection': guide(
+        'Cluster selection',
+        'Compares several values of k on the current clustering and lets you move the cut.',
+        [
+          'The feature strip sets the scaling and which variables enter. A scale gap warns when one raw variable would dominate.',
+          'Elbow is within-cluster sum of squares. Average silhouette, Calinski–Harabasz, and Davies–Bouldin are drawn against k. Drag the orange line or the slider, or click a point, to re-partition at that k.',
+          'When the solution is hierarchical, the dendrogram for the current cut is on this page too.'
+        ],
+        [
+          'A flattening elbow and a higher silhouette are the usual reasons to stop adding clusters. Davies–Bouldin prefers a lower value. The indices can disagree.',
+          'Silhouette is drawn for every k up to 400 cases, and always for the k you selected.'
+        ],
+        [
+          'There is no single correct k. Moving k replaces the partition used by the other workflow pages.',
+          'These curves describe this sample and this distance. They are not a test that the groups exist elsewhere.'
+        ]
+      ),
+      'cluster-wf-profiles': guide(
+        'Cluster profiles',
+        'Shows what each cluster is high or low on, and lets you name the groups.',
+        [
+          'Click a persona name to rename that cluster. The name is a label. Enter saves it. Escape cancels.',
+          'Snake plot draws each cluster’s mean as a z-score across the variables, with zero as the global mean. Heatmap shows the raw means and the percent lift against the global mean.'
+        ],
+        [
+          'A line above zero is high on that variable relative to the sample. A line below zero is low.',
+          'On the heatmap, blue is above the global mean and rose is below. The percent is the raw mean relative to the global mean, not a test.'
+        ],
+        [
+          'A persona name does not make the cluster a type.',
+          'The profiles describe the current k. Changing k on Cluster Selection redraws them.'
+        ]
+      ),
+      'cluster-wf-map': guide(
+        'Diagnostics and map',
+        'Places the cases in a plane, outlines each cluster, and audits how cleanly each case sits in its group.',
+        [
+          'PCA, 3D PCA, and Variables choose the axes. Hulls and the dashed ellipses can be turned on. Orange vectors are the feature loadings on the PCA plane.',
+          'Click a point to mark that worksheet row. The silhouette plot lists cases by cluster. A bar to the left of the axis is a negative silhouette. Clicking one negative bar gathers the borderline rows.',
+          'Highlight in Excel sends the selected rows to the worksheet.'
+        ],
+        [
+          'Diamonds are centroids. A hull is the outline of that cluster’s points in the plane. The dashed curve is a 95% ellipse of those points.',
+          'A long positive silhouette bar sits clearly in its cluster. A short or negative bar is on the boundary or closer to another cluster.'
+        ],
+        [
+          'The plane can hide separation that exists in other dimensions.',
+          'Case-level silhouette bars are drawn up to 1,500 cases. Above that, the page reports cluster averages.',
+          'Highlighting rows does not remove them from the clustering.'
+        ]
+      ),
+      'cluster-wf-assign': guide(
+        'Assign and export',
+        'Scores a what-if profile against the current centroids and can write the cluster tags to Excel.',
+        [
+          'Move the inputs. Each slider is one clustering variable, starting at its mean.',
+          'The result names the nearest centroid and the runner-up, with the distances used by this solution.',
+          'Export writes the current assignments as tags. It does not refit the clusters.'
+        ],
+        [
+          'The nearest centroid is the cluster this profile would join under the stored scaling and distance.',
+          'A close runner-up means the profile sits near a boundary. The score is a distance, not a probability from a mixture model.'
+        ],
+        [
+          'The what-if profile is not a new case in the sample and it does not move the centroids.',
+          'A tag exported to Excel is this solution’s label. A different k produces different tags.'
         ]
       )
     },
@@ -2579,6 +2691,8 @@
     }
   };
 
+  moduleGuides.logistic['logistic-model-results-technical'] = moduleGuides.logistic['logistic-model-results-coefficients'];
+  moduleGuides.logistic['logistic-probabilities-predictions'] = moduleGuides.logistic['logistic-probabilities-case-predictions'];
 
   const StatisticoViewGuide = {
     _guides: Object.assign({ univariate: univariate }, moduleGuides),

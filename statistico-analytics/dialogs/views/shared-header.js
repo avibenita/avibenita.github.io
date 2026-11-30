@@ -11,7 +11,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
   var script = document.currentScript;
   if (!script || !script.src || typeof document.write !== 'function') return;
-  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/interpretation-facts.js?v=20261130tf3');
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/interpretation-facts.js?v=20261130guides1');
   if (src === script.src) return;
   document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
 })();
@@ -9732,9 +9732,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-module-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261130tf3')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261130guides1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261130tf3');
+    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261130guides1');
     const release = () => {
       const waiters = this._moduleGuideWaiters || [];
       this._moduleGuideWaiters = null;
@@ -9761,9 +9761,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-view-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261130tf3')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261130guides1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261130tf3');
+    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261130guides1');
     const release = () => {
       const waiters = this._viewGuideWaiters || [];
       this._viewGuideWaiters = null;
@@ -10114,6 +10114,8 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-predictive-performance-calibration':    'Model Performance — Calibration',
       'logistic-probabilities-overview':       'Predict & Explore — Overview',
       'logistic-probabilities-scenario-engine':'Predict & Explore — Scenario Engine',
+      'logistic-probabilities-case-predictions': 'Predict & Explore — Case Predictions',
+      'logistic-model-results-coefficients': 'Model Results — Coefficients',
       'logistic-probabilities-risk-profiles':  'Predict & Explore — Risk Profiles',
       'logistic-interactions-workspace':       'Interactions',
       'logistic-interactions-overview':        'Interactions — Overview',
@@ -10194,6 +10196,10 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'cluster-km-diagnostics': 'K-means — Diagnostics',
       'cluster-hi-overview':    'Hierarchical — Overview',
       'cluster-hi-dendrogram':  'Hierarchical — Dendrogram',
+      'cluster-wf-selection':   'Cluster Selection',
+      'cluster-wf-profiles':    'Cluster Profiles',
+      'cluster-wf-map':         'Diagnostics and Map',
+      'cluster-wf-assign':      'Assign and Export',
       'cluster-hi-clusters':    'Hierarchical — Clusters',
       'cluster-hi-profiles':    'Hierarchical — Profiles & Centroids',
       'cluster-hi-map':         'Hierarchical — Separation & Map',
@@ -10305,7 +10311,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'regression-pred-overview':
         'Inspect observed-vs-predicted, residual scatter, and overall fit quality (RMSE / MAE / R^2). Use this view to judge how well the model reproduces the sample, not which predictors matter.',
       'regression-pred-scenario':
-        'Use the what-if sliders/inputs to generate a single point prediction with confidence and prediction intervals. Reset to means returns a baseline scenario.',
+        'Scenario is the starting prediction view: sliders and inputs produce one fitted value, with an approximate confidence interval for the mean and a wider prediction interval for one new case. Reset to means returns the baseline. Response Surface is the same prediction, not a new model. 2D Slice is the default: one predictor on the horizontal axis, predicted outcome on the vertical axis, and the other predictors held at the values shown. Contour uses color for the predicted outcome across the two predictors. 3D Surface is a turnable view of that grid; height is the predicted outcome, and dragging only changes the angle. The orange marker is the current scenario and shows the predicted value beside it. Slider changes move the marker. Clicking the slice or contour sets the displayed predictor. Changing a held predictor redraws the surface from the existing coefficients and does not refit. Pale bands, a dashed stretch, and gray cells are combinations outside the observed data. If the note says the surface is flat because the model includes no interaction or curvature, the displayed predictors are additive. Do not draw uncertainty bands on the surface, do not treat the approximate intervals as valid at every grid point, and do not make 3D the main prediction. Axis titles use readable labels and units.',
       'regression-viz-partial':
         'Read the selected-predictor strip (β, standardised β, SE, t, p, 95% CI), the coefficient table (click a row to switch predictors), and the partial-effect chart (observed data, adjusted prediction line, 95% confidence band). Global fit metrics (R², RMSE) live on Predictions → Overview — interpret the effect of the chosen predictor here.',
       'regression-viz-unique':
@@ -10327,9 +10333,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'regression-diag-overview':
         'Read the assumption verdict strip, the residual histogram with normal overlay, and the high-level test summary. Use this view to decide if the model is trustworthy before interpreting coefficients.',
       'regression-diag-plots':
-        'Inspect QQ plot, residuals vs fitted, scale-location, and leverage panels for pattern, spread, and tails. Use this view to localise where assumption violations come from.',
+        'The default residual chart is fitted value on X and raw residual on Y, with a zero line. Observed versus fitted is the companion, with an identity line. A selected point is the same case on the other residual chart, the influence view, and View Data. Selection and chart-mode changes do not refit. For ordinary unweighted regression with one numeric predictor, Residual lines and Error squares start off. Squares use one screen scale so their areas follow the squared residuals, and the total is SSE over every analyzed row. In a crowded sample only the selected square is drawn. Residual versus leverage uses standardized residuals and says so. A perfect fit leaves standardized residuals and Cook\'s distance unavailable, never zero. Multiple regression does not draw one fitted line against one raw predictor. Weighted fits do not draw error squares. Describe the pattern, the linked case, and the square scope. Do not report coefficients.',
       'regression-diag-influence':
-        'Read Cook\'s distance per observation against the 0.5 / 1.0 thresholds and the flagged-observations table. Use this view to identify single points that move the coefficients disproportionately.',
+        'Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. Do not call a case influential only because leverage is high. Cook\'s distance above 0.5 is the influence flag. Unavailable Cook\'s distance or standardized residual is unavailable, not zero. Compare without this case is a temporary refit: report n, coefficients, and changes in R² and RMSE, and say that each fit uses its own sample. Reset comparison restores the baseline. Selection alone does not exclude the case, and the comparison does not replace the saved analysis. A change in fit does not by itself show better generalization.',
       'regression-ix-summary':
         'Read the headline interaction sentence, the main plot with focal on the x-axis and moderator levels as lines, and the side coefficient and model-comparison stats. Open Technical details for simple slopes, full tables, and coding notes.',
       'regression-ix-viz':
@@ -10351,16 +10357,20 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'Read the three opening cards: observations with the event count and event rate, AUC on the fitted sample, and the likelihood-ratio p-value against an intercept-only model. When a term has been unchecked, read the Model change strip first: original model, current model, and the signed change for AUC, McFadden pseudo-R², and AIC on the same fitted cases. Lower AIC is the better penalized fit. All other results on the page are the current model. Predictor contribution is the drop in McFadden pseudo-R² when that predictor is removed; if the predictor is part of an interaction, that interaction is removed with it. The overview coefficient table shows include, predictor, odds ratio, 95% CI to three decimals, and p. Beta, SE, z, and the term-by-term original-model comparison are on the Coefficients tab. Sensitivity and specificity are on Model Performance. The page does not print a trust score. Use the computed payload, including modelChange when a term was checked or unchecked.',
       'logistic-model-results-technical':
         'Read the coefficient table on the log-odds scale, plus odds ratios with 95% CI, Wald z, p, the model equation, and the omnibus likelihood-ratio, Wald, and score statistics. Use the computed payload. Do not add a trust score or a strongest-predictor ranking.',
+      'logistic-model-results-coefficients':
+        'This is the Coefficients tab. Read beta, the standard error, z, the odds ratio and its interval, and the p-value, plus the model equation and the omnibus likelihood-ratio, Wald, and score statistics. The overview table is the shorter odds-ratio list. Use the computed payload. Do not add a trust score or a strongest-predictor ranking.',
       'logistic-predictive-performance-overview':
         'Read AUC, sensitivity, specificity, precision, accuracy, F1, the confusion-matrix counts, and the threshold summary. These are the classification numbers at the current cutoff. Do not add a quality label that is not printed on the page.',
       'logistic-predictive-performance-roc-thresholds':
-        'The ROC curve plots sensitivity (true positive rate) against 1 - specificity across all possible cutoffs. AUC summarises overall discrimination (0.5 = chance, 1.0 = perfect). Use the threshold slider to read sensitivity / specificity / Youden\'s J at any cutoff and pick an operating point.',
+        'The ROC curve is on the left and the classification matrix is on the right. Use Youden threshold or the slider. A case is predicted positive when its probability is at least the cutoff, and that cutoff is the only one on the page. Each matrix cell opens the fitted cases in that cell: case, observed outcome, probability, and predicted class. Threshold trade-offs and Decision costs sit under the curve. Decision cost is false positives times their cost plus false negatives times their cost. Changing a cost does not change probabilities, AUC, or the ROC curve. The costs are an illustration on the fitted sample, not a recommended policy.',
       'logistic-predictive-performance-calibration':
         'A calibration plot bins observations by predicted probability and plots the observed event rate per bin against the predicted rate. The 45-degree dashed line is perfect calibration; systematic deviation above means under-prediction and below means over-prediction. Read curvature, not single points.',
       'logistic-probabilities-overview':
         'Read the distribution of predicted probabilities for the fitted model, optionally split by the observed outcome. Use this view to spot bimodality (good separation), pile-up near 0.5 (poor separation), or extreme probabilities (possible separation issues).',
       'logistic-probabilities-scenario-engine':
-        'Adjust the predictor sliders / inputs to generate the predicted probability for one synthetic case, with its odds and log-odds. Use this view to communicate "if the predictor changes by X, the probability becomes Y" to a non-technical audience.',
+        'Move a numeric input. The chart follows that input, with event probability on the vertical axis and the current point labeled. Find target opens a dialog for one numeric predictor and a target probability. Apply writes that input and does not refit. Log-odds contributions converts the linear predictor to odds and then to a probability on two linked charts. Hover reads a value. Click applies it. The scenario uses the fitted model.',
+      'logistic-probabilities-case-predictions':
+        'Each row is a fitted case, with the predicted probability and the class at the current cutoff. The table may be a preview. Classification, calibration, and the distribution counts use every fitted case. A case opened from the classification matrix is the same case here.',
       'logistic-probabilities-risk-profiles':
         'Compare predicted probabilities across user-defined subgroups or covariate strata. Read whether the absolute risk gap between profiles is clinically meaningful, not only whether the predictor is statistically significant.',
       'logistic-interactions-workspace':
@@ -10376,7 +10386,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-diagnostics-residuals':
         'Inspect deviance and Pearson residuals, optionally stratified by predicted probability bins. Patterns (curvature, large residuals at the extremes) suggest mis-specification rather than random noise.',
       'logistic-diagnostics-influence':
-        'Read Cook\'s distance, leverage, and DFBETAS per observation against the usual thresholds. Use this view to identify single points that move the coefficients disproportionately and flag them in the table.',
+        'Read Cook\'s distance, leverage, and DFBETAS against the guides on the page. Compare without this case fits a temporary model with that row left out and shows the original and temporary probabilities. Close comparison restores the display. The temporary fit does not replace the model, the exports, or the worksheet.',
 
       // Cluster (K-means / Hierarchical) — the Separation & Map views get the
       // most elaborate docs because they carry the visual separation story.
@@ -10400,6 +10410,14 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'Read the profile line chart (one line per cluster at the chosen cut) with the centroid table below it. The Standardised / Raw means toggle switches both together: standardised shows mean z-scores colour-coded by sign, raw shows original units. The Original order / By separation toggle reorders variables by discriminatory power, putting the most cluster-separating variables first. Use this view to characterise what each hierarchical cluster represents.',
       'cluster-hi-map':
         'This page combines the two separation views for the hierarchical solution at the chosen cut. TOP — the cluster map: each dot is a case coloured by its cluster, with larger semi-transparent markers at the centroids (mean vectors). PCA (auto) projects all variables onto the two directions preserving the most variance (axis percentages = share of variance; a dominant PC1 usually signals unstandardised inputs); Variables mode plots any two raw variables instead. The Merge trails checkbox overlays the hierarchy above the cut: dashed amber connectors run from each pair of clusters to the centroid of their union, in the order the tree would merge them next — short connectors flag pairs that are nearly one group (what a smaller k would fuse), long connectors mean the cut separates genuinely distant groups. Drag to zoom; click legend entries to isolate clusters. BOTTOM — the centroid-distance heatmap: pairwise distances between centroids on a blue scale, deeper blue meaning farther apart (better separated) and the palest cells marking the closest, least-distinct pairs. Read them together — a pale cell names the weakest pair, the map shows whether their members truly overlap — and cross-check ambiguous cases against the dendrogram\u2019s merge heights.',
+      'cluster-wf-selection':
+        'Cluster Selection compares k for the current solution. The feature strip sets scaling and which variables enter. Elbow is within-cluster sum of squares. Average silhouette, Calinski–Harabasz, and Davies–Bouldin are drawn against k. Drag the orange line or the slider, or click a point, to re-partition. Davies–Bouldin prefers a lower value. There is no single correct k. A persona name is not used on this page.',
+      'cluster-wf-profiles':
+        'Cluster Profiles shows what each cluster is high or low on. Click a persona name to rename it. The name is a label. Snake plot is each cluster’s mean z-score, with zero as the global mean. Heatmap shows raw means and the percent lift against the global mean. Blue is above that mean and rose is below. The percent is not a test.',
+      'cluster-wf-map':
+        'Diagnostics & Map places cases on PCA, 3D PCA, or two variables. Diamonds are centroids. Hulls outline clusters. Dashed curves are 95% ellipses. Orange vectors are feature loadings. Click a point to mark that worksheet row. The silhouette plot lists cases. A bar left of the axis is a negative silhouette. Highlight in Excel sends the selected rows. It does not remove them from the clustering.',
+      'cluster-wf-assign':
+        'Assign & Export scores a what-if profile against the current centroids. Each slider starts at that variable’s mean. The result names the nearest centroid and the runner-up. The score is a distance, not a mixture probability. Export writes the current assignments as tags and does not refit.',
       'multivariable-quadrant':
         'A quadrant bubble chart: each case is a bubble on two numeric axes, split by divider lines into four regions. Bubble size encodes a third numeric variable; optional color groups or scales cases. Use Variables to remap roles, Quadrants to set divider method and labels, and click a bubble (Ctrl+click for multi-select) to inspect it.',
       'multivariable-bubble':
@@ -10486,11 +10504,11 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'regression-pred-overview':
         'This is an observed-vs-predicted scatter with overall fit metrics (RMSE, MAE, R^2). Describe the diagonal alignment, scatter, and any systematic curvature — not coefficient values.',
       'regression-pred-scenario':
-        'This is an interactive what-if tool with sliders/inputs that emit one prediction with confidence and prediction intervals. Describe how the controls move the prediction, not what the coefficients table says.',
+        'Describe the scenario card first: the current fitted value and how the sliders move it. If Response Surface is open, say which mode is showing. 2D Slice is the default reading view. Contour compares predictor combinations by color. 3D is a turnable picture of the same predictions and is not the main result. The orange marker is the current scenario and its label is the predicted value. Pale, dashed, and gray regions are outside the observed combinations. Quote the flat-surface sentence only when it is on the note: “The surface is flat because this model includes no interaction or curvature.” Do not invent surface confidence bands, and do not describe the coefficient table.',
       'regression-diag-plots':
-        'These are residual diagnostic charts (QQ, residuals vs fitted, scale-location, leverage). Describe pattern, spread, and tail behaviour — not estimate values.',
+        'Describe the linked residual charts: raw residual against fitted, with a zero line, and observed against fitted, with an identity line. Name the selected case when one is highlighted. Mention residual lines or error squares only when those overlays are on, and say that the square areas follow the raw squared residuals on one screen scale. SSE uses every analyzed row. Do not call a standardized or studentized chart a raw-residual chart. Do not treat an unavailable diagnostic as zero. Do not report coefficient estimates.',
       'regression-diag-influence':
-        'This is a Cook\'s distance bar chart with the 0.5 / 1.0 thresholds and a flagged-observations table. Describe the per-observation pattern and the flagged rows, not coefficient inference.',
+        'Separate leverage from influence. Leverage is an unusual predictor value. Influence is how the fit changes when the case is omitted. Cook\'s distance above 0.5 is the influence flag. If Compare without this case is open, describe that temporary comparison and say Reset comparison restores the baseline. Do not treat the comparison as the saved model, and do not call a high-leverage case influential from leverage alone.',
       'regression-ix-viz':
         'This is an interaction plot with predicted lines at representative moderator levels. Describe whether the lines diverge, are parallel, or cross — not the coefficient table.',
       'regression-ancova-viz':
@@ -10502,13 +10520,13 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'correlation-by-group-similarity':
         'This is Similarity Profile™: a homogeneity gauge, a congruence scatter of pairwise r in one group vs the other, and a pairwise table of 0–100 descriptive scores (pattern / strength / sign) plus a pair profile. Group labels use col="level" (n=N). Focus READING on practical similarity, not significance. Cite Pattern / Strength / Sign when a pair is mixed. Do not call this a published coefficient — it is Statistico\'s Similarity Profile™. Use Very similar / Mostly similar / Mixed similarity / Substantially different.',
       'logistic-predictive-performance-roc-thresholds':
-        'This is an ROC curve with a threshold slider. Describe the curve shape, AUC band, and the trade-off the slider exposes — not coefficient inference.',
+        'The ROC curve is on the left and the classification matrix is on the right. Describe the curve, the AUC, and the counts at the current cutoff. A matrix cell lists the fitted cases in that cell. Threshold trade-offs and Decision costs are under the curve. A cost change does not change probabilities, AUC, or the curve. Do not describe coefficients.',
       'logistic-predictive-performance-calibration':
         'This is a calibration plot of observed vs predicted probability per bin. Describe deviation from the 45-degree line, not coefficient inference.',
       'logistic-probabilities-overview':
         'This is a histogram / density of predicted probabilities, often split by outcome. Describe separation, bimodality, or pile-up — not coefficients.',
       'logistic-probabilities-scenario-engine':
-        'This is an interactive predictor-input panel that emits a single probability + odds. Describe how the controls move the probability, not the coefficient table.',
+        'Describe the scenario chart for the predictor being moved, the labeled point, and Find target when that dialog is the subject. Log-odds contributions converts the linear predictor to odds and then to a probability. Hover does not change the scenario. Apply and a chart click do. Do not describe the coefficient table.',
       'logistic-probabilities-risk-profiles':
         'This compares predicted probabilities across subgroups / covariate strata. Describe absolute risk gaps, not coefficient inference.',
       'logistic-interactions-workspace':
@@ -10518,7 +10536,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'logistic-diagnostics-residuals':
         'These are deviance/Pearson residual plots, often by probability bin. Describe pattern, large residuals, and curvature — not coefficient values.',
       'logistic-diagnostics-influence':
-        'This is per-observation Cook\'s distance + leverage + DFBETAS with thresholds. Describe flagged points and the influence pattern, not coefficient inference.',
+        'Describe Cook\'s distance, leverage, and DFBETAS. If Compare without this case is open, describe the temporary probabilities and say the original model is unchanged. Do not treat the temporary fit as the saved model.',
       'logistic-power':
         'This planning view has three tabs: Power & Sample Size, Sample Adequacy, and Simulation. '
         + 'Power & Sample Size uses the Hsieh approximation for one selected binary exposure and shows power at N, required N, the assumed odds ratio, and a power curve. It does not produce a detectable odds ratio. Numeric predictors and interactions are not given an analytic result; they point to Simulation. '
@@ -10533,6 +10551,14 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'This is a two-part visual page for the hierarchical cut: an interactive scatter (cluster map) with a PCA/Variables axis toggle and an optional Merge trails overlay (dashed connectors showing which clusters the tree would merge next), plus a centroid-distance heatmap below it. '
         + 'Describe the visual separation story: cohesion and overlap of the coloured groups, centroid positions, what the PCA axis percentages imply, and which centroid pairs the heatmap flags as closest (palest cells — deeper blue means farther apart). '
         + 'Do not recite merge-step or silhouette numbers here — those belong to the Clusters and Diagnostics views.',
+      'cluster-wf-selection':
+        'Describe the elbow, silhouette, and the other k curves, and the k the orange line is on. Davies–Bouldin prefers a lower value. Do not invent a single correct k.',
+      'cluster-wf-profiles':
+        'Describe the snake plot or the heatmap, and use a persona name only as a label. A z-score is a deviation from the global mean. A heatmap percent is a lift against that mean, not a test.',
+      'cluster-wf-map':
+        'Describe the map, the centroids, and the silhouette bars. A bar left of the axis is a negative silhouette. Highlight in Excel does not remove cases from the clustering.',
+      'cluster-wf-assign':
+        'Describe the nearest centroid and the runner-up for the what-if profile. The score is a distance, not a mixture probability. Export writes tags and does not refit.',
       'cluster-hi-dendrogram':
         'This is a dendrogram (merge tree) with a draggable cut line the user can apply to re-run at a new k. Describe merge heights, long stems, and where cutting the tree gives well-separated groups — and, if the current cut looks suboptimal, say where a better cut would fall — not numeric tables from other views.',
       'multivariable-quadrant':

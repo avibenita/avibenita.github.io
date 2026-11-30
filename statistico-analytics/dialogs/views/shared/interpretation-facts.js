@@ -1059,6 +1059,7 @@
     var limitations = [];
     if (payload.validation) limitations.push(String(payload.validation));
     limitations.push('An odds ratio is not a risk or a probability. Reversing the event level reverses the odds-ratio direction.');
+    limitations.push('Classification counts belong to the current threshold. A decision cost does not change the fitted probabilities or the AUC. Find target and a temporary leave-one-out comparison do not replace the fitted model.');
     return ruled({
       conclusion: conclusion,
       findings: findings,
@@ -1184,7 +1185,7 @@
       findings: findings,
       diagnostics: ['The overall fit and an individual coefficient answer different questions. A coefficient is not the model R².'],
       interpretation: 'The coefficients describe association in the fitted model. They do not establish that a predictor causes the outcome.',
-      limitations: ['Units follow the stored outcome and predictors. A temporary case-omission refit, when present, is not the original fit.'],
+      limitations: ['Units follow the stored outcome and predictors. A temporary case-omission refit, when present, is not the original fit. A scenario value and a response surface use the fitted equation. They are not a new model.'],
       signal: results.yVariable || 'Regression',
       source: 'regression'
     });
@@ -1477,7 +1478,7 @@
       findings: findings,
       diagnostics: diagnostics,
       interpretation: 'The clusters are a partition of this sample under the stored distance and standardization. They do not establish that the groups exist outside this analysis.',
-      limitations: finite(setup.excludedRows) !== null ? [Math.round(setup.excludedRows) + ' rows were excluded before clustering.'] : [],
+      limitations: (finite(setup.excludedRows) !== null ? [Math.round(setup.excludedRows) + ' rows were excluded before clustering.'] : []).concat(['A persona name is a label for this solution. A what-if assignment does not move the centroids.']),
       signal: finite(setup.k) !== null ? 'k = ' + Math.round(setup.k) : 'Cluster',
       source: 'cluster'
     });

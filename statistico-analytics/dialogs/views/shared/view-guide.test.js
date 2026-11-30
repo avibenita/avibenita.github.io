@@ -185,7 +185,9 @@ describe('Univariate view guide', () => {
       Object.keys(table).forEach((key) => {
         const entry = guide.resolve({ module: moduleName, key });
         expect(entry).toBeTruthy();
-        expect(entry.sections.map((section) => section.id)).toEqual(REQUIRED);
+        const ids = entry.sections.map((section) => section.id);
+        expect(ids.slice(0, REQUIRED.length)).toEqual(REQUIRED);
+        expect(ids.slice(REQUIRED.length).every((id) => id === 'technical')).toBe(true);
         entry.sections.forEach((section) => {
           const text = [].concat(section.paragraphs || [], section.items || []).join(' ');
           expect(text.trim().length).toBeGreaterThan(20);
@@ -205,5 +207,10 @@ describe('Univariate view guide', () => {
     expect(guide.resolve({ module: 'capability', key: 'capability-results' }).sections[2].items.join(' ')).toMatch(/PPU = \(USL − mean\)/);
     expect(guide.resolve({ module: 'capability', key: 'capability-reach' }).sections[2].items.join(' ')).toMatch(/nearer limit/);
     expect(guide.resolve({ module: 'capability', key: 'capability-reach' }).sections[2].items.join(' ')).toMatch(/\(USL − LSL\) \/ \(6 × goal\)/);
+    const scenario = guide.resolve({ module: 'regression', key: 'regression-pred-scenario' });
+    expect(scenario.sections[1].items.join(' ')).toMatch(/2D Slice is the default/);
+    expect(scenario.sections[2].items.join(' ')).toMatch(/no interaction or curvature/);
+    expect(guide.resolve({ module: 'regression', key: 'regression-diag-influence' }).sections[1].items.join(' ')).toMatch(/Compare without this case/);
+    expect(guide.resolve({ module: 'regression', key: 'regression-diag-plots' }).sections[1].items.join(' ')).toMatch(/raw residual/);
   });
 });

@@ -4359,6 +4359,7 @@ function dismissAllHubDialogs() {
   hubBuilderDialog = null;
   hubPublicationTablesResultsDialog = null;
   hubCapabilityDialog = null;
+  hubCapabilityModel = null;
   hubGageDialog = null;
   hubGageModel = null;
   if (window.HubResultsBridge) HubResultsBridge.dismissAll();
@@ -4689,26 +4690,50 @@ function capabilityPayload(gr) {
   };
 }
 
+var hubCapabilityModel = null;
+var hubCapabilityKind = "input";
+var hubCapabilityHandoff = false;
+
 function sendCapabilityPayload(dlg) {
   if (!dlg) return;
   try {
-    dlg.messageChild(JSON.stringify({
-      type: "CAPABILITY_DATA",
-      payload: capabilityPayload(getGlobalRangePayload())
-    }));
+    if (hubCapabilityKind === "results" && hubCapabilityModel) {
+      dlg.messageChild(JSON.stringify({ type: "CAPABILITY_RESULT", payload: hubCapabilityModel }));
+      return;
+    }
+    var payload = capabilityPayload(getGlobalRangePayload());
+    if (hubCapabilityModel && hubCapabilityModel.source === "demo" && hubCapabilityModel.table) {
+      payload = {
+        headers: hubCapabilityModel.table.headers || [],
+        rows: hubCapabilityModel.table.rows || [],
+        address: hubCapabilityModel.table.address || "",
+        source: "demo"
+      };
+    }
+    if (hubCapabilityModel) {
+      payload.measure = hubCapabilityModel.measure;
+      payload.spec = hubCapabilityModel.spec;
+      payload.groupName = hubCapabilityModel.groupName;
+      payload.levelSelections = hubCapabilityModel.levelSelections;
+    }
+    dlg.messageChild(JSON.stringify({ type: "CAPABILITY_DATA", payload: payload }));
   } catch (e) {}
 }
 
-function openCapabilityFromHub() {
-  var rangeReady = armModuleInputRange();
-  var base = getDialogsBaseUrl() + "capability/capability.html?v=" + Date.now();
+function openCapabilityDialog(kind) {
+  hubCapabilityKind = kind || "input";
+  var rangeReady = hubCapabilityKind === "input" && !(hubCapabilityModel && hubCapabilityModel.source === "demo" && hubCapabilityModel.table)
+    ? armModuleInputRange()
+    : Promise.resolve();
+  var base = getDialogsBaseUrl() + "capability/capability.html?v=" + Date.now() + (hubCapabilityKind === "results" ? "&results=1" : "");
+  var size = hubCapabilityKind === "results" ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER;
   setSelectedModuleCard("capability-range", true);
   if (!Office || !Office.context || !Office.context.ui || typeof Office.context.ui.displayDialogAsync !== "function") {
-    window.open(base + "&demo=1", "_blank");
+    if (hubCapabilityKind === "input") window.open(base + "&demo=1", "_blank");
     setSelectedModuleCard("capability-range", false);
     return true;
   }
-  Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.RESULTS, function (res) {
+  Office.context.ui.displayDialogAsync(base, size, function (res) {
     if (res.status === Office.AsyncResultStatus.Failed) {
       setSelectedModuleCard("capability-range", false);
       var err = res.error || {};
@@ -4733,6 +4758,7 @@ function openCapabilityFromHub() {
         return;
       }
       if (msg.action === "refreshData") {
+        if (hubCapabilityModel && hubCapabilityModel.source === "demo") hubCapabilityModel.source = "worksheet";
         var refresh = window.hubRefreshGlobalRange;
         Promise.resolve(typeof refresh === "function" ? refresh() : null).then(function () {
           sendCapabilityPayload(dlg);
@@ -4741,22 +4767,47 @@ function openCapabilityFromHub() {
         });
         return;
       }
-      if (handleInputRangeMessage(msg, dlg, null, "CAPABILITY_ERROR", function () { openCapabilityFromHub(); })) return;
+      if (typeof inputRangeAction === "function" && inputRangeAction(msg) && inputRangeAction(msg).mode !== "list") {
+        hubCapabilityHandoff = true;
+        hubCapabilityModel = null;
+      }
+      if (handleInputRangeMessage(msg, dlg, null, "CAPABILITY_ERROR", function () { openCapabilityDialog("input"); })) return;
+      if (msg.action === "capabilityModel" || msg.action === "editInput") {
+        if (msg.payload) hubCapabilityModel = msg.payload;
+        hubCapabilityHandoff = true;
+        try { dlg.close(); } catch (e) {}
+        dlg = null;
+        hubCapabilityDialog = null;
+        var nextKind = msg.action === "capabilityModel" ? "results" : "input";
+        setTimeout(function () { openCapabilityDialog(nextKind); }, 450);
+        return;
+      }
       if (msg.action === "close") {
         try { dlg.close(); } catch (e) {}
         dlg = null;
         hubCapabilityDialog = null;
+        hubCapabilityModel = null;
         setSelectedModuleCard("capability-range", false);
       }
     });
     dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
       dlg = null;
       hubCapabilityDialog = null;
+      if (hubCapabilityHandoff) {
+        hubCapabilityHandoff = false;
+        return;
+      }
+      hubCapabilityModel = null;
       setSelectedModuleCard("capability-range", false);
       if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
     });
   });
   return true;
+}
+
+function openCapabilityFromHub() {
+  hubCapabilityModel = null;
+  return openCapabilityDialog("input");
 }
 
 function navigateToModuleCore(id, launchEpoch) {

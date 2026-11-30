@@ -327,7 +327,11 @@
     }
   </style>
 </head>
-<body class="cap-config">
+<body>
+  <script>
+    if (/(?:^|[?&])results=1(?:&|$)/.test(window.location.search || '')) document.body.classList.remove('cap-config');
+    else document.body.classList.add('cap-config');
+  </script>
   <div class="sb-layout">
     <nav class="sb-nav" id="sidebarNav" aria-label="Process Capability"></nav>
     <div class="right-col">
@@ -635,7 +639,9 @@
     var spec = { lsl: '', usl: '', target: '' };
     var measure = '';
     var groupName = '';
-    var view = 'setup';
+    var resultsMode = /(?:^|[?&])results=1(?:&|$)/.test(window.location.search || '');
+    var view = resultsMode ? 'results' : 'setup';
+    var tableSource = 'worksheet';
     var hasRun = false;
     var last = null;
     var levelSelections = {};
@@ -666,6 +672,25 @@
       if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
         Office.context.ui.messageParent(JSON.stringify({ action: action }));
       }
+    }
+    function studyPayload() {
+      return {
+        table: table ? {
+          headers: (table.headers || []).slice(),
+          rows: (table.rows || []).map(function (row) { return Array.isArray(row) ? row.slice() : row; }),
+          address: table.address || ''
+        } : null,
+        measure: measure,
+        spec: { lsl: spec.lsl, usl: spec.usl, target: spec.target },
+        groupName: groupName,
+        levelSelections: levelSelections,
+        source: tableSource || 'worksheet'
+      };
+    }
+    function postStudy(action) {
+      if (!window.Office || !Office.context || !Office.context.ui || !Office.context.ui.messageParent) return false;
+      Office.context.ui.messageParent(JSON.stringify({ action: action, payload: studyPayload() }));
+      return true;
     }
     function escapeHtml(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -876,8 +901,10 @@
       }
     }
 
-    function loadTable(next, note) {
+    function loadTable(next, note, options) {
       table = next || { headers: [], rows: [] };
+      if (note === 'demo process') tableSource = 'demo';
+      else if (!(options && options.keepSource)) tableSource = 'worksheet';
       var rows = table.rows || [];
       var sourceLabel = table.address ? ((String(table.address).indexOf('Demo data') === 0 ? '' : 'Worksheet ') + table.address + ' · ') : '';
       el('data-note').textContent = sourceLabel + rows.length + ' data ' + (rows.length === 1 ? 'row' : 'rows') + (note ? ' · ' + note : '') + '.';
@@ -886,7 +913,7 @@
       paintInputForm();
       syncGroupChoice();
       if (hasRun) compute();
-      showView(hasRun && last && last.ok ? view : 'setup');
+      if (!(options && options.keepView)) showView(hasRun && last && last.ok ? view : 'setup');
     }
 
     function loadDemo() {
@@ -2693,6 +2720,10 @@
     }
     function showView(next, options) {
       options = options || {};
+      if (resultsMode && next === 'setup') {
+        readSpec('setup');
+        if (postStudy('editInput')) return;
+      }
       if (next === 'planner') next = 'reach';
       if ((next === 'reach' || next === 'process' || next === 'spec') && (!hasRun || !last || !last.ok)) next = 'results';
       view = next;
@@ -2746,6 +2777,7 @@
         return;
       }
       showError('setup-error', '');
+      if (postStudy('capabilityModel')) return;
       showView('results');
     }
 
@@ -2993,17 +3025,47 @@
     function onParentMessage(arg) {
       var msg;
       try { msg = JSON.parse(arg.message || '{}'); } catch (e) { return; }
+      if (msg.type === 'CAPABILITY_RESULT') {
+        var study = msg.payload || {};
+        if (!study.table || !study.table.headers || !study.table.headers.length) return;
+        measure = study.measure || '';
+        if (study.spec) {
+          spec.lsl = study.spec.lsl == null ? '' : String(study.spec.lsl);
+          spec.usl = study.spec.usl == null ? '' : String(study.spec.usl);
+          spec.target = study.spec.target == null ? '' : String(study.spec.target);
+          writeSpec('setup');
+        }
+        groupName = study.groupName || '';
+        levelSelections = study.levelSelections || {};
+        tableSource = study.source || 'worksheet';
+        loadTable(study.table, study.source === 'demo' ? 'demo process' : '', { keepView: true, keepSource: true });
+        paintInputForm();
+        syncGroupChoice();
+        hasRun = true;
+        compute();
+        showView(last && last.ok ? 'results' : 'setup');
+        return;
+      }
       if (msg.type === 'CAPABILITY_DATA') {
         var payload = msg.payload || {};
         if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
-          el('data-note').textContent = 'No worksheet range is loaded. Use the Excel selection, pick a range, or open the demo data.';
+          el('data-note').textContent = 'No worksheet range is loaded. Change the range, or use the demo data.';
           return;
         }
+        if (payload.measure) measure = payload.measure;
+        if (payload.spec) {
+          spec.lsl = payload.spec.lsl == null ? spec.lsl : String(payload.spec.lsl);
+          spec.usl = payload.spec.usl == null ? spec.usl : String(payload.spec.usl);
+          spec.target = payload.spec.target == null ? spec.target : String(payload.spec.target);
+          writeSpec('setup');
+        }
+        if (payload.groupName) groupName = payload.groupName;
+        if (payload.levelSelections) levelSelections = payload.levelSelections;
         loadTable({
           headers: payload.headers,
           rows: payload.rows || [],
           address: payload.address || ''
-        }, 'worksheet');
+        }, payload.source === 'demo' ? 'demo process' : '');
         return;
       }
       if (msg.type === 'CAPABILITY_ERROR') showError('host-error', msg.message || 'The worksheet range could not be read.');
@@ -3139,8 +3201,21 @@
     });
 
     function boot() {
-      window.__capView = 'setup';
+      window.__capView = resultsMode ? 'results' : 'setup';
       window.__capFitted = false;
+      if (resultsMode) {
+        writeSpec('setup');
+        if (window.StatisticoHeader && typeof StatisticoHeader.init === 'function') {
+          StatisticoHeader.init('cap-results', 'Measurement', 0, 'capability');
+          StatisticoHeader.initSidebarPage();
+        }
+        showView('results');
+        if (window.Office && Office.context && Office.context.ui) {
+          Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);
+          post('ready');
+        }
+        return;
+      }
       writeSpec('setup');
       syncGoalField();
       syncAltGoal();

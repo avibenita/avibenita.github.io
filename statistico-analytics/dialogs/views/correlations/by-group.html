@@ -137,11 +137,11 @@
       background:color-mix(in srgb, var(--accent-2) 14%, var(--surface-1));
     }
     #congruenceDialog { z-index:2147483290; }
-    .congruence-dialog { width:min(920px, 96vw); }
+    .congruence-dialog { width:min(1120px, 96vw); }
     .congruence-dialog .dsp-chart-host {
       min-height:420px; height:min(58vh, 520px);
     }
-    .congruence-dialog #corrSimChart { display:flex; flex-direction:column; min-height:0; height:100%; }
+    .congruence-dialog #corrSimChart { display:flex; flex-direction:row; align-items:stretch; gap:12px; min-height:0; height:100%; }
     .dsp-card { border:1px solid var(--border); border-radius:10px; background:var(--surface-2); padding:10px; min-width:0; }
     .dsp-pair-grid {
       display:grid; grid-template-columns:minmax(280px, 1.35fr) minmax(220px, 0.85fr);
@@ -237,17 +237,30 @@
     .dsp-pair-table tbody tr:hover td { background:rgba(129,140,248,.12); }
     .dsp-pair-table tbody tr.is-selected td { background:rgba(129,140,248,.16); }
     .dsp-score { font-weight:800; }
-    .dsp-chart-host #corrSimChart { display:flex; flex-direction:column; min-height:0; height:100%; }
-    .corr-sim-plot { flex:1 1 auto; min-height:0; }
+    .dsp-chart-host #corrSimChart { display:flex; flex-direction:row; align-items:stretch; gap:12px; min-height:0; height:100%; }
+    .corr-sim-plot { flex:1 1 auto; min-width:0; min-height:0; }
     .corr-sim-svg,
     .dsp-chart-host .corr-sim-svg.scatter-svg { display:block; width:100%; height:100%; min-height:0; }
     .corr-sim-point { cursor:pointer; }
     .corr-sim-legend {
-      display:flex; flex-wrap:wrap; gap:6px 14px; padding:8px 2px 2px;
+      flex:0 0 280px; width:280px; max-width:36%;
+      display:flex; flex-direction:column; gap:2px;
+      margin:0; padding:0 2px 0 4px;
+      overflow-x:hidden; overflow-y:auto;
     }
     .corr-sim-legend-item {
-      display:inline-flex; align-items:center; gap:6px;
-      color:var(--text-secondary); font-size:12px; font-weight:700;
+      display:flex; align-items:center; gap:8px; width:100%;
+      margin:0; padding:6px 8px; border:0; border-radius:6px;
+      background:transparent; color:var(--text-secondary);
+      font-family:inherit; font-size:12px; font-weight:700; line-height:1.3;
+      text-align:left; cursor:pointer;
+    }
+    .corr-sim-legend-item:hover,
+    .corr-sim-legend-item:focus-visible {
+      background:rgba(129,140,248,.14); color:var(--text-primary); outline:none;
+    }
+    .corr-sim-legend-item span {
+      min-width:0; white-space:normal; overflow-wrap:break-word;
     }
     .corr-sim-legend-mark { width:14px; height:14px; flex:0 0 14px; }
     .section-title { display:flex; flex-direction:column; gap:3px; margin:0 0 10px; }
@@ -2943,7 +2956,8 @@
         return;
       }
       const host = document.getElementById('corrSimChartHost');
-      const w = Math.max(520, Math.round((host && host.clientWidth) || 720));
+      const legendW = 292;
+      const w = Math.max(320, Math.round((host && host.clientWidth) || 720) - legendW);
       const h = Math.max(360, Math.round(((host && host.clientHeight) || 420) - 8));
       const pad = { l: 54, r: 18, t: 20, b: 44 };
       const plotW = w - pad.l - pad.r;
@@ -2977,10 +2991,10 @@
         dots += `<g class="corr-sim-point" ${hit}>
           ${congruenceMarker(style.shape, px, py, style.color)}
         </g>`;
-        legend.push(`<span class="corr-sim-legend-item">
+        legend.push(`<button type="button" class="corr-sim-legend-item" data-var-a="${escapeHtml(varA)}" data-var-b="${escapeHtml(varB)}" title="${escapeHtml(label)}">
           <svg class="corr-sim-legend-mark" viewBox="0 0 14 14" aria-hidden="true">${congruenceMarker(style.shape, 7, 7, style.color, '', 4.4)}</svg>
           <span>${escapeHtml(label)}</span>
-        </span>`);
+        </button>`);
       });
       el.innerHTML = `<div class="corr-sim-plot"><svg class="corr-sim-svg scatter-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Congruence scatter">
         ${chrome}${dots}

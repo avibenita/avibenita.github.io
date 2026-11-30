@@ -17,6 +17,7 @@
     }
   </script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
+  <script src="https://code.highcharts.com/highcharts-3d.js"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
@@ -433,6 +434,36 @@
     }
     .cut-apply-btn:disabled{ opacity:.4; cursor:default; }
     .cut-apply-btn:not(:disabled):hover{ background:rgba(251,191,36,.26); }
+    .wf-strip{ display:flex; flex-direction:column; gap:8px; margin:0 0 12px; padding:10px; border:1px solid rgba(249,115,22,.35); border-radius:10px; background:rgba(15,23,42,.55); }
+    .wf-scale{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .wf-scale-btn{ border:1px solid rgba(255,255,255,.16); background:transparent; color:var(--text-primary); border-radius:999px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .wf-scale-btn.active{ background:rgba(249,115,22,.2); border-color:#f97316; color:#fdba74; }
+    .wf-warn{ display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; color:#fde68a; background:rgba(251,191,36,.14); border:1px solid rgba(251,191,36,.45); }
+    .wf-features{ display:flex; flex-wrap:wrap; gap:6px; }
+    .wf-feature{ display:flex; align-items:center; gap:6px; padding:4px 8px; border-radius:8px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); font-size:12px; }
+    .wf-feature.off{ opacity:.45; }
+    .wf-feature input{ accent-color:#fb923c; }
+    .wf-feature b{ color:#93c5fd; font-variant-numeric:tabular-nums; }
+    .wf-k-grid{ display:grid; grid-template-columns:1.1fr .9fr 1fr; gap:10px; }
+    .wf-k-handle{ display:flex; align-items:center; gap:10px; margin-top:8px; }
+    .wf-k-handle input[type=range]{ flex:1; accent-color:#f97316; }
+    .wf-pills{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .wf-pill{ border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; background:rgba(96,165,250,.15); color:#bfdbfe; border:1px solid rgba(96,165,250,.35); }
+    .wf-persona{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+    .wf-persona button{ border:1px dashed rgba(255,255,255,.28); background:transparent; color:var(--text-primary); border-radius:8px; padding:4px 8px; cursor:text; font-weight:700; }
+    .wf-heat{ width:100%; border-collapse:collapse; font-size:12px; }
+    .wf-heat th,.wf-heat td{ border:1px solid rgba(255,255,255,.12); padding:4px 6px; text-align:right; }
+    .wf-heat th:first-child,.wf-heat td:first-child{ text-align:left; }
+    .wf-lift{ display:inline-block; margin-left:4px; padding:0 5px; border-radius:999px; font-size:10px; font-weight:800; }
+    .wf-lift.up{ color:#86efac; background:rgba(34,197,94,.15); }
+    .wf-lift.down{ color:#fca5a5; background:rgba(239,68,68,.15); }
+    .wf-audit{ position:sticky; bottom:8px; display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; padding:8px; border-radius:10px; background:rgba(15,23,42,.94); border:1px solid rgba(249,115,22,.45); }
+    .wf-audit button{ border:1px solid rgba(255,255,255,.2); background:rgba(249,115,22,.16); color:#ffedd5; border-radius:8px; padding:6px 10px; font-weight:700; cursor:pointer; }
+    .wf-sliders{ display:flex; flex-direction:column; gap:8px; }
+    .wf-slider{ display:grid; grid-template-columns:140px 1fr 64px; gap:8px; align-items:center; font-size:12px; }
+    .wf-slider input{ accent-color:#38bdf8; }
+    .wf-assign{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    @media (max-width: 980px){ .wf-k-grid,.wf-assign{ grid-template-columns:1fr; } }
   </style>
 </head>
 <body data-cluster-results-ui="shared-sidebar-v3">
@@ -495,6 +526,27 @@
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-map" onclick="switchClusterView('hi-map')">
             <i class="fa-solid fa-braille sb-item-icon"></i>
             <span class="sb-item-copy"><span class="sb-item-label">Separation &amp; Map</span><span class="sb-item-description">Cases mapped by cluster, plus distances between centroids.</span></span>
+          </button>
+        </div>
+      </div>
+      <div class="sb-group" data-cluster-workflow="1">
+        <div class="sb-group-title">Analyst workflow</div>
+        <div class="sb-items-rail">
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-selection" onclick="switchClusterView('wf-selection')">
+            <i class="fa-solid fa-chart-line sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Cluster Selection</span><span class="sb-item-description">Elbow, silhouette, and a live k cut.</span></span>
+          </button>
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-profiles" onclick="switchClusterView('wf-profiles')">
+            <i class="fa-solid fa-signature sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Cluster Profiles</span><span class="sb-item-description">Snake plot or heatmap, with persona names.</span></span>
+          </button>
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-map" onclick="switchClusterView('wf-map')">
+            <i class="fa-solid fa-braille sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Diagnostics &amp; Map</span><span class="sb-item-description">PCA map, hulls, and silhouette case audit.</span></span>
+          </button>
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-assign" onclick="switchClusterView('wf-assign')">
+            <i class="fa-solid fa-sliders sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Assign &amp; Export</span><span class="sb-item-description">What-if distances and Excel tagging.</span></span>
           </button>
         </div>
       </div>
@@ -696,6 +748,7 @@
                   <span class="section-note" style="margin:0;flex:1;" id="hiCutReadout">Drag the dashed cut line to explore other cluster counts.</span>
                   <button type="button" class="cut-apply-btn" id="hiCutApply" onclick="applyDendroCut()" disabled>Apply cut</button>
                 </div>
+                <div class="wf-pills" id="hiCutPills"></div>
                 <div class="section-note" id="hiDendroFoot" style="margin-top:8px;margin-bottom:0;">Merge height (y-axis) shows the distance at which clusters combine. A horizontal cut at height <em>h</em> gives the number of clusters at that level; applying a cut re-runs the analysis at the new <em>k</em> and refreshes every page. <span id="hiDendroLargeNote"></span></div>
               </div>
             </section>
@@ -837,6 +890,89 @@
               <div class="section-note">Larger distances mean better-separated clusters. Deeper blue marks pairs that are farther apart; the palest cells are the closest — least distinct — pairs, so check those for overlap on the map above.</div>
             </section>
 
+            <section id="tab-wf-selection" class="tab-panel">
+              <div class="viz-card">
+                <div class="viz-title"><i class="fa-solid fa-chart-line"></i> Optimal k — elbow, silhouette, and separation indices</div>
+                <div class="wf-k-grid">
+                  <div class="chart-wrap"><div id="wfElbowChart" class="chart-container"></div></div>
+                  <div class="chart-wrap"><div id="wfSilChart" class="chart-container"></div></div>
+                  <div class="chart-wrap"><div id="wfIndexChart" class="chart-container"></div></div>
+                </div>
+                <div class="wf-k-handle">
+                  <label for="wfKHandle">k</label>
+                  <input id="wfKHandle" type="range" min="2" max="10" step="1" value="3">
+                  <strong id="wfKValue">3</strong>
+                </div>
+                <div class="section-note" id="wfKStatus">Click a point or drag the orange line. The dataset is re-partitioned at that k without reopening the setup dialog.</div>
+              </div>
+              <div class="viz-card" id="wfDendroCard">
+                <div class="viz-title"><i class="fa-solid fa-diagram-project"></i> Dendrogram cut</div>
+                <div class="chart-wrap"><div id="wfDendrogramChart" class="chart-container chart-dendrogram"></div></div>
+                <div class="section-note" id="wfCutReadout">Drag the cut line. Cluster count and size balance update as it moves.</div>
+                <div class="wf-pills" id="wfCutPills"></div>
+              </div>
+            </section>
+
+            <section id="tab-wf-profiles" class="tab-panel">
+              <div class="viz-card">
+                <div class="viz-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="flex:1;">Centroid comparison</span>
+                  <span class="profile-mode-toggle" role="group" aria-label="Centroid view">
+                    <button type="button" class="profile-mode-btn active" id="wfSnakeBtn" onclick="setWorkflowProfileView('snake')">Z-score snake plot</button>
+                    <button type="button" class="profile-mode-btn" id="wfHeatBtn" onclick="setWorkflowProfileView('heat')">Heatmap matrix</button>
+                  </span>
+                </div>
+                <div class="wf-persona" id="wfPersonaList"></div>
+                <div class="section-note">Click a cluster name to type a persona. The name is used on every chart, tooltip, the insight summary, and the Excel export.</div>
+                <div id="wfSnakeWrap" class="chart-wrap"><div id="wfSnakeChart" class="chart-container chart-profile"></div></div>
+                <div id="wfHeatWrap" style="display:none;overflow:auto;"></div>
+              </div>
+            </section>
+
+            <section id="tab-wf-map" class="tab-panel">
+              <div class="viz-card">
+                <div class="viz-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="flex:1;"><i class="fa-solid fa-braille"></i> PCA cluster map</span>
+                  <span class="map-controls">
+                    <label class="map-radio"><input type="radio" name="wfMapMode" value="pca" checked onchange="renderClusterWorkflow()"> PCA 1 vs 2</label>
+                    <label class="map-radio"><input type="radio" name="wfMapMode" value="vars" onchange="renderClusterWorkflow()"> Variables</label>
+                    <label class="map-radio"><input type="radio" name="wfMapMode" value="pca3" onchange="renderClusterWorkflow()"> 3D PCA</label>
+                    <select id="wfMapX" class="map-select" onchange="renderClusterWorkflow()"></select>
+                    <select id="wfMapY" class="map-select" onchange="renderClusterWorkflow()"></select>
+                    <label class="map-radio"><input type="checkbox" id="wfHulls" checked onchange="renderClusterWorkflow()"> Hulls &amp; ellipses</label>
+                    <label class="map-radio"><input type="checkbox" id="wfVectors" checked onchange="renderClusterWorkflow()"> Loadings</label>
+                  </span>
+                </div>
+                <div class="chart-wrap"><div id="wfMapChart" class="chart-container chart-map"></div></div>
+                <div class="section-note" id="wfMapNote"></div>
+              </div>
+              <div class="viz-card">
+                <div class="viz-title"><i class="fa-solid fa-chart-simple"></i> Silhouette width by case</div>
+                <div id="wfSilhouettePlot" style="overflow:auto;max-height:420px;"></div>
+                <div class="wf-audit" id="wfAuditBar" hidden>
+                  <button type="button" id="wfHighlightBtn">Highlight in Excel (0 rows)</button>
+                  <button type="button" id="wfExcludeBtn">Re-run Excluding Outliers</button>
+                  <button type="button" id="wfResetAudit">Reset</button>
+                </div>
+              </div>
+            </section>
+
+            <section id="tab-wf-assign" class="tab-panel">
+              <div class="wf-assign">
+                <div class="viz-card">
+                  <div class="viz-title"><i class="fa-solid fa-sliders"></i> New-case classifier</div>
+                  <div style="margin-bottom:8px;"><button type="button" class="profile-mode-btn" onclick="resetWorkflowScenario()">Reset to means</button></div>
+                  <div class="wf-sliders" id="wfScenarioInputs"></div>
+                </div>
+                <div class="viz-card">
+                  <div class="viz-title">Distances and assignment</div>
+                  <div id="wfScenarioOut" class="section-note">Adjust a slider to score this case against every centroid.</div>
+                  <div id="wfScenarioTable"></div>
+                </div>
+              </div>
+              <div class="section-note">Write Cluster Assignments &amp; Distances to Excel lives in Output &amp; Tools. It adds Cluster_ID, Cluster_Name, Distance_to_Centroid, and Silhouette_Score on the active sheet.</div>
+            </section>
+
             <div id="cluViewDataSink" class="visually-hidden" aria-hidden="true">
               <table class="analysis-table">
                 <thead id="viewdataHead"></thead>
@@ -881,8 +1017,22 @@
       "hi-dendrogram": { panelId: "tab-hi-dendrogram", title: "Hierarchical · Dendrogram" },
       "hi-clusters": { panelId: "tab-hi-clusters", title: "Hierarchical · Clusters" },
       "hi-profiles": { panelId: "tab-hi-profiles", title: "Hierarchical · Profiles & Centroids" },
-      "hi-map": { panelId: "tab-hi-map", title: "Hierarchical · Separation & Map" }
+      "hi-map": { panelId: "tab-hi-map", title: "Hierarchical · Separation & Map" },
+      "wf-selection": { panelId: "tab-wf-selection", title: "Cluster Selection" },
+      "wf-profiles": { panelId: "tab-wf-profiles", title: "Cluster Profiles" },
+      "wf-map": { panelId: "tab-wf-map", title: "Diagnostics & Map" },
+      "wf-assign": { panelId: "tab-wf-assign", title: "Assign & Export" }
     };
+
+    window.__clusterPersonas = window.__clusterPersonas || [];
+    function personaName(i) {
+      var n = window.__clusterPersonas && window.__clusterPersonas[i];
+      return n ? String(n) : ("Cluster " + (i + 1));
+    }
+    function personaShort(i) {
+      var n = window.__clusterPersonas && window.__clusterPersonas[i];
+      return n ? String(n) : ("C" + (i + 1));
+    }
 
     function parseMaybeNumber(value) {
       if (value === undefined || value === null) return NaN;
@@ -944,7 +1094,7 @@
       _activeClusterMethod = _lockedMethod || (clusterMethod === "hierarchical" ? "hierarchical" : "kmeans");
       document.querySelectorAll("button.sb-cluster-nav").forEach(function(btn) {
         var m = btn.getAttribute("data-cluster-method");
-        var dis = m !== _activeClusterMethod;
+        var dis = m !== "workflow" && m !== _activeClusterMethod;
         btn.disabled = dis;
         btn.classList.toggle("sb-nav-disabled", dis);
         btn.setAttribute("aria-disabled", dis ? "true" : "false");
@@ -954,6 +1104,7 @@
     }
 
     function navKeyAllowed(key) {
+      if (String(key).indexOf("wf-") === 0) return true;
       var btn = document.querySelector('button.sb-cluster-nav[data-nav-key="' + key + '"]');
       if (!btn) return false;
       return btn.getAttribute("data-cluster-method") === _activeClusterMethod;
@@ -981,6 +1132,9 @@
       document.querySelectorAll(".tab-panel").forEach(function(panel) {
         panel.classList.toggle("active", panel.id === pid);
       });
+      if (String(navKey).indexOf("wf-") === 0 && typeof window.renderClusterWorkflow === "function") {
+        window.renderClusterWorkflow();
+      }
       if (typeof Highcharts !== "undefined") {
         setTimeout(function() {
           Highcharts.charts.forEach(function(c) { if (c) c.reflow(); });
@@ -1156,7 +1310,7 @@
       }
       var total = sizes.reduce(function(a, b) { return a + b; }, 0);
       var hr = "<tr><th></th>";
-      sizes.forEach(function(_, i) { hr += "<th>C" + (i + 1) + "</th>"; });
+      sizes.forEach(function(_, i) { hr += "<th>" + personaShort(i) + "</th>"; });
       head.innerHTML = hr + "</tr>";
       var casesRow = "<tr><td><strong>Cases</strong></td>" + sizes.map(function(n) { return "<td>" + n + "</td>"; }).join("") + "</tr>";
       var pctRow = "<tr><td><strong>%</strong></td>" + sizes.map(function(n) {
@@ -1179,10 +1333,10 @@
         }
       }
       var html = '<table class="heatmap"><thead><tr><th></th>';
-      for (var c = 0; c < k; c++) html += "<th>C" + (c + 1) + "</th>";
+      for (var c = 0; c < k; c++) html += "<th>" + personaShort(c) + "</th>";
       html += "</tr></thead><tbody>";
       for (var r = 0; r < k; r++) {
-        html += "<tr><th>C" + (r + 1) + "</th>";
+        html += "<tr><th>" + personaShort(r) + "</th>";
         for (var c2 = 0; c2 < k; c2++) {
           if (r === c2) { html += '<td style="opacity:.45;">—</td>'; continue; }
           var v = D[r][c2];
@@ -1406,12 +1560,18 @@
         var pt = usePca
           ? [sc.pcaScores[i][0], sc.pcaScores[i][1]]
           : [Number(sc.points[i][xi]), Number(sc.points[i][yi])];
-        if (isFinite(pt[0]) && isFinite(pt[1])) byCluster[c].push(pt);
+        if (isFinite(pt[0]) && isFinite(pt[1])) {
+          byCluster[c].push({
+            x: pt[0],
+            y: pt[1],
+            custom: { excelRow: sc.excelRows ? sc.excelRows[i] : null, cluster: c + 1 }
+          });
+        }
       }
       var series = [];
       byCluster.forEach(function(pts, c) {
         series.push({
-          name: "Cluster " + (c + 1),
+          name: personaName(c),
           type: "scatter",
           color: CLUSTER_PALETTE[c % CLUSTER_PALETTE.length],
           data: pts,
@@ -1509,12 +1669,25 @@
               var step = this.custom.trailStep;
               cl = "C" + this.custom.trailCluster + " — " + (step === 0 ? "random start" : (step === this.custom.trailLast ? "final position" : "after iteration " + step));
             } else {
-              cl = this.custom && this.custom.cluster ? "Center C" + this.custom.cluster : this.series.name;
+              cl = this.custom && this.custom.excelRow ? (personaName(this.custom.cluster - 1) + " · row " + this.custom.excelRow) : (this.custom && this.custom.cluster ? ("Center " + personaName(this.custom.cluster - 1)) : this.series.name);
             }
             return "<b>" + cl + "</b><br/>" + xLabel + ": " + formatNumber(this.x) + "<br/>" + yLabel + ": " + formatNumber(this.y);
           }
         },
-        plotOptions: { scatter: { states: { inactive: { opacity: 0.25 } } } },
+        plotOptions: {
+          scatter: {
+            states: { inactive: { opacity: 0.25 } },
+            point: {
+              events: {
+                click: function() {
+                  if (this.custom && this.custom.excelRow && typeof window.clusterFocusExcelRows === "function") {
+                    window.clusterFocusExcelRows([this.custom.excelRow], "map");
+                  }
+                }
+              }
+            }
+          }
+        },
         series: series
       });
       var note = document.getElementById(target + "MapNote");
@@ -1821,7 +1994,7 @@
       var colors = ["#2dd4bf", "#60a5fa", "#fbbf24", "#fb7185", "#a78bfa", "#4ade80", "#f97316", "#38bdf8", "#e879f9", "#94a3b8"];
       var hcSeries = series.map(function(s, idx) {
         return {
-          name: s.name || ("Cluster " + (idx + 1)),
+          name: personaName(idx),
           data: s.data || [],
           color: colors[idx % colors.length],
           marker: { enabled: true, radius: 3 }
@@ -1876,7 +2049,7 @@
         });
       });
       body.innerHTML = rows.map(function(row, idx) {
-        var tr = "<tr><td>" + (idx + 1) + "</td>";
+        var tr = "<tr><td>" + personaName(idx) + "</td>";
         row.forEach(function(v) {
           var n = Number(v);
           if (!isFinite(n)) { tr += "<td>—</td>"; return; }
@@ -1974,10 +2147,10 @@
         "<rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>" +
         yAxisHtml +
         "<path d=\"" + strokes.join(" ") + "\" fill=\"none\" stroke=\"rgba(45,212,191,.85)\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" +
-        "<g id=\"dendroCutGroup\" style=\"cursor:ns-resize;\">" +
-        "<line id=\"dendroCutHit\" x1=\"" + pad.left + "\" x2=\"" + (w - pad.right) + "\" y1=\"0\" y2=\"0\" stroke=\"transparent\" stroke-width=\"18\"/>" +
-        "<line id=\"dendroCutLine\" x1=\"" + pad.left + "\" x2=\"" + (w - pad.right) + "\" y1=\"0\" y2=\"0\" stroke=\"rgba(251,191,36,.9)\" stroke-width=\"1.6\" stroke-dasharray=\"7,4\"/>" +
-        "<text id=\"dendroCutLabel\" x=\"" + (w - pad.right - 4) + "\" y=\"0\" fill=\"rgba(251,191,36,.95)\" font-size=\"11\" font-weight=\"700\" text-anchor=\"end\"></text>" +
+        "<g data-cut-group style=\"cursor:ns-resize;\">" +
+        "<line data-cut-hit x1=\"" + pad.left + "\" x2=\"" + (w - pad.right) + "\" y1=\"0\" y2=\"0\" stroke=\"transparent\" stroke-width=\"18\"/>" +
+        "<line data-cut-line x1=\"" + pad.left + "\" x2=\"" + (w - pad.right) + "\" y1=\"0\" y2=\"0\" stroke=\"#f97316\" stroke-width=\"1.8\" stroke-dasharray=\"7,4\"/>" +
+        "<text data-cut-label x=\"" + (w - pad.right - 4) + "\" y=\"0\" fill=\"#fdba74\" font-size=\"11\" font-weight=\"700\" text-anchor=\"end\"></text>" +
         "</g>" +
         "</svg>";
       el.innerHTML = svg;
@@ -1998,11 +2171,13 @@
        the entire module. */
     function setupDendrogramCut(container, merges, n, kCurrent, scaleY, h, pad, maxH) {
       var svg = container.querySelector("svg");
-      var line = container.querySelector("#dendroCutLine");
-      var hit = container.querySelector("#dendroCutHit");
-      var label = container.querySelector("#dendroCutLabel");
-      var readout = document.getElementById("hiCutReadout");
-      var applyBtn = document.getElementById("hiCutApply");
+      var line = container.querySelector("[data-cut-line]");
+      var hit = container.querySelector("[data-cut-hit]");
+      var label = container.querySelector("[data-cut-label]");
+      var isWorkflow = container.id === "wfDendrogramChart";
+      var readout = document.getElementById(isWorkflow ? "wfCutReadout" : "hiCutReadout");
+      var pills = document.getElementById(isWorkflow ? "wfCutPills" : "hiCutPills");
+      var applyBtn = isWorkflow ? null : document.getElementById("hiCutApply");
       if (!svg || !line || !hit || !label) return;
       _dendroCutK = null;
 
@@ -2042,6 +2217,12 @@
           applyBtn.disabled = !can;
           applyBtn.textContent = can ? "Apply k = " + k : "Apply cut";
         }
+        if (pills && typeof clusterSizesAtCut === "function") {
+          var sizes = clusterSizesAtCut(merges, n, k);
+          pills.innerHTML = sizes.map(function(sz, idx) {
+            return '<span class="wf-pill">' + personaShort(idx) + " · " + sz + "</span>";
+          }).join("");
+        }
       }
 
       function svgYFromEvent(evt) {
@@ -2072,14 +2253,43 @@
         if (y != null) setCut(heightFromY(y), true);
       });
       function endDrag(e) {
+        var wasDragging = dragging;
         dragging = false;
         try { svg.releasePointerCapture(e.pointerId); } catch (err) {}
+        if (wasDragging && _dendroCutK >= 2 && _dendroCutK !== kCurrent) applyClusterK(_dendroCutK);
       }
       svg.addEventListener("pointerup", endDrag);
       svg.addEventListener("pointercancel", endDrag);
 
       var k0 = kCurrent != null && kCurrent >= 1 && kCurrent <= n ? kCurrent : Math.min(3, n);
       setCut(heightForK(k0), false);
+    }
+
+    function clusterSizesAtCut(merges, n, k) {
+      if (!n || k < 1) return [];
+      if (!merges || !merges.length || k >= n) {
+        var even = Array(Math.min(k, n)).fill(1);
+        return even;
+      }
+      var root = n + merges.length - 1;
+      var group = [root];
+      var expand = Math.min(k - 1, merges.length);
+      for (var s = 0; s < expand; s++) {
+        var best = -1;
+        var bestH = -Infinity;
+        for (var i = 0; i < group.length; i++) {
+          var id = group[i];
+          if (id < n) continue;
+          var h = Number(merges[id - n] && merges[id - n].height);
+          if (h > bestH) { bestH = h; best = i; }
+        }
+        if (best < 0) break;
+        var node = merges[group[best] - n];
+        group.splice(best, 1, node.left, node.right);
+      }
+      return group.map(function(id) {
+        return id < n ? 1 : (merges[id - n] && merges[id - n].nMerged) || 1;
+      }).sort(function(a, b) { return b - a; });
     }
 
     function applyClusterK(k) {
@@ -2091,6 +2301,8 @@
       if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = "Applying\u2026"; }
       var skNote = document.getElementById("hiSuggestedKNote");
       if (skNote) skNote.textContent = msg;
+      var wfStatus = document.getElementById("wfKStatus");
+      if (wfStatus) wfStatus.textContent = msg;
       try {
         if (typeof Office !== "undefined" && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === "function") {
           Office.context.ui.messageParent(JSON.stringify({ action: "clusterApplyK", k: Math.round(k) }));
@@ -2180,7 +2392,7 @@
             }).join("");
           }
         }
-        var kcats = (km.sizes || []).map(function(_, i) { return "C" + (i + 1); });
+        var kcats = (km.sizes || []).map(function(_, i) { return personaShort(i); });
         renderBarChart("kmSizesChart", kcats, km.sizes || [], "K-means");
         renderProfileFor("km");
         populateMapControls("km");
@@ -2239,7 +2451,7 @@
             }).join("");
           }
         }
-        var hcats = (hi.sizes || []).map(function(_, i) { return "C" + (i + 1); });
+        var hcats = (hi.sizes || []).map(function(_, i) { return personaShort(i); });
         renderBarChart("hiSizesChart", hcats, hi.sizes || [], "Hierarchical");
         var dm = hi.dendrogramMerges;
         if (dm && dm.length) {
@@ -2438,6 +2650,11 @@
                 break;
               case "CLUSTER_BUNDLE": populateClusterBundle(message.payload || {}); break;
               case "CLUSTER_RAW_DATA": populateClusterRawData(message.payload || {}); break;
+              case "CLUSTER_ROW_FOCUS":
+                if (message.payload && typeof window.clusterFocusFromExcel === "function") {
+                  window.clusterFocusFromExcel(message.payload.excelRow);
+                }
+                break;
               case "RESET_RESULTS": window.resetResultsPanel(); break;
             }
           } catch (e) { console.error(e); }
@@ -2529,6 +2746,7 @@
         var clusters = sizes.map(function(n2, i) {
           return {
             cluster: i + 1,
+            name: personaName(i),
             cases: n2,
             sharePct: total > 0 ? Math.round((n2 / total) * 100) : null,
             dominantProfile: dominantProfileLabel(prof.series, prof.categories, i),
@@ -2556,6 +2774,7 @@
             excludedRows: s.missingRows,
             distance: s.distanceMeasure === "manhattan" ? "Manhattan (L1)" : "Euclidean (L2)",
             standardised: s.standardize !== false,
+            scaling: s.scaling || (s.standardize === false ? "raw" : "zscore"),
             variableNames: (s.variableLabels || []).slice(0, 20)
           },
           quality: {
@@ -2679,5 +2898,6 @@
     })();
   </script>
 
+  <script src="cluster-workflow.js?v=20261130a"></script>
 </body>
 </html>

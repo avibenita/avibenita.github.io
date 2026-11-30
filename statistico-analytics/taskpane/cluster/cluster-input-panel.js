@@ -76,10 +76,20 @@ function readClusterSpec() {
         const an0 = clusterCfg().analysis || {};
         const distance = o.distance === "manhattan" ? "manhattan" : (o.distance || an0.distance || "euclidean");
         const out = { k, standardize, linkage, clusterMethod, distance };
+        out.scaling = normalizeScaling(o, standardize);
+        out.standardize = out.scaling !== "raw";
         if (Array.isArray(o.selectedVariableIndices) && o.selectedVariableIndices.length > 0) {
           out.selectedVariableIndices = o.selectedVariableIndices
             .map((x) => Number(x))
             .filter((i) => Number.isInteger(i) && i >= 0);
+        }
+        if (Array.isArray(o.variablePoolIndices) && o.variablePoolIndices.length > 0) {
+          out.variablePoolIndices = o.variablePoolIndices
+            .map((x) => Number(x))
+            .filter((i) => Number.isInteger(i) && i >= 0);
+        }
+        if (Array.isArray(o.excludeExcelRows)) {
+          out.excludeExcelRows = o.excludeExcelRows.map((x) => Number(x)).filter((i) => i > 0);
         }
         return out;
       }
@@ -122,12 +132,21 @@ function persistClusterSpec(spec) {
   const clusterMethod = clusterLockedMethod() || (spec.clusterMethod === "hierarchical" ? "hierarchical" : "kmeans");
   const an2 = clusterCfg().analysis || {};
   const distance = spec.distance === "manhattan" ? "manhattan" : (spec.distance || an2.distance || "euclidean");
-  const obj = { k, standardize, linkage, clusterMethod, distance };
+  const scaling = normalizeScaling(spec, standardize);
+  const obj = { k, standardize: scaling !== "raw", linkage, clusterMethod, distance, scaling };
   if (Array.isArray(spec.variables) && spec.variables.length) obj.variables = spec.variables.slice();
   if (Array.isArray(spec.selectedVariableIndices) && spec.selectedVariableIndices.length > 0) {
     obj.selectedVariableIndices = spec.selectedVariableIndices
       .map((x) => Number(x))
       .filter((i) => Number.isInteger(i) && i >= 0);
+  }
+  if (Array.isArray(spec.variablePoolIndices) && spec.variablePoolIndices.length > 0) {
+    obj.variablePoolIndices = spec.variablePoolIndices
+      .map((x) => Number(x))
+      .filter((i) => Number.isInteger(i) && i >= 0);
+  }
+  if (Array.isArray(spec.excludeExcelRows)) {
+    obj.excludeExcelRows = spec.excludeExcelRows.map((x) => Number(x)).filter((i) => i > 0);
   }
   try {
     sessionStorage.setItem("clusterModelSpec", JSON.stringify(obj));
@@ -137,11 +156,28 @@ function persistClusterSpec(spec) {
 
 function normalizeClusterSpec(spec, headers) {
   const out = Object.assign({}, spec || {});
-  if (headers && Array.isArray(out.variables) && out.variables.length) {
+  if (headers && Array.isArray(out.variables) && out.variables.length && !Array.isArray(out.selectedVariableIndices)) {
     const fromNames = out.variables.map((v) => headers.indexOf(v)).filter((i) => i >= 0);
     if (fromNames.length) out.selectedVariableIndices = fromNames;
   }
+  out.scaling = normalizeScaling(out, out.standardize !== false);
   return out;
+}
+
+function normalizeScaling(spec, standardizeDefault) {
+  const s = spec && spec.scaling;
+  if (s === "zscore" || s === "minmax" || s === "robust" || s === "raw") return s;
+  if (spec && spec.standardize === false) return "raw";
+  if (spec && spec.standardize === true) return "zscore";
+  return standardizeDefault === false ? "raw" : "zscore";
+}
+
+function rangeStartRow(address) {
+  const s = String(address || "");
+  const bang = s.lastIndexOf("!");
+  const cell = bang >= 0 ? s.slice(bang + 1) : s;
+  const m = cell.match(/\$?[A-Za-z]{1,3}\$?(\d+)/);
+  return m ? parseInt(m[1], 10) || 1 : 1;
 }
 
 function pushClusterSetupPayload() {
@@ -692,18 +728,41 @@ function labelsFromTree(merges, n, k) {
   return labels;
 }
 
-function kmeans(Z, k, maxIter, metric) {
+function kmeans(Z, k, maxIter, metric, randomFn) {
   const n = Z.length;
   const p = Z[0].length;
   const manhattan = metric === "manhattan";
+  const random = typeof randomFn === "function" ? randomFn : Math.random;
   const kEff = Math.min(Math.max(2, k), n);
+  // Seeded runs (the k = 2…10 curves) use k-means++ so the elbow is stable.
+  // The reported solution keeps the original random-seed start when no rng is passed.
   const centroids = [];
-  const used = new Set();
-  while (centroids.length < kEff) {
-    const idx = Math.floor(Math.random() * n);
-    if (used.has(idx)) continue;
-    used.add(idx);
-    centroids.push(Z[idx].slice());
+  if (randomFn) {
+    centroids.push(Z[Math.floor(random() * n)].slice());
+    while (centroids.length < kEff) {
+      const weights = Z.map((row) => {
+        let best = Infinity;
+        for (let c = 0; c < centroids.length; c++) best = Math.min(best, squaredEuclidean(row, centroids[c]));
+        return best;
+      });
+      let sum = 0;
+      for (let i = 0; i < weights.length; i++) sum += weights[i];
+      let ticket = random() * (sum || 1);
+      let pick = 0;
+      for (let i = 0; i < weights.length; i++) {
+        ticket -= weights[i];
+        if (ticket <= 0) { pick = i; break; }
+      }
+      centroids.push(Z[pick].slice());
+    }
+  } else {
+    const used = new Set();
+    while (centroids.length < kEff) {
+      const idx = Math.floor(random() * n);
+      if (used.has(idx)) continue;
+      used.add(idx);
+      centroids.push(Z[idx].slice());
+    }
   }
   let labels = Array(n).fill(0);
   let it = 0;
@@ -845,6 +904,7 @@ function computeSilhouette(workX, labels, k, metric, maxN) {
   labels.forEach((c) => { if (c >= 0 && c < k) counts[c]++; });
   const sumPer = Array(k).fill(0);
   const cntPer = Array(k).fill(0);
+  const values = Array(n).fill(null);
   let total = 0;
   let m = 0;
   for (let i = 0; i < n; i++) {
@@ -874,11 +934,13 @@ function computeSilhouette(workX, labels, k, metric, maxN) {
     cntPer[ci]++;
     total += s;
     m++;
+    values[i] = s;
   }
   if (!m) return null;
   return {
     average: total / m,
-    perCluster: sumPer.map((s, c) => (cntPer[c] ? s / cntPer[c] : null))
+    perCluster: sumPer.map((s, c) => (cntPer[c] ? s / cntPer[c] : null)),
+    values
   };
 }
 
@@ -951,22 +1013,33 @@ function pcaTop2(X) {
   const e1 = powerIter(C);
   const C2 = C.map((row, a) => row.map((val, b) => val - e1.val * e1.vec[a] * e1.vec[b]));
   const e2 = powerIter(C2);
+  let e3 = null;
+  if (p >= 3) {
+    const C3 = C2.map((row, a) => row.map((val, b) => val - e2.val * e2.vec[a] * e2.vec[b]));
+    e3 = powerIter(C3);
+  }
   const scores = Xc.map((r) => {
     let s1 = 0;
     let s2 = 0;
+    let s3 = 0;
     for (let j = 0; j < p; j++) {
       s1 += r[j] * e1.vec[j];
       s2 += r[j] * e2.vec[j];
+      if (e3) s3 += r[j] * e3.vec[j];
     }
-    return [s1, s2];
+    return e3 ? [s1, s2, s3] : [s1, s2];
   });
+  const explained = totalVar > 1e-12
+    ? [e1.val / totalVar, e2.val / totalVar].concat(e3 ? [e3.val / totalVar] : [])
+    : null;
   return {
     scores,
-    explained: totalVar > 1e-12 ? [e1.val / totalVar, e2.val / totalVar] : null,
+    explained,
     // Basis for projecting other points (e.g. centroid trails) into PC space.
     means,
     v1: e1.vec,
-    v2: e2.vec
+    v2: e2.vec,
+    v3: e3 ? e3.vec : null
   };
 }
 
@@ -1041,21 +1114,273 @@ function extractNumericMatrix(headers, rows, spec) {
   }
   const names = indices.map((j) => String(headers[j] || `V${j + 1}`));
   const X = [];
+  const excelRows = [];
   let missingRows = 0;
-  rows.forEach((r) => {
+  let excludedRows = 0;
+  const exclude = new Set(
+    (spec && Array.isArray(spec.excludeExcelRows) ? spec.excludeExcelRows : [])
+      .map((x) => Number(x))
+      .filter((i) => i > 0)
+  );
+  const origin = rangeStartRow(spec && spec.rangeAddress);
+  rows.forEach((r, idx) => {
+    const excelRow = origin + 1 + idx;
+    if (exclude.has(excelRow)) {
+      excludedRows++;
+      return;
+    }
     const vals = indices.map((j) => parseNum(r[j]));
     if (vals.some((v) => !isFinite(v))) {
       missingRows++;
       return;
     }
     X.push(vals);
+    excelRows.push(excelRow);
   });
-  return { names, X, missingRows, p: names.length };
+  return { names, X, missingRows, excludedRows, p: names.length, indices, excelRows };
+}
+
+function scaleMatrix(X, mode) {
+  const n = X.length;
+  const p = X[0].length;
+  const mean = columnMeans(X);
+  const sd = columnSds(X, mean);
+  const min = Array(p).fill(Infinity);
+  const max = Array(p).fill(-Infinity);
+  const cols = Array.from({ length: p }, () => Array(n));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < p; j++) {
+      const v = X[i][j];
+      cols[j][i] = v;
+      if (v < min[j]) min[j] = v;
+      if (v > max[j]) max[j] = v;
+    }
+  }
+  function quantile(arr, q) {
+    const s = arr.slice().sort((a, b) => a - b);
+    if (!s.length) return 0;
+    const pos = (s.length - 1) * q;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    if (lo === hi) return s[lo];
+    return s[lo] * (hi - pos) + s[hi] * (pos - lo);
+  }
+  const q1 = cols.map((c) => quantile(c, 0.25));
+  const median = cols.map((c) => quantile(c, 0.5));
+  const q3 = cols.map((c) => quantile(c, 0.75));
+  const iqr = q1.map((a, j) => q3[j] - a);
+  const Z = X.map((row) => row.map((v, j) => {
+    if (mode === "raw") return v;
+    if (mode === "minmax") {
+      const span = max[j] - min[j];
+      return span > 1e-12 ? (v - min[j]) / span : 0;
+    }
+    if (mode === "robust") return iqr[j] > 1e-12 ? (v - median[j]) / iqr[j] : 0;
+    return sd[j] > 1e-12 ? (v - mean[j]) / sd[j] : 0;
+  }));
+  return { Z, mean, sd, min, max, median, q1, q3, iqr };
+}
+
+function pointDistance(a, b, metric) {
+  if (metric === "manhattan") {
+    let v = 0;
+    for (let j = 0; j < a.length; j++) v += Math.abs(a[j] - b[j]);
+    return v;
+  }
+  return Math.sqrt(squaredEuclidean(a, b));
+}
+
+function calinskiHarabasz(dec, n, k) {
+  if (!dec || k < 2 || n <= k) return null;
+  const w = dec.withinSS;
+  const b = dec.betweenSS;
+  if (!(w > 1e-12) || b == null) return null;
+  return (b / (k - 1)) / (w / (n - k));
+}
+
+function daviesBouldin(workX, labels, dec, metric) {
+  if (!dec || !dec.centers || !dec.centers.length) return null;
+  const k = dec.centers.length;
+  const counts = dec.counts || [];
+  const scatter = Array(k).fill(0);
+  for (let i = 0; i < workX.length; i++) {
+    const c = labels[i];
+    if (c < 0 || c >= k || !counts[c]) continue;
+    scatter[c] += pointDistance(workX[i], dec.centers[c], metric);
+  }
+  for (let c = 0; c < k; c++) scatter[c] = counts[c] ? scatter[c] / counts[c] : 0;
+  let sum = 0;
+  let used = 0;
+  for (let i = 0; i < k; i++) {
+    if (!counts[i]) continue;
+    let worst = 0;
+    for (let j = 0; j < k; j++) {
+      if (i === j || !counts[j]) continue;
+      const dij = pointDistance(dec.centers[i], dec.centers[j], metric);
+      if (dij < 1e-12) return null;
+      worst = Math.max(worst, (scatter[i] + scatter[j]) / dij);
+    }
+    sum += worst;
+    used++;
+  }
+  return used ? sum / used : null;
+}
+
+function featureSeparation(X, labels, k) {
+  const n = X.length;
+  if (!n || !X[0] || k < 2) return [];
+  const p = X[0].length;
+  const grand = columnMeans(X);
+  const counts = Array(k).fill(0);
+  const sums = Array.from({ length: k }, () => Array(p).fill(0));
+  for (let i = 0; i < n; i++) {
+    const c = labels[i];
+    if (c < 0 || c >= k) continue;
+    counts[c]++;
+    for (let j = 0; j < p; j++) sums[c][j] += X[i][j];
+  }
+  const means = sums.map((row, c) => row.map((v, j) => (counts[c] ? v / counts[c] : grand[j])));
+  const out = [];
+  for (let j = 0; j < p; j++) {
+    let ssb = 0;
+    let ssw = 0;
+    for (let c = 0; c < k; c++) {
+      if (!counts[c]) continue;
+      const d = means[c][j] - grand[j];
+      ssb += counts[c] * d * d;
+    }
+    for (let i = 0; i < n; i++) {
+      const c = labels[i];
+      if (c < 0 || c >= k || !counts[c]) continue;
+      const d = X[i][j] - means[c][j];
+      ssw += d * d;
+    }
+    const sst = ssb + ssw;
+    const dfb = k - 1;
+    const dfw = Math.max(1, n - k);
+    const msw = ssw / dfw;
+    const F = msw > 1e-12 ? (ssb / dfb) / msw : (ssb > 1e-12 ? 1e6 : null);
+    out.push({ f: F, eta2: sst > 1e-12 ? ssb / sst : 0 });
+  }
+  return out;
+}
+
+function varianceRatio(X) {
+  if (!X.length || !X[0]) return { variances: [], ratio: 1 };
+  const means = columnMeans(X);
+  const sds = columnSds(X, means);
+  const variances = sds.map((s) => s * s);
+  const pos = variances.filter((v) => v > 1e-12);
+  if (pos.length < 2) return { variances, ratio: 1 };
+  return { variances, ratio: Math.max.apply(null, pos) / Math.min.apply(null, pos) };
+}
+
+function invertMatrix(M) {
+  const n = M.length;
+  if (!n || n > 16) return null;
+  const A = M.map((row, i) => row.map((v) => v).concat(Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))));
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
+    if (Math.abs(A[pivot][col]) < 1e-10) return null;
+    if (pivot !== col) {
+      const tmp = A[pivot];
+      A[pivot] = A[col];
+      A[col] = tmp;
+    }
+    const div = A[col][col];
+    for (let j = 0; j < 2 * n; j++) A[col][j] /= div;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const f = A[r][col];
+      for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[col][j];
+    }
+  }
+  return A.map((row) => row.slice(n));
+}
+
+function covarianceMatrix(X) {
+  const n = X.length;
+  const p = X[0].length;
+  const mean = columnMeans(X);
+  const C = Array.from({ length: p }, () => Array(p).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < p; a++) {
+      const da = X[i][a] - mean[a];
+      for (let b = a; b < p; b++) C[a][b] += da * (X[i][b] - mean[b]);
+    }
+  }
+  for (let a = 0; a < p; a++) {
+    for (let b = a; b < p; b++) {
+      const v = C[a][b] / Math.max(1, n - 1);
+      C[a][b] = v;
+      C[b][a] = v;
+    }
+  }
+  return C;
+}
+
+function distancesToOwnCenter(workX, labels, centers, metric) {
+  return workX.map((row, i) => {
+    const c = labels[i];
+    if (c < 0 || !centers[c]) return null;
+    return pointDistance(row, centers[c], metric);
+  });
+}
+
+let lastAssignmentExport = null;
+
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function selectionCurve(workX, metric, method, merges) {
+  const n = workX.length;
+  const kMax = Math.min(10, n - 1);
+  if (n < 3 || kMax < 2) return [];
+  const curve = [];
+  for (let k = 2; k <= kMax; k++) {
+    let labels = null;
+    let dec = null;
+    if (method === "hierarchical" && merges && merges.length) {
+      labels = labelsFromTree(merges, n, k);
+      dec = varianceDecomposition(workX, labels, k);
+    } else if (n <= 8000) {
+      const fit = kmeans(workX, k, 30, metric, seededRandom(1000 + k * 17));
+      labels = fit.labels;
+      dec = varianceDecomposition(workX, labels, fit.kUsed);
+    }
+    const usedK = labels ? labels.reduce((m, c) => Math.max(m, c + 1), 0) : k;
+    let sil = null;
+    if (n <= 400 && labels) {
+      const s = computeSilhouette(workX, labels, usedK, metric, 400);
+      sil = s ? s.average : null;
+    }
+    curve.push({
+      k,
+      wcss: dec ? dec.withinSS : null,
+      silhouette: sil,
+      calinskiHarabasz: calinskiHarabasz(dec, n, k),
+      daviesBouldin: labels && dec ? daviesBouldin(workX, labels, dec, metric) : null
+    });
+    if ((k % 2) === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return curve;
 }
 
 async function buildClusterBundle(headers, rows, spec) {
+  spec = Object.assign({}, spec || {});
+  spec.rangeAddress = spec.rangeAddress || clusterRangeAddress || "";
   const kReq = spec && isFinite(spec.k) ? Number(spec.k) : 3;
-  const standardize = !(spec && spec.standardize === false);
+  const scaling = normalizeScaling(spec, spec.standardize !== false);
+  const standardize = scaling !== "raw";
   const linkage = (spec && spec.linkage) || "average";
   const cm = spec && spec.clusterMethod;
   const lockedMethod = clusterLockedMethod();
@@ -1063,7 +1388,24 @@ async function buildClusterBundle(headers, rows, spec) {
   const an = clusterCfg().analysis || {};
   const distRaw = (spec && spec.distance) || an.distance || "euclidean";
   const metric = distRaw === "manhattan" ? "manhattan" : "euclidean";
-  const { names, X, missingRows, p } = extractNumericMatrix(headers, rows, spec);
+  const poolSpec = Object.assign({}, spec, {
+    selectedVariableIndices: (Array.isArray(spec.variablePoolIndices) && spec.variablePoolIndices.length)
+      ? spec.variablePoolIndices
+      : spec.selectedVariableIndices
+  });
+  const pool = extractNumericMatrix(headers, rows, poolSpec);
+  let include = Array.isArray(spec.selectedVariableIndices) && spec.selectedVariableIndices.length
+    ? spec.selectedVariableIndices.map((x) => Number(x))
+    : pool.indices.slice();
+  include = include.filter((idx) => pool.indices.indexOf(idx) >= 0);
+  if (!include.length) include = pool.indices.slice();
+  const includePos = include.map((idx) => pool.indices.indexOf(idx)).filter((pos) => pos >= 0);
+  const names = includePos.map((j) => pool.names[j]);
+  const X = pool.X.map((row) => includePos.map((j) => row[j]));
+  const missingRows = pool.missingRows;
+  const excludedRows = pool.excludedRows || 0;
+  const excelRows = pool.excelRows;
+  const p = names.length;
   const n = X.length;
 
   if (!n || p < 1) {
@@ -1079,6 +1421,8 @@ async function buildClusterBundle(headers, rows, spec) {
         lockedMethod,
         distanceMeasure: metric,
         variableLabels: names,
+        scaling,
+        excludedOutliers: excludedRows,
         verdict: "Insufficient numeric data",
         correlationMatrix: []
       },
@@ -1094,7 +1438,8 @@ async function buildClusterBundle(headers, rows, spec) {
   const maxRaw = lim.maxRawDataRows != null ? Number(lim.maxRawDataRows) : 500;
   const maxMergeRows = lim.maxHierarchicalMergeRowsDisplay != null ? Number(lim.maxHierarchicalMergeRowsDisplay) : 40;
 
-  const workX = standardize ? standardise(X).Z : X.map((r) => r.slice());
+  const scaled = scaleMatrix(X, scaling);
+  const workX = scaled.Z;
   // Locked single-method modules only compute their own method.
   const runKm = !lockedMethod || lockedMethod === "kmeans";
   const runHi = !lockedMethod || lockedMethod === "hierarchical";
@@ -1159,6 +1504,7 @@ async function buildClusterBundle(headers, rows, spec) {
   const scatter = {
     varNames: names.slice(),
     points: X.slice(0, scatterN),
+    excelRows: excelRows.slice(0, scatterN),
     pcaScores: pca ? pca.scores.slice(0, scatterN) : null,
     pcaExplained: pca ? pca.explained : null,
     totalCases: n,
@@ -1197,6 +1543,97 @@ async function buildClusterBundle(headers, rows, spec) {
 
   const profileSeries = km ? computeKmeansProfileSeries(X, km.labels, km.kUsed, p) : [];
 
+  const activeLabels = (clusterMethod === "hierarchical" && hi) ? hi.labels : (km ? km.labels : null);
+  const activeK = activeLabels && activeLabels.length ? activeLabels.reduce((m, c) => Math.max(m, c + 1), 0) : 0;
+  const activeDecomp = activeLabels ? varianceDecomposition(workX, activeLabels, activeK) : null;
+  const activeSil = clusterMethod === "hierarchical" ? hiSil : kmSil;
+  const selection = await selectionCurve(workX, metric, clusterMethod === "hierarchical" && hi ? "hierarchical" : "kmeans", hi ? hi.merges : null);
+  if (activeDecomp && activeK >= 2) {
+    const slot = selection.find((row) => row.k === activeK);
+    const stamped = {
+      k: activeK,
+      wcss: activeDecomp.withinSS,
+      silhouette: activeSil ? activeSil.average : (slot ? slot.silhouette : null),
+      calinskiHarabasz: calinskiHarabasz(activeDecomp, n, activeK),
+      daviesBouldin: daviesBouldin(workX, activeLabels, activeDecomp, metric)
+    };
+    if (slot) Object.assign(slot, stamped);
+    else selection.push(stamped);
+    selection.sort((a, b) => a.k - b.k);
+  }
+  const separations = featureSeparation(pool.X, activeLabels || [], activeK);
+  const varInfo = varianceRatio(X);
+  const ownDistances = activeLabels && activeDecomp ? distancesToOwnCenter(workX, activeLabels, activeDecomp.centers, metric) : [];
+  lastAssignmentExport = activeLabels ? {
+    excelRows: excelRows.slice(),
+    labels: activeLabels.slice(),
+    distances: ownDistances,
+    silhouettes: activeSil && activeSil.values ? activeSil.values.slice() : null
+  } : null;
+  const caseAudit = (activeSil && activeSil.values && n <= 1500)
+    ? excelRows.map((excelRow, i) => ({
+      excelRow,
+      cluster: activeLabels[i] + 1,
+      distance: ownDistances[i],
+      silhouette: activeSil.values[i]
+    }))
+    : null;
+  let covInv = null;
+  if (p >= 2 && p <= 16 && n > p) {
+    try { covInv = invertMatrix(covarianceMatrix(workX)); } catch (e) { covInv = null; }
+  }
+  const analyst = {
+    scaling,
+    varianceRatio: varInfo.ratio,
+    excludedOutliers: excludedRows,
+    poolSourceIndices: pool.indices.slice(),
+    includedSourceIndices: include.slice(),
+    variables: pool.names.map((name, j) => ({
+      name,
+      sourceIndex: pool.indices[j],
+      included: include.indexOf(pool.indices[j]) >= 0,
+      variance: j < pool.X[0].length ? null : null,
+      f: separations[j] ? separations[j].f : null,
+      eta2: separations[j] ? separations[j].eta2 : null
+    })),
+    selection,
+    caseAudit,
+    columnStats: names.map((name, j) => ({
+      name,
+      sourceIndex: include[j],
+      min: scaled.min[j],
+      max: scaled.max[j],
+      mean: scaled.mean[j],
+      sd: scaled.sd[j],
+      median: scaled.median[j],
+      q1: scaled.q1[j],
+      q3: scaled.q3[j],
+      iqr: scaled.iqr[j]
+    })),
+    scale: {
+      mode: scaling,
+      mean: scaled.mean,
+      sd: scaled.sd,
+      min: scaled.min,
+      max: scaled.max,
+      median: scaled.median,
+      iqr: scaled.iqr
+    },
+    centroidsWork: activeDecomp ? activeDecomp.centers : [],
+    covarianceInv: covInv,
+    pca: pca ? {
+      explained: pca.explained,
+      v1: pca.v1,
+      v2: pca.v2,
+      v3: pca.v3,
+      means: pca.means
+    } : null
+  };
+  analyst.variables.forEach((variable) => {
+    const pos = include.indexOf(variable.sourceIndex);
+    variable.variance = pos >= 0 ? varInfo.variances[pos] : null;
+  });
+
   // Center trails for the cluster map: project every per-iteration centroid
   // snapshot through the same PCA basis as the case scores, transposed to one
   // path per cluster: trails[c] = [[x,y] at init, [x,y] after iter 1, ...].
@@ -1220,12 +1657,14 @@ async function buildClusterBundle(headers, rows, spec) {
 
   return {
     summary: {
-      engineBuild: "20261013a",
+      engineBuild: "20261130a",
       variableCount: p,
       caseCount: n,
       missingRows,
+      excludedOutliers: excludedRows,
       k: km ? km.kUsed : (hi ? hi.kUsed : kReq),
       standardize,
+      scaling,
       linkage,
       clusterMethod,
       lockedMethod,
@@ -1284,8 +1723,145 @@ async function buildClusterBundle(headers, rows, spec) {
       rows: rawDataRows,
       totalCases: n,
       displayedCases: rawDataRows.length
-    }
+    },
+    analyst
   };
+}
+
+function applyClusterWorkspaceMessage(message) {
+  const newK = Number(message && message.k);
+  try {
+    const key = sessionStorage.getItem("clusterModelSpec") != null ? "clusterModelSpec" : "clusterSpec";
+    const spec = JSON.parse(sessionStorage.getItem(key) || "{}");
+    if (isFinite(newK) && newK >= 2) spec.k = Math.round(newK);
+    if (message && (message.scaling === "zscore" || message.scaling === "minmax" || message.scaling === "robust" || message.scaling === "raw")) {
+      spec.scaling = message.scaling;
+      spec.standardize = message.scaling !== "raw";
+    }
+    if (message && Array.isArray(message.selectedVariableIndices) && message.selectedVariableIndices.length) {
+      spec.selectedVariableIndices = message.selectedVariableIndices.map((x) => Number(x)).filter((i) => Number.isInteger(i) && i >= 0);
+    }
+    if (message && Array.isArray(message.variablePoolIndices) && message.variablePoolIndices.length) {
+      spec.variablePoolIndices = message.variablePoolIndices.map((x) => Number(x)).filter((i) => Number.isInteger(i) && i >= 0);
+    }
+    if (message && Array.isArray(message.excludeExcelRows)) {
+      spec.excludeExcelRows = message.excludeExcelRows.map((x) => Number(x)).filter((i) => i > 0);
+    }
+    persistClusterSpec(spec);
+  } catch (e) {
+    console.error("cluster workspace update:", e);
+    if (!(isFinite(newK) && newK >= 2) && !(message && message.scaling) && !(message && message.selectedVariableIndices)) return;
+  }
+  sendClusterBundle();
+}
+
+let clusterSelectionBound = false;
+let clusterIgnoreSelectionUntil = 0;
+
+function bindClusterSheetSelection() {
+  if (clusterSelectionBound || typeof Excel === "undefined" || !Excel.run) return;
+  clusterSelectionBound = true;
+  Excel.run(function (ctx) {
+    const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+    sheet.onSelectionChanged.add(function (event) {
+      if (!clusterDialog) return;
+      if (Date.now() < clusterIgnoreSelectionUntil) return;
+      const match = String(event.address || "").match(/(\d+)/);
+      if (!match) return;
+      const excelRow = parseInt(match[1], 10);
+      if (!excelRow) return;
+      try {
+        clusterDialog.messageChild(JSON.stringify({ type: "CLUSTER_ROW_FOCUS", payload: { excelRow } }));
+      } catch (e) { /* dialog closed */ }
+    });
+    return ctx.sync();
+  }).catch(function () { clusterSelectionBound = false; });
+}
+
+function highlightClusterRows(rows) {
+  const list = (rows || []).map((r) => Number(r)).filter((r) => r > 0).slice(0, 400);
+  if (!list.length || typeof Excel === "undefined" || !Excel.run) return;
+  clusterIgnoreSelectionUntil = Date.now() + 800;
+  Excel.run(function (ctx) {
+    const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+    const used = sheet.getUsedRange();
+    used.load("columnCount");
+    return ctx.sync().then(function () {
+      const width = Math.max(1, used.columnCount || 1);
+      if (list.length === 1) {
+        sheet.getRangeByIndexes(list[0] - 1, 0, 1, width).select();
+        return ctx.sync();
+      }
+      const areas = list.map((row) => {
+        const range = sheet.getRangeByIndexes(row - 1, 0, 1, width);
+        range.load("address");
+        return range;
+      });
+      return ctx.sync().then(function () {
+        const address = areas.map((range) => range.address).filter(Boolean).join(",");
+        if (!address) return null;
+        sheet.getRanges(address).select();
+        return ctx.sync();
+      });
+    });
+  }).catch(function (err) { console.error("cluster highlight:", err); });
+}
+
+function writeClusterAssignments(names) {
+  const exp = lastAssignmentExport;
+  if (!exp || !exp.excelRows || !exp.excelRows.length || typeof Excel === "undefined" || !Excel.run) return;
+  const persona = Array.isArray(names) ? names : [];
+  Excel.run(function (ctx) {
+    const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+    const used = sheet.getUsedRange();
+    used.load(["rowCount", "columnCount"]);
+    return ctx.sync().then(function () {
+      const headerAt = rangeStartRow(clusterRangeAddress) - 1;
+      const width = Math.max(used.columnCount || 1, 1);
+      const header = sheet.getRangeByIndexes(headerAt, 0, 1, width);
+      header.load("values");
+      return ctx.sync().then(function () {
+        const titles = ["Cluster_ID", "Cluster_Name", "Distance_to_Centroid", "Silhouette_Score"];
+        const existing = (header.values && header.values[0]) || [];
+        const cols = titles.map((title) => {
+          const found = existing.findIndex((cell) => String(cell) === title);
+          return found >= 0 ? found : -1;
+        });
+        let next = existing.length;
+        for (let t = 0; t < titles.length; t++) {
+          if (cols[t] < 0) cols[t] = next++;
+        }
+        const headerWrite = sheet.getRangeByIndexes(headerAt, 0, 1, next);
+        const headerValues = existing.slice();
+        while (headerValues.length < next) headerValues.push("");
+        titles.forEach((title, t) => { headerValues[cols[t]] = title; });
+        headerWrite.values = [headerValues];
+        const minRow = Math.min.apply(null, exp.excelRows);
+        const maxRow = Math.max.apply(null, exp.excelRows);
+        const height = maxRow - minRow + 1;
+        const blank = () => Array.from({ length: height }, () => [""]);
+        const idCol = blank();
+        const nameCol = blank();
+        const distCol = blank();
+        const silCol = blank();
+        exp.excelRows.forEach((row, i) => {
+          const at = row - minRow;
+          const cluster = exp.labels[i] + 1;
+          idCol[at] = [cluster];
+          nameCol[at] = [persona[exp.labels[i]] || ("Cluster " + cluster)];
+          const dist = exp.distances[i];
+          distCol[at] = [dist == null || !isFinite(dist) ? "" : Math.round(dist * 10000) / 10000];
+          const sil = exp.silhouettes ? exp.silhouettes[i] : null;
+          silCol[at] = [sil == null || !isFinite(sil) ? "" : Math.round(sil * 10000) / 10000];
+        });
+        const columns = [idCol, nameCol, distCol, silCol];
+        columns.forEach((values, t) => {
+          sheet.getRangeByIndexes(minRow - 1, cols[t], height, 1).values = values;
+        });
+        return ctx.sync();
+      });
+    });
+  }).catch(function (err) { console.error("cluster write:", err); });
 }
 
 function openClusterResultsDialogOnly() {
@@ -1312,19 +1888,14 @@ function openClusterResultsDialogOnly() {
           const message = parseDialogMessage(arg);
           if (!message) return;
           if (message.action === "ready") sendClusterBundle();
-          else if (message.action === "clusterApplyK") {
-            // Interactive dendrogram cut / suggested-k pick: update k in the
-            // saved spec and recompute, so the whole module refreshes.
-            const newK = Number(message.k);
-            if (isFinite(newK) && newK >= 2) {
-              try {
-                const key = sessionStorage.getItem("clusterModelSpec") != null ? "clusterModelSpec" : "clusterSpec";
-                const spec = JSON.parse(sessionStorage.getItem(key) || "{}");
-                spec.k = Math.round(newK);
-                sessionStorage.setItem(key, JSON.stringify(spec));
-              } catch (e) { console.error("clusterApplyK spec update:", e); }
-              sendClusterBundle();
-            }
+          else if (message.action === "clusterApplyK" || message.action === "clusterApplyWorkspace") {
+            applyClusterWorkspaceMessage(message);
+          }
+          else if (message.action === "clusterHighlightRows") {
+            highlightClusterRows(message.rows || message.excelRows || []);
+          }
+          else if (message.action === "clusterWriteAssignments") {
+            writeClusterAssignments(message.names || []);
           }
           else if (message.action === "close") {
             if (window.StatisticoDialogHost) {
@@ -1343,6 +1914,7 @@ function openClusterResultsDialogOnly() {
         if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
       });
       setTimeout(() => sendClusterBundle(), 1100);
+      bindClusterSheetSelection();
     }
   );
 }

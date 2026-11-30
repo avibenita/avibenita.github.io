@@ -1,0 +1,862 @@
+/* Analyst workflow for Cluster Analysis: k explorer, feature contribution,
+   persona names, PCA map, silhouette audit, and what-if assignment. */
+(function () {
+  var PALETTE = ["#2dd4bf", "#60a5fa", "#fbbf24", "#fb7185", "#a78bfa", "#4ade80", "#f97316", "#38bdf8", "#e879f9", "#94a3b8"];
+  var profileView = "snake";
+  var auditRows = [];
+  var excludedRows = [];
+  var scenario = [];
+  var kDragTimer = null;
+
+  function bundle() { return window.lastClusterBundle || null; }
+
+  function active() {
+    var b = bundle();
+    if (!b) return null;
+    var method = (b.summary && b.summary.clusterMethod) === "hierarchical" ? "hierarchical" : "kmeans";
+    if (typeof _lockedMethod !== "undefined" && _lockedMethod) method = _lockedMethod;
+    var block = method === "hierarchical" ? b.hierarchical : b.kmeans;
+    if (!block) {
+      block = b.kmeans || b.hierarchical;
+      method = b.kmeans ? "kmeans" : "hierarchical";
+    }
+    return block ? { method: method, block: block, bundle: b } : null;
+  }
+
+  function sendWorkspace(extra) {
+    var b = bundle() || {};
+    var a = b.analyst || {};
+    var s = b.summary || {};
+    var msg = {
+      action: "clusterApplyWorkspace",
+      k: extra && extra.k != null ? extra.k : s.k,
+      scaling: extra && extra.scaling ? extra.scaling : a.scaling,
+      selectedVariableIndices: extra && extra.selectedVariableIndices ? extra.selectedVariableIndices : (a.includedSourceIndices || []),
+      variablePoolIndices: extra && extra.variablePoolIndices ? extra.variablePoolIndices : (a.poolSourceIndices || []),
+      excludeExcelRows: extra && extra.excludeExcelRows ? extra.excludeExcelRows : excludedRows.slice()
+    };
+    if (extra && Array.isArray(extra.excludeExcelRows)) msg.excludeExcelRows = extra.excludeExcelRows;
+    var status = document.getElementById("wfKStatus");
+    try {
+      if (typeof Office !== "undefined" && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === "function") {
+        Office.context.ui.messageParent(JSON.stringify(msg));
+        if (status && extra && extra.k) status.textContent = "Re-partitioning at k = " + extra.k + "…";
+        return true;
+      }
+    } catch (e) {}
+    if (status) status.textContent = "This preview has no Excel host, so k, scaling, and variable changes stay on the current solution.";
+    return false;
+  }
+
+  function chartInto(id, options) {
+    var el = document.getElementById(id);
+    if (!el || typeof Highcharts === "undefined") return null;
+    (Highcharts.charts || []).forEach(function (c) {
+      if (c && c.renderTo === el) {
+        try { c.destroy(); } catch (e) {}
+      }
+    });
+    return Highcharts.chart(id, options);
+  }
+
+  function axisStyle() {
+    return { style: { color: "rgba(255,255,255,.78)", fontSize: "10px" } };
+  }
+
+  function renderFeatureStrip() {
+    var body = document.querySelector(".card-body");
+    var b = bundle();
+    if (!body || !b || !b.analyst) return;
+    var strip = document.getElementById("wfFeatureStrip");
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.id = "wfFeatureStrip";
+      strip.className = "wf-strip";
+      body.insertBefore(strip, body.firstChild);
+    }
+    var a = b.analyst;
+    var modes = [
+      ["zscore", "Z-Score Standardized"],
+      ["minmax", "Min-Max [0–1]"],
+      ["robust", "Robust [Median/IQR]"],
+      ["raw", "Raw Unscaled"]
+    ];
+    var ratio = Number(a.varianceRatio);
+    var warn = isFinite(ratio) && ratio > 10;
+    var html = '<div class="wf-scale" role="group" aria-label="Scaling">';
+    modes.forEach(function (pair) {
+      html += '<button type="button" class="wf-scale-btn' + (a.scaling === pair[0] ? " active" : "") + '" data-scale="' + pair[0] + '">' + pair[1] + "</button>";
+    });
+    if (warn) {
+      html += '<span class="wf-warn" title="Largest raw variance divided by the smallest.">Scale gap ' + ratio.toFixed(1) + "×" +
+        (a.scaling === "raw" ? " — raw mode lets large-scale variables dominate" : " — raw variances differ; scaling is on") + "</span>";
+    }
+    html += '</div><div class="wf-features">';
+    (a.variables || []).forEach(function (v) {
+      var fNum = Number(v.f);
+      var f = v.f == null || !isFinite(fNum) ? "—" : (fNum >= 1000 ? ">1000" : fNum.toFixed(2));
+      var eta = v.eta2 == null || !isFinite(Number(v.eta2)) ? "—" : Number(v.eta2).toFixed(2);
+      html += '<label class="wf-feature' + (v.included ? "" : " off") + '">' +
+        '<input type="checkbox" data-source="' + v.sourceIndex + '"' + (v.included ? " checked" : "") + ">" +
+        "<span>" + v.name + "</span> <b>F " + f + "</b> <b>η² " + eta + "</b></label>";
+    });
+    html += "</div>";
+    strip.innerHTML = html;
+    strip.querySelectorAll("[data-scale]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        sendWorkspace({ scaling: btn.getAttribute("data-scale") });
+      });
+    });
+    strip.querySelectorAll("input[data-source]").forEach(function (box) {
+      box.addEventListener("change", function () {
+        var picked = [];
+        strip.querySelectorAll("input[data-source]").forEach(function (el) {
+          if (el.checked) picked.push(Number(el.getAttribute("data-source")));
+        });
+        if (!picked.length) {
+          box.checked = true;
+          return;
+        }
+        sendWorkspace({
+          selectedVariableIndices: picked,
+          variablePoolIndices: (a.poolSourceIndices || []).slice()
+        });
+      });
+    });
+  }
+
+  function selectionSeries(field) {
+    var rows = (bundle() && bundle().analyst && bundle().analyst.selection) || [];
+    return rows.filter(function (r) { return r[field] != null && isFinite(Number(r[field])); })
+      .map(function (r) { return [r.k, Number(r[field])]; });
+  }
+
+  function currentK() {
+    var s = bundle() && bundle().summary;
+    var k = s && Number(s.k);
+    return isFinite(k) ? k : 3;
+  }
+
+  function kPlotLine() {
+    return {
+      id: "kline",
+      color: "#f97316",
+      width: 2,
+      value: currentK(),
+      zIndex: 5,
+      label: { text: "k = " + currentK(), style: { color: "#fdba74", fontWeight: "700" } }
+    };
+  }
+
+  function baseChart(title, yTitle, series) {
+    return {
+      chart: { backgroundColor: "transparent", animation: false, zooming: { type: null } },
+      title: { text: title, style: { color: "rgba(255,255,255,.88)", fontSize: "13px" } },
+      credits: { enabled: false },
+      legend: { enabled: series.length > 1, itemStyle: { color: "rgba(255,255,255,.8)" } },
+      xAxis: {
+        min: 2, max: 10, tickInterval: 1, allowDecimals: false,
+        title: { text: "k", style: { color: "rgba(255,255,255,.7)" } },
+        labels: axisStyle(),
+        plotLines: [kPlotLine()]
+      },
+      yAxis: { title: { text: yTitle, style: { color: "rgba(255,255,255,.75)" } }, gridLineColor: "rgba(255,255,255,.08)", labels: axisStyle() },
+      tooltip: { shared: false, valueDecimals: 3 },
+      plotOptions: {
+        series: {
+          cursor: "pointer",
+          point: { events: { click: function () { queueK(Math.round(this.x)); } } }
+        }
+      },
+      series: series
+    };
+  }
+
+  function bindKDrag(chart) {
+    if (!chart || !chart.container || chart.container.dataset.kDrag) return;
+    chart.container.dataset.kDrag = "1";
+    var dragging = false;
+    function at(evt) {
+      try {
+        var norm = chart.pointer.normalize(evt);
+        var val = chart.xAxis[0].toValue(norm.chartX);
+        if (!isFinite(val)) return;
+        queueK(Math.max(2, Math.min(10, Math.round(val))), true);
+      } catch (e) {}
+    }
+    chart.container.addEventListener("pointerdown", function (e) { dragging = true; at(e); });
+    chart.container.addEventListener("pointermove", function (e) { if (dragging) at(e); });
+    function stop() { dragging = false; }
+    chart.container.addEventListener("pointerup", stop);
+    chart.container.addEventListener("pointerleave", stop);
+  }
+
+  function queueK(k, fromDrag) {
+    var handle = document.getElementById("wfKHandle");
+    var label = document.getElementById("wfKValue");
+    if (handle) handle.value = String(k);
+    if (label) label.textContent = String(k);
+    ["wfElbowChart", "wfSilChart", "wfIndexChart"].forEach(function (id) {
+      var el = document.getElementById(id);
+      var chart = (Highcharts.charts || []).filter(function (c) { return c && c.renderTo === el; })[0];
+      if (!chart) return;
+      chart.xAxis[0].removePlotLine("kline");
+      chart.xAxis[0].addPlotLine({
+        id: "kline", color: "#f97316", width: 2, value: k, zIndex: 5,
+        label: { text: "k = " + k, style: { color: "#fdba74", fontWeight: "700" } }
+      });
+    });
+    if (k === currentK()) return;
+    clearTimeout(kDragTimer);
+    kDragTimer = setTimeout(function () { sendWorkspace({ k: k }); }, fromDrag ? 280 : 40);
+  }
+
+  function renderSelection() {
+    var elbow = chartInto("wfElbowChart", baseChart("Elbow (WCSS)", "WCSS", [{
+      name: "WCSS", type: "line", color: "#fb923c", data: selectionSeries("wcss"), marker: { enabled: true, radius: 4 }
+    }]));
+    var sil = chartInto("wfSilChart", baseChart("Average silhouette", "Silhouette", [{
+      name: "Silhouette", type: "line", color: "#60a5fa", data: selectionSeries("silhouette"), marker: { enabled: true, radius: 4 }
+    }]));
+    var idx = chartInto("wfIndexChart", baseChart("CH and Davies–Bouldin", "Index", [
+      { name: "Calinski–Harabasz", type: "line", color: "#2dd4bf", data: selectionSeries("calinskiHarabasz"), marker: { enabled: true, radius: 3 } },
+      { name: "Davies–Bouldin", type: "line", color: "#f472b6", data: selectionSeries("daviesBouldin"), marker: { enabled: true, radius: 3 } }
+    ]));
+    [elbow, sil, idx].forEach(bindKDrag);
+    var handle = document.getElementById("wfKHandle");
+    if (handle && !handle.dataset.bound) {
+      handle.dataset.bound = "1";
+      handle.addEventListener("input", function () { queueK(Number(handle.value), true); });
+    }
+    if (handle) handle.value = String(currentK());
+    var label = document.getElementById("wfKValue");
+    if (label) label.textContent = String(currentK());
+    var rows = (bundle().analyst && bundle().analyst.selection) || [];
+    var silCount = rows.filter(function (r) { return r.silhouette != null; }).length;
+    var status = document.getElementById("wfKStatus");
+    if (status && silCount && silCount < rows.length) {
+      status.textContent = "Silhouette is drawn for every k up to 400 cases, and always for the selected k. Drag the orange line or the slider to re-partition.";
+    }
+    var act = active();
+    var card = document.getElementById("wfDendroCard");
+    if (!card) return;
+    var merges = act && act.block && act.block.dendrogramMerges;
+    card.style.display = merges && merges.length ? "" : "none";
+    if (merges && merges.length && typeof renderDendrogram === "function") {
+      var nCases = act.block.totalCases || (bundle().summary && bundle().summary.caseCount) || 0;
+      renderDendrogram("wfDendrogramChart", merges, nCases, currentK());
+    }
+  }
+
+  function renderPersonas() {
+    var host = document.getElementById("wfPersonaList");
+    var act = active();
+    if (!host || !act || !act.block.sizes) return;
+    host.innerHTML = "";
+    act.block.sizes.forEach(function (_, i) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = personaName(i);
+      btn.title = "Rename this cluster";
+      btn.addEventListener("click", function () { editPersona(i, btn); });
+      host.appendChild(btn);
+    });
+  }
+
+  function editPersona(i, btn) {
+    var input = document.createElement("input");
+    input.value = personaName(i);
+    input.className = "map-select";
+    input.setAttribute("aria-label", "Persona name");
+    btn.replaceWith(input);
+    input.focus();
+    input.select();
+    function commit() {
+      var name = input.value.trim();
+      window.__clusterPersonas[i] = name && name !== ("Cluster " + (i + 1)) ? name : "";
+      repaintPersonas();
+    }
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") commit();
+      if (e.key === "Escape") renderPersonas();
+    });
+    input.addEventListener("blur", commit);
+  }
+
+  function repaintPersonas() {
+    var b = bundle();
+    if (b && typeof renderClusterSummary === "function") renderClusterSummary(b);
+    if (typeof renderProfileFor === "function") {
+      renderProfileFor("km");
+      renderProfileFor("hi");
+    }
+    if (typeof renderClusterMap === "function") {
+      if (b && b.kmeans) renderClusterMap("km");
+      if (b && b.hierarchical) renderClusterMap("hi");
+    }
+    renderClusterWorkflow();
+  }
+
+  function renderProfiles() {
+    renderPersonas();
+    var snakeBtn = document.getElementById("wfSnakeBtn");
+    var heatBtn = document.getElementById("wfHeatBtn");
+    if (snakeBtn) snakeBtn.classList.toggle("active", profileView === "snake");
+    if (heatBtn) heatBtn.classList.toggle("active", profileView === "heat");
+    var snakeWrap = document.getElementById("wfSnakeWrap");
+    var heatWrap = document.getElementById("wfHeatWrap");
+    if (snakeWrap) snakeWrap.style.display = profileView === "snake" ? "" : "none";
+    if (heatWrap) heatWrap.style.display = profileView === "heat" ? "" : "none";
+    var act = active();
+    if (!act || !act.block.profile) return;
+    var prof = act.block.profile;
+    var cats = prof.categories || [];
+    var zSeries = (prof.series || []).map(function (s, i) {
+      return { name: personaName(i), data: s.data, color: PALETTE[i % PALETTE.length], marker: { enabled: true, radius: 3 } };
+    });
+    if (profileView === "snake") {
+      chartInto("wfSnakeChart", {
+        chart: { type: "line", backgroundColor: "transparent", animation: false },
+        title: { text: "Deviation from the global mean (SD units)", style: { color: "rgba(255,255,255,.82)", fontSize: "13px" } },
+        credits: { enabled: false },
+        xAxis: { categories: cats, labels: axisStyle() },
+        yAxis: {
+          title: { text: "Mean z-score", style: { color: "rgba(255,255,255,.75)" } },
+          gridLineColor: "rgba(255,255,255,.08)",
+          plotLines: [{ value: 0, color: "rgba(255,255,255,.35)", width: 1 }]
+        },
+        legend: { itemStyle: { color: "rgba(255,255,255,.82)" } },
+        series: zSeries
+      });
+    } else if (heatWrap) {
+      var raw = prof.rawSeries || [];
+      var sizes = act.block.sizes || [];
+      var total = sizes.reduce(function (a, b2) { return a + b2; }, 0);
+      var global = cats.map(function (_, j) {
+        var num = 0;
+        raw.forEach(function (s, i) {
+          var v = Number(s.data && s.data[j]);
+          if (isFinite(v)) num += v * (sizes[i] || 0);
+        });
+        return total ? num / total : null;
+      });
+      var html = '<table class="wf-heat"><thead><tr><th>Cluster</th>';
+      cats.forEach(function (c) { html += "<th>" + c + "</th>"; });
+      html += "</tr></thead><tbody>";
+      raw.forEach(function (s, i) {
+        html += "<tr><th>" + personaName(i) + "</th>";
+        (s.data || []).forEach(function (v, j) {
+          var n = Number(v);
+          var z = zSeries[i] && zSeries[i].data ? Number(zSeries[i].data[j]) : 0;
+          var alpha = isFinite(z) ? Math.min(0.75, Math.abs(z) / 2.5) : 0;
+          var bg = z >= 0 ? "rgba(96,165,250," + alpha.toFixed(2) + ")" : "rgba(251,113,133," + alpha.toFixed(2) + ")";
+          var lift = (isFinite(n) && global[j]) ? (n / global[j] - 1) : null;
+          var badge = lift == null || !isFinite(lift) ? "" : '<span class="wf-lift ' + (lift >= 0 ? "up" : "down") + '">' +
+            (lift >= 0 ? "+" : "") + Math.round(lift * 100) + "%</span>";
+          html += '<td style="background:' + bg + ';">' + (isFinite(n) ? n.toFixed(2) : "—") + badge + "</td>";
+        });
+        html += "</tr>";
+      });
+      heatWrap.innerHTML = html + "</tbody></table>";
+    }
+  }
+
+  function hull(points) {
+    var pts = points.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    if (pts.length < 3) return pts;
+    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    var lower = [];
+    pts.forEach(function (p) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    });
+    var upper = [];
+    for (var i = pts.length - 1; i >= 0; i--) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) upper.pop();
+      upper.push(pts[i]);
+    }
+    upper.pop();
+    lower.pop();
+    return lower.concat(upper);
+  }
+
+  function ellipse(points) {
+    if (points.length < 3) return [];
+    var n = points.length;
+    var mx = 0, my = 0;
+    points.forEach(function (p) { mx += p[0]; my += p[1]; });
+    mx /= n; my /= n;
+    var xx = 0, yy = 0, xy = 0;
+    points.forEach(function (p) {
+      var dx = p[0] - mx, dy = p[1] - my;
+      xx += dx * dx; yy += dy * dy; xy += dx * dy;
+    });
+    xx /= Math.max(1, n - 1); yy /= Math.max(1, n - 1); xy /= Math.max(1, n - 1);
+    var tr = xx + yy;
+    var det = xx * yy - xy * xy;
+    var disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    var l1 = tr / 2 + disc;
+    var l2 = tr / 2 - disc;
+    var v1x = xy, v1y = l1 - xx;
+    if (Math.abs(v1x) + Math.abs(v1y) < 1e-9) { v1x = 1; v1y = 0; }
+    var n1 = Math.sqrt(v1x * v1x + v1y * v1y) || 1;
+    v1x /= n1; v1y /= n1;
+    var v2x = -v1y, v2y = v1x;
+    var r1 = Math.sqrt(Math.max(l1, 0) * 5.991);
+    var r2 = Math.sqrt(Math.max(l2, 0) * 5.991);
+    var out = [];
+    for (var t = 0; t <= 32; t++) {
+      var ang = (t / 32) * Math.PI * 2;
+      out.push([
+        mx + r1 * Math.cos(ang) * v1x + r2 * Math.sin(ang) * v2x,
+        my + r1 * Math.cos(ang) * v1y + r2 * Math.sin(ang) * v2y
+      ]);
+    }
+    return out;
+  }
+
+  function renderMap() {
+    var b = bundle();
+    var act = active();
+    var el = document.getElementById("wfMapChart");
+    if (!b || !act || !el) return;
+    var sc = b.scatter || {};
+    var labels = act.block.scatterLabels || [];
+    var modeEl = document.querySelector('input[name="wfMapMode"]:checked');
+    var mode = modeEl ? modeEl.value : "pca";
+    var use3d = mode === "pca3" && sc.pcaScores && sc.pcaScores[0] && sc.pcaScores[0].length > 2;
+    var usePca = mode !== "vars" && sc.pcaScores && sc.pcaScores.length;
+    var names = sc.varNames || [];
+    var xSel = document.getElementById("wfMapX");
+    var ySel = document.getElementById("wfMapY");
+    if (xSel && !xSel.options.length) {
+      names.forEach(function (name, i) {
+        xSel.add(new Option(name, String(i)));
+        ySel.add(new Option(name, String(i), i === 1, i === Math.min(1, names.length - 1)));
+      });
+      if (xSel.options.length) xSel.value = "0";
+    }
+    if (xSel) xSel.disabled = usePca;
+    if (ySel) ySel.disabled = usePca;
+    var xi = xSel ? parseInt(xSel.value, 10) || 0 : 0;
+    var yi = ySel ? parseInt(ySel.value, 10) || 0 : 1;
+    var k = 0;
+    labels.forEach(function (c) { if (c + 1 > k) k = c + 1; });
+    var groups = Array.from({ length: k }, function () { return []; });
+    var m = Math.min(labels.length, usePca ? sc.pcaScores.length : (sc.points || []).length);
+    for (var i = 0; i < m; i++) {
+      var c = labels[i];
+      if (c < 0 || c >= k) continue;
+      var src = usePca ? sc.pcaScores[i] : sc.points[i];
+      var x = usePca ? src[0] : Number(src[xi]);
+      var y = usePca ? src[1] : Number(src[yi]);
+      var z = usePca && src.length > 2 ? src[2] : 0;
+      if (!isFinite(x) || !isFinite(y)) continue;
+      groups[c].push({ x: x, y: y, z: z, custom: { excelRow: sc.excelRows ? sc.excelRows[i] : null, cluster: c + 1 } });
+    }
+    var series = [];
+    groups.forEach(function (pts, c) {
+      series.push({
+        name: personaName(c),
+        type: "scatter",
+        color: PALETTE[c % PALETTE.length],
+        data: pts,
+        marker: { radius: 3.5 },
+        zIndex: 2
+      });
+      if (!pts.length) return;
+      var sx = 0, sy = 0, sz = 0;
+      pts.forEach(function (p) { sx += p.x; sy += p.y; sz += p.z || 0; });
+      series.push({
+        name: personaName(c) + " centroid",
+        type: "scatter",
+        color: PALETTE[c % PALETTE.length],
+        data: [{ x: sx / pts.length, y: sy / pts.length, z: sz / pts.length, custom: { cluster: c + 1, centroid: true } }],
+        marker: { radius: 9, symbol: "diamond", lineWidth: 2, lineColor: "#fff" },
+        showInLegend: false,
+        zIndex: 4
+      });
+    });
+    var showHull = document.getElementById("wfHulls");
+    if (!use3d && showHull && showHull.checked) {
+      groups.forEach(function (pts, c) {
+        var xy = pts.map(function (p) { return [p.x, p.y]; });
+        var h = hull(xy);
+        if (h.length >= 3) {
+          h.push(h[0]);
+          series.push({ name: personaName(c) + " hull", type: "line", data: h, color: PALETTE[c % PALETTE.length], lineWidth: 1.2, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false, zIndex: 1 });
+        }
+        var e = ellipse(xy);
+        if (e.length) {
+          series.push({ name: personaName(c) + " ellipse", type: "line", data: e, color: PALETTE[c % PALETTE.length], dashStyle: "ShortDash", lineWidth: 1, marker: { enabled: false }, enableMouseTracking: false, showInLegend: false });
+        }
+      });
+    }
+    var showVec = document.getElementById("wfVectors");
+    var pca = b.analyst && b.analyst.pca;
+    if (usePca && !use3d && showVec && showVec.checked && pca && pca.v1 && pca.v2) {
+      var radius = 0;
+      groups.forEach(function (pts) { pts.forEach(function (p) { radius = Math.max(radius, Math.sqrt(p.x * p.x + p.y * p.y)); }); });
+      var longest = 0;
+      for (var j = 0; j < pca.v1.length; j++) longest = Math.max(longest, Math.sqrt(pca.v1[j] * pca.v1[j] + pca.v2[j] * pca.v2[j]));
+      var gain = longest > 1e-9 ? (radius * 0.72) / longest : 1;
+      var vec = [];
+      for (var j2 = 0; j2 < pca.v1.length; j2++) {
+        vec.push({
+          name: (b.summary.variableLabels || [])[j2] || ("V" + (j2 + 1)),
+          data: [[0, 0], [pca.v1[j2] * gain, pca.v2[j2] * gain]]
+        });
+      }
+      var first = true;
+      vec.forEach(function (v) {
+        series.push({
+          name: "Loadings",
+          type: "line",
+          data: v.data,
+          color: "#fdba74",
+          lineWidth: 1.4,
+          marker: { enabled: true, radius: 2, symbol: "triangle" },
+          showInLegend: first,
+          linkedTo: first ? undefined : ":previous",
+          zIndex: 3,
+          dataLabels: { enabled: true, formatter: function () { return this.point.index === 1 ? v.name : null; }, style: { color: "#fdba74", fontSize: "10px", textOutline: "none" } }
+        });
+        first = false;
+      });
+    }
+    var ex = sc.pcaExplained || [];
+    function pct(v) { return isFinite(v) ? Math.round(v * 1000) / 10 + "%" : ""; }
+    chartInto("wfMapChart", {
+      chart: {
+        type: "scatter",
+        backgroundColor: "transparent",
+        animation: false,
+        zooming: { type: use3d ? undefined : "xy" },
+        options3d: use3d ? { enabled: true, alpha: 16, beta: 24, depth: 280, viewDistance: 25 } : undefined
+      },
+      title: { text: null },
+      credits: { enabled: false },
+      xAxis: { title: { text: usePca ? ("PC1 " + pct(ex[0])) : (names[xi] || "X"), style: { color: "rgba(255,255,255,.8)" } }, labels: axisStyle(), gridLineWidth: 1, gridLineColor: "rgba(255,255,255,.06)" },
+      yAxis: { title: { text: usePca ? ("PC2 " + pct(ex[1])) : (names[yi] || "Y"), style: { color: "rgba(255,255,255,.8)" } }, labels: axisStyle(), gridLineColor: "rgba(255,255,255,.06)" },
+      zAxis: use3d ? { title: { text: "PC3 " + pct(ex[2]) }, labels: axisStyle() } : undefined,
+      legend: { itemStyle: { color: "rgba(255,255,255,.82)" } },
+      plotOptions: {
+        scatter: {
+          point: {
+            events: {
+              click: function () {
+                if (this.custom && this.custom.excelRow) window.clusterFocusExcelRows([this.custom.excelRow], "map");
+              }
+            }
+          }
+        }
+      },
+      series: series
+    });
+    var note = document.getElementById("wfMapNote");
+    if (note) {
+      note.textContent = use3d
+        ? "Each point is a case on the first three principal components. Diamonds are centroids."
+        : "Hulls outline each cluster. Dashed curves are 95% confidence ellipses. Orange vectors are feature loadings. Click a point to link that worksheet row.";
+    }
+  }
+
+  function renderSilhouette() {
+    var host = document.getElementById("wfSilhouettePlot");
+    var act = active();
+    if (!host || !act) return;
+    var audit = (bundle().analyst && bundle().analyst.caseAudit) || null;
+    if (!audit || !audit.length) {
+      var per = (act.block.quality && act.block.quality.silhouettePerCluster) || [];
+      host.innerHTML = per.length
+        ? "<div class='section-note'>Case-level bars are available up to 1,500 cases. Cluster averages: " +
+          per.map(function (v, i) { return personaName(i) + " " + (v == null ? "—" : Number(v).toFixed(3)); }).join(" · ") + "</div>"
+        : "<div class='section-note'>No silhouette values for this solution.</div>";
+      return;
+    }
+    var groups = {};
+    audit.forEach(function (row) {
+      var key = row.cluster;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(row);
+    });
+    var keys = Object.keys(groups).map(Number).sort(function (a, b) { return a - b; });
+    var width = Math.max(640, host.clientWidth || 720);
+    var rowH = 7;
+    var totalBars = audit.length;
+    var height = 28 + totalBars * rowH + keys.length * 16;
+    var svg = ['<svg width="100%" viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Silhouette plot">'];
+    var y = 16;
+    var maxAbs = 1;
+    keys.forEach(function (key) {
+      svg.push('<text x="8" y="' + y + '" fill="#fdba74" font-size="11" font-weight="700" data-sil-cluster="' + key + '" style="cursor:pointer;">' + personaName(key - 1) + "</text>");
+      y += 14;
+      groups[key].sort(function (a, b2) { return Number(b2.silhouette) - Number(a.silhouette); });
+      groups[key].forEach(function (row) {
+        var s = Number(row.silhouette);
+        if (!isFinite(s)) s = 0;
+        var mag = Math.min(1, Math.abs(s));
+        var w = mag * (width - 150);
+        var x = s >= 0 ? 120 : 120 - w;
+        var color = s < 0 ? "#fb7185" : PALETTE[(key - 1) % PALETTE.length];
+        svg.push('<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + Math.max(1, w).toFixed(1) + '" height="' + (rowH - 1) + '" fill="' + color + '" data-excel-row="' + row.excelRow + '" data-sil-cluster="' + key + '" data-negative="' + (s < 0 ? "1" : "0") + '" style="cursor:pointer;"><title>' + personaName(key - 1) + " · row " + row.excelRow + " · " + s.toFixed(3) + "</title></rect>");
+        y += rowH;
+      });
+      y += 6;
+    });
+    svg.push('<line x1="120" y1="8" x2="120" y2="' + (height - 8) + '" stroke="rgba(255,255,255,.35)" />');
+    svg.push("</svg>");
+    host.innerHTML = svg.join("");
+    host.querySelectorAll("[data-excel-row]").forEach(function (node) {
+      node.addEventListener("click", function () {
+        var row = Number(node.getAttribute("data-excel-row"));
+        var negative = node.getAttribute("data-negative") === "1";
+        if (negative) {
+          var rows = [];
+          host.querySelectorAll('[data-negative="1"]').forEach(function (bar) { rows.push(Number(bar.getAttribute("data-excel-row"))); });
+          window.clusterFocusExcelRows(rows, "borderline");
+        } else {
+          window.clusterFocusExcelRows([row], "case");
+        }
+      });
+    });
+    host.querySelectorAll("text[data-sil-cluster]").forEach(function (node) {
+      node.addEventListener("click", function () {
+        var key = node.getAttribute("data-sil-cluster");
+        var rows = (groups[key] || []).map(function (r) { return r.excelRow; });
+        window.clusterFocusExcelRows(rows, "cluster");
+      });
+    });
+    if (!isFinite(maxAbs)) maxAbs = 1;
+  }
+
+  function showAudit(rows) {
+    auditRows = (rows || []).filter(function (r) { return r > 0; });
+    var bar = document.getElementById("wfAuditBar");
+    var btn = document.getElementById("wfHighlightBtn");
+    if (!bar || !btn) return;
+    bar.hidden = !auditRows.length;
+    btn.textContent = "Highlight in Excel (" + auditRows.length + " row" + (auditRows.length === 1 ? "" : "s") + ")";
+  }
+
+  window.clusterFocusExcelRows = function (rows) {
+    var list = (rows || []).filter(function (r, i, arr) { return r > 0 && arr.indexOf(r) === i; });
+    showAudit(list);
+    try {
+      if (typeof Office !== "undefined" && Office.context && Office.context.ui && Office.context.ui.messageParent) {
+        Office.context.ui.messageParent(JSON.stringify({ action: "clusterHighlightRows", rows: list }));
+      }
+    } catch (e) {}
+  };
+
+  window.clusterFocusFromExcel = function (excelRow) {
+    var row = Number(excelRow);
+    if (!row) return;
+    document.querySelectorAll("[data-excel-row]").forEach(function (node) {
+      node.setAttribute("stroke", Number(node.getAttribute("data-excel-row")) === row ? "#fff" : "none");
+      node.setAttribute("stroke-width", "1");
+    });
+    showAudit([row]);
+  };
+
+  function toWork(value, j, scale) {
+    if (!scale || scale.mode === "raw") return value;
+    if (scale.mode === "minmax") {
+      var span = scale.max[j] - scale.min[j];
+      return span > 1e-12 ? (value - scale.min[j]) / span : 0;
+    }
+    if (scale.mode === "robust") return scale.iqr[j] > 1e-12 ? (value - scale.median[j]) / scale.iqr[j] : 0;
+    return scale.sd[j] > 1e-12 ? (value - scale.mean[j]) / scale.sd[j] : 0;
+  }
+
+  function fromWork(z, j, scale) {
+    if (!scale || scale.mode === "raw") return z;
+    if (scale.mode === "minmax") return z * (scale.max[j] - scale.min[j]) + scale.min[j];
+    if (scale.mode === "robust") return z * scale.iqr[j] + scale.median[j];
+    return z * scale.sd[j] + scale.mean[j];
+  }
+
+  function distance(a, b, inv) {
+    var s = 0;
+    for (var j = 0; j < a.length; j++) {
+      var d = a[j] - b[j];
+      s += d * d;
+    }
+    var euclid = Math.sqrt(s);
+    var maha = null;
+    if (inv && inv.length === a.length) {
+      var diff = a.map(function (v, i) { return v - b[i]; });
+      var t = inv.map(function (row) { return row.reduce(function (acc, v, i) { return acc + v * diff[i]; }, 0); });
+      var q = diff.reduce(function (acc, v, i) { return acc + v * t[i]; }, 0);
+      maha = q > 0 ? Math.sqrt(q) : 0;
+    }
+    return { euclid: euclid, maha: maha };
+  }
+
+  function renderScenario() {
+    var host = document.getElementById("wfScenarioInputs");
+    var a = bundle() && bundle().analyst;
+    if (!host || !a || !a.columnStats) return;
+    if (scenario.length !== a.columnStats.length) {
+      scenario = a.columnStats.map(function (col) { return col.mean; });
+    }
+    if (!host.dataset.built || host.childElementCount !== a.columnStats.length) {
+      host.innerHTML = "";
+      a.columnStats.forEach(function (col, j) {
+        var row = document.createElement("label");
+        row.className = "wf-slider";
+        var lo = col.min, hi = col.max;
+        if (!(hi > lo)) { lo = col.mean - 1; hi = col.mean + 1; }
+        row.innerHTML = "<span>" + col.name + "</span>" +
+          '<input type="range" min="' + lo + '" max="' + hi + '" step="' + ((hi - lo) / 100) + '" value="' + scenario[j] + '" data-j="' + j + '">' +
+          '<b data-val="' + j + '">' + Number(scenario[j]).toFixed(2) + "</b>";
+        host.appendChild(row);
+      });
+      host.dataset.built = "1";
+      host.querySelectorAll("input").forEach(function (input) {
+        input.addEventListener("input", function () {
+          var j = Number(input.getAttribute("data-j"));
+          scenario[j] = Number(input.value);
+          var label = host.querySelector('[data-val="' + j + '"]');
+          if (label) label.textContent = scenario[j].toFixed(2);
+          scoreScenario();
+        });
+      });
+    }
+    scoreScenario();
+  }
+
+  function scoreScenario() {
+    var out = document.getElementById("wfScenarioOut");
+    var table = document.getElementById("wfScenarioTable");
+    var a = bundle() && bundle().analyst;
+    if (!out || !a || !a.centroidsWork || !a.centroidsWork.length) return;
+    var work = scenario.map(function (v, j) { return toWork(v, j, a.scale); });
+    var scored = a.centroidsWork.map(function (center, i) {
+      var d = distance(work, center, a.covarianceInv);
+      return { i: i, euclid: d.euclid, maha: d.maha };
+    }).sort(function (p, q) { return p.euclid - q.euclid; });
+    var temp = scored[0] ? Math.max(scored[0].euclid, 1e-6) : 1;
+    var weights = scored.map(function (row) { return Math.exp(-row.euclid / temp); });
+    var sumW = weights.reduce(function (p, q) { return p + q; }, 0) || 1;
+    var best = scored[0];
+    var alt = scored[1];
+    var shift = "";
+    if (alt) {
+      var bestGap = -1;
+      var bestJ = 0;
+      var altCenter = a.centroidsWork[alt.i];
+      for (var j = 0; j < work.length; j++) {
+        var gap = Math.pow(work[j] - altCenter[j], 2);
+        if (gap > bestGap) { bestGap = gap; bestJ = j; }
+      }
+      var rawAlt = fromWork(altCenter[bestJ], bestJ, a.scale);
+      var stat = a.columnStats[bestJ];
+      var dir = rawAlt > scenario[bestJ] ? "up" : "down";
+      shift = "Closest alternative is " + personaName(alt.i) + ". Moving " + (stat ? stat.name : "a variable") +
+        " " + dir + " from " + scenario[bestJ].toFixed(2) + " toward " + rawAlt.toFixed(2) +
+        " (that segment's centroid) closes the most distance.";
+    }
+    out.innerHTML = "<strong>Assigned to " + personaName(best.i) + "</strong>. " + shift;
+    var html = '<table class="analysis-table"><thead><tr><th>Cluster</th><th>Euclidean</th><th>Mahalanobis</th><th>Weight</th></tr></thead><tbody>';
+    scored.forEach(function (row, idx) {
+      html += "<tr><td>" + personaName(row.i) + "</td><td>" + row.euclid.toFixed(3) + "</td><td>" +
+        (row.maha == null ? "—" : row.maha.toFixed(3)) + "</td><td>" + Math.round((weights[idx] / sumW) * 100) + "%</td></tr>";
+    });
+    if (table) table.innerHTML = html + "</tbody></table>";
+  }
+
+  window.resetWorkflowScenario = function () {
+    var a = bundle() && bundle().analyst;
+    scenario = a && a.columnStats ? a.columnStats.map(function (col) { return col.mean; }) : [];
+    var host = document.getElementById("wfScenarioInputs");
+    if (host) host.dataset.built = "";
+    renderScenario();
+  };
+
+  window.setWorkflowProfileView = function (mode) {
+    profileView = mode === "heat" ? "heat" : "snake";
+    renderProfiles();
+  };
+
+  function wireAuditButtons() {
+    var highlight = document.getElementById("wfHighlightBtn");
+    var exclude = document.getElementById("wfExcludeBtn");
+    var reset = document.getElementById("wfResetAudit");
+    if (highlight && !highlight.dataset.bound) {
+      highlight.dataset.bound = "1";
+      highlight.addEventListener("click", function () { window.clusterFocusExcelRows(auditRows); });
+    }
+    if (exclude && !exclude.dataset.bound) {
+      exclude.dataset.bound = "1";
+      exclude.addEventListener("click", function () {
+        auditRows.forEach(function (row) { if (excludedRows.indexOf(row) < 0) excludedRows.push(row); });
+        sendWorkspace({ excludeExcelRows: excludedRows.slice() });
+      });
+    }
+    if (reset && !reset.dataset.bound) {
+      reset.dataset.bound = "1";
+      reset.addEventListener("click", function () {
+        excludedRows = [];
+        auditRows = [];
+        showAudit([]);
+        sendWorkspace({ excludeExcelRows: [] });
+      });
+    }
+  }
+
+  function mountWriteButton() {
+    var body = document.getElementById("sbOutputToolsBody");
+    if (!body || document.getElementById("sbWriteClustersBtn")) return false;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "sbWriteClustersBtn";
+    btn.className = "sb-bottom-btn";
+    btn.innerHTML = '<i class="fa-solid fa-file-excel"></i><span class="sb-item-label">Write Cluster Assignments &amp; Distances to Excel</span>';
+    btn.addEventListener("click", function () {
+      var names = (active() && active().block.sizes ? active().block.sizes : []).map(function (_, i) { return personaName(i); });
+      try {
+        if (typeof Office !== "undefined" && Office.context && Office.context.ui && Office.context.ui.messageParent) {
+          Office.context.ui.messageParent(JSON.stringify({ action: "clusterWriteAssignments", names: names }));
+        }
+      } catch (e) {}
+    });
+    body.appendChild(btn);
+    return true;
+  }
+
+  window.renderClusterWorkflow = function () {
+    renderFeatureStrip();
+    var key = typeof _currentNavKey === "string" ? _currentNavKey : "";
+    if (key === "wf-selection") renderSelection();
+    if (key === "wf-profiles") renderProfiles();
+    if (key === "wf-map") { renderMap(); renderSilhouette(); }
+    if (key === "wf-assign") renderScenario();
+    wireAuditButtons();
+  };
+
+  function boot() {
+    if (typeof window.populateClusterBundle === "function" && !window.populateClusterBundle._workflow) {
+      var original = window.populateClusterBundle;
+      var wrapped = function (data) {
+        original(data);
+        var host = document.getElementById("wfScenarioInputs");
+        if (host) host.dataset.built = "";
+        scenario = [];
+        renderFeatureStrip();
+        if (typeof _currentNavKey === "string" && _currentNavKey.indexOf("wf-") === 0) window.renderClusterWorkflow();
+      };
+      wrapped._workflow = true;
+      window.populateClusterBundle = wrapped;
+    }
+    renderFeatureStrip();
+    if (mountWriteButton()) return;
+    var obs = new MutationObserver(function () {
+      if (mountWriteButton()) obs.disconnect();
+    });
+    if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

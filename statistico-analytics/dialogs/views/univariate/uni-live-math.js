@@ -156,6 +156,52 @@
     return -n / 2 * Math.log(sigma2) + (lambda - 1) * jac;
   }
 
+  function familyBlock(values, mode) {
+    var neg = 0;
+    var zero = 0;
+    for (var i = 0; i < values.length; i++) {
+      if (!(values[i] > 0)) {
+        if (values[i] < 0) neg++;
+        else zero++;
+      }
+    }
+    if (mode === 'sqrt' && neg) {
+      return 'Square root needs every value to be zero or positive. '
+        + neg + (neg === 1 ? ' value is negative' : ' values are negative')
+        + ', so no offset is added.';
+    }
+    if ((mode === 'log' || mode === 'boxcox') && (neg || zero)) {
+      var bits = [];
+      if (zero) bits.push(zero + (zero === 1 ? ' value is zero' : ' values are zero'));
+      if (neg) bits.push(neg + (neg === 1 ? ' value is negative' : ' values are negative'));
+      var name = mode === 'log' ? 'Natural log' : 'Box–Cox';
+      return name + ' needs every value to be positive. ' + bits.join(' and ') + ', so no offset is added.';
+    }
+    return '';
+  }
+
+  function applyFamily(y, mode, lambda) {
+    if (mode === 'log') return y > 0 ? Math.log(y) : NaN;
+    if (mode === 'sqrt') return y >= 0 ? Math.sqrt(y) : NaN;
+    if (mode === 'boxcox') return boxCox(y, lambda);
+    return y;
+  }
+
+  function estimateBoxCoxLambda(values) {
+    if (familyBlock(values, 'boxcox')) return null;
+    var best = 1;
+    var bestLl = -Infinity;
+    for (var step = -40; step <= 40; step++) {
+      var lambda = step / 20;
+      var ll = profileLogLik(values, lambda, 'boxcox');
+      if (ll > bestLl) {
+        bestLl = ll;
+        best = lambda;
+      }
+    }
+    return { lambda: Math.round(best * 100) / 100, logLik: bestLl };
+  }
+
   function optimalLambda(values) {
     var kind = transformKind(values);
     var best = 1;
@@ -508,6 +554,9 @@
     yeoJohnson: yeoJohnson,
     transformKind: transformKind,
     transformSeries: transformSeries,
+    familyBlock: familyBlock,
+    applyFamily: applyFamily,
+    estimateBoxCoxLambda: estimateBoxCoxLambda,
     optimalLambda: optimalLambda,
     normality: normality,
     normalityHolds: normalityHolds,

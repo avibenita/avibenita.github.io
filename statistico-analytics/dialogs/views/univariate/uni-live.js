@@ -259,7 +259,15 @@
     }, 280);
   }
 
-  function writeTransformed(lambda) {
+  function transformColumnName(column, mode, lambda) {
+    var name = column || 'Value';
+    if (mode === 'log') return name + ' (ln)';
+    if (mode === 'sqrt') return name + ' (square root)';
+    if (mode === 'boxcox') return name + ' (Box-Cox λ=' + Number(lambda).toFixed(2) + ')';
+    return name;
+  }
+
+  function writeTransformed(spec) {
     var meta = state.meta || {};
     var rows = meta.sourceRows || meta.sourceRowsAll || [];
     var col = meta.columnIndex != null ? Number(meta.columnIndex) : 0;
@@ -269,14 +277,29 @@
       raws.push(isFinite(v) ? v : null);
     });
     var finite = raws.filter(function (v) { return v != null; });
-    var kind = M().transformKind(finite);
+    var mode = spec && spec.mode ? spec.mode : '';
+    var lambda = typeof spec === 'number' ? spec : Number(spec && spec.lambda);
+    if (!isFinite(lambda)) lambda = 1;
+    var kind = mode || M().transformKind(finite);
+    if (mode === 'log' || mode === 'sqrt' || mode === 'boxcox') {
+      var block = M().familyBlock(finite, mode);
+      if (block) {
+        toast(block);
+        return false;
+      }
+    }
     var addr = parseAddress(meta.dataSource);
     var cells = [];
     raws.forEach(function (v, i) {
-      var z = v == null ? '' : M().transformSeries([v], lambda, kind)[0];
+      var z = '';
+      if (v != null) {
+        z = mode ? M().applyFamily(v, mode, lambda) : M().transformSeries([v], lambda, kind)[0];
+      }
       cells.push({ row: addr.startRow + 1 + i, value: z == null || !isFinite(z) ? '' : z });
     });
-    var header = (meta.column || 'Value') + (kind === 'boxcox' ? ' (Box-Cox λ=' : ' (Yeo-Johnson λ=') + Number(lambda).toFixed(2) + ')';
+    var header = mode
+      ? transformColumnName(meta.column, mode, lambda)
+      : (meta.column || 'Value') + (kind === 'boxcox' ? ' (Box-Cox λ=' : ' (Yeo-Johnson λ=') + Number(lambda).toFixed(2) + ')';
     var sent = post({
       action: 'writeTransformedColumn',
       header: header,
@@ -572,6 +595,7 @@
     setTrim: setTrim,
     setMetric: setMetric,
     writeTransformed: writeTransformed,
+    transformColumnName: transformColumnName,
     selectExcelRows: selectExcelRows,
     demoFrame: demoFrame,
     state: state

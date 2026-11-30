@@ -29,6 +29,12 @@ var after = M.sampleMoments(fixed);
 assert.ok(Math.abs(after.skewness) < Math.abs(raw.skewness), 'optimal lambda should reduce skewness');
 assert.ok(opt.lambda > -2 && opt.lambda < 2, 'lambda stays on the slider');
 
+assert.ok(M.familyBlock([0, 1, 2], 'boxcox').indexOf('no offset is added') !== -1, 'box-cox states the block instead of shifting zeros');
+assert.strictEqual(M.estimateBoxCoxLambda([0, 1, 2]), null);
+assert.ok(isFinite(M.estimateBoxCoxLambda(skewed).lambda));
+assert.ok(!isFinite(M.applyFamily(0, 'log', 0)));
+assert.ok(Math.abs(M.applyFamily(9, 'sqrt', 0) - 3) < 1e-9);
+
 var id = M.transformSeries([1, 2, 4, 8], 1, 'yeojohnson');
 id.forEach(function (v, i) {
   assert.ok(Math.abs(v - [1, 2, 4, 8][i]) < 1e-9, 'yeo-johnson lambda 1 is identity');

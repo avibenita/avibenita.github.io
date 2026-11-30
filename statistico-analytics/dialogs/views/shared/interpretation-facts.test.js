@@ -419,4 +419,35 @@ describe('module distinctions', () => {
     expect(mixed).toMatch(/30 groups/);
     expect(mixed).toMatch(/not independent sample units/i);
   });
+
+  test('a transformation comparison is reported for that view and for the overall reading', () => {
+    const input = facts.assembleUnivariateInput({
+      stored: { column: 'wait_minutes', descriptive: { n: 144, mean: 20, stdDev: 8, median: 16, min: 2, max: 80, skewness: 1.2, q1: 10, q3: 28 } },
+      collected: {
+        histogram: { binMethod: 'sturges', numBins: 12, showNormalCurve: 'yes' },
+        transformations: { family: 'log', skewFrom: 1.2, skewTo: 0.15, pFrom: 0.0002, pTo: 0.28, n: 144 }
+      }
+    });
+    const view = facts.assessmentPlainText(facts.buildUnivariateViewAssessment(input, 'transformations'));
+    expect(view).toMatch(/log transform is selected/);
+    expect(view).toMatch(/Skewness goes from 1\.20 to 0\.150/);
+    expect(view).toMatch(/p < \.001/);
+    expect(view).toMatch(/p = \.28/);
+    expect(view).toMatch(/share of this sample/);
+    expect(view).not.toMatch(/kernel density/i);
+    const overall = facts.assessmentPlainText(facts.buildUnivariateAssessment(input));
+    expect(overall).toMatch(/log transform is selected/);
+    expect(overall).toMatch(/Sturges/);
+    const histogram = facts.assessmentPlainText(facts.buildUnivariateViewAssessment(input, 'histogram'));
+    expect(histogram).toMatch(/5 to 60/);
+    expect(histogram).toMatch(/Sturges/);
+    const blocked = facts.assessmentPlainText(facts.buildUnivariateViewAssessment(
+      facts.assembleUnivariateInput({
+        stored: { column: 'wait_minutes', descriptive: { n: 10, mean: 1, stdDev: 1, median: 1, skewness: 0 } },
+        collected: { transformations: { family: 'log', blocked: 'Natural log needs every value to be positive. 1 value is zero, so no offset is added.' } }
+      }),
+      'transformations'
+    ));
+    expect(blocked).toMatch(/no offset is added/);
+  });
 });

@@ -22,7 +22,7 @@
     sections: [
       section('does', 'What it does', {
         paragraphs: [
-          'The same column can be read as a histogram, a cumulative curve, a box plot, or a smoothed density. Later screens add a confidence interval or a test of one summary against a value you choose.',
+          'The same column can be read as a histogram, a cumulative curve, a box plot, or a smoothed density. Normality adds formal tests, a probability plot, and a power-transformation comparison. Later screens add a confidence interval or a test of one summary against a value you choose.',
           'Each of those is still about this one measurement. The module does not estimate how other variables change it.'
         ]
       }),
@@ -46,8 +46,9 @@
       }),
       section('works', 'How it works', {
         paragraphs: [
-          'The module orders and summarises the observed numbers, then draws them. A histogram counts values that fall in each interval. The cumulative curve shows the share of the sample at or below each value. A box plot marks the quartiles and the whiskers. Kernel density draws a smooth curve through the same values.',
-          'The formal screens — normality, a confidence interval, and the one-sample test — use the method you select on that screen, classical or bootstrap where those choices exist.'
+          'The module orders and summarises the observed numbers, then draws them. A histogram counts values that fall in each interval. Sturges, Scott, or Freedman–Diaconis chooses the interval count, or you set it from 5 to 60. The cumulative curve shows the share of the sample at or below each value. A box plot marks the quartiles and the whiskers. Kernel density, on its own screen, draws a smooth curve through the same values.',
+          'Transformations keeps the current histogram and normal Q–Q plot fixed, and redraws them for a log, square root, or Box–Cox copy. The comparison reports skewness and a Shapiro–Wilk p-value. Export can write that copy as a new Excel column.',
+          'The formal screens — normality tests, a confidence interval, and the one-sample test — use the method you select on that screen, classical or bootstrap where those choices exist.'
         ],
         detail: {
           title: 'Mathematical background',
@@ -61,9 +62,10 @@
       }),
       section('obtain', 'What you obtain', {
         items: [
-          'Histogram, cumulative curve, percentiles, kernel density, and box plot answer where the values sit and how they are shaped.',
+          'Histogram, cumulative curve, percentiles, kernel density, and box plot answer where the values sit and how they are shaped. On the histogram, Split by can separate that picture by a category.',
           'Outlier flags answer which points a chosen rule marks as unusual. A flag is not a decision to delete the row.',
           'Normality tests and PP/QQ plots answer whether a reference distribution is a fair sketch. The plot is visual. The tests supply p-values.',
+          'Transformations answers whether a log, square root, or Box–Cox copy is closer to a normal shape than the current sample. Each bar shows its share of the sample. The current side stays fixed.',
           'By Group repeats the description inside categories and adds a similarity profile. That profile is not a significance test.',
           'A confidence interval answers what range is plausible for one population summary under the method you selected.',
           'A one-sample test answers how this sample sits relative to a reference you specify.'
@@ -73,7 +75,8 @@
         items: [
           'The rows should be the observations you mean to describe. A trim or a transform changes which numbers are analysed.',
           'Classical intervals and tests rely on their sampling model. A small or strongly skewed sample weakens that reading. Bootstrap changes the calculation, not the way the sample was collected.',
-          'A normal curve drawn on a chart is a reference. It is not a normality test.',
+          'A normal curve drawn on a chart is a reference. It is not a normality test. The histogram does not lay a kernel density over the bars.',
+          'A power transform on Transformations is a comparison until you export a new column. Log, square root, and Box–Cox stop when any value is not positive. No offset is added. A larger Shapiro–Wilk p-value is weaker evidence against normality for that copy. It does not prove normality.',
           'A confidence interval is not a prediction interval for the next observation. A classical 95% interval describes the method across repeated samples. It is not a 95% probability that this particular interval contains the truth.',
           'A small p-value is not the size of a difference. A large p-value does not prove the null.',
           'Grouped pictures are descriptive. They do not replace a test designed to compare groups.'
@@ -94,7 +97,8 @@
           'The screens use standard one-sample procedures. They do not apply survey weights, clustered standard errors, or an adjustment for other variables. Where a screen offers a population size, that entry is a finite-population correction, not a model of dependence.'
         ],
         items: [
-          'Histogram intervals: a manual count from 1 to 15, Sturges (1926), Scott (1979), and Freedman and Diaconis (1981).',
+          'Histogram intervals: Sturges (1926), Scott (1979), and Freedman and Diaconis (1981), or a chosen count from 5 to 60. Bar labels on Transformations are shares of the sample.',
+          'Power transformations: natural log, square root, and the Box–Cox family (Box and Cox, 1964). λ is chosen on a grid from −2 to 2 in steps of 0.05 by the profile log-likelihood. Positive data is required. No shift is added.',
           'Percentiles: SAS, Excel inclusive, Excel exclusive, and nearest rank. The chosen rule can move the reported cut.',
           'Kernel density: Gaussian, Epanechnikov, triangular, and uniform kernels, with a bandwidth multiplier.',
           'Box plot and outliers: Tukey’s 1.5×IQR rule (Tukey, 1977); a z-score rule at |z| > 3; Grubbs’ test for one extreme (Grubbs, 1950); a MAD rule for robust screening.',

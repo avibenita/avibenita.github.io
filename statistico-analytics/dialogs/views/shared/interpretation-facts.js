@@ -379,6 +379,53 @@
     list.push(cleaned);
   }
 
+  function familyLabel(mode) {
+    if (mode === 'log') return 'log';
+    if (mode === 'sqrt') return 'square root';
+    if (mode === 'boxcox') return 'Box–Cox';
+    return 'original';
+  }
+
+  function describeTransformation(spec) {
+    spec = spec || null;
+    if (!spec) return 'No transformation comparison has been read from this screen.';
+    if (spec.blocked) return String(spec.blocked);
+    var family = familyLabel(spec.family);
+    var parts = [];
+    if (family === 'original') {
+      parts.push('Original is selected, so the transformed side repeats the current sample.');
+    } else if (family === 'Box–Cox' && finite(spec.lambda) !== null) {
+      parts.push('Box–Cox is selected with λ = ' + formatEstimate(spec.lambda) + '.');
+    } else {
+      parts.push('The ' + family + ' transform is selected.');
+    }
+    var fromSkew = finite(spec.skewFrom);
+    var toSkew = finite(spec.skewTo);
+    if (fromSkew !== null && toSkew !== null) {
+      parts.push('Skewness goes from ' + formatEstimate(fromSkew) + ' to ' + formatEstimate(toSkew) + '.');
+    }
+    var fromP = formatP(spec.pFrom);
+    var toP = formatP(spec.pTo);
+    if (fromP && toP) {
+      parts.push('Shapiro–Wilk is ' + fromP + ' for the current sample and ' + toP + ' for the transformed sample.');
+    }
+    return parts.join(' ');
+  }
+
+  function describeHistogramSetup(hist) {
+    hist = hist || null;
+    if (!hist) return '';
+    var names = { sturges: 'Sturges', scott: 'Scott', fd: 'Freedman–Diaconis', manual: 'a chosen count' };
+    var name = names[String(hist.binMethod || '')] || '';
+    var bins = finite(hist.numBins);
+    if (!name && bins === null) return '';
+    var text = 'The histogram is using ' + (name || 'the current binning');
+    if (bins !== null) text += ' with ' + Math.round(bins) + ' bins';
+    text += '.';
+    if (hist.normalOverlay === 'yes' || hist.showNormalCurve === 'yes') text += ' The normal curve is on.';
+    return text;
+  }
+
   function buildUnivariateAssessment(input) {
     input = input || {};
     var variable = input.variable || input.varName || 'the variable';
@@ -456,6 +503,11 @@
     }
 
     pushUnique(diagnostics, normality.text);
+    if (input.transformation && (input.transformation.family || input.transformation.blocked)) {
+      pushUnique(diagnostics, describeTransformation(input.transformation));
+    }
+    var histogramSetup = describeHistogramSetup(input.histogram);
+    if (histogramSetup) pushUnique(diagnostics, histogramSetup);
     if (!input.imageInspected) {
       pushUnique(diagnostics, 'No plot image was supplied to this interpretation, so the reading uses the numeric results only.');
     }
@@ -603,6 +655,39 @@
       meaning = finite((input.hypothesis || {}).pValue) !== null
         ? 'The p-value compares the sample with the stated reference under the selected method. It does not by itself describe how far the estimate sits from that reference.'
         : '';
+    } else if (key === 'histogram') {
+      bottom = describeShape(input).text;
+      evidence = [bottom, describeSpread(Object.assign({ variable: input.variable }, input)).text, describeHistogramSetup(input.histogram)].filter(Boolean);
+      meaning = 'Bar height is the count in each interval. Sturges, Scott, or Freedman–Diaconis sets that count from the data, and Bins can set it from 5 to 60. The normal curve uses this sample’s mean and standard deviation. Data Range only changes what this chart draws. Kernel density is a separate screen.';
+      next = ['Open Transformations to compare a log, square root, or Box–Cox copy with this sample.'];
+    } else if (key === 'cdf') {
+      bottom = describeShape(input).text;
+      evidence = [bottom];
+      meaning = 'The curve is the share of this sample at or below each value. A steep rise is a dense region. A theoretical overlay is a visual reference, not a goodness-of-fit test.';
+    } else if (key === 'percentile') {
+      bottom = finite(input.median) !== null
+        ? 'The median of this sample is ' + formatEstimate(input.median) + '.'
+        : full.sections.CONCLUSION;
+      evidence = [bottom];
+      meaning = 'The reported cut is the sample percentile for the interpolation method selected on this screen. It is not a confidence interval.';
+    } else if (key === 'kernel') {
+      bottom = describeShape(input).text;
+      evidence = [bottom];
+      meaning = 'The curve is a smoothed density of this sample. Its height is relative density, not a count. Bandwidth changes the smoothness. This screen is separate from the histogram, and the curve is not a normality test.';
+    } else if (key === 'boxplot') {
+      bottom = (finite(input.q1) !== null && finite(input.median) !== null && finite(input.q3) !== null)
+        ? 'The quartiles are ' + formatEstimate(input.q1) + ', ' + formatEstimate(input.median) + ', and ' + formatEstimate(input.q3) + '.'
+        : describeShape(input).text;
+      evidence = [bottom];
+      if (input.outliers && input.outliers.status === 'completed') {
+        evidence.push(describeOutliers(Object.assign({ n: input.n }, input.outliers)).text);
+      }
+      meaning = 'The box runs from the first quartile to the third. Whiskers use the 1.5×IQR fence. A point beyond a fence is flagged by that rule. A flag is not a decision that the observation is an error.';
+    } else if (key === 'transformations') {
+      bottom = describeTransformation(input.transformation);
+      evidence = [bottom];
+      meaning = 'Current keeps the original histogram and normal Q–Q plot. Transformed updates with the selected family, and each bar is labeled with its share of this sample. A Shapiro–Wilk p at or above .05 is not proof of normality. Log, square root, and Box–Cox are refused when any value is not positive, and no offset is added.';
+      next = ['Export writes a new Excel column for Log, Square root, or Box–Cox. Original does not.'];
     } else if (key === 'qqplot') {
       var reference = input.qqplot && (input.qqplot.referenceDistribution || input.qqplot.distribution);
       bottom = reference
@@ -735,6 +820,8 @@
       groups: groups,
       hypothesis: hypothesis,
       qqplot: collected.qqplot || null,
+      histogram: collected.histogram || null,
+      transformation: sources.transformation || collected.transformations || null,
       imageInspected: false,
       sensitivity: sensitivity
     };

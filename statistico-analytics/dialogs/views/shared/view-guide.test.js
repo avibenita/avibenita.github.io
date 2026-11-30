@@ -114,7 +114,7 @@ const REQUIRED = ['purpose', 'interact', 'read', 'limits'];
 const UNIVARIATE_KEYS = [
   'histogram', 'cdf', 'percentile', 'kernel', 'boxplot', 'boxplot-outliers', 'outliers',
   'by-group-stats', 'by-group-boxplot', 'by-group-normality', 'by-group-similarity',
-  'normality', 'qqplot', 'confidence', 'hypothesis'
+  'normality', 'qqplot', 'transformations', 'confidence', 'hypothesis'
 ];
 
 describe('Univariate view guide', () => {
@@ -155,7 +155,7 @@ describe('Univariate view guide', () => {
     const body = document.getElementById('viewGuideBody');
     expect(guide.isOpen()).toBe(true);
     expect(document.getElementById('viewGuideOverlay').hidden).toBe(false);
-    expect(body.textContent).toMatch(/Binning Method/);
+    expect(body.textContent).toMatch(/Sturges/);
     expect(body.textContent).toMatch(/does not test normality/i);
     expect(document.getElementById('sbViewGuideBtn').getAttribute('aria-expanded')).toBe('true');
 

@@ -11,7 +11,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
   var script = document.currentScript;
   if (!script || !script.src || typeof document.write !== 'function') return;
-  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/interpretation-facts.js?v=20261126fit');
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/interpretation-facts.js?v=20261130tf3');
   if (src === script.src) return;
   document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
 })();
@@ -2790,8 +2790,8 @@ const StatisticoHeader = {
 
   _getUniViewCaption(tabKey) {
     const captions = {
-      histogram: 'Explore frequency, shape, and possible departures from normality.',
-      transformations: 'Compare the original distribution with a log, square root, or Box–Cox transform.',
+      histogram: 'Counts by interval, with Sturges, Scott, or Freedman–Diaconis, or a bin count from 5 to 60. Explore transformations compares a power copy.',
+      transformations: 'Current stays fixed. Transformed shows the log, square root, or Box–Cox histogram, its normal Q–Q plot, and the skewness and Shapiro–Wilk comparison.',
       cdf: 'See how probability accumulates across the value range.',
       percentile: 'Look up cut points and rank-based values.',
       'box-chart': 'Compare the mean and median while trimming or winsorizing the tails.',
@@ -9732,9 +9732,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-module-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261122views')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261130tf3')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261122views');
+    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261130tf3');
     const release = () => {
       const waiters = this._moduleGuideWaiters || [];
       this._moduleGuideWaiters = null;
@@ -9761,9 +9761,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-view-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261127ix1')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261130tf3')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261127ix1');
+    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261130tf3');
     const release = () => {
       const waiters = this._viewGuideWaiters || [];
       this._viewGuideWaiters = null;
@@ -11491,6 +11491,10 @@ ${this._overallAiReplyFormat()}`;
       Object.assign(d, this._readQqPlotState(document));
     }
 
+    if (view === 'transformations' && window.currentTransformationState) {
+      Object.assign(d, window.currentTransformationState);
+    }
+
     if (view === 'boxplot') {
       d.footerNote = txt('boxplot-footer');
     }
@@ -11591,12 +11595,13 @@ ${this._overallAiReplyFormat()}`;
       { id: 'outliers',   url: 'univariate/outliers-standalone.html'       },
       { id: 'normality',  url: 'univariate/normality-standalone.html'      },
       { id: 'qqplot',     url: 'univariate/qqplot-standalone.html'         },
+      { id: 'transformations', url: 'univariate/transformations.html'      },
       { id: 'confidence', url: 'univariate/confidence-standalone.html'     }
     ];
     const labels = {
       histogram:'Histogram', boxplot:'Box Plot & Outliers', cdf:'CDF', percentile:'Percentiles',
       kernel:'Kernel', outliers:'Outliers', normality:'Tests',
-      qqplot:'PP/QQ', confidence:'Confidence Intervals', hypothesis:'One-Sample Test'
+      qqplot:'PP/QQ', transformations:'Transformations', confidence:'Confidence Intervals', hypothesis:'One-Sample Test'
     };
 
     const total = views.length;
@@ -11781,6 +11786,10 @@ ${this._overallAiReplyFormat()}`;
       Object.assign(d, this._readQqPlotState(doc));
     }
 
+    if (viewId === 'transformations' && win.currentTransformationState) {
+      Object.assign(d, win.currentTransformationState);
+    }
+
     if (viewId === 'boxplot') {
       d.footerNote = txt('boxplot-footer');
     }
@@ -11917,6 +11926,10 @@ ${this._overallAiReplyFormat()}`;
     const qqState = this._readQqPlotState(document);
     if (document.querySelector('input[name="plotType"], input[name="referenceDistribution"], #distributionSelect')) {
       out.qqplot = qqState;
+    }
+
+    if (window.currentTransformationState) {
+      out.transformations = window.currentTransformationState;
     }
 
     return out;
@@ -12439,6 +12452,15 @@ ${this._overallAiReplyFormat()}`;
       if (ci.pointEstimate || ci.estimate) lines.push(`  Estimate=${ci.pointEstimate || f(ci.estimate)}, Margin=${ci.marginError || '?'}`);
     }
 
+    if (allData.transformations) {
+      const t = allData.transformations;
+      lines.push('[ Transformations ]');
+      lines.push(`  Family: ${t.family || 'original'}${t.lambda != null ? ', λ=' + t.lambda : ''}`);
+      if (t.blocked) lines.push(`  Blocked: ${t.blocked}`);
+      else lines.push(`  Skewness ${t.skewFrom} → ${t.skewTo}; Shapiro–Wilk p ${t.pFrom} → ${t.pTo}`);
+      lines.push('  Current charts stay fixed. Transformed charts and the comparison update. Bar labels are percents of the sample. Do not describe a kernel density on these histograms. A larger Shapiro–Wilk p is not proof of normality. Export does not replace the analyzed column.');
+    }
+
     if (allData.qqplot) {
       const q = allData.qqplot;
       lines.push('[ QQ/PP Plot ]');
@@ -12458,7 +12480,8 @@ ${this._overallAiReplyFormat()}`;
    */
   _viewControlsDoc() {
     return {
-      histogram: `Controls available: (1) Binning Method dropdown (Manual / Sturges / Scott / Freedman-Diaconis) — changes how bars are grouped; (2) Bin Count slider (1–50, only active in Manual mode) — drag to increase/decrease bar count; (3) Show Normal Curve checkbox — toggles a theoretical normal overlay on the histogram; (4) Left/Right Truncation sliders — trim extreme observations by percentile to focus on the core distribution.`,
+      histogram: `Controls available: (1) Sturges, Scott, and Freedman–Diaconis pills — each chooses the bar count from the data; (2) Bins slider, 5–60 — sets the bar count directly; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison; (6) Split by, in the header — separates the chart by a category. None keeps one sample. The split is descriptive.`,
+      transformations: `Current shows the original histogram and its normal Q–Q plot, and those charts stay fixed. Transformed, under its own heading, shows skewness and Shapiro–Wilk p for the current sample and then the transformed sample, followed by the transformed histogram and normal Q–Q plot. Family buttons: Original, Log, Square root, Box–Cox. Box–Cox puts λ, the value, Estimate λ, and Reset on that same row. Estimate λ searches −2 to 2 in steps of 0.05 by the Box–Cox profile log-likelihood. Bars are labeled with the percent of the sample. Q–Q hover values are shown to two decimals. Log, square root, and Box–Cox require every value to be positive and add no offset. Export as new Excel column writes the transformed values and does not replace the analyzed column. Original disables export.`,
 
       boxplot: `Two tabbed views under Box plot: (1) Box plot — stacked charts showing the full data range and the IQR-fence view together; (2) Outliers — the full outlier detection module (IQR, Z-Score, Grubbs, MAD) with scatter visualization and detail table. Switch tabs in the header bar.`,
       'boxplot-outliers': `Outliers tab of Box plot. Detection method buttons: IQR (1.5×IQR), Z-Score (|z| > 3), Grubbs, and MAD. By Index / By Value reorder the chart. Show Details opens the flagged-point list. A flag is a rule, not a decision to delete the row.`,
@@ -12897,7 +12920,7 @@ ${this._overallAiReplyFormat()}`;
     // ── Per-view: Insight Guide (elaborate view explanation + controls guidance) ──
     const viewName = { histogram:'Histogram', boxplot:'Box Plot & Outliers', 'boxplot-outliers':'Outliers', cdf:'Cumulative Distribution Function',
       percentile:'Percentiles', kernel:'Kernel', outliers:'Outliers',
-      normality:'Tests', qqplot:'PP/QQ', confidence:'Confidence Intervals',
+      normality:'Tests', qqplot:'PP/QQ', transformations:'Transformations', confidence:'Confidence Intervals',
       hypothesis:'One-Sample Test' }[view] || view;
 
     const controlsDoc = this._viewControlsDoc();
@@ -13350,7 +13373,7 @@ Do not recommend switching to a setting that is already selected.`;
     const viewLabels = {
       histogram:'Histogram', boxplot:'Box Plot & Outliers', cdf:'CDF', percentile:'Percentiles',
       kernel:'Kernel', outliers:'Outliers', normality:'Tests',
-      qqplot:'PP/QQ', confidence:'Confidence Intervals', hypothesis:'One-Sample Test',
+      qqplot:'PP/QQ', transformations:'Transformations', confidence:'Confidence Intervals', hypothesis:'One-Sample Test',
       'by-group-stats':'Grouped Statistics', 'by-group-boxplot':'Grouped Box Plots',
       'by-group-normality':'Group Normality Analysis', 'by-group-similarity':'Similarity Profile™', 'by-group':'By-Group Analysis',
       ...this._correlationViewLabels(),

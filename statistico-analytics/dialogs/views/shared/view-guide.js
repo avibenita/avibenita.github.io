@@ -23,19 +23,23 @@
       'Histogram',
       'Shows how often values fall into intervals, so you can see where the sample sits, how wide it is, and whether the shape is simple or lumpy.',
       [
-        'Binning Method sets how the bars are cut. Manual follows the Bins slider (1–15). Sturges, Scott, and Freedman–Diaconis choose the number from the data.',
-        'Normal, Mean, and Median add reference marks. Those checkboxes sit on the chart controls.',
-        'Data Range limits which observations are drawn. The n= figure is how many remain. Reset restores the full range.'
+        'Sturges, Scott, and Freedman–Diaconis choose how many bars to draw. Dragging Bins sets a count from 5 to 60.',
+        'Normal, Mean, and Median add reference marks. Normal uses this sample’s mean and standard deviation.',
+        'Data Range limits which observations are drawn. The n= figure is how many remain. Reset restores the full range.',
+        'Explore transformations opens Normality · Transformations, with the current sample beside a log, square root, or Box–Cox copy.',
+        'Split by, in the header, draws a separate picture for each level of a category. None keeps one sample.'
       ],
       [
         'Bar height is the count in that interval. A tall middle and thinning tails is a common single peak. Two separated piles suggest more than one cluster.',
         'The summary cards report the sample: centre, spread, skewness, and kurtosis. Skewness describes asymmetry. Kurtosis describes tail weight.',
-        'The normal curve, when it is on, is drawn from this sample’s mean and standard deviation.'
+        'The normal curve, when it is on, is a reference drawn from this sample. A mode marker shows a peak. It is not a curve drawn over the bars.'
       ],
       [
-        'A different binning method can make the same data look smoother or choppier. The bars are a display, not a test.',
-        'The normal curve is a reference. It does not test normality.',
-        'Narrowing Data Range hides values on this chart. It does not drop them from the analysis.'
+        'A different binning rule can make the same data look smoother or choppier. The bars are a display, not a test.',
+        'The normal curve is a reference. It does not test normality. Tests holds the formal battery, and Transformations holds the side-by-side power comparison.',
+        'Narrowing Data Range hides values on this chart. It does not drop them from the analysis.',
+        'This histogram does not draw a kernel density over the bars. Kernel is the screen for that curve.',
+        'Split by is descriptive. It does not test whether the categories differ. By Group is the comparison screen.'
       ]
     ),
 
@@ -252,7 +256,8 @@
       'Runs six formal tests of whether this sample is consistent with a normal distribution, and summarises them with NSI.',
       [
         'The significance slider sets α for every test at once, from 0.01 to 0.15. Pass and fail counts update with it. The slider is on the summary strip.',
-        'The i beside NSI defines that index. Each test card shows its statistic, p-value, and critical value.'
+        'The i beside NSI defines that index. Each test card shows its statistic, p-value, and critical value.',
+        'Transformations, on this same view bar, compares the current sample with a log, square root, or Box–Cox copy. It does not change the six tests on this screen.'
       ],
       [
         'Fail means the p-value is below the current α. The six tests are Shapiro–Wilk, Anderson–Darling, Kolmogorov–Smirnov, Cramér–von Mises, D’Agostino–Pearson, and Jarque–Bera. They emphasise different departures, so they can disagree.',
@@ -263,6 +268,29 @@
         'Failure is evidence against normality. It does not say how much that departure would matter for a later method.',
         'A large sample can fail on a trivial wiggle. A small sample can pass while still looking irregular.',
         'Agreement among the tests is not, by itself, permission for every later procedure. Check the assumption that procedure actually uses.'
+      ]
+    ),
+
+    transformations: guide(
+      'Transformations',
+      'Compares the current sample with a log, square root, or Box–Cox version, so you can see whether a power transform brings the shape closer to a normal reference.',
+      [
+        'Original, Log, Square root, and Box–Cox choose the family. Original leaves the transformed side equal to the current sample.',
+        'With Box–Cox selected, λ, the value, Estimate λ, and Reset sit on that same row. Estimate λ searches from −2 to 2, in steps of 0.05, for the power with the highest Box–Cox profile log-likelihood. Reset returns λ to 1.',
+        'Current shows the original histogram and its normal Q–Q plot. Under the Transformed heading, the skewness and Shapiro–Wilk comparison sits above the transformed histogram and its normal Q–Q plot.',
+        'Export as new Excel column writes the transformed values. The preview names that column. Original has nothing new to write.'
+      ],
+      [
+        'Each histogram bar is labeled with its share of the sample. The vertical axis stays a count.',
+        'The comparison reads the current sample, then the transformed sample. Skewness nearer zero is a more symmetric sample. A Shapiro–Wilk p at or above 0.05 is labeled “No strong departure detected.” A smaller p is labeled “A departure from normality is still detectable.”',
+        'A Q–Q point is a theoretical normal quantile against the standardized sample value. The hover shows both to two decimal places. Points that follow the line are closer to a normal shape.',
+        'The Current charts stay fixed while the family or λ changes. Only the Transformed charts and the comparison move.'
+      ],
+      [
+        'Log, square root, and Box–Cox need every value to be positive. A zero or a negative value stops that family. No constant is added to force the transform through.',
+        'The Shapiro–Wilk line is one diagnostic for this sample. It does not replace the six tests, and a large p does not prove the population is normal.',
+        'Export writes a new worksheet column when this view runs inside Excel. It does not replace the column under analysis.',
+        'The Q–Q plots here use a normal reference. PP / QQ is the screen that can switch the reference distribution.'
       ]
     ),
 
@@ -281,7 +309,8 @@
       [
         'This is a visual check. It is not a p-value. Use Tests for the formal battery.',
         'A straight line in a small sample is only weak support for the reference.',
-        'The reference is the distribution you selected. The plot does not choose it for you.'
+        'The reference is the distribution you selected. The plot does not choose it for you.',
+        'Transformations keeps a normal Q–Q plot beside the histogram for the current sample and for the transformed sample. This screen is the one that can change the reference distribution.'
       ]
     ),
 

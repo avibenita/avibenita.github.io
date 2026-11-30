@@ -291,24 +291,10 @@
 
   function distributionExtras(values, min, max, numBins, binWidth) {
     var math = M();
-    var bandEl = document.getElementById('kdeBandwidth');
-    var multiplier = bandEl ? parseFloat(bandEl.value) : 1;
-    if (!isFinite(multiplier)) multiplier = 1;
-    var grid = math.kde(values, multiplier, 72);
+    var grid = math.kde(values, 1, 72);
     var span = (max - min) || 1;
     var toCat = function (x) { return ((x - min) / span) * (numBins - 1); };
     var scale = values.length * binWidth;
-    var kdeSeries = {
-      name: 'KDE',
-      type: 'areaspline',
-      data: grid.xs.map(function (x, i) { return [toCat(x), grid.ys[i] * scale]; }),
-      color: 'rgba(255,165,120,0.95)',
-      fillColor: 'rgba(255,165,120,0.16)',
-      lineWidth: 2.4,
-      marker: { enabled: false },
-      zIndex: 4,
-      enableMouseTracking: false
-    };
     var peaks = math.findPeaks(grid).filter(function (peak) { return peak.x >= min && peak.x <= max; });
     var peakSeries = {
       name: 'Modes',
@@ -350,7 +336,7 @@
         color: 'rgba(255,165,120,0.14)'
       });
     }
-    return { series: [kdeSeries, peakSeries], bands: bands, peaks: peaks };
+    return { series: [peakSeries], bands: bands, peaks: peaks };
   }
 
   function selectInterval(lo, hi) {

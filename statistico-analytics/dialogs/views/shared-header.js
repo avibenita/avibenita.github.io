@@ -8169,6 +8169,7 @@ const StatisticoHeader = {
         if (!child || child.nodeType !== 1 || child.offsetHeight < 40) return false;
         const pos = getComputedStyle(child).position;
         if (pos === 'fixed' || pos === 'absolute') return false;
+        if (child.querySelector('details.log-support')) return false;
         return child.matches('.results-grid, .visual-output, .chart-wrap, .chart-panel, .boxplot-panel, #main-content, .results-section')
           || !!child.querySelector('.highcharts-container, canvas, .chart-container, .chart-wrap');
       });
@@ -8184,6 +8185,19 @@ const StatisticoHeader = {
 
     const shell = document.querySelector('.right-col .statistico-shell');
     if (shell) shell.style.setProperty('margin-bottom', '0', 'important');
+
+    /* Disclosures under a chart have to stay reachable. A fixed height on
+       their section clips the summary at the bottom of the pane. */
+    const disclosureHost = [...pane.children].find((child) => child.nodeType === 1
+      && child.querySelector('details.log-support')
+      && getComputedStyle(child).display !== 'none');
+    if (disclosureHost) {
+      ['height', 'max-height', 'overflow', 'flex', 'min-height'].forEach((prop) => disclosureHost.style.removeProperty(prop));
+      pane.classList.add('results-fit-scroll');
+      pane.style.setProperty('overflow-x', 'hidden', 'important');
+      pane.style.setProperty('overflow-y', 'auto', 'important');
+      return;
+    }
 
     if (charts.length && this._fitChartIntoPane(pane, charts[0])) {
       pane.classList.remove('results-fit-scroll');

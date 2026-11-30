@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta" />
   <link rel="stylesheet" href="../shared-logistic-power.css?v=20261129power2" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261129power1"></script>
+  <script src="../shared-header.js?v=20261130roc1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <script src="../shared-logistic-power.js?v=20261129power1"></script>
   <script src="../shared-logistic-explore.js?v=20261129explore2"></script>
@@ -1738,7 +1738,10 @@
       align-items: start;
     }
     .roc-layout .panel { min-width: 0; }
-    #rocChart, #calChart { min-height: 280px; }
+    .roc-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .roc-main .log-support { margin-top: 0; }
+    #rocChart { min-height: 220px; }
+    #calChart { min-height: 280px; }
     .log-ix-banner {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
       margin: 0 0 12px; padding: 8px 12px;
@@ -2269,9 +2272,35 @@
                 </div>
                 <div class="roc-explore" id="rocExplore">
                 <div class="roc-layout">
+                  <div class="roc-main">
                   <div class="panel">
                     <div class="panel-h">ROC curve</div>
-                    <div class="panel-b"><div id="rocChart" style="height:300px;"></div></div>
+                    <div class="panel-b"><div id="rocChart" style="height:240px;"></div></div>
+                  </div>
+                  <details class="log-support">
+                    <summary>Threshold trade-offs</summary>
+                    <div class="log-table-scroll">
+                      <table class="thr-effects-table"><thead><tr><th>Threshold</th><th>Sens</th><th>Spec</th></tr></thead><tbody id="thrEffectsBody"></tbody></table>
+                    </div>
+                  </details>
+                  <details class="log-support" id="logDecisionCosts">
+                    <summary>Decision costs</summary>
+                    <p class="log-cost-note">Illustrative costs on the fitted sample. Changing a cost does not change probabilities, AUC, or the ROC curve. These ratios are not a recommended policy.</p>
+                    <div class="log-cost-fields">
+                      <label>Cost of a false positive<input id="logCostFp" type="number" min="0" step="1" value="1"></label>
+                      <label>Cost of a false negative<input id="logCostFn" type="number" min="0" step="1" value="1"></label>
+                      <label>False positive, 0–20<input id="logCostFpSlider" type="range" min="0" max="20" step="1" value="1"></label>
+                      <label>False negative, 0–20<input id="logCostFnSlider" type="range" min="0" max="20" step="1" value="1"></label>
+                    </div>
+                    <div class="cm-inspector-actions">
+                      <button type="button" class="opt-thr-btn" data-cost-preset="1,1">Equal costs</button>
+                      <button type="button" class="opt-thr-btn" data-cost-preset="1,5">Missed cases cost more</button>
+                      <button type="button" class="opt-thr-btn" data-cost-preset="5,1">False alarms cost more</button>
+                    </div>
+                    <p class="log-cost-note" id="logCostError" hidden></p>
+                    <p class="log-sentence" id="logCostSummary">On fitted sample.</p>
+                    <canvas id="logCostChart" width="640" height="160" aria-label="Sample cost across thresholds"></canvas>
+                  </details>
                   </div>
                   <div class="panel">
                     <div class="panel-h">Classification at the current threshold</div>
@@ -2305,30 +2334,6 @@
                   <div id="cmCaseDetail"></div>
                 </aside>
                 </div>
-                <details class="log-support">
-                  <summary>Threshold trade-offs</summary>
-                  <div class="log-table-scroll">
-                    <table class="thr-effects-table"><thead><tr><th>Threshold</th><th>Sens</th><th>Spec</th></tr></thead><tbody id="thrEffectsBody"></tbody></table>
-                  </div>
-                </details>
-                <details class="log-support" id="logDecisionCosts">
-                  <summary>Decision costs</summary>
-                  <p class="log-cost-note">Illustrative costs on the fitted sample. Changing a cost does not change probabilities, AUC, or the ROC curve. These ratios are not a recommended policy.</p>
-                  <div class="log-cost-fields">
-                    <label>Cost of a false positive<input id="logCostFp" type="number" min="0" step="1" value="1"></label>
-                    <label>Cost of a false negative<input id="logCostFn" type="number" min="0" step="1" value="1"></label>
-                    <label>False positive, 0–20<input id="logCostFpSlider" type="range" min="0" max="20" step="1" value="1"></label>
-                    <label>False negative, 0–20<input id="logCostFnSlider" type="range" min="0" max="20" step="1" value="1"></label>
-                  </div>
-                  <div class="cm-inspector-actions">
-                    <button type="button" class="opt-thr-btn" data-cost-preset="1,1">Equal costs</button>
-                    <button type="button" class="opt-thr-btn" data-cost-preset="1,5">Missed cases cost more</button>
-                    <button type="button" class="opt-thr-btn" data-cost-preset="5,1">False alarms cost more</button>
-                  </div>
-                  <p class="log-cost-note" id="logCostError" hidden></p>
-                  <p class="log-sentence" id="logCostSummary">On fitted sample.</p>
-                  <canvas id="logCostChart" width="640" height="160" aria-label="Sample cost across thresholds"></canvas>
-                </details>
               </section>
               <section class="subview" data-parent="predictive-performance" data-sub="calibration">
                 <div class="panel">

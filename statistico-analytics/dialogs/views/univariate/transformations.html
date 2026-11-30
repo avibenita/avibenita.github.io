@@ -24,9 +24,18 @@
     .sb-layout { display: flex; flex: 1; min-height: 0; }
     #results-container { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; min-height: 0; flex: 1; overflow: hidden; }
     .uni-transform-page .uni-live-bar,
-    .uni-transform-page .uni-boxcox-bar,
     .uni-transform-page .uni-export-row { flex: none; margin: 0; }
-    .uni-transform-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    .uni-transform-page #familyBar { flex-wrap: nowrap; }
+    .uni-transform-page #familyBar .uni-boxcox-bar {
+      display: flex;
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+      flex-wrap: nowrap;
+      align-items: center;
+    }
+    .uni-transform-page #familyBar .uni-boxcox-bar[hidden] { display: none; }
+    .uni-transform-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; }
     .uni-section {
       flex: 1;
       min-height: 0;
@@ -84,14 +93,14 @@
           <button type="button" data-mode="sqrt">Square root</button>
           <button type="button" data-mode="boxcox">Box–Cox</button>
         </div>
-      </div>
-      <div class="uni-boxcox-bar" id="boxcoxControls" hidden>
-        <label class="uni-live-slider">λ
-          <input id="lambdaSlider" type="range" min="-2" max="2" step="0.05" value="1" aria-label="Box–Cox lambda">
-          <input id="lambdaInput" class="uni-lambda-input" type="number" min="-2" max="2" step="0.05" value="1.00" aria-label="Box–Cox lambda value">
-        </label>
-        <button type="button" id="estimateLambda" title="Chooses λ from −2 to 2, in steps of 0.05, by maximizing the Box–Cox profile log-likelihood. That λ is the power in this family that brings the sample closest to a normal distribution.">Estimate λ</button>
-        <button type="button" id="resetLambda">Reset</button>
+        <div class="uni-boxcox-bar" id="boxcoxControls" hidden>
+          <label class="uni-live-slider">λ
+            <input id="lambdaSlider" type="range" min="-2" max="2" step="0.05" value="1" aria-label="Box–Cox lambda">
+            <input id="lambdaInput" class="uni-lambda-input" type="number" min="-2" max="2" step="0.05" value="1.00" aria-label="Box–Cox lambda value">
+          </label>
+          <button type="button" id="estimateLambda" title="Chooses λ from −2 to 2, in steps of 0.05, by maximizing the Box–Cox profile log-likelihood. That λ is the power in this family that brings the sample closest to a normal distribution.">Estimate λ</button>
+          <button type="button" id="resetLambda">Reset</button>
+        </div>
       </div>
       <div class="uni-transform-stage">
         <section class="uni-section uni-section-current">
@@ -328,9 +337,15 @@
           gridLineColor: 'rgba(148,163,184,0.16)',
           labels: { style: { color: ink(), fontSize: '12px' } }
         },
+        tooltip: {
+          headerFormat: '',
+          pointFormatter: function () {
+            return 'Theoretical <b>' + Highcharts.numberFormat(this.x, 2) + '</b><br>Sample <b>' + Highcharts.numberFormat(this.y, 2) + '</b>';
+          }
+        },
         series: [
-          { type: 'line', data: [[lo, lo], [hi, hi]], color: color, lineWidth: 1.4, enableMouseTracking: false, marker: { enabled: false }, opacity: 0.7 },
-          { type: 'scatter', data: points, color: color, marker: { radius: 2.6, symbol: 'circle' } }
+          { type: 'line', name: 'Reference', data: [[lo, lo], [hi, hi]], color: color, lineWidth: 1.4, enableMouseTracking: false, marker: { enabled: false }, opacity: 0.7 },
+          { type: 'scatter', name: 'Sample', data: points, color: color, marker: { radius: 2.6, symbol: 'circle' } }
         ]
       });
     }

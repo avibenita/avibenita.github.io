@@ -1861,7 +1861,7 @@ const StatisticoHeader = {
   getNavigationItems() {
     const univariateViews = [
       { id: 'group-core', label: 'Core Descriptive', file: null, isGroup: true },
-      { id: 'histogram', label: 'Histogram', file: 'univariate/histogram-standalone-v2.html' },
+      { id: 'histogram', label: 'Histogram', file: 'univariate/univariate-workspace.html' },
       { id: 'cdf', label: 'CDF', file: 'univariate/cumulative-distribution.html' },
       { id: 'percentile', label: 'Percentiles', file: 'univariate/percentile-standalone.html' },
       { id: 'boxplot', label: 'Outliers impact', file: 'univariate/boxplot-standalone.html' },
@@ -2162,7 +2162,7 @@ const StatisticoHeader = {
                 label: 'Distribution',
                 description: 'Histogram, CDF, percentiles, and the box plot.',
                 facets: [
-                  { view: 'histogram',  file: 'univariate/histogram-standalone-v2.html', label: 'Histogram' },
+                  { view: 'histogram',  file: 'univariate/univariate-workspace.html', label: 'Histogram' },
                   { view: 'cdf',        file: 'univariate/cumulative-distribution.html', label: 'CDF' },
                   { view: 'percentile', file: 'univariate/percentile-standalone.html',   label: 'Percentiles' },
                   { view: 'box-chart', file: 'univariate/boxplot-standalone.html?classic=1', label: 'Summary & location' }
@@ -2736,10 +2736,10 @@ const StatisticoHeader = {
         label: 'Core descriptive',
         icon: 'fa-chart-area',
         views: ['histogram', 'cdf', 'percentile', 'box-chart', 'boxplot', 'kernel', 'outlier-impact'],
-        defaultFile: 'univariate/histogram-standalone-v2.html',
+        defaultFile: 'univariate/univariate-workspace.html',
         resultTabLimit: 4,
         tabs: [
-          { view: 'histogram', tabKey: 'histogram', label: 'Histogram', icon: 'fa-chart-column', file: 'univariate/histogram-standalone-v2.html' },
+          { view: 'histogram', tabKey: 'histogram', label: 'Histogram', icon: 'fa-chart-column', file: 'univariate/univariate-workspace.html' },
           { view: 'cdf', tabKey: 'cdf', label: 'Cumulative', icon: 'fa-chart-line', file: 'univariate/cumulative-distribution.html' },
           { view: 'percentile', tabKey: 'percentile', label: 'Percentiles', icon: 'fa-percent', file: 'univariate/percentile-standalone.html' },
           { view: 'box-chart', tabKey: 'box-chart', label: 'Summary & location', icon: 'fa-chart-simple', file: 'univariate/boxplot-standalone.html?classic=1' },
@@ -2932,7 +2932,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261201dens1',
+  _TAB_ASSET_VER: '20261201dens2',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -11680,7 +11680,7 @@ ${this._overallAiReplyFormat()}`;
    */
   async _collectAllViewsViaIframes(onProgress) {
     const views = [
-      { id: 'histogram',  url: 'univariate/histogram-standalone-v2.html'     },
+      { id: 'histogram',  url: 'univariate/univariate-workspace.html'     },
       { id: 'boxplot',    url: 'univariate/boxplot-standalone.html'        },
       { id: 'cdf',        url: 'univariate/cumulative-distribution.html'   },
       { id: 'percentile', url: 'univariate/percentile-standalone.html'     },

@@ -112,7 +112,7 @@
   }
 
   function resolveUnivariateStartViewPath() {
-    var startPath = 'univariate/histogram-standalone-v2.html';
+    var startPath = 'univariate/univariate-workspace.html';
     try {
       var specRaw = global.sessionStorage.getItem('univariateModelSpec');
       if (specRaw) {

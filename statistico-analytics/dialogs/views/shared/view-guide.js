@@ -97,21 +97,22 @@
     ),
 
     boxplot: guide(
-      'Box plot',
-      'Summarises the middle half of the data, the whiskers, and points that sit outside the usual fences. A second chart shows the same summary with those points set aside.',
+      'Summary & location',
+      'Compares the mean and standard deviation with the median and quartiles, so shape, clusters, and extreme values show how the center and the spread move.',
       [
-        'Stay on Box plot for this summary. Outliers, in the view bar, opens the detection methods. The tab names are on the bar.',
-        'Hover a chart for the five-number values and the count used in that chart.'
+        'Move the Trim / winsorize slider, then choose Winsorize or Trim. The center and the spread update on both charts.',
+        'Choose Parametric (Mean / SD) or Robust (Median / IQR / MAD). The readout follows that choice.',
+        'Hover either chart for the five-number summary, the mean and SD, and the count n.'
       ],
       [
-        'The box runs from the first quartile to the third. The line inside is the median. Whiskers extend toward the most extreme values still inside the 1.5×IQR fences.',
-        'Points beyond the fences are flagged by that rule. A long box, or a median that is not centred, shows spread and skew.',
-        'The second chart repeats the box after the flagged points are set aside, so you can see how far they stretch the picture.'
+        'The box plot is the larger chart. The box is the middle 50%, from Q1 to Q3, and the line inside is the median. Whiskers reach the furthest points still within 1.5 × IQR. Points beyond the whiskers are flagged.',
+        'The density chart shows the shape and the individual points. Vertical lines mark the mean and the median. The thick bar is the middle half, from Q1 to Q3. Two clusters can sit on either side of the center.',
+        'When the mean and the median pull apart, or the density has more than one peak, read the median and the IQR.'
       ],
       [
-        'The fence is a convention. A flagged point is not automatically an error.',
-        'Setting points aside on the second chart does not delete them from the data.',
-        'One box plot does not compare groups. Use By Group for that.'
+        'One center line is a weak summary when the density shows two separate clusters.',
+        'A point past the whiskers is flagged by the 1.5 × IQR rule. It stays in the data.',
+        'This view is one variable. Use By Group to compare categories.'
       ]
     ),
 

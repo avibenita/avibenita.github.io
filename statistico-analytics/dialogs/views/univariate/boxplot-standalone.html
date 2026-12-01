@@ -24,7 +24,7 @@
   <!-- Shared Components -->
   <link rel="stylesheet" href="../shared-header.css?v=20261130live1ss">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261130tf3"></script>
+  <script src="../shared-header.js?v=20261201sum1"></script>
   <link rel="stylesheet" href="uni-live.css?v=20261130live1">
   <script src="uni-live-math.js?v=20261130live1"></script>
   <script src="uni-live.js?v=20261130live3"></script>
@@ -176,6 +176,8 @@
     }
 
     html.classic-box #boxplotPanel-main { display: flex; }
+    html.classic-box #boxplotPanel-main > .chart-panel.uni-box-primary { flex: 1.6 1 0; }
+    html.classic-box #boxplotPanel-main > .chart-panel.uni-box-secondary { flex: 1 1 0; }
     html.classic-box #boxplotPanel-outliers { display: none !important; }
 
     #boxplotPanel-main {
@@ -284,7 +286,7 @@
     <!-- Results Container -->
     <div class="results-container show" id="results-container">
       
-      <!-- Tab 1: both box plots stacked -->
+      <!-- Summary & location: box plot, then density -->
       <div id="boxplotPanel-main" class="boxplot-panel">
         <div class="uni-location-bar" id="uniLocationBar">
           <label class="uni-live-slider">Trim / winsorize
@@ -302,11 +304,11 @@
           <span class="uni-live-pill" id="uniLocationReadout">Mean — · SD —</span>
         </div>
         <div class="uni-group-pill" id="uniGroupPill"></div>
-        <div class="chart-panel">
+        <div class="chart-panel uni-box-primary">
           <div class="chart-container" id="withOutliers"></div>
         </div>
-        <div class="chart-panel">
-          <div class="chart-container" id="withoutOutliers"></div>
+        <div class="chart-panel uni-box-secondary">
+          <div class="chart-container" id="locationDensity"></div>
         </div>
       </div>
 
@@ -351,10 +353,19 @@
 
       if (activeBoxplotPanel && activeBoxplotPanel.id === 'boxplotPanel-main') {
         const panels = activeBoxplotPanel.querySelectorAll('.chart-panel');
-        if (panels.length) {
-          const gaps = 12 * (panels.length - 1);
-          const panelH = Math.floor((contentH - gaps) / panels.length);
-          panels.forEach((p) => { p.style.height = Math.max(160, panelH) + 'px'; });
+        const bar = document.getElementById('uniLocationBar');
+        const group = document.getElementById('uniGroupPill');
+        const chrome = (bar ? bar.offsetHeight : 0) + (group && group.offsetHeight > 8 ? group.offsetHeight + 8 : 0);
+        const chartH = Math.max(300, contentH - chrome - 8);
+        if (panels.length >= 2) {
+          const gap = 12;
+          const boxH = Math.round((chartH - gap) * 0.62);
+          panels[0].style.flex = '0 0 auto';
+          panels[0].style.height = Math.max(200, boxH) + 'px';
+          panels[1].style.flex = '0 0 auto';
+          panels[1].style.height = Math.max(150, chartH - gap - boxH) + 'px';
+        } else if (panels.length) {
+          panels.forEach((p) => { p.style.height = Math.max(160, chartH) + 'px'; });
         }
       } else if (activeBoxplotPanel && activeBoxplotPanel.id === 'boxplotPanel-outliers') {
         const embedFrame = document.getElementById('outliersEmbedFrame');
@@ -713,7 +724,8 @@
     function displayBoxPlot() {
       let series = originalData;
       if (classicBox && window.UniLive) {
-        series = UniLive.paintLocation('withOutliers');
+        fitLayout();
+        series = UniLive.paintLocation('locationDensity');
         if (!series || !series.length) series = originalData;
       }
       const boxData = calculateBoxPlot(classicBox && window.UniLive ? series : originalData);
@@ -722,8 +734,10 @@
       // Get n display string (with asterisk if modified)
       const nDisplay = String(currentSampleSize).includes('*') ? currentSampleSize : originalData.length;
       
-      if (!(classicBox && window.UniLive)) createBoxPlotWithOutliers(boxData, nDisplay);
-      createBoxPlotWithoutOutliers(calculateBoxPlot(series), nDisplay);
+      createBoxPlotWithOutliers(boxData, nDisplay);
+      if (!classicBox && document.getElementById('withoutOutliers')) {
+        createBoxPlotWithoutOutliers(calculateBoxPlot(series), nDisplay);
+      }
     }
 
     if (!window.__uniBoxHighlightBound) {

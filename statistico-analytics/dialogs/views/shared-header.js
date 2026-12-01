@@ -2932,7 +2932,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261123notab',
+  _TAB_ASSET_VER: '20261201dens1',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -4206,6 +4206,72 @@ const StatisticoHeader = {
     contained.href = containedHref;
     const host = document.body || document.head;
     host.appendChild(contained);
+  },
+
+  _ensureLayoutDensityStyles() {
+    const ver = this._TAB_ASSET_VER;
+    const href = this.resolveDialogUrl('layout-density.css?v=' + ver);
+    let link = document.getElementById('statistico-layout-density-css');
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'statistico-layout-density-css';
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  },
+
+  /**
+   * Choose compact | standard | spacious from available CSS viewport
+   * (not physical screen). Uses the tighter of width and height modes so
+   * wide-but-short dialogs still get compact vertical spacing.
+   */
+  resolveLayoutDensity(width, height) {
+    const w = (typeof width === 'number' && width > 0) ? width : (window.innerWidth || 0);
+    const h = (typeof height === 'number' && height > 0) ? height : (window.innerHeight || 0);
+    const rank = { compact: 0, standard: 1, spacious: 2 };
+    const byWidth = w < 1400 ? 'compact' : (w < 1680 ? 'standard' : 'spacious');
+    const byHeight = h < 780 ? 'compact' : (h < 960 ? 'standard' : 'spacious');
+    return rank[byWidth] <= rank[byHeight] ? byWidth : byHeight;
+  },
+
+  applyLayoutDensity(options) {
+    const opts = options || {};
+    const force = !!opts.force;
+    const density = opts.density || this.resolveLayoutDensity(opts.width, opts.height);
+    const html = document.documentElement;
+    const prev = html.getAttribute('data-density');
+    if (!force && prev === density) return density;
+    html.setAttribute('data-density', density);
+    try {
+      window.dispatchEvent(new CustomEvent('statistico:densitychange', { detail: { density: density, previous: prev } }));
+    } catch (_e) {}
+    if (opts.reflow !== false) {
+      try { this._fitResultsToOneView(); } catch (_e2) {}
+      if (window.Highcharts && Array.isArray(Highcharts.charts)) {
+        Highcharts.charts.forEach((chart) => {
+          try { if (chart && chart.reflow) chart.reflow(); } catch (_e3) {}
+        });
+      }
+    }
+    return density;
+  },
+
+  _installLayoutDensityWatcher() {
+    this._ensureLayoutDensityStyles();
+    this.applyLayoutDensity({ reflow: false });
+    if (this._layoutDensityWatcherInstalled) return;
+    this._layoutDensityWatcherInstalled = true;
+    const onResize = () => {
+      if (this._layoutDensityTimer) clearTimeout(this._layoutDensityTimer);
+      this._layoutDensityTimer = setTimeout(() => {
+        this.applyLayoutDensity();
+      }, 80);
+    };
+    window.addEventListener('resize', onResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', onResize);
+    }
   },
 
   _ensureMinimalStyles() {
@@ -8003,6 +8069,7 @@ const StatisticoHeader = {
     this._renderSharedSidebar();
     this.applyTabStyle('contained', { savePreference: false });
     this._ensureMinimalStyles();
+    this._installLayoutDensityWatcher();
     this._ensureWorkspaceTabAssets();
     this._ensureHighchartsThemeStyles();
     this._ensurePlainTabUnderlineStyles();

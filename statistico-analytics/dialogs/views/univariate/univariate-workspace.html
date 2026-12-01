@@ -42,9 +42,9 @@
 
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261201dens3">
+  <link rel="stylesheet" href="../shared-header.css?v=20261201dens4">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261201dens3"></script>
+  <script src="../shared-header.js?v=20261201dens4"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1177,7 +1177,7 @@
       max-width: 100% !important;
     }
   </style>
-  <link rel="stylesheet" href="./univariate-workspace.css?v=20261201dens3">
+  <link rel="stylesheet" href="./univariate-workspace.css?v=20261201dens4">
 </head>
 <body>
   <div class="dialog-loading-overlay" id="dialogLoadingOverlay">
@@ -1639,7 +1639,7 @@
       StatisticoHeader.init('histogram', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.initSidebarPage();
-        StatisticoHeader.updateTitle('Univariate Workspace \u00B7 Distribution');
+        StatisticoHeader.updateTitle('Histogram');
       }
       if (typeof window.updateUniFilterButtonState === 'function') window.updateUniFilterButtonState();
       attachLayoutObserver();
@@ -1767,9 +1767,19 @@
         console.log('? Results container shown');
         setTimeout(fitLayout, 80); // measure after container is visible
 
-        // Create histogram
+        // Create histogram after layout has a real height (Excel dialogs often measure 0 first).
         console.log('Creating histogram...');
-        createHistogram();
+        const runChart = function () {
+          try {
+            fitLayout();
+            createHistogram();
+            fitLayout();
+          } catch (chartErr) {
+            console.error('Histogram create failed:', chartErr);
+          }
+        };
+        runChart();
+        [120, 350, 900].forEach(function (ms) { setTimeout(runChart, ms); });
         console.log('? Histogram created');
 
         const storedPayload = buildPayloadForActions();

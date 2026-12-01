@@ -5289,7 +5289,7 @@ const StatisticoHeader = {
         </div>`
       : '';
 
-    const splitHtml = this.module === 'univariate'
+    const splitHtml = this.module === 'univariate' && this.currentView !== 'by-group'
       ? `<label class="header-uni-split" for="uniSplitBy">Split by
           <select id="uniSplitBy" aria-label="Split by categorical column" onchange="StatisticoHeader.onUniSplitChange(this.value)">
             <option value="">None</option>

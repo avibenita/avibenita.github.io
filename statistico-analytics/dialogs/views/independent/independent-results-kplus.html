@@ -14,6 +14,7 @@
 
   <script src="../shared-header.js?v=20261123notab"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
+  <script src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261105a"></script>
@@ -195,7 +196,11 @@
     .ph-mag--medium{background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.4);color:#fbbf24;}
     .ph-mag--large{background:rgba(74,222,128,.14);border:1px solid rgba(74,222,128,.45);color:#4ade80;}
     .ph-mag--verylarge{background:rgba(244,114,182,.14);border:1px solid rgba(244,114,182,.45);color:#f472b6;}
-    .posthoc-heatmap-wrap{overflow:auto;margin-bottom:12px;display:none;}
+    .posthoc-heatmap-wrap,.posthoc-forest-wrap{overflow:auto;margin-bottom:12px;display:none;}
+    .posthoc-forest-caption{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 8px;font-size:12px;font-weight:650;color:var(--text-muted);}
+    .posthoc-forest-caption span{display:inline-flex;align-items:center;gap:6px;}
+    .posthoc-forest-swatch{width:18px;height:3px;border-radius:2px;display:inline-block;}
+    #posthocForestChart{min-height:260px;}
     .posthoc-heatmap{border-collapse:collapse;font-size:12px;min-width:280px;}
     .posthoc-heatmap th,.posthoc-heatmap td{border:1px solid rgba(255,255,255,.12);padding:8px 10px;text-align:center;min-width:72px;}
     .posthoc-heatmap th{background:rgba(22,78,141,.85);color:#fff;font-weight:600;}
@@ -383,10 +388,14 @@
     .omnibus-main{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:12px;align-items:stretch;}
     .omnibus-chart,.omnibus-summary,.test-details{background:#161d27;border:1px solid rgba(255,255,255,.08);border-radius:10px;box-shadow:none;}
     .omnibus-chart{display:flex;flex-direction:column;min-height:380px;}
-    .omnibus-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:700;color:var(--text-primary);}
+    .omnibus-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:700;color:var(--text-primary);}
     .omnibus-toggles{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:650;text-transform:none;letter-spacing:0;}
+    .omnibus-toggles{flex-wrap:wrap;justify-content:flex-end;}
     .omnibus-toggles label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-muted);padding:4px 8px;border-radius:999px;border:1px solid transparent;}
     .omnibus-toggles label:has(input:checked){color:#67e8f9;border-color:rgba(103,232,249,.45);background:rgba(103,232,249,.08);}
+    .outlier-pill{display:inline-flex;align-items:center;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.12);color:#fbbf24;border-radius:999px;padding:3px 10px;font:700 11px/1.3 "Segoe UI",Tahoma,sans-serif;letter-spacing:.01em;cursor:pointer;text-transform:none;}
+    .outlier-pill[hidden]{display:none !important;}
+    .outlier-pill:hover{background:rgba(251,191,36,.22);}
     .omnibus-chart .stat-panel-body{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}
     .group-takeaway{margin:0 14px 12px;font-size:13px;line-height:1.45;color:var(--text-secondary);}
     .omnibus-summary{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:8px;}
@@ -865,7 +874,9 @@
                   <div class="omnibus-toggles">
                     <label><input type="radio" name="chartMetric" value="means" checked onchange="updateGroupChart()"> Means</label>
                     <label><input type="radio" name="chartMetric" value="boxplot" onchange="updateGroupChart()"> Distribution</label>
+                    <label><input type="radio" name="chartMetric" value="raincloud" onchange="updateGroupChart()"> Raincloud</label>
                     <label><input type="checkbox" id="showGrandMean" onchange="updateGroupChart()"> Grand mean</label>
+                    <button type="button" id="outlierExcludePill" class="outlier-pill" hidden onclick="resetExcludedPoints()"></button>
                   </div>
                 </div>
                 <div class="stat-panel-body">
@@ -1019,6 +1030,7 @@
                 <span>View:</span>
                 <label><input type="radio" name="posthocViewMode" value="table" checked onchange="updatePosthocDisplay()"> Table</label>
                 <label><input type="radio" name="posthocViewMode" value="heatmap" onchange="updatePosthocDisplay()"> Heatmap</label>
+                <label><input type="radio" name="posthocViewMode" value="forest" onchange="updatePosthocDisplay()"> Forest Plot</label>
               </div>
               </div>
 
@@ -1045,6 +1057,13 @@
 
               <div id="posthocHeatmapWrap" class="posthoc-heatmap-wrap">
                 <table class="posthoc-heatmap" id="posthocHeatmap"></table>
+              </div>
+              <div id="posthocForestWrap" class="posthoc-forest-wrap">
+                <div class="posthoc-forest-caption">
+                  <span><i class="posthoc-forest-swatch" style="background:#67e8f9"></i> Excludes 0</span>
+                  <span><i class="posthoc-forest-swatch" style="background:#94a3b8"></i> Includes 0</span>
+                </div>
+                <div id="posthocForestChart"></div>
               </div>
               </div>
               <aside class="pair-inspector" id="pairInspector">
@@ -1702,6 +1721,14 @@
       }
     }
     function groupRowsForChart() {
+      if (exclusionCount() > 0) {
+        var liveRows = liveChartGroups();
+        if (liveRows.length) {
+          return liveRows.map(function(row) {
+            return { name: row.name, mean: row.mean, variance: row.variance, n: row.n, sd: Math.sqrt(Math.max(row.variance || 0, 0)) };
+          }).filter(function(row) { return isFinite(row.mean); });
+        }
+      }
       var rows = [];
       var explore = lastBundle && lastBundle.explore && Array.isArray(lastBundle.explore.selectedColumnStats)
         ? lastBundle.explore.selectedColumnStats : [];
@@ -1834,6 +1861,723 @@
         + '<div><span>Range of Mean Ranks</span><strong>' + fmt(range) + '</strong></div>';
       host.style.display = 'block';
     }
+    var excludedPointIds = Object.create(null);
+    var exclusionDataKey = "";
+    var whatIfApplied = false;
+    var hostStatsSnapshot = null;
+    var _whatIfMemo = { key: "", value: null };
+    var GROUP_POINT_COLORS = ["#4a90e2", "#26a69a", "#ff9800", "#e91e63", "#9c27b0", "#3f51b5", "#00bcd4", "#4caf50"];
+
+    function exclusionCount() {
+      var n = 0;
+      for (var id in excludedPointIds) if (excludedPointIds[id]) n++;
+      return n;
+    }
+    function cloneJson(value) {
+      return JSON.parse(JSON.stringify(value == null ? {} : value));
+    }
+    function currentAlpha() {
+      var el = document.getElementById("setAlpha");
+      var n = el ? parseMaybeNumber(el.value) : NaN;
+      if (isFinite(n) && n > 0 && n < 1) return n;
+      var conf = lastBundle && lastBundle.setup ? parseMaybeNumber(lastBundle.setup.confidence) : NaN;
+      return (isFinite(conf) && conf > 0 && conf < 1) ? (1 - conf) : 0.05;
+    }
+    function dataSignature() {
+      var grid = window.independentRangeData;
+      if (!grid || grid.length < 2) return "none";
+      var sample = String(grid.length) + "|" + (grid[0] || []).join("\t") + "|" + (grid[grid.length - 1] || []).join("\t");
+      var h = 2166136261;
+      for (var i = 0; i < sample.length; i++) {
+        h ^= sample.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0) + ":" + grid.length;
+    }
+    function rememberExclusionData() {
+      var key = dataSignature();
+      if (key !== exclusionDataKey) {
+        exclusionDataKey = key;
+        excludedPointIds = Object.create(null);
+        _whatIfMemo.key = "";
+      }
+      whatIfApplied = false;
+      hostStatsSnapshot = null;
+    }
+    function updateExclusionPill() {
+      var pill = document.getElementById("outlierExcludePill");
+      if (!pill) return;
+      var n = exclusionCount();
+      if (!n) {
+        pill.hidden = true;
+        pill.textContent = "";
+        return;
+      }
+      pill.hidden = false;
+      pill.textContent = n + (n === 1 ? " outlier excluded — Reset" : " outliers excluded — Reset");
+    }
+    function analysisPoints() {
+      var points = [];
+      var cols = (lastBundle && lastBundle.setup && lastBundle.setup.selectedColumns) || [];
+      var grid = window.independentRangeData;
+      if (grid && grid.length > 1 && cols.length) {
+        var headers = grid[0] || [];
+        var rows = grid.slice(1);
+        cols.forEach(function (name) {
+          var idx = headers.indexOf(name);
+          if (idx < 0) return;
+          rows.forEach(function (row, i) {
+            var value = parseMaybeNumber(row[idx]);
+            if (!isFinite(value)) return;
+            var sheetRow = i + 2;
+            points.push({ id: name + "#" + sheetRow, group: name, value: value, row: sheetRow });
+          });
+        });
+        if (points.length) return points;
+      }
+      var groupValues = lastBundle && lastBundle.results && lastBundle.results.posthoc && lastBundle.results.posthoc.groupValues;
+      if (groupValues) {
+        Object.keys(groupValues).forEach(function (name) {
+          (groupValues[name] || []).forEach(function (raw, i) {
+            var value = parseMaybeNumber(raw);
+            if (!isFinite(value)) return;
+            points.push({ id: name + "#i" + i, group: name, value: value, row: i + 1 });
+          });
+        });
+      }
+      if (!points.length && Array.isArray(descData)) {
+        descData.forEach(function (d) {
+          (d.vector || []).forEach(function (value, i) {
+            if (!isFinite(value)) return;
+            points.push({ id: (d.Variable || "Group") + "#i" + i, group: d.Variable || "Group", value: value, row: i + 1 });
+          });
+        });
+      }
+      return points;
+    }
+    function orderedGroupNames(points) {
+      var cols = (lastBundle && lastBundle.setup && lastBundle.setup.selectedColumns) || [];
+      var names = cols.slice();
+      points.forEach(function (p) {
+        if (names.indexOf(p.group) < 0) names.push(p.group);
+      });
+      return names;
+    }
+    function activeGroupsForModel() {
+      var points = analysisPoints();
+      var names = orderedGroupNames(points);
+      return names.map(function (name) {
+        return {
+          name: name,
+          values: points.filter(function (p) { return p.group === name && !excludedPointIds[p.id]; }).map(function (p) { return p.value; })
+        };
+      }).filter(function (g) { return g.values.length; });
+    }
+    function liveChartGroups() {
+      return activeGroupsForModel().map(function (g) {
+        var n = g.values.length;
+        var m = g.values.reduce(function (s, v) { return s + v; }, 0) / n;
+        var ss = 0;
+        for (var i = 0; i < n; i++) ss += (g.values[i] - m) * (g.values[i] - m);
+        return { name: g.name, mean: m, variance: n > 1 ? ss / (n - 1) : 0, n: n };
+      });
+    }
+    function stableJitter(id, width) {
+      var h = 2166136261;
+      var text = String(id);
+      for (var i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (((h >>> 0) / 4294967295) - 0.5) * width;
+    }
+    function fencesOf(values) {
+      if (!values.length) return { lo: -Infinity, hi: Infinity };
+      var s = values.slice().sort(function (a, b) { return a - b; });
+      function at(p) {
+        var i = (s.length - 1) * p;
+        var lo = Math.floor(i);
+        var hi = Math.ceil(i);
+        if (lo === hi) return s[lo];
+        return s[lo] * (hi - i) + s[hi] * (i - lo);
+      }
+      var q1 = at(0.25);
+      var q3 = at(0.75);
+      var iqr = q3 - q1;
+      return { lo: q1 - 1.5 * iqr, hi: q3 + 1.5 * iqr, q1: q1, med: at(0.5), q3: q3, min: s[0], max: s[s.length - 1] };
+    }
+    function kdeCurve(values) {
+      var sample = values;
+      if (values.length > 400) {
+        sample = [];
+        var step = values.length / 400;
+        for (var i = 0; i < 400; i++) sample.push(values[Math.floor(i * step)]);
+      }
+      var n = sample.length;
+      if (n < 2) return [];
+      var m = sample.reduce(function (s, v) { return s + v; }, 0) / n;
+      var ss = 0;
+      sample.forEach(function (v) { ss += (v - m) * (v - m); });
+      var sd = Math.sqrt(ss / Math.max(1, n - 1)) || 1;
+      var h = 1.06 * sd * Math.pow(n, -0.2);
+      if (!(h > 0)) h = sd;
+      var lo = Math.min.apply(null, sample) - 2.2 * h;
+      var hi = Math.max.apply(null, sample) + 2.2 * h;
+      var steps = 32;
+      var out = [];
+      for (var s = 0; s <= steps; s++) {
+        var y = lo + (hi - lo) * s / steps;
+        var d = 0;
+        for (var j = 0; j < n; j++) {
+          var z = (y - sample[j]) / h;
+          d += Math.exp(-0.5 * z * z);
+        }
+        out.push({ y: y, d: d });
+      }
+      return out;
+    }
+    function ensureStrikeSymbol() {
+      if (ensureStrikeSymbol.done || typeof Highcharts === "undefined") return;
+      ensureStrikeSymbol.done = true;
+      Highcharts.SVGRenderer.prototype.symbols.strike = function (x, y, w, h) {
+        var cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2;
+        return ["M", cx - r, cy, "A", r, r, 0, 1, 1, cx + r, cy, "A", r, r, 0, 1, 1, cx - r, cy, "M", cx - r * 0.72, cy - r * 0.72, "L", cx + r * 0.72, cy + r * 0.72];
+      };
+    }
+    function rawMarker(point, color, fences) {
+      var excluded = !!excludedPointIds[point.id];
+      var outlier = point.value < fences.lo || point.value > fences.hi;
+      return {
+        symbol: excluded ? "strike" : (outlier ? "diamond" : "circle"),
+        radius: excluded ? 5 : (outlier ? 5.2 : 3.3),
+        fillColor: excluded ? "rgba(148,163,184,0.28)" : color,
+        lineColor: excluded ? "#e2e8f0" : "rgba(255,255,255,0.35)",
+        lineWidth: excluded ? 1.4 : 0
+      };
+    }
+    function rawPointTooltip() {
+      var opt = this.point && this.point.options ? this.point.options : {};
+      if (opt.raw) {
+        var excluded = !!opt.excluded;
+        return "<b>Row " + opt.rowId + "</b><br/>" + opt.groupName
+          + "<br/>Value: <b>" + Number(opt.rawValue).toFixed(2) + "</b><br/>"
+          + "<span style=\"color:#94a3b8\">" + (excluded ? "Excluded — click to restore" : "Click to exclude") + "</span>";
+      }
+      if (this.series && this.series.name === "Group mean" && this.point) {
+        return "<b>" + this.point.name + "</b><br/>Mean: <b>" + Number(this.point.y).toFixed(2) + "</b><br/>n = <b>" + this.point.n + "</b>";
+      }
+      if (this.series && this.series.type === "boxplot" && this.point) {
+        return "<b>" + (this.key || "") + "</b><br/>Min: " + fmt(this.point.low) + "<br/>Q1: " + fmt(this.point.q1)
+          + "<br/>Median: " + fmt(this.point.median) + "<br/>Q3: " + fmt(this.point.q3) + "<br/>Max: " + fmt(this.point.high);
+      }
+      return false;
+    }
+    function chartTooltipBase() {
+      return { backgroundColor: "#1a1f2e", borderColor: "#2d3748", style: { color: "#fff", fontSize: "11px" } };
+    }
+    function toggleExcludedPoint(id) {
+      if (!id) return;
+      if (excludedPointIds[id]) delete excludedPointIds[id];
+      else excludedPointIds[id] = true;
+      _whatIfMemo.key = "";
+      setTimeout(applyWhatIf, 0);
+    }
+    function resetExcludedPoints() {
+      excludedPointIds = Object.create(null);
+      _whatIfMemo.key = "";
+      applyWhatIf();
+    }
+    function whatIfCacheKey() {
+      var ids = [];
+      for (var id in excludedPointIds) if (excludedPointIds[id]) ids.push(id);
+      ids.sort();
+      var method = (document.getElementById("setPosthocMethod") || {}).value || "tukey";
+      return ids.join("\n") + "|" + currentAlpha() + "|" + method + "|" + primaryFramework;
+    }
+    function memoWhatIf() {
+      var key = whatIfCacheKey();
+      if (_whatIfMemo.key === key && _whatIfMemo.value) return _whatIfMemo.value;
+      var engine = window.IndependentWhatIf;
+      if (!engine || typeof engine.compute !== "function") return { ok: false, reason: "What-if calculator is unavailable." };
+      var method = (document.getElementById("setPosthocMethod") || {}).value || (currentPrimaryTest === "welch" ? "games-howell" : "tukey");
+      var value = engine.compute({ groups: activeGroupsForModel(), alpha: currentAlpha(), method: method, framework: primaryFramework });
+      _whatIfMemo.key = key;
+      _whatIfMemo.value = value;
+      return value;
+    }
+    function writeWhatIfModel(model) {
+      var results = lastBundle.results || (lastBundle.results = {});
+      var ob = results.omnibus || (results.omnibus = {});
+      var fit = model.anova;
+      ob.anovaF = fit.f;
+      ob.anovaDf1 = fit.df1;
+      ob.anovaDf2 = fit.df2;
+      ob.anovaP = fit.p;
+      ob.anovaSSBetween = fit.ssBetween;
+      ob.anovaSSWithin = fit.ssWithin;
+      ob.anovaSSTotal = fit.ssTotal;
+      ob.anovaMSBetween = fit.msBetween;
+      ob.anovaMSWithin = fit.msWithin;
+      ob.etaSquared = fit.eta;
+      ob.N = fit.N;
+      ob.levels = model.groups.map(function (g) { return g.name; });
+      ob.levene = { f: model.levene.f, df1: model.levene.df1, df2: model.levene.df2, p: model.levene.p };
+      ob.brownForsythe = { f: model.brownForsythe.f, df1: model.brownForsythe.df1, df2: model.brownForsythe.df2, p: model.brownForsythe.p };
+      ob.welchAnova = { f: model.welch.f, df1: model.welch.df1, df2: model.welch.df2, p: model.welch.p };
+      ob.kwH = model.kw.h;
+      ob.kwHUncorrected = model.kw.hUncorrected;
+      ob.kwDf = model.kw.df;
+      ob.kwP = model.kw.p;
+      ob.epsilonSquared = model.kw.epsilon;
+      ob.tieCorrection = !!model.kw.tieCorrection;
+      ob.meanRanks = model.kw.meanRanks || {};
+      ob.groupDescriptives = model.groups.map(function (g) {
+        return { name: g.name, n: g.n, mean: g.mean, sd: g.sd };
+      });
+      var ph = results.posthoc || (results.posthoc = {});
+      ph.enabled = model.posthocRows.length > 0;
+      ph.method = model.method;
+      ph.rows = model.posthocRows;
+      ph.familySize = model.posthocRows.length;
+      ph.estimateLabel = model.estimateLabel;
+      if (model.method === "tukey" || model.method === "games-howell") ph.correction = "builtin";
+    }
+    function exploreFromModel(model, explore) {
+      var byName = {};
+      model.groups.forEach(function (g) { byName[g.name] = g; });
+      var stats = ((explore && explore.selectedColumnStats) || []).map(function (cs) {
+        var g = byName[cs.name];
+        if (!g) return Object.assign({}, cs, { n: 0 });
+        return Object.assign({}, cs, { n: g.n, mean: g.mean, stdDev: g.sd, sd: g.sd, variance: g.variance });
+      });
+      return Object.assign({}, explore || {}, { selectedColumnStats: stats.length ? stats : (explore && explore.selectedColumnStats) });
+    }
+    function paintVarianceReadouts(ob, alpha) {
+      ob = ob || {};
+      var leveneP = parseMaybeNumber((ob.levene || {}).p);
+      var bfP = parseMaybeNumber((ob.brownForsythe || {}).p);
+      var welchP = parseMaybeNumber((ob.welchAnova || {}).p);
+      var anovaP = parseMaybeNumber(ob.anovaP);
+      var anovaFEl = document.getElementById("anovaFStat");
+      var welchFEl = document.getElementById("welchFStat");
+      if (anovaFEl) anovaFEl.textContent = "F(" + Math.round(ob.anovaDf1) + ", " + Math.round(ob.anovaDf2) + ") = " + fmt(ob.anovaF) + ", p " + fmtP(anovaP);
+      if (welchFEl) {
+        var wa = ob.welchAnova || {};
+        welchFEl.textContent = "F(" + fmt(wa.df1) + ", " + fmt(wa.df2) + ") = " + fmt(wa.f) + ", p " + fmtP(welchP);
+      }
+      setText("asLeveneP", fmtP(leveneP));
+      setText("asBfP", fmtP(bfP));
+      setText("asWelchP", fmtP(welchP));
+      var leveneEl = document.getElementById("asLeveneVerdict");
+      if (leveneEl) {
+        if (leveneP > alpha) {
+          leveneEl.textContent = "Assumption met (p > 0.05): Variances are approximately equal";
+          leveneEl.style.color = "#4ade80";
+        } else {
+          leveneEl.textContent = "Assumption violated (p < 0.05): Variances differ significantly";
+          leveneEl.style.color = "#fbbf24";
+        }
+      }
+      var bfEl = document.getElementById("asBfVerdict");
+      if (bfEl) {
+        if (bfP > alpha) {
+          bfEl.textContent = "Confirms equal variances";
+          bfEl.style.color = "#4ade80";
+        } else {
+          bfEl.textContent = "Confirms unequal variances";
+          bfEl.style.color = "#fbbf24";
+        }
+      }
+      var welchEl = document.getElementById("asWelchVerdict");
+      if (welchEl) {
+        if (welchP < alpha) {
+          welchEl.textContent = "Groups differ significantly even without equal variance assumption";
+          welchEl.style.color = "#e91e63";
+        } else {
+          welchEl.textContent = "No significant difference detected";
+          welchEl.style.color = "#4ade80";
+        }
+      }
+      var badgeEl = document.getElementById("robustnessBadge");
+      if (badgeEl) {
+        var anovaSig = anovaP < alpha;
+        var welchSig = welchP < alpha;
+        if (anovaSig === welchSig) {
+          badgeEl.textContent = "Robust result (ANOVA = Welch)";
+          badgeEl.style.background = "rgba(74,222,128,.2)";
+          badgeEl.style.color = "#4ade80";
+          badgeEl.style.border = "1px solid #4ade80";
+        } else {
+          badgeEl.textContent = "Sensitive to variance (ANOVA vs Welch)";
+          badgeEl.style.background = "rgba(251,191,36,.2)";
+          badgeEl.style.color = "#fbbf24";
+          badgeEl.style.border = "1px solid #fbbf24";
+        }
+      }
+    }
+    function repaintInferredStats(model) {
+      if (!lastBundle || !lastBundle.results) return;
+      var s = lastBundle.setup || {};
+      var alpha = currentAlpha();
+      var explore = lastBundle.explore || {};
+      if (model && model.ok) explore = exploreFromModel(model, explore);
+      try { updateResultsPanels(lastBundle.results, lastBundle.effects || {}, s, alpha); } catch (err) { console.error(err); }
+      try { updateAssumptionsPanel(lastBundle.results.omnibus, explore, alpha); } catch (err) { console.error(err); }
+      try { paintVarianceReadouts(lastBundle.results.omnibus, alpha); } catch (err) { console.error(err); }
+      try { renderPosthoc(lastBundle.results.posthoc || {}, "k-plus"); } catch (err) { console.error(err); }
+      try { if (lastBundle.results.omnibus) updateEffectsPanel(lastBundle.results.omnibus); } catch (err) { console.error(err); }
+      try { if (typeof recalculateIndependentPower === "function") recalculateIndependentPower(); } catch (err) {}
+      var n = exclusionCount();
+      if (n && model && model.ok) {
+        setText("omnibusSentence", n + (n === 1 ? " observation excluded. Estimates use the remaining sample." : " observations excluded. Estimates use the remaining sample."));
+      }
+    }
+    function applyWhatIf() {
+      updateExclusionPill();
+      if (!lastBundle) {
+        if (typeof updateGroupChart === "function") updateGroupChart();
+        return;
+      }
+      if (!lastBundle.results) lastBundle.results = {};
+      if (!exclusionCount()) {
+        if (whatIfApplied && hostStatsSnapshot) {
+          lastBundle.results.omnibus = cloneJson(hostStatsSnapshot.omnibus);
+          lastBundle.results.posthoc = cloneJson(hostStatsSnapshot.posthoc);
+        }
+        whatIfApplied = false;
+        hostStatsSnapshot = null;
+        _whatIfMemo.key = "";
+        if (lastBundle.results.omnibus) repaintInferredStats(null);
+        return;
+      }
+      if (!whatIfApplied) {
+        hostStatsSnapshot = {
+          omnibus: cloneJson(lastBundle.results.omnibus),
+          posthoc: cloneJson(lastBundle.results.posthoc)
+        };
+        whatIfApplied = true;
+      } else if (hostStatsSnapshot) {
+        lastBundle.results.omnibus = cloneJson(hostStatsSnapshot.omnibus);
+        lastBundle.results.posthoc = cloneJson(hostStatsSnapshot.posthoc);
+      }
+      var model = memoWhatIf();
+      if (!model || !model.ok) {
+        updateGroupChart();
+        setText("omnibusMethod", currentPrimaryTest === "welch" ? "Welch ANOVA" : "One-way ANOVA");
+        setText("omnibusStat", "F(—, —) = —");
+        setText("omnibusP", "p = —");
+        setText("omnibusEffect", "η² = —");
+        setText("omnibusSentence", (model && model.reason) || "Not enough observations remain to recompute the model.");
+        return;
+      }
+      writeWhatIfModel(model);
+      repaintInferredStats(model);
+    }
+    function syncExclusionsAfterBundle() {
+      updateExclusionPill();
+      if (!exclusionCount()) return;
+      _whatIfMemo.key = "";
+      applyWhatIf();
+    }
+    function destroyKplusChart() {
+      if (window._kplusChart) {
+        try { window._kplusChart.destroy(); } catch (err) {}
+        window._kplusChart = null;
+      }
+    }
+    function groupedRawPoints() {
+      var points = analysisPoints();
+      var names = orderedGroupNames(points).filter(function (name) {
+        return points.some(function (p) { return p.group === name; });
+      });
+      return { points: points, names: names };
+    }
+    function drawHalfViolins(chart, bands) {
+      if (!chart || chart._drawingViolins) return;
+      chart._drawingViolins = true;
+      (chart._violinEls || []).forEach(function (el) { try { el.destroy(); } catch (err) {} });
+      chart._violinEls = [];
+      if (!chart.xAxis || !chart.xAxis[0] || !chart.yAxis || !chart.yAxis[0]) {
+        chart._drawingViolins = false;
+        return;
+      }
+      bands.forEach(function (band) {
+        if (!band.curve || band.curve.length < 2) return;
+        var maxD = 0;
+        band.curve.forEach(function (pt) { if (pt.d > maxD) maxD = pt.d; });
+        if (!(maxD > 0)) return;
+        var spine = chart.xAxis[0].toPixels(band.index) + 10;
+        var path = [];
+        band.curve.forEach(function (pt, idx) {
+          path.push(idx ? "L" : "M", spine + (pt.d / maxD) * 46, chart.yAxis[0].toPixels(pt.y));
+        });
+        path.push("L", spine, chart.yAxis[0].toPixels(band.curve[band.curve.length - 1].y));
+        path.push("L", spine, chart.yAxis[0].toPixels(band.curve[0].y), "Z");
+        chart._violinEls.push(chart.renderer.path(path).attr({
+          fill: band.color, "fill-opacity": 0.22, stroke: band.color, "stroke-width": 1.25, zIndex: 1
+        }).add());
+      });
+      chart._drawingViolins = false;
+    }
+    function renderRaincloudChart() {
+      var container = document.getElementById("groupChartContainer");
+      if (!container) return;
+      if (typeof Highcharts === "undefined") {
+        container.innerHTML = '<div style="text-align:center;padding:80px 20px;color:#ff5555;font-size:12px;">Highcharts library not loaded</div>';
+        return;
+      }
+      var packed = groupedRawPoints();
+      if (!packed.points.length) {
+        container.innerHTML = '<div style="text-align:center;padding:80px 20px;color:var(--text-muted);font-size:12px;">No raw observations available for a raincloud plot</div>';
+        return;
+      }
+      ensureStrikeSymbol();
+      destroyKplusChart();
+      var names = packed.names;
+      var active = {};
+      names.forEach(function (name) { active[name] = []; });
+      packed.points.forEach(function (p) {
+        if (!excludedPointIds[p.id] && active[p.group]) active[p.group].push(p.value);
+      });
+      var showGrandMean = !!(document.getElementById("showGrandMean") && document.getElementById("showGrandMean").checked);
+      var grandNum = 0, grandDen = 0;
+      var meanSeries = [];
+      var errorSeries = [];
+      names.forEach(function (name, idx) {
+        var vals = active[name];
+        if (!vals.length) return;
+        var m = vals.reduce(function (s, v) { return s + v; }, 0) / vals.length;
+        var ss = 0;
+        vals.forEach(function (v) { ss += (v - m) * (v - m); });
+        var sd = vals.length > 1 ? Math.sqrt(ss / (vals.length - 1)) : 0;
+        var se = vals.length ? sd / Math.sqrt(vals.length) : 0;
+        var df = Math.max(1, vals.length - 1);
+        var tail = 1 - currentAlpha() / 2;
+        var tcrit = (typeof jStat !== "undefined" && jStat.studentt && jStat.studentt.inv) ? jStat.studentt.inv(tail, df) : 1.96;
+        meanSeries.push({ x: idx, y: m, name: name, n: vals.length, sd: sd });
+        errorSeries.push({ x: idx, low: m - tcrit * se, high: m + tcrit * se });
+        grandNum += m * vals.length;
+        grandDen += vals.length;
+      });
+      var grandMean = grandDen ? grandNum / grandDen : null;
+      var fenceByGroup = {};
+      names.forEach(function (name) {
+        fenceByGroup[name] = fencesOf(packed.points.filter(function (p) { return p.group === name; }).map(function (p) { return p.value; }));
+      });
+      var rawSeries = packed.points.map(function (p) {
+        var idx = names.indexOf(p.group);
+        var color = GROUP_POINT_COLORS[(idx < 0 ? 0 : idx) % GROUP_POINT_COLORS.length];
+        return {
+          x: idx - 0.22 + stableJitter(p.id, 0.16),
+          y: p.value,
+          raw: true,
+          pid: p.id,
+          rowId: p.row,
+          groupName: p.group,
+          rawValue: p.value,
+          excluded: !!excludedPointIds[p.id],
+          marker: rawMarker(p, color, fenceByGroup[p.group] || fencesOf([]))
+        };
+      });
+      var violinBands = names.map(function (name, idx) {
+        return { index: idx, color: GROUP_POINT_COLORS[idx % GROUP_POINT_COLORS.length], curve: kdeCurve(active[name] || []) };
+      });
+      var tip = chartTooltipBase();
+      tip.formatter = rawPointTooltip;
+      try {
+      window._kplusChart = Highcharts.chart("groupChartContainer", {
+        chart: {
+          backgroundColor: "transparent",
+          animation: false,
+          style: { fontFamily: "Segoe UI, Tahoma, sans-serif" },
+          events: {
+            load: function () { drawHalfViolins(this, violinBands); },
+            redraw: function () { drawHalfViolins(this, violinBands); }
+          }
+        },
+        title: { text: null },
+        xAxis: {
+          categories: names,
+          title: { text: "Groups", style: { color: "#94a3b8", fontSize: "11px" } },
+          labels: { style: { color: "#e5eefc", fontSize: "12px", fontWeight: "650" } },
+          lineColor: "rgba(255,255,255,.12)",
+          tickColor: "rgba(255,255,255,.12)",
+          min: -0.5,
+          max: names.length - 0.5
+        },
+        yAxis: {
+          title: { text: "Value", style: { color: "#e5eefc", fontSize: "11px", fontWeight: "600" } },
+          labels: { style: { color: "#e5eefc", fontSize: "10px" } },
+          gridLineColor: "#2d3748",
+          plotLines: showGrandMean && grandMean != null ? [{
+            value: grandMean, color: "rgba(226,232,240,.55)", width: 1, dashStyle: "Dash", zIndex: 5,
+            label: { text: "Grand mean " + grandMean.toFixed(2), style: { color: "#cbd5e1", fontSize: "10px", fontWeight: "600" } }
+          }] : []
+        },
+        legend: { enabled: false },
+        tooltip: tip,
+        plotOptions: {
+          series: { animation: false },
+          scatter: { cursor: "pointer", point: { events: { click: function () { if (this.options && this.options.pid) toggleExcludedPoint(this.options.pid); } } } },
+          errorbar: { color: "#67e8f9", whiskerLength: 8, stemWidth: 1.5, whiskerWidth: 1.5, lineWidth: 1.5 }
+        },
+        series: [
+          { type: "errorbar", name: "95% CI", data: errorSeries, enableMouseTracking: false, zIndex: 4 },
+          { type: "scatter", name: "Observations", data: rawSeries, zIndex: 3 },
+          {
+            type: "scatter", name: "Group mean", data: meanSeries, zIndex: 5, enableMouseTracking: true,
+            marker: { radius: 6, symbol: "circle", fillColor: "#67e8f9", lineColor: "#e5eefc", lineWidth: 1 }
+          }
+        ],
+        credits: { enabled: false }
+      });
+      } catch (err) {
+        console.error(err);
+        container.innerHTML = '<div style="text-align:center;padding:80px 20px;color:#ff5555;font-size:12px;">Error creating chart: ' + err.message + '</div>';
+      }
+      if (typeof fitIndependentLayout === "function") requestAnimationFrame(fitIndependentLayout);
+    }
+    function renderInteractiveDistribution() {
+      var container = document.getElementById("groupChartContainer");
+      if (!container) return;
+      if (typeof Highcharts === "undefined") return;
+      var packed = groupedRawPoints();
+      if (!packed.points.length) {
+        renderVariableBoxplotChart("groupChartContainer", "_kplusChart");
+        return;
+      }
+      ensureStrikeSymbol();
+      destroyKplusChart();
+      var names = packed.names;
+      var boxRows = names.map(function (name) {
+        var kept = packed.points.filter(function (p) { return p.group === name && !excludedPointIds[p.id]; }).map(function (p) { return p.value; });
+        if (!kept.length) return [null, null, null, null, null];
+        var f = fencesOf(kept);
+        return [f.min, f.q1, f.med, f.q3, f.max];
+      });
+      var distFence = {};
+      names.forEach(function (name) {
+        distFence[name] = fencesOf(packed.points.filter(function (p) { return p.group === name; }).map(function (p) { return p.value; }));
+      });
+      var rawSeries = packed.points.map(function (p) {
+        var idx = names.indexOf(p.group);
+        var color = GROUP_POINT_COLORS[(idx < 0 ? 0 : idx) % GROUP_POINT_COLORS.length];
+        return {
+          x: idx + stableJitter(p.id, 0.22),
+          y: p.value,
+          raw: true,
+          pid: p.id,
+          rowId: p.row,
+          groupName: p.group,
+          rawValue: p.value,
+          excluded: !!excludedPointIds[p.id],
+          marker: rawMarker(p, color, distFence[p.group] || fencesOf([]))
+        };
+      });
+      var tip = chartTooltipBase();
+      tip.formatter = rawPointTooltip;
+      try {
+      window._kplusChart = Highcharts.chart("groupChartContainer", {
+        chart: { type: "boxplot", inverted: true, backgroundColor: "transparent", animation: false, style: { fontFamily: "Segoe UI, Tahoma, sans-serif" } },
+        title: { text: null },
+        xAxis: { categories: names, labels: { style: { color: "#e5eefc", fontSize: "12px" } }, lineColor: "rgba(255,255,255,.12)" },
+        yAxis: { title: { text: "Value", style: { color: "#94a3b8", fontSize: "11px" } }, labels: { style: { color: "#e5eefc", fontSize: "10px" } }, gridLineColor: "#2d3748" },
+        legend: { enabled: false },
+        tooltip: tip,
+        plotOptions: {
+          series: { animation: false },
+          boxplot: { fillColor: "rgba(120,200,255,.15)", lineWidth: 2, medianWidth: 3, whiskerWidth: 2, stemWidth: 1, colorByPoint: true, colors: GROUP_POINT_COLORS },
+          scatter: { cursor: "pointer", point: { events: { click: function () { if (this.options && this.options.pid) toggleExcludedPoint(this.options.pid); } } } }
+        },
+        series: [
+          { type: "boxplot", name: "Distribution", data: boxRows },
+          { type: "scatter", name: "Observations", data: rawSeries }
+        ],
+        credits: { enabled: false }
+      });
+      } catch (err) {
+        console.error(err);
+        container.innerHTML = '<div style="text-align:center;padding:80px 20px;color:#ff5555;font-size:12px;">Error creating chart: ' + err.message + '</div>';
+      }
+      if (typeof fitIndependentLayout === "function") requestAnimationFrame(fitIndependentLayout);
+    }
+    function intervalCrossesZero(row) {
+      return isFinite(row.ciLower) && isFinite(row.ciUpper) && row.ciLower <= 0 && row.ciUpper >= 0;
+    }
+    function buildPosthocForest(displayData) {
+      var host = document.getElementById("posthocForestChart");
+      if (!host || typeof Highcharts === "undefined") return;
+      var rows = (displayData || []).filter(function (r) {
+        return isFinite(r.estimate) && isFinite(r.ciLower) && isFinite(r.ciUpper);
+      });
+      if (window._posthocForest) {
+        try { window._posthocForest.destroy(); } catch (err) {}
+        window._posthocForest = null;
+      }
+      if (!rows.length) {
+        host.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-muted);font-size:13px;">Confidence intervals are not available for these contrasts.</div>';
+        return;
+      }
+      var labels = rows.map(function (r) {
+        var parts = pairParts(r.comparison);
+        return (parts[0] && parts[1]) ? (parts[0] + " \u2212 " + parts[1]) : r.comparison;
+      });
+      function barColor(row) { return intervalCrossesZero(row) ? "#94a3b8" : "#67e8f9"; }
+      var pct = Math.round((1 - currentAlpha()) * 1000) / 10;
+      var axisTitle = (posthocEstimateLabel || "Mean difference");
+      var tip = chartTooltipBase();
+      tip.formatter = function () {
+        var idx = this.point && this.point.options && this.point.options.rowIndex != null ? this.point.options.rowIndex : (this.point ? this.point.index : -1);
+        var row = rows[idx];
+        if (!row) return false;
+        var note = intervalCrossesZero(row) ? "Includes 0 (not significant at α)" : "Excludes 0 (significant at α)";
+        return "<b>" + labels[idx] + "</b><br/>Estimate: <b>" + fmt(row.estimate) + "</b><br/>"
+          + pct + "% CI: [" + fmt(row.ciLower) + ", " + fmt(row.ciUpper) + "]<br/>" + note;
+      };
+      window._posthocForest = Highcharts.chart(host, {
+        chart: {
+          inverted: true,
+          backgroundColor: "transparent",
+          animation: false,
+          height: Math.max(260, rows.length * 42 + 80),
+          style: { fontFamily: "Segoe UI, Tahoma, sans-serif" }
+        },
+        title: { text: null },
+        xAxis: {
+          categories: labels,
+          labels: { style: { color: "#e5eefc", fontSize: "12px", fontWeight: "650" } },
+          lineColor: "rgba(255,255,255,.12)",
+          tickColor: "rgba(255,255,255,.12)"
+        },
+        yAxis: {
+          title: { text: axisTitle, style: { color: "#94a3b8", fontSize: "11px" } },
+          labels: { style: { color: "#e5eefc", fontSize: "10px" } },
+          gridLineColor: "#2d3748",
+          plotLines: [{ value: 0, color: "rgba(226,232,240,.75)", width: 1.5, dashStyle: "Dash", zIndex: 4 }]
+        },
+        legend: { enabled: false },
+        tooltip: tip,
+        plotOptions: {
+          series: { animation: false },
+          errorbar: { whiskerLength: 8, stemWidth: 2, whiskerWidth: 2, lineWidth: 2 },
+          scatter: {
+            cursor: "pointer",
+            marker: { radius: 5, symbol: "circle", lineWidth: 0 },
+            point: { events: { click: function () {
+              var row = rows[this.options.rowIndex];
+              if (!row) return;
+              var key = row.comparison;
+              setTimeout(function () { selectedPairKey = key; updatePosthocDisplay(); }, 0);
+            } } }
+          }
+        },
+        series: [
+          { type: "errorbar", name: "Interval", data: rows.map(function (r, i) { return { x: i, low: r.ciLower, high: r.ciUpper, color: barColor(r), rowIndex: i }; }) },
+          { type: "scatter", name: "Estimate", data: rows.map(function (r, i) { return { x: i, y: r.estimate, color: barColor(r), rowIndex: i, marker: { radius: r.comparison === selectedPairKey ? 7 : 5 } }; }) }
+        ],
+        credits: { enabled: false }
+      });
+    }
     function updateGroupChart() {
       console.log("updateGroupChart called");
       console.log("lastBundle:", lastBundle);
@@ -1906,6 +2650,10 @@
         }
       }
       
+      if (exclusionCount() > 0) {
+        var liveGroups = liveChartGroups();
+        if (liveGroups.length) groupData = liveGroups;
+      }
       console.log("Final groupData:", groupData);
       
       if (groupData.length === 0) {
@@ -1916,11 +2664,15 @@
       
       const metricType = document.querySelector('input[name="chartMetric"]:checked')?.value || 'means';
       const chartHead = document.querySelector(".omnibus-head > span");
-      if (chartHead) chartHead.textContent = metricType === "boxplot" ? "Group distributions" : "Group means";
+      if (chartHead) chartHead.textContent = metricType === "boxplot" ? "Group distributions" : (metricType === "raincloud" ? "Raincloud" : "Group means");
       console.log("Metric type:", metricType);
 
       if (metricType === 'boxplot') {
-        renderVariableBoxplotChart('groupChartContainer', '_kplusChart');
+        renderInteractiveDistribution();
+        return;
+      }
+      if (metricType === 'raincloud') {
+        renderRaincloudChart();
         return;
       }
       
@@ -3020,6 +3772,11 @@
           });
         }
       }
+      var forestWrap = document.getElementById("posthocForestWrap");
+      if (forestWrap) {
+        forestWrap.style.display = viewMode === "forest" ? "block" : "none";
+        if (viewMode === "forest") buildPosthocForest(displayData);
+      }
       
       if (viewMode !== 'table') {
         requestAnimationFrame(function(){ if (typeof fitIndependentLayout === 'function') fitIndependentLayout(); });
@@ -3792,6 +4549,7 @@
     function populateBundle(b){
       console.log("populateBundle called with:", b);
       lastBundle = b || {};
+      rememberExclusionData();
       window._independentBundle = lastBundle;
       window.lastIndependentBundle = lastBundle;
       const s=b.setup||{}, e=b.explore||{}, a=b.assumptions||{}, r=b.results||{}, fx=b.effects||{}, p=b.power||{}, rep=b.report||{};
@@ -3866,75 +4624,7 @@
       // Design balance + dynamic assumptions page
       updateAssumptionsPanel(ob, e, alpha);
       
-      // F Statistics
-      const anovaFEl = document.getElementById("anovaFStat");
-      const welchFEl = document.getElementById("welchFStat");
-      if (anovaFEl) {
-        anovaFEl.textContent = "F(" + Math.round(ob.anovaDf1) + ", " + Math.round(ob.anovaDf2) + ") = " + fmt(ob.anovaF) + ", p " + fmtP(anovaP);
-      }
-      if (welchFEl) {
-        const wa = ob.welchAnova || {};
-        welchFEl.textContent = "F(" + fmt(wa.df1) + ", " + fmt(wa.df2) + ") = " + fmt(wa.f) + ", p " + fmtP(welchP);
-      }
-      
-      setText("asLeveneP", fmtP(leveneP));
-      setText("asBfP", fmtP(bfP));
-      setText("asWelchP", fmtP(welchP));
-      
-      // Levene verdict
-      const leveneEl = document.getElementById("asLeveneVerdict");
-      if (leveneEl) {
-        if (leveneP > alpha) {
-          leveneEl.textContent = "Assumption met (p > 0.05): Variances are approximately equal";
-          leveneEl.style.color = "#4ade80";
-        } else {
-          leveneEl.textContent = "Assumption violated (p < 0.05): Variances differ significantly";
-          leveneEl.style.color = "#fbbf24";
-        }
-      }
-      
-      // Brown-Forsythe verdict
-      const bfEl = document.getElementById("asBfVerdict");
-      if (bfEl) {
-        if (bfP > alpha) {
-          bfEl.textContent = "Confirms equal variances";
-          bfEl.style.color = "#4ade80";
-        } else {
-          bfEl.textContent = "Confirms unequal variances";
-          bfEl.style.color = "#fbbf24";
-        }
-      }
-      
-      // Welch verdict
-      const welchEl = document.getElementById("asWelchVerdict");
-      if (welchEl) {
-        if (welchP < alpha) {
-          welchEl.textContent = "Groups differ significantly even without equal variance assumption";
-          welchEl.style.color = "#e91e63";
-        } else {
-          welchEl.textContent = "No significant difference detected";
-          welchEl.style.color = "#4ade80";
-        }
-      }
-      
-      // Robustness Badge
-      const badgeEl = document.getElementById("robustnessBadge");
-      const anovaSig = anovaP < alpha;
-      const welchSig = welchP < alpha;
-      
-      if (badgeEl) {
-        if (anovaSig === welchSig) {
-          badgeEl.textContent = "Robust result (ANOVA = Welch)";
-          badgeEl.style.background = "rgba(74,222,128,.2)";
-          badgeEl.style.color = "#4ade80";
-          badgeEl.style.border = "1px solid #4ade80";
-        } else {
-          badgeEl.textContent = "Sensitive to variance (ANOVA vs Welch)";
-          badgeEl.style.background = "rgba(251,191,36,.2)";
-          badgeEl.style.color = "#fbbf24";
-          badgeEl.style.border = "1px solid #fbbf24";
-        }
-      }
+      paintVarianceReadouts(ob, alpha);
       
       updateResultsPanels(r, fx, s, 1 - (parseMaybeNumber(s.confidence) || 0.95));
       if (lastBundle) lastBundle.__painted = true;
@@ -3958,6 +4648,7 @@
         const totalN = isFinite(ksum.totalN) ? ksum.totalN : 0;
         StatisticoHeader.updateVariable(label, totalN);
       }
+      syncExclusionsAfterBundle();
     }
     function saveCurrentModel(){ sendToHost("saveIndependentModel", lastBundle||{}); }
     function exportHtml(){
@@ -4171,6 +4862,7 @@
             if (alphaVal) alphaVal.textContent = Number(el.value || 0.05).toFixed(3);
             recalculateIndependentPower();
           }
+          if (exclusionCount() > 0) applyWhatIf();
           notifySettingsChanged();
         });
         if (id === "setAlpha" && el) {
@@ -4178,7 +4870,8 @@
             var alphaVal = document.getElementById("alphaVal");
             if (alphaVal) alphaVal.textContent = Number(el.value || 0.05).toFixed(3);
             recalculateIndependentPower();
-            if (lastBundle && lastBundle.results && lastBundle.results.omnibus) {
+            if (exclusionCount() > 0) applyWhatIf();
+            else if (lastBundle && lastBundle.results && lastBundle.results.omnibus) {
               updateAnovaConclusion(lastBundle.results.omnibus, Number(el.value || 0.05));
             }
           });

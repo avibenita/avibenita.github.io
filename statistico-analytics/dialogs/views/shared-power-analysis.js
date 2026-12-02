@@ -166,6 +166,10 @@
           ctx.cohenF = Math.sqrt(ctx.f2);
         }
       }
+      if (isFinite(ctx.allocFactor) && ctx.allocFactor > 0 && ctx.allocFactor < 1) {
+        ctx.f2 *= ctx.allocFactor;
+        if (isFinite(ctx.cohenF)) ctx.cohenF = Math.sqrt(ctx.f2);
+      }
       return ctx;
     }
 
@@ -1056,6 +1060,27 @@
       ? (isTwoGroup ? 'Mann-Whitney U' : 'Kruskal-Wallis')
       : (isTwoGroup ? 'Welch / Student t' : 'One-way ANOVA');
 
+    var allocFactor = 1;
+    if (global._independentAllocation === 'current') {
+      var ns = [];
+      var described = Array.isArray(ob.groupDescriptives) ? ob.groupDescriptives : [];
+      described.forEach(function (g) {
+        var ni = parseInt(g.n, 10);
+        if (ni > 0) ns.push(ni);
+      });
+      if (ns.length < 2 && Array.isArray(explore.selectedColumnStats)) {
+        explore.selectedColumnStats.forEach(function (cs) {
+          var ni = parseInt(cs.n, 10);
+          if (ni > 0) ns.push(ni);
+        });
+      }
+      if (ns.length >= 2) {
+        var harmonic = ns.length / ns.reduce(function (s, v) { return s + 1 / v; }, 0);
+        var arithmetic = ns.reduce(function (s, v) { return s + v; }, 0) / ns.length;
+        if (arithmetic > 0) allocFactor = Math.max(0.05, Math.min(1, harmonic / arithmetic));
+      }
+    }
+
     return {
       n: n,
       k: k,
@@ -1069,7 +1094,8 @@
       isNonparametric: isNP,
       isTwoGroup: isTwoGroup,
       effectName: isNP ? 'ε²' : 'η²',
-      testLabel: testLabel
+      testLabel: testLabel,
+      allocFactor: allocFactor
     };
   }
 
@@ -1443,9 +1469,12 @@
           if (shell) shell.classList.toggle('pwstd-shell--nonparametric', !!(ctx && ctx.isNonparametric));
           var techNote = document.getElementById('pwstd-tech-note');
           if (techNote && ctx) {
-            techNote.textContent = ctx.isNonparametric
+            var allocNote = (global._independentAllocation === 'current' && isFinite(ctx.allocFactor) && ctx.allocFactor < 0.999)
+              ? ' Current group ratios reduce the effective effect (harmonic / arithmetic n = ' + ctx.allocFactor.toFixed(2) + ').'
+              : '';
+            techNote.textContent = (ctx.isNonparametric
               ? 'Planning power maps observed ε² to Cohen\'s f and uses Kruskal-Wallis df (k−1, N−k). This is an approximation for rank-based omnibus tests — use for sample-size guidance, not exact rank-test calibration.'
-              : 'Power uses the exact noncentral F distribution for the one-way ANOVA omnibus test with independent groups (Welch/Student two-group tests share the same df structure when k = 2).';
+              : 'Power uses the exact noncentral F distribution for the one-way ANOVA omnibus test with independent groups (Welch/Student two-group tests share the same df structure when k = 2).') + allocNote;
           }
           var dfFormula = document.getElementById('powDfFormula');
           if (dfFormula && ctx) {

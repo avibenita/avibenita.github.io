@@ -17,7 +17,7 @@
   <script src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261105a"></script>
+  <script src="../shared-power-analysis.js?v=20261202b"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -522,6 +522,35 @@
     .assump-item-title{font-size:14px;font-weight:700;color:var(--text-primary);margin:0 0 3px;}
     .assump-item-detail{font-size:13px;color:var(--text-secondary);line-height:1.55;margin:0;}
     .assump-item-result{margin-top:6px;font-size:13px;color:var(--text-primary);font-weight:600;}
+    .assump-item--expandable{cursor:pointer;}
+    .assump-item--open{border-color:rgba(103,232,249,.4);}
+    .assump-expand{margin-top:8px;}
+    .assump-expand[hidden]{display:none !important;}
+    .assump-chart{height:240px;}
+    .assump-switch{margin-top:8px;height:28px;padding:0 10px;border-radius:6px;border:1px solid rgba(103,232,249,.45);background:transparent;color:#67e8f9;font-weight:700;cursor:pointer;}
+    .group-filter-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 14px 8px;}
+    .group-filter-bar[hidden]{display:none !important;}
+    .group-pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:#121820;color:var(--text-secondary);font-size:12px;font-weight:700;cursor:pointer;}
+    .group-pill.is-off{opacity:.45;text-decoration:line-through;}
+    .group-pill .dot{width:8px;height:8px;border-radius:50%;}
+    .chart-export{position:relative;display:inline-flex;}
+    .chart-export>summary{list-style:none;cursor:pointer;height:26px;padding:0 8px;border-radius:6px;border:1px solid rgba(255,255,255,.14);color:var(--text-muted);font-size:12px;font-weight:700;display:inline-flex;align-items:center;}
+    .chart-export>summary::-webkit-details-marker{display:none;}
+    .chart-export[open]>div{position:absolute;right:0;top:30px;z-index:5;display:flex;flex-direction:column;min-width:88px;background:#121820;border:1px solid rgba(255,255,255,.12);border-radius:8px;overflow:hidden;}
+    .chart-export button{background:transparent;border:0;color:var(--text-primary);text-align:left;padding:7px 10px;cursor:pointer;font-weight:650;}
+    .chart-export button:hover{background:rgba(103,232,249,.1);}
+    .posthoc-interpret-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+    .apa-copy{height:26px;padding:0 10px;border-radius:6px;border:1px solid rgba(103,232,249,.45);background:transparent;color:#67e8f9;font-size:12px;font-weight:700;cursor:pointer;}
+    .stat-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:80;padding:8px 14px;border-radius:999px;background:#0f1724;border:1px solid rgba(103,232,249,.45);color:#e5eefc;font-size:13px;font-weight:650;}
+    .stat-toast[hidden]{display:none !important;}
+    .power-target-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 10px;padding:10px 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#161d27;}
+    .power-target-bar strong{font-variant-numeric:tabular-nums;}
+    .power-target-bar input[type="range"]{width:160px;accent-color:#67e8f9;}
+    .power-pills{display:inline-flex;flex-wrap:wrap;gap:6px;}
+    .power-pills button,.power-alloc label{height:26px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--text-secondary);font-size:12px;font-weight:700;cursor:pointer;}
+    .power-pills button.is-on{color:#67e8f9;border-color:rgba(103,232,249,.45);background:rgba(103,232,249,.08);}
+    .power-alloc{display:inline-flex;gap:8px;}
+    .power-alloc label{display:inline-flex;align-items:center;gap:5px;}
     .assump-evidence{margin:-4px 0 8px 32px;padding:10px 12px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(0,0,0,.14);}
     .assump-shape-table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px;}
     .assump-shape-table th,.assump-shape-table td{padding:6px 8px;border:1px solid rgba(255,255,255,.12);text-align:right;color:var(--text-secondary);}
@@ -922,8 +951,16 @@
                     <label><input type="radio" name="chartMetric" value="raincloud" onchange="updateGroupChart()"> Raincloud</label>
                     <label><input type="checkbox" id="showGrandMean" onchange="updateGroupChart()"> Grand mean</label>
                     <button type="button" id="outlierExcludePill" class="outlier-pill" hidden onclick="resetExcludedPoints()"></button>
+                    <details class="chart-export">
+                      <summary>Export</summary>
+                      <div>
+                        <button type="button" onclick="exportChartNode('groupChartContainer','png','group-chart')">PNG</button>
+                        <button type="button" onclick="exportChartNode('groupChartContainer','svg','group-chart')">SVG</button>
+                      </div>
+                    </details>
                   </div>
                 </div>
+                <div id="groupFilterBar" class="group-filter-bar" hidden></div>
                 <div class="stat-panel-body">
                   <div id="outlierSensitivity" class="outlier-sensitivity" hidden>
                     <span class="outlier-sensitivity-title">Outlier sensitivity</span>
@@ -1135,6 +1172,13 @@
                   <span><i class="posthoc-forest-swatch" style="background:#67e8f9"></i> Excludes 0</span>
                   <span><i class="posthoc-forest-swatch" style="background:#94a3b8"></i> Includes 0</span>
                   <span>Click a row to inspect that pair.</span>
+                  <details class="chart-export">
+                    <summary>Export</summary>
+                    <div>
+                      <button type="button" onclick="exportChartNode('posthocForestChart','png','forest-plot')">PNG</button>
+                      <button type="button" onclick="exportChartNode('posthocForestChart','svg','forest-plot')">SVG</button>
+                    </div>
+                  </details>
                 </div>
                 <div id="posthocForestChart"></div>
               </div>
@@ -1146,6 +1190,15 @@
                     <div class="pair-inspector-title" id="pairInspectorTitle">No pair selected</div>
                   </div>
                   <div class="pair-inspector-status" id="pairInspectorStatus" hidden></div>
+                  <details class="chart-export">
+                    <summary>Export</summary>
+                    <div>
+                      <button type="button" onclick="exportChartNode('pairSpread','png','pair-groups')">Groups PNG</button>
+                      <button type="button" onclick="exportChartNode('pairSpread','svg','pair-groups')">Groups SVG</button>
+                      <button type="button" onclick="exportChartNode('pairContrast','png','pair-contrast')">Contrast PNG</button>
+                      <button type="button" onclick="exportChartNode('pairContrast','svg','pair-contrast')">Contrast SVG</button>
+                    </div>
+                  </details>
                 </div>
                 <div class="pair-metrics" id="pairInspectorStat"></div>
                 <div class="pair-inspector-charts">
@@ -1168,7 +1221,10 @@
               
               <div class="posthoc-body-foot">
               <div id="posthocInterpretBox" class="posthoc-interpret" style="display:none;">
-                <div class="posthoc-interpret-title">Interpretation</div>
+                <div class="posthoc-interpret-head">
+                  <div class="posthoc-interpret-title">Interpretation</div>
+                  <button type="button" class="apa-copy" onclick="copyApaReport()">Copy APA</button>
+                </div>
                 <div id="posthocInterpretText"></div>
               </div>
 
@@ -1248,6 +1304,21 @@
           </div>
         </section>
         <section id="tab-power" class="tab-panel">
+          <div class="power-target-bar" id="powerTargetBar">
+            <span>Target η² <strong id="powerTargetReadout">—</strong></span>
+            <span id="powerObservedReadout" style="color:var(--text-muted);font-size:12px;"></span>
+            <input type="range" id="powerTargetEta" min="0.005" max="0.40" step="0.005" value="0.06" oninput="setTargetEta(this.value)">
+            <div class="power-pills">
+              <button type="button" class="is-on" data-eta="observed" onclick="setTargetEta('observed')">Observed</button>
+              <button type="button" data-eta="0.01" onclick="setTargetEta(0.01)">Small 0.01</button>
+              <button type="button" data-eta="0.06" onclick="setTargetEta(0.06)">Medium 0.06</button>
+              <button type="button" data-eta="0.14" onclick="setTargetEta(0.14)">Large 0.14</button>
+            </div>
+            <div class="power-alloc">
+              <label><input type="radio" name="powerAlloc" value="balanced" checked onchange="setPowerAllocation('balanced')"> Balanced</label>
+              <label><input type="radio" name="powerAlloc" value="current" onchange="setPowerAllocation('current')"> Current group ratios</label>
+            </div>
+          </div>
           <div id="sharedPowerTemplateMount"></div>
         </section>
       </div>
@@ -1574,6 +1645,11 @@
     }
     function recalculateIndependentPower() {
       window._independentPrimaryFramework = primaryFramework;
+      window._independentAllocation = window._independentAllocation || "balanced";
+      var observed = lastBundle && lastBundle.results && lastBundle.results.omnibus
+        ? parseMaybeNumber(lastBundle.results.omnibus.etaSquared) : NaN;
+      var obsEl = document.getElementById("powerObservedReadout");
+      if (obsEl) obsEl.textContent = isFinite(observed) ? ("Observed η² " + observed.toFixed(3)) : "";
       if (window.StatisticoPowerAnalysis && window.StatisticoPowerAnalysis._activeEngine) {
         window.StatisticoPowerAnalysis._activeEngine.calculate(window._independentBundle || lastBundle);
       }
@@ -1799,7 +1875,7 @@
       }
     }
     function groupRowsForChart() {
-      if (exclusionCount() > 0) {
+      if (modelIsFiltered()) {
         var liveRows = liveChartGroups();
         if (liveRows.length) {
           return liveRows.map(function(row) {
@@ -1868,10 +1944,15 @@
       var eta = parseMaybeNumber(ob.etaSquared);
       var alphaLabel = fmtAlphaLabel(alpha);
       var significant = isFinite(primaryP) && isFinite(parseMaybeNumber(alpha)) && primaryP < parseMaybeNumber(alpha);
-      setText("omnibusMethod", welchPrimary ? "Welch ANOVA" : "One-way ANOVA");
-      setText("omnibusStat", welchPrimary
-        ? ("F(" + fmtDf(welch.df1) + ", " + fmtDf(welch.df2) + ") = " + fmt(welch.f))
-        : ("F(" + fmtDf(ob.anovaDf1) + ", " + fmtDf(ob.anovaDf2) + ") = " + fmt(ob.anovaF)));
+      var kActive = typeof activeGroupsForModel === "function" ? activeGroupsForModel().length : 0;
+      var twoGroup = !welchPrimary && primaryFramework !== "nonparametric" && kActive === 2 && inactiveGroupCount() > 0;
+      var tStat = Math.sqrt(Math.max(parseMaybeNumber(ob.anovaF) || 0, 0));
+      setText("omnibusMethod", twoGroup ? "Two-sample t-test" : (welchPrimary ? "Welch ANOVA" : "One-way ANOVA"));
+      setText("omnibusStat", twoGroup
+        ? ("t(" + fmtDf(ob.anovaDf2) + ") = " + fmt(tStat))
+        : (welchPrimary
+          ? ("F(" + fmtDf(welch.df1) + ", " + fmtDf(welch.df2) + ") = " + fmt(welch.f))
+          : ("F(" + fmtDf(ob.anovaDf1) + ", " + fmtDf(ob.anovaDf2) + ") = " + fmt(ob.anovaF))));
       setText("omnibusP", "p = " + fmtP(primaryP));
       setText("omnibusEffect", isFinite(eta) ? ("η² = " + eta.toFixed(3)) : "η² = —");
       var omnibusSentence = significant
@@ -1942,6 +2023,7 @@
       host.style.display = 'block';
     }
     var excludedPointIds = Object.create(null);
+    var inactiveGroups = Object.create(null);
     var exclusionDataKey = "";
     var whatIfApplied = false;
     var hostStatsSnapshot = null;
@@ -1952,6 +2034,14 @@
       var n = 0;
       for (var id in excludedPointIds) if (excludedPointIds[id]) n++;
       return n;
+    }
+    function inactiveGroupCount() {
+      var n = 0;
+      for (var name in inactiveGroups) if (inactiveGroups[name]) n++;
+      return n;
+    }
+    function modelIsFiltered() {
+      return exclusionCount() > 0 || inactiveGroupCount() > 0;
     }
     function cloneJson(value) {
       return JSON.parse(JSON.stringify(value == null ? {} : value));
@@ -2049,7 +2139,7 @@
       return names.map(function (name) {
         return {
           name: name,
-          values: points.filter(function (p) { return p.group === name && !excludedPointIds[p.id]; }).map(function (p) { return p.value; })
+          values: points.filter(function (p) { return p.group === name && !inactiveGroups[name] && !excludedPointIds[p.id]; }).map(function (p) { return p.value; })
         };
       }).filter(function (g) { return g.values.length; });
     }
@@ -2168,8 +2258,46 @@
     }
     function resetExcludedPoints() {
       excludedPointIds = Object.create(null);
+      inactiveGroups = Object.create(null);
       _whatIfMemo.key = "";
       applyWhatIf();
+    }
+    function paintGroupFilters() {
+      var bar = document.getElementById("groupFilterBar");
+      if (!bar) return;
+      var names = orderedGroupNames(analysisPoints());
+      if (names.length < 2) { bar.hidden = true; bar.innerHTML = ""; return; }
+      bar.hidden = false;
+      var colors = GROUP_POINT_COLORS;
+      function esc(text) {
+        return String(text).replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+      bar.innerHTML = names.map(function (name, i) {
+        var off = !!inactiveGroups[name];
+        return '<button type="button" class="group-pill' + (off ? " is-off" : "") + '" data-group="' + esc(name) + '"><span class="dot" style="background:' + colors[i % colors.length] + '"></span>' + esc(name) + "</button>";
+      }).join("") + (inactiveGroupCount() ? '<button type="button" class="group-pill" data-group="*">Reset groups</button>' : "");
+      if (!bar.dataset.bound) {
+        bar.dataset.bound = "1";
+        bar.addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-group]");
+          if (!btn) return;
+          var name = btn.getAttribute("data-group");
+          if (name === "*") {
+            inactiveGroups = Object.create(null);
+          } else if (inactiveGroups[name]) {
+            delete inactiveGroups[name];
+          } else {
+            var liveNames = orderedGroupNames(analysisPoints());
+            var left = liveNames.filter(function (n) { return !inactiveGroups[n] && n !== name; }).length;
+            if (left < 2) return;
+            inactiveGroups[name] = true;
+          }
+          _whatIfMemo.key = "";
+          applyWhatIf();
+        });
+      }
     }
     function fencesByGroup(points, names) {
       var fences = {};
@@ -2225,7 +2353,10 @@
       for (var id in excludedPointIds) if (excludedPointIds[id]) ids.push(id);
       ids.sort();
       var method = (document.getElementById("setPosthocMethod") || {}).value || "tukey";
-      return ids.join("\n") + "|" + currentAlpha() + "|" + method + "|" + primaryFramework;
+      var off = [];
+      for (var name in inactiveGroups) if (inactiveGroups[name]) off.push(name);
+      off.sort();
+      return ids.join("\n") + "|" + off.join("\n") + "|" + currentAlpha() + "|" + method + "|" + primaryFramework + "|" + currentPrimaryTest;
     }
     function memoWhatIf() {
       var key = whatIfCacheKey();
@@ -2374,7 +2505,7 @@
         return;
       }
       if (!lastBundle.results) lastBundle.results = {};
-      if (!exclusionCount()) {
+      if (!modelIsFiltered()) {
         if (whatIfApplied && hostStatsSnapshot) {
           lastBundle.results.omnibus = cloneJson(hostStatsSnapshot.omnibus);
           lastBundle.results.posthoc = cloneJson(hostStatsSnapshot.posthoc);
@@ -2410,7 +2541,7 @@
     }
     function syncExclusionsAfterBundle() {
       updateExclusionPill();
-      if (!exclusionCount()) return;
+      if (!modelIsFiltered()) return;
       _whatIfMemo.key = "";
       applyWhatIf();
     }
@@ -2751,6 +2882,7 @@
       });
     }
     function updateGroupChart() {
+      paintGroupFilters();
       console.log("updateGroupChart called");
       console.log("lastBundle:", lastBundle);
       
@@ -2822,7 +2954,7 @@
         }
       }
       
-      if (exclusionCount() > 0) {
+      if (modelIsFiltered()) {
         var liveGroups = liveChartGroups();
         if (liveGroups.length) groupData = liveGroups;
       }
@@ -3391,7 +3523,235 @@
       }
       return assumpItemHtml(balance.status, "Sample size balance", detail, "quality");
     }
-    function assumpItemHtml(status, title, detail, kind, resultLine) {
+    var _residMemo = { key: "", value: null };
+    var _assumpCharts = {};
+    function residualDiagnostics() {
+      var key = whatIfCacheKey();
+      if (_residMemo.key === key && _residMemo.value) return _residMemo.value;
+      var groups = activeGroupsForModel();
+      var points = [];
+      groups.forEach(function (g) {
+        var n = g.values.length;
+        if (!n) return;
+        var m = g.values.reduce(function (s, v) { return s + v; }, 0) / n;
+        g.values.forEach(function (v) { points.push({ fitted: m, resid: v - m, group: g.name }); });
+      });
+      var resids = points.map(function (p) { return p.resid; });
+      var sw = (resids.length >= 3 && resids.length <= 5000) ? shapiroWilkTest(resids) : null;
+      var value = { points: points, w: sw && sw.statistic, p: sw && sw.pValue };
+      _residMemo = { key: key, value: value };
+      return value;
+    }
+    function renderAssumpChart(kind) {
+      var host = document.getElementById("assumpChart-" + kind);
+      if (!host || typeof Highcharts === "undefined") return;
+      var diag = residualDiagnostics();
+      if (!diag || !diag.points.length) { host.textContent = "Not enough residuals."; return; }
+      if (_assumpCharts[kind]) { try { _assumpCharts[kind].destroy(); } catch (e) {} _assumpCharts[kind] = null; }
+      var axis = { gridLineColor: "rgba(255,255,255,.06)", title: { style: { color: "#94a3b8" } }, labels: { style: { color: "#94a3b8" } } };
+      if (kind === "qq") {
+        var ys = diag.points.map(function (p) { return p.resid; }).sort(function (a, b) { return a - b; });
+        var n = ys.length;
+        var mean = ys.reduce(function (s, v) { return s + v; }, 0) / n;
+        var ss = ys.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0);
+        var sd = Math.sqrt(ss / Math.max(n - 1, 1)) || 1;
+        var data = ys.map(function (y, i) {
+          return [jStat.normal.inv((i + 1 - 0.375) / (n + 0.25), 0, sd), y];
+        });
+        _assumpCharts.qq = Highcharts.chart(host, {
+          chart: { backgroundColor: "transparent", height: 240 },
+          title: { text: null }, credits: { enabled: false }, legend: { enabled: false },
+          xAxis: Object.assign({}, axis, { title: { text: "Normal quantile", style: { color: "#94a3b8" } } }),
+          yAxis: Object.assign({}, axis, { title: { text: "Residual", style: { color: "#94a3b8" } } }),
+          tooltip: { pointFormat: "Expected {point.x:.3f}<br>Residual {point.y:.3f}" },
+          series: [
+            { type: "line", name: "Reference", data: [[data[0][0], data[0][0]], [data[n - 1][0], data[n - 1][0]]], enableMouseTracking: false, color: "rgba(148,163,184,.75)", lineWidth: 1, marker: { enabled: false } },
+            { type: "scatter", name: "Residual", data: data, color: "#67e8f9", marker: { radius: 3, symbol: "circle" } }
+          ]
+        });
+        return;
+      }
+      var names = [];
+      diag.points.forEach(function (p) { if (names.indexOf(p.group) < 0) names.push(p.group); });
+      var colors = GROUP_POINT_COLORS;
+      _assumpCharts.spread = Highcharts.chart(host, {
+        chart: { backgroundColor: "transparent", height: 240 },
+        title: { text: null }, credits: { enabled: false },
+        legend: { itemStyle: { color: "#94a3b8", fontWeight: "600" } },
+        xAxis: Object.assign({}, axis, { title: { text: "Fitted group mean", style: { color: "#94a3b8" } } }),
+        yAxis: Object.assign({}, axis, { title: { text: "Residual", style: { color: "#94a3b8" } }, plotLines: [{ value: 0, color: "#94a3b8", dashStyle: "Dash", width: 1 }] }),
+        tooltip: { pointFormat: "Fitted {point.x:.3f}<br>Residual {point.y:.3f}" },
+        series: names.map(function (name, i) {
+          return {
+            type: "scatter", name: name, color: colors[i % colors.length],
+            data: diag.points.filter(function (p) { return p.group === name; }).map(function (p, j) {
+              return [p.fitted + ((j % 7) - 3) * 0.012 * (Math.abs(p.fitted) || 1), p.resid];
+            })
+          };
+        })
+      });
+    }
+    function bindAssumpExpanders() {
+      var root = document.getElementById("assumpParamVerified");
+      if (!root || root.dataset.bound) return;
+      root.dataset.bound = "1";
+      root.addEventListener("click", function (ev) {
+        var sw = ev.target.closest("[data-switch]");
+        if (sw) { ev.preventDefault(); ev.stopPropagation(); switchPrimaryMethod(sw.getAttribute("data-switch")); return; }
+        if (ev.target.closest(".assump-expand")) return;
+        var item = ev.target.closest("[data-expand]");
+        if (!item) return;
+        var panel = item.querySelector(".assump-expand");
+        if (!panel) return;
+        var open = panel.hasAttribute("hidden");
+        panel.hidden = !open;
+        item.classList.toggle("assump-item--open", open);
+        if (open) renderAssumpChart(item.getAttribute("data-expand"));
+      });
+    }
+    function switchPrimaryMethod(which) {
+      if (which === "welch") {
+        if (primaryFramework !== "parametric") setFrameworkButtons("parametric");
+        currentPrimaryTest = "welch";
+        parametricPrimaryTest = "welch";
+        var sel = document.getElementById("setPrimaryTest");
+        if (sel && sel.value !== "welch") {
+          sel.value = "welch";
+          sel.dispatchEvent(new Event("change"));
+        } else if (lastBundle && lastBundle.results && lastBundle.results.omnibus) {
+          updateAnovaConclusion(lastBundle.results.omnibus, currentAlpha());
+        }
+      } else if (which === "kruskal") {
+        setFrameworkButtons("nonparametric");
+      }
+      _whatIfMemo.key = "";
+      _residMemo.key = "";
+      if (modelIsFiltered()) applyWhatIf();
+      else if (lastBundle && lastBundle.results) updateAssumptionsPanel(lastBundle.results.omnibus || {}, lastBundle.explore || {}, currentAlpha());
+    }
+    function showToast(msg) {
+      var t = document.getElementById("statToast");
+      if (!t) {
+        t = document.createElement("div");
+        t.id = "statToast";
+        t.className = "stat-toast";
+        document.body.appendChild(t);
+      }
+      t.textContent = msg;
+      t.hidden = false;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(function () { t.hidden = true; }, 1800);
+    }
+    function apaP(p) {
+      if (!isFinite(p)) return "—";
+      if (p < 0.001) return "< .001";
+      return p.toFixed(3).replace(/^0/, "");
+    }
+    function apaNum(x, digits) {
+      if (!isFinite(x)) return "—";
+      return x.toFixed(digits).replace(/^0(?=\.)/, "");
+    }
+    function copyApaReport() {
+      var ob = lastBundle && lastBundle.results && lastBundle.results.omnibus;
+      if (!ob) return;
+      var alpha = currentAlpha();
+      var p, text, eta;
+      if (primaryFramework === "nonparametric" || currentPrimaryTest === "kruskal") {
+        p = parseMaybeNumber(ob.kwP);
+        eta = parseMaybeNumber(ob.epsilonSquared);
+        text = "A Kruskal–Wallis test " + (isFinite(p) && p < alpha ? "showed a statistically significant difference" : "showed no statistically significant difference")
+          + " across groups, H(" + fmtDf(ob.kwDf) + ") = " + apaNum(parseMaybeNumber(ob.kwH), 2) + ", p = " + apaP(p)
+          + (isFinite(eta) ? ", ε² = " + apaNum(eta, 3) : "") + ".";
+      } else if (currentPrimaryTest === "welch") {
+        var w = ob.welchAnova || {};
+        p = parseMaybeNumber(w.p);
+        eta = parseMaybeNumber(ob.etaSquared);
+        text = "Welch's ANOVA " + (isFinite(p) && p < alpha ? "showed a statistically significant difference" : "showed no statistically significant difference")
+          + " across groups, F(" + fmtDf(w.df1) + ", " + fmtDf(w.df2) + ") = " + apaNum(parseMaybeNumber(w.f), 2) + ", p = " + apaP(p)
+          + (isFinite(eta) ? ", η² = " + apaNum(eta, 3) : "") + ".";
+      } else {
+        var two = inactiveGroupCount() > 0 && activeGroupsForModel().length === 2;
+        p = parseMaybeNumber(ob.anovaP);
+        eta = parseMaybeNumber(ob.etaSquared);
+        var verb = isFinite(p) && p < alpha ? "showed a statistically significant difference" : "showed no statistically significant difference";
+        text = two
+          ? ("A two-sample t-test " + verb + " between the active groups, t(" + fmtDf(ob.anovaDf2) + ") = " + apaNum(Math.sqrt(Math.max(parseMaybeNumber(ob.anovaF) || 0, 0)), 2) + ", p = " + apaP(p) + (isFinite(eta) ? ", η² = " + apaNum(eta, 3) : "") + ".")
+          : ("A one-way ANOVA " + verb + " across groups, F(" + fmtDf(ob.anovaDf1) + ", " + fmtDf(ob.anovaDf2) + ") = " + apaNum(parseMaybeNumber(ob.anovaF), 2) + ", p = " + apaP(p) + (isFinite(eta) ? ", η² = " + apaNum(eta, 3) : "") + ".");
+      }
+      var done = function () { showToast("APA sentence copied"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+      } else { fallbackCopy(text); done(); }
+    }
+    function fallbackCopy(text) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      area.remove();
+    }
+    function downloadBlob(blob, filename) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    function exportChartNode(id, kind, filename) {
+      var node = document.getElementById(id);
+      var svg = node && node.querySelector("svg");
+      if (!svg) { showToast("Chart is not ready"); return; }
+      var clone = svg.cloneNode(true);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      var xml = new XMLSerializer().serializeToString(clone);
+      if (kind === "svg") { downloadBlob(new Blob([xml], { type: "image/svg+xml" }), filename + ".svg"); return; }
+      var img = new Image();
+      var url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
+      img.onload = function () {
+        var w = svg.clientWidth || parseFloat(svg.getAttribute("width")) || 800;
+        var h = svg.clientHeight || parseFloat(svg.getAttribute("height")) || 400;
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(w * 2);
+        canvas.height = Math.round(h * 2);
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#161d27";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) { if (blob) downloadBlob(blob, filename + ".png"); });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); showToast("Could not export PNG"); };
+      img.src = url;
+    }
+    function setTargetEta(value) {
+      var observed = lastBundle && lastBundle.results && lastBundle.results.omnibus
+        ? parseMaybeNumber(lastBundle.results.omnibus.etaSquared) : NaN;
+      var useObserved = value === "observed";
+      var eta = useObserved ? observed : parseFloat(value);
+      if (!isFinite(eta) || eta <= 0 || eta >= 1) eta = isFinite(observed) ? observed : 0.06;
+      var slider = document.getElementById("powerTargetEta");
+      if (slider) slider.value = String(Math.min(0.4, Math.max(0.005, eta)));
+      var readout = document.getElementById("powerTargetReadout");
+      if (readout) readout.textContent = eta.toFixed(3);
+      document.querySelectorAll("#powerTargetBar .power-pills button").forEach(function (btn) {
+        var key = btn.getAttribute("data-eta");
+        btn.classList.toggle("is-on", useObserved ? key === "observed" : Math.abs(parseFloat(key) - eta) < 0.0005);
+      });
+      var input = document.getElementById("pwstd-assume-effect");
+      if (input) {
+        input.value = useObserved ? "" : String(eta);
+        input.dispatchEvent(new Event("change"));
+      } else recalculateIndependentPower();
+    }
+    function setPowerAllocation(mode) {
+      window._independentAllocation = mode === "current" ? "current" : "balanced";
+      recalculateIndependentPower();
+    }
+    function assumpItemHtml(status, title, detail, kind, resultLine, expand) {
       kind = kind || "verified";
       if (kind === "quality") {
         var qIcon = status === "warn" ? "!" : "○";
@@ -3415,13 +3775,25 @@
           + '</div></div>';
       }
       var icon = status === "ok" ? "✓" : (status === "warn" ? "!" : (status === "fail" ? "✗" : "i"));
+      var extra = "";
+      var cls = "";
+      var attr = "";
+      if (expand && expand.id) {
+        cls = " assump-item--expandable";
+        attr = ' data-expand="' + expand.id + '"';
+        extra = (expand.action
+          ? '<button type="button" class="assump-switch" data-switch="' + expand.action + '">' + expand.label + '</button>'
+          : "")
+          + '<div class="assump-expand" hidden><div class="assump-chart" id="assumpChart-' + expand.id + '"></div></div>';
+      }
       return ''
-        + '<div class="assump-item assump-item--' + status + '">'
+        + '<div class="assump-item assump-item--' + status + cls + '"' + attr + '>'
         + '<span class="assump-item-icon">' + icon + '</span>'
         + '<div class="assump-item-body">'
         + '<div class="assump-item-title">' + title + '</div>'
         + (detail ? '<p class="assump-item-detail">' + detail + '</p>' : '')
         + (resultLine ? '<p class="assump-item-result">Result: ' + resultLine + '</p>' : '')
+        + extra
         + '</div></div>';
     }
     function assumpDesignItemsHtml() {
@@ -3715,11 +4087,22 @@
         if (!variancesEqual && anovaSig !== welchSig) welchStatus = "warn";
         var paramVerified = document.getElementById("assumpParamVerified");
         var paramDesign = document.getElementById("assumpParamDesign");
+        var resid = residualDiagnostics();
+        if (resid && isFinite(resid.p)) {
+          norm = {
+            status: resid.p < alpha ? "warn" : "ok",
+            title: "Normality (Shapiro–Wilk)",
+            detail: "Shapiro–Wilk W = " + fmt(resid.w) + ", p = " + fmtP(resid.p) + " on the model residuals."
+          };
+        } else if (norm) {
+          norm = { status: norm.status, title: "Normality (Shapiro–Wilk)", detail: (norm.detail || norm.assessment || "Shapiro–Wilk needs between 3 and 5000 residuals.") };
+        }
         if (paramVerified) {
           paramVerified.innerHTML = ''
-            + assumpItemHtml(norm.status, norm.title, norm.detail, "verified")
-            + assumpItemHtml(leveneStatus, "Equal variances (Levene)", leveneDetail, "verified")
+            + assumpItemHtml(norm.status, norm.title, norm.detail, "verified", "", { id: "qq", action: norm.status === "warn" && currentPrimaryTest !== "kruskal" ? "kruskal" : "", label: "Switch to Kruskal–Wallis" })
+            + assumpItemHtml(leveneStatus, "Equal variances (Levene)", leveneDetail, "verified", "", { id: "spread", action: leveneStatus === "warn" && currentPrimaryTest !== "welch" ? "welch" : "", label: "Switch to Welch's ANOVA" })
             + assumpItemHtml(welchStatus, "Robust alternative (Welch)", welchDetail, "verified");
+          bindAssumpExpanders();
         }
         if (paramDesign) paramDesign.innerHTML = assumpDesignItemsHtml();
         var scorePanel = document.getElementById("assumpScorePanel");
@@ -5152,7 +5535,7 @@
             if (alphaVal) alphaVal.textContent = Number(el.value || 0.05).toFixed(3);
             recalculateIndependentPower();
           }
-          if (exclusionCount() > 0) applyWhatIf();
+          if (modelIsFiltered()) applyWhatIf();
           notifySettingsChanged();
         });
         if (id === "setAlpha" && el) {
@@ -5160,7 +5543,7 @@
             var alphaVal = document.getElementById("alphaVal");
             if (alphaVal) alphaVal.textContent = Number(el.value || 0.05).toFixed(3);
             recalculateIndependentPower();
-            if (exclusionCount() > 0) applyWhatIf();
+            if (modelIsFiltered()) applyWhatIf();
             else if (lastBundle && lastBundle.results && lastBundle.results.omnibus) {
               updateAnovaConclusion(lastBundle.results.omnibus, Number(el.value || 0.05));
             }

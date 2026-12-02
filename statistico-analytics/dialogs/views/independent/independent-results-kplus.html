@@ -398,6 +398,15 @@
     .outlier-pill:hover{background:rgba(251,191,36,.22);}
     .omnibus-chart .stat-panel-body{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}
     .group-takeaway{margin:0 14px 12px;font-size:13px;line-height:1.45;color:var(--text-secondary);}
+    .point-chart-guide{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 14px 8px;font-size:12px;font-weight:650;color:var(--text-muted);}
+    .point-chart-guide[hidden]{display:none !important;}
+    .point-chart-guide .swatch{width:9px;height:9px;display:inline-block;margin-right:6px;vertical-align:-1px;background:#67e8f9;}
+    .point-chart-guide .swatch.circle{border-radius:50%;}
+    .point-chart-guide .swatch.diamond{width:8px;height:8px;background:#fbbf24;transform:rotate(45deg);vertical-align:1px;}
+    .point-chart-guide .swatch.excluded{border-radius:50%;background:transparent;border:1.5px solid #94a3b8;box-sizing:border-box;position:relative;}
+    .point-chart-guide .swatch.excluded::after{content:"";position:absolute;left:-1px;right:-1px;top:3px;border-top:1.5px solid #e2e8f0;transform:rotate(-32deg);}
+    .point-chart-note{flex-basis:100%;margin:0;font-weight:600;line-height:1.45;color:var(--text-secondary);}
+    .omnibus-sentence:empty{display:none;}
     .omnibus-summary{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:8px;}
     .omnibus-method{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);}
     .omnibus-stat{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--text-primary);line-height:1.3;}
@@ -881,6 +890,12 @@
                 </div>
                 <div class="stat-panel-body">
                   <div id="groupChartContainer"></div>
+                </div>
+                <div id="pointChartGuide" class="point-chart-guide" hidden>
+                  <span><i class="swatch circle" aria-hidden="true"></i>Observation</span>
+                  <span><i class="swatch diamond" aria-hidden="true"></i>Outlier, beyond 1.5 IQR</span>
+                  <span><i class="swatch excluded" aria-hidden="true"></i>Excluded</span>
+                  <p class="point-chart-note">Point color matches its group. Click a point to exclude it and recalculate. Click it again to restore it.</p>
                 </div>
                 <p class="group-takeaway" id="groupMeansTakeaway"></p>
               </div>
@@ -1802,8 +1817,10 @@
       var omnibusEffectSentence = isFinite(eta)
         ? ("Between-group differences account for " + (eta * 100).toFixed(1) + "% of the observed variation in this sample.")
         : "";
-      setText("omnibusSentence", "");
-      setText("omnibusEffectSentence", "");
+      var sentenceEl = document.getElementById("omnibusSentence");
+      var effectEl = document.getElementById("omnibusEffectSentence");
+      if (sentenceEl) sentenceEl.textContent = omnibusSentence || "";
+      if (effectEl) effectEl.textContent = omnibusEffectSentence || "";
       if (window.StatisticoViewReadings) window.StatisticoViewReadings.set('independent-results', [omnibusSentence, omnibusEffectSentence].filter(Boolean));
       setText("omnibusSecondary", welchPrimary
         ? formatOmnibusLine("One-way ANOVA", ob.anovaF, ob.anovaDf1, ob.anovaDf2, ob.anovaP)
@@ -2229,7 +2246,9 @@
       try { if (typeof recalculateIndependentPower === "function") recalculateIndependentPower(); } catch (err) {}
       var n = exclusionCount();
       if (n && model && model.ok) {
-        setText("omnibusSentence", n + (n === 1 ? " observation excluded. Estimates use the remaining sample." : " observations excluded. Estimates use the remaining sample."));
+        var sentenceEl = document.getElementById("omnibusSentence");
+        var note = n + (n === 1 ? " observation excluded. Estimates use the remaining sample." : " observations excluded. Estimates use the remaining sample.");
+        if (sentenceEl) sentenceEl.textContent = (sentenceEl.textContent ? sentenceEl.textContent + " " : "") + note;
       }
     }
     function applyWhatIf() {
@@ -2663,6 +2682,8 @@
       }
       
       const metricType = document.querySelector('input[name="chartMetric"]:checked')?.value || 'means';
+      var pointGuide = document.getElementById("pointChartGuide");
+      if (pointGuide) pointGuide.hidden = !(metricType === "boxplot" || metricType === "raincloud");
       const chartHead = document.querySelector(".omnibus-head > span");
       if (chartHead) chartHead.textContent = metricType === "boxplot" ? "Group distributions" : (metricType === "raincloud" ? "Raincloud" : "Group means");
       console.log("Metric type:", metricType);

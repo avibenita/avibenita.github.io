@@ -882,8 +882,7 @@
       grid-template-columns:minmax(0,1fr) minmax(0,1fr);
       gap:16px;
       margin-bottom:16px;
-      flex:1 1 auto;
-      min-height:300px;
+      flex:0 0 auto;
       align-items:stretch;
     }
     .assum-charts > .results-panel{
@@ -901,8 +900,7 @@
       overflow:visible;
     }
     @media (max-width:1400px){
-      .assum-charts{ grid-template-columns:1fr; min-height:0; }
-      .spread-chart, .variance-chart{ height:260px; min-height:220px; }
+      .assum-charts{ grid-template-columns:1fr; }
     }
     .var-cards{
       display:grid;
@@ -941,9 +939,9 @@
       width:100%;
       max-width:100%;
       min-width:0;
-      flex:0 0 auto;
-      height:320px;
-      min-height:260px;
+      flex:0 0 280px;
+      height:280px;
+      min-height:280px;
     }
     .spread-caption{
       margin:2px 4px 0;
@@ -3579,8 +3577,29 @@
     if (!(chiLo > 0) || !(chiHi > 0)) return { v: s2, lo: NaN, hi: NaN };
     return { v: s2, lo: (df * s2) / chiHi, hi: (df * s2) / chiLo };
   }
+  function _placeGroupNames(chart, groups) {
+    var series = chart && chart.series && chart.series[0];
+    if (!series) return;
+    var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    var color = isDark ? '#e8eef8' : '#1f2937';
+    var y = chart.plotTop + chart.plotHeight + 20;
+    (series.points || []).forEach(function (pt, i) {
+      var g = groups[i];
+      if (!pt || !g || !isFinite(pt.plotX)) return;
+      var text = String(g.level);
+      if (!pt._grpLabel) {
+        pt._grpLabel = chart.renderer.text(text, 0, 0)
+          .css({ color: color, fontSize: '13px', fontWeight: '700', fontFamily: 'Segoe UI, sans-serif' })
+          .attr({ align: 'center', zIndex: 8 })
+          .add();
+      }
+      pt._grpLabel.css({ color: color });
+      pt._grpLabel.attr({ text: text, x: chart.plotLeft + pt.plotX, y: y });
+    });
+  }
   function _placeVarianceLabels(chart, groups, color) {
     if (!chart || !chart.series || !chart.series[1] || !chart.yAxis || !chart.yAxis[0]) return;
+    var placed = [];
     chart.series[1].points.forEach(function (pt, i) {
       var g = groups[i];
       var ci = g && g._vci;
@@ -3595,8 +3614,15 @@
         pt._varLabel.attr({ text: text });
       }
       var yVal = isFinite(ci.hi) ? ci.hi : ci.v;
-      pt._varLabel.attr({ x: pt.plotX + chart.plotLeft, y: chart.yAxis[0].toPixels(yVal, false) - 6 });
+      var x = pt.plotX + chart.plotLeft;
+      var y = chart.yAxis[0].toPixels(yVal, false) - 8;
+      placed.forEach(function (prev) {
+        if (Math.abs(prev.x - x) < 42 && Math.abs(prev.y - y) < 16) y = prev.y - 15;
+      });
+      placed.push({ x: x, y: y });
+      pt._varLabel.attr({ x: x, y: y });
     });
+    _placeGroupNames(chart, groups);
   }
   function renderVarianceChart(groups) {
     var host = document.getElementById('varianceChart');
@@ -3636,11 +3662,7 @@
       legend: { enabled: false },
       xAxis: {
         categories: groups.map(function (g) { return g.level; }),
-        labels: {
-          reserveSpace: true,
-          style: labelStyle,
-          rotation: groups.length > 8 ? -30 : 0
-        },
+        labels: { enabled: false },
         lineColor: teal.grid,
         tickColor: teal.grid,
         tickLength: 0
@@ -3781,19 +3803,16 @@
         backgroundColor: 'transparent',
         style: { fontFamily: 'Segoe UI, sans-serif' },
         spacingTop: 18, spacingRight: 16, spacingBottom: 8, spacingLeft: 12,
-        marginBottom: 52,
-        animation: false
+        marginBottom: 36,
+        animation: false,
+        events: { render: function () { _placeGroupNames(this, groups); } }
       },
       title: { text: '' },
       credits: { enabled: false },
       legend: { enabled: false },
       xAxis: {
         categories: groups.map(function (g) { return g.level; }),
-        labels: {
-          reserveSpace: true,
-          style: labelStyle,
-          rotation: groups.length > 8 ? -30 : 0
-        },
+        labels: { enabled: false },
         lineColor: teal.grid,
         tickColor: teal.grid,
         tickLength: 0

@@ -42,9 +42,9 @@
 
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261201dens4">
+  <link rel="stylesheet" href="../shared-header.css?v=20261130live1ss">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261201dens4"></script>
+  <script src="../shared-header.js?v=20261130tf3"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1155,11 +1155,11 @@
     #results-container.show #histogram-panel {
       flex: 1 1 auto !important;
       align-self: center !important;
-      width: var(--st-density-chart-width, 80%) !important;
-      max-width: var(--st-density-chart-width, 80%) !important;
+      width: 80% !important;
+      max-width: 80% !important;
       margin-left: auto !important;
       margin-right: auto !important;
-      min-height: var(--st-density-chart-min, 220px) !important;
+      min-height: 220px !important;
       height: auto !important;
       border: 1px solid rgba(255,255,255,0.18) !important;
       box-shadow: 0 8px 28px rgba(0,0,0,0.38), 0 0 0 1px rgba(255,255,255,0.05) !important;
@@ -1167,17 +1167,15 @@
     #histogram-panel .panel-body {
       flex: 1 1 0 !important;
       min-height: 0 !important;
-      display: flex !important;
-      flex-direction: column !important;
     }
     #histogram-chart {
       flex: 1 1 0 !important;
-      min-height: var(--st-density-chart-min, 250px) !important;
+      min-height: 200px !important;
       width: 100% !important;
       max-width: 100% !important;
     }
   </style>
-  <link rel="stylesheet" href="./univariate-workspace.css?v=20261201dens4">
+  <link rel="stylesheet" href="./univariate-workspace.css?v=20261025range">
 </head>
 <body>
   <div class="dialog-loading-overlay" id="dialogLoadingOverlay">
@@ -1316,32 +1314,23 @@
 
   <!-- JAVASCRIPT — merged from hist-main.js + premium chart theme -->
   <script>
-    function getDensityChartMinHeight() {
-      const raw = getComputedStyle(document.documentElement).getPropertyValue('--st-density-chart-min').trim();
-      const n = parseFloat(raw);
-      return Number.isFinite(n) && n > 0 ? n : 250;
-    }
-
     function getHistogramChartHeight() {
       const chartEl = document.getElementById('histogram-chart');
-      const minH = getDensityChartMinHeight();
-      if (!chartEl) return Math.max(minH, 360);
+      if (!chartEl) return 360;
       const panelBody = chartEl.closest('.panel-body');
-      if (!panelBody) return Math.max(minH, chartEl.clientHeight || 360);
+      if (!panelBody) return Math.max(260, chartEl.clientHeight || 360);
       const controls = panelBody.querySelector('.controls');
       const controlsH = controls ? controls.offsetHeight : 0;
       const bodyH = panelBody.clientHeight || chartEl.parentElement.clientHeight || 0;
-      return Math.max(minH, bodyH - controlsH - 12);
+      return Math.max(220, bodyH - controlsH - 16);
     }
 
     function applyHistogramChrome() {
       const panel = document.getElementById('histogram-panel');
       if (panel) {
-        const widthToken = getComputedStyle(document.documentElement).getPropertyValue('--st-density-chart-width').trim();
-        const density = document.documentElement.getAttribute('data-density') || 'spacious';
-        const chartWidth = widthToken || (density === 'compact' ? '100%' : (density === 'standard' ? '92%' : (window.innerWidth > 1100 ? '80%' : '100%')));
-        panel.style.setProperty('width', chartWidth, 'important');
-        panel.style.setProperty('max-width', chartWidth, 'important');
+        const wide = window.innerWidth > 1100;
+        panel.style.setProperty('width', wide ? '80%' : '100%', 'important');
+        panel.style.setProperty('max-width', wide ? '80%' : '100%', 'important');
         panel.style.setProperty('align-self', 'center', 'important');
         panel.style.setProperty('margin-left', 'auto', 'important');
         panel.style.setProperty('margin-right', 'auto', 'important');
@@ -1397,7 +1386,6 @@
     }
 
     window.addEventListener('resize', fitLayout);
-    window.addEventListener('statistico:densitychange', fitLayout);
     attachLayoutObserver();
 
 
@@ -1639,7 +1627,7 @@
       StatisticoHeader.init('histogram', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.initSidebarPage();
-        StatisticoHeader.updateTitle('Histogram');
+        StatisticoHeader.updateTitle('Univariate Workspace \u00B7 Distribution');
       }
       if (typeof window.updateUniFilterButtonState === 'function') window.updateUniFilterButtonState();
       attachLayoutObserver();
@@ -1767,19 +1755,9 @@
         console.log('? Results container shown');
         setTimeout(fitLayout, 80); // measure after container is visible
 
-        // Create histogram after layout has a real height (Excel dialogs often measure 0 first).
+        // Create histogram
         console.log('Creating histogram...');
-        const runChart = function () {
-          try {
-            fitLayout();
-            createHistogram();
-            fitLayout();
-          } catch (chartErr) {
-            console.error('Histogram create failed:', chartErr);
-          }
-        };
-        runChart();
-        [120, 350, 900].forEach(function (ms) { setTimeout(runChart, ms); });
+        createHistogram();
         console.log('? Histogram created');
 
         const storedPayload = buildPayloadForActions();
@@ -1906,9 +1884,8 @@
       const insightEl = document.getElementById('stat-insight');
       if (insightEl && stats.stdDev > 0) {
         const api = window.StatisticoInterpretation;
-        const variableLabel = (_uniMeta && _uniMeta.column) || 'Variable';
         const reading = api
-          ? [api.describeShape(stats).text, api.describeSpread({ iqr: stats.q3 - stats.q1, variable: variableLabel, unit: null }).text].filter(Boolean).join(' ')
+          ? [api.describeShape(stats).text, api.describeSpread({ iqr: stats.q3 - stats.q1, variable: varName, unit: null }).text].filter(Boolean).join(' ')
           : ('Skewness is ' + Number(stats.skewness).toFixed(3) + '. The middle 50% span ' + Number(stats.q3 - stats.q1).toFixed(2) + ' units.');
         insightEl.textContent = '';
         insightEl.classList.remove('visible');
@@ -2002,7 +1979,7 @@
         // Use index for x-coordinate to align with categories
         histogramData.push({
           x: i,
-          y: count
+          y: coun
         });
       }
 

@@ -834,6 +834,8 @@
       background:var(--accent-1); border-color:var(--accent-1);
       color:#fff; box-shadow:0 2px 6px rgba(16,185,129,.35);
     }
+    tr.cmp-pair.cmp-brush-off{ opacity:.28; }
+    tr.cmp-pair.cmp-brush-on td:first-child{ color:#5eead4; font-weight:750; }
     :root[data-theme="light"] .cmp-chip.active{ color:#fff; }
     .cmp-chip-all{ font-style:normal; }
     .cmp-rerun{
@@ -1648,7 +1650,7 @@
               <div class="chart-wrap-summary" id="summaryMeansChart" style="display:none;"></div>
               <div class="chart-wrap-summary" id="summaryBarChart"></div>
               <div class="chart-wrap-summary" id="summaryBoxChart" style="display:none;"></div>
-              <div class="summary-chart-foot" id="summaryChartFoot">Select a group to explore its distribution.</div>
+              <div class="summary-chart-foot" id="summaryChartFoot">Hover a group to highlight it in Assumptions and Comparisons. Click to keep that highlight.</div>
             </div>
           </div>
         </div>
@@ -2183,6 +2185,8 @@
   var _varianceGroups = null;
   var _summaryRendering = false;
   var _ixHighlight = '';
+  var _brushGroup = '';
+  var _brushLock = '';
   /* Original (host-precomputed) bundle preserved for two reasons: a clean
      restore when the user clears the row filter, and access to spec /
      posthoc / descriptive blocks we don't recompute on filter changes. */
@@ -2929,7 +2933,7 @@
       var bName = ends.b ? ends.b.level : '';
       var title = (aName && bName) ? (aName + ' − ' + bName) : String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
       var sig = isFinite(p) && p < (view.alpha || 0.05);
-      return { i: i, title: title, diff: r.diff, lo: ci.lo, hi: ci.hi, kind: ci.kind || 'Tukey', p: p, sig: sig, selected: i === view.index };
+      return { i: i, title: title, diff: r.diff, lo: ci.lo, hi: ci.hi, kind: ci.kind || 'Tukey', p: p, sig: sig, selected: i === view.index, a: aName, b: bName };
     });
   }
   function _cmpDiffScale(items) {
@@ -2965,7 +2969,8 @@
   function _cmpRowsHtml(rows, alpha, key, selected) {
     return rows.map(function (r, i) {
       var p = r.pAdj !== undefined ? r.pAdj : r.p;
-      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + '" onclick="selectCmpPair(\'' + key + '\',' + i + ')">' +
+      var brushed = _brushGroup && !_labelHasGroup(r.comparison, _brushGroup);
+      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + (brushed ? ' cmp-brush-off' : '') + '" data-groups="' + _escHtml(r.comparison) + '" onclick="selectCmpPair(\'' + key + '\',' + i + ')">' +
         '<td>' + _escHtml(r.comparison) + '</td>' +
         '<td class="num">' + fmt(r.diff) + '</td>' +
         '<td class="num">' + fmt(r.se) + '</td>' +
@@ -3066,7 +3071,7 @@
     var grid = t.isDark ? 'rgba(255,255,255,.06)' : '#e6eef2';
     var whisker = t.isDark ? '#f8fafc' : '#111827';
     var customOf = function (it) {
-      return { i: it.i, title: it.title, diff: it.diff, lo: it.lo, hi: it.hi, kind: it.kind, p: it.p, sig: it.sig, selected: it.selected };
+      return { i: it.i, title: it.title, diff: it.diff, lo: it.lo, hi: it.hi, kind: it.kind, p: it.p, sig: it.sig, selected: it.selected, a: it.a, b: it.b };
     };
     var errData = items.map(function (it) {
       return (isFinite(it.lo) && isFinite(it.hi))
@@ -3122,6 +3127,7 @@
       existing.series[0].setData(errData, false);
       existing.series[1].setData(colData, false);
       existing.redraw();
+      _applyGroupBrush();
       return;
     }
     if (existing) {
@@ -3164,6 +3170,7 @@
         { type: 'column', name: 'Difference', zIndex: 1, data: colData }
       ]
     });
+    _applyGroupBrush();
   }
 
   var _b_posthoc = null;
@@ -3795,7 +3802,21 @@
           lineWidth: 1.5,
           stemColor: teal.stem,
           whiskerColor: teal.point,
-          whiskerLength: '50%'
+          whiskerLength: '50%',
+          cursor: 'pointer',
+          point: {
+            events: {
+              mouseOver: function () {
+                var g = groups[this.x];
+                if (g) previewGroupBrush(g.level);
+              },
+              mouseOut: function () { previewGroupBrush(''); },
+              click: function () {
+                var g = groups[this.x];
+                if (g) lockGroupBrush(g.level);
+              }
+            }
+          }
         },
         scatter: {
           enableMouseTracking: false,
@@ -3829,6 +3850,7 @@
       ]
     });
     renderVarianceChart(groups);
+    _applyGroupBrush();
     _bindAssumptionChartResize();
     requestAnimationFrame(function () { _reflowAssumptionCharts(); });
   }
@@ -4619,6 +4641,80 @@
     if (btnBar) btnBar.classList.toggle('active', _summaryChartMode === 'bar');
     if (btnB) btnB.classList.toggle('active', _summaryChartMode === 'box');
   }
+  function _labelHasGroup(label, level) {
+    if (!level) return true;
+    var parts = String(label || '').split(/\s+(?:−|–|-|vs\.?)\s+/i);
+    var target = String(level);
+    if (parts.length < 2) return String(label || '').indexOf(target) >= 0;
+    return parts.some(function (part) {
+      return part.replace(/\s*\*$/, '').trim() === target;
+    });
+  }
+  function _pointLevel(point) {
+    if (!point) return '';
+    if (point.category != null && String(point.category) !== '') return String(point.category);
+    var cats = point.series && point.series.xAxis && point.series.xAxis.categories;
+    if (cats && isFinite(point.x)) {
+      var name = cats[Math.round(point.x)];
+      if (name != null) return String(name);
+    }
+    return '';
+  }
+  function _setPointBrush(pt, on) {
+    var opacity = on ? 1 : 0.22;
+    ['graphic', 'lowerGraphic', 'upperGraphic', 'stem', 'whiskers', 'box', 'medianShape'].forEach(function (name) {
+      var el = pt[name];
+      if (el && el.attr) el.attr({ opacity: opacity });
+    });
+  }
+  function _applyGroupBrush() {
+    var level = _brushGroup;
+    ['summaryMeans', 'summaryBar', 'summaryBox', 'spread', 'variance'].forEach(function (key) {
+      var chart = _charts[key];
+      if (!chart || !chart.series) return;
+      chart.series.forEach(function (series) {
+        (series.points || []).forEach(function (pt) {
+          _setPointBrush(pt, !level || _pointLevel(pt) === level);
+        });
+      });
+    });
+    document.querySelectorAll('tr.cmp-pair').forEach(function (tr) {
+      var label = tr.getAttribute('data-groups') || (tr.cells[0] && tr.cells[0].textContent) || '';
+      var on = !level || _labelHasGroup(label, level);
+      tr.classList.toggle('cmp-brush-off', !!level && !on);
+      tr.classList.toggle('cmp-brush-on', !!level && on);
+    });
+    Object.keys(_charts).forEach(function (key) {
+      if (key.indexOf('cmp_') !== 0) return;
+      var chart = _charts[key];
+      if (!chart || !chart.series) return;
+      chart.series.forEach(function (series) {
+        (series.points || []).forEach(function (pt) {
+          var custom = pt.custom || {};
+          var on = !level || custom.a === level || custom.b === level || _labelHasGroup(custom.title || '', level);
+          _setPointBrush(pt, on);
+        });
+      });
+    });
+    var foot = document.getElementById('summaryChartFoot');
+    if (foot) {
+      foot.textContent = _brushLock
+        ? (_brushLock + ' stays highlighted in Assumptions and Comparisons. Click it again to clear.')
+        : (level
+          ? (level + ' is highlighted in Assumptions and Comparisons.')
+          : 'Hover a group to highlight it in Assumptions and Comparisons. Click to keep that highlight.');
+    }
+  }
+  function previewGroupBrush(level) {
+    _brushGroup = level ? String(level) : (_brushLock || '');
+    _applyGroupBrush();
+  }
+  function lockGroupBrush(level) {
+    var next = level ? String(level) : '';
+    _brushLock = (_brushLock && _brushLock === next) ? '' : next;
+    _brushGroup = _brushLock;
+    _applyGroupBrush();
+  }
   function switchSummaryChart(mode) {
     _summaryChartMode = mode === 'box' ? 'box' : (mode === 'bar' ? 'bar' : 'means');
     _applySummaryMode();
@@ -4675,8 +4771,20 @@
     var cats = desc.map(function (d) { return String(d.level); });
     var clickLevel = function () {
       var d = _descByPoint(desc, this);
-      if (d) openGroupDistribution(d.level, b);
+      if (!d) return;
+      if (_brushLock && _brushLock === String(d.level)) {
+        lockGroupBrush(d.level);
+        return;
+      }
+      lockGroupBrush(d.level);
+      openGroupDistribution(d.level, b);
     };
+    var hoverLevel = function () {
+      var d = _descByPoint(desc, this);
+      if (d) previewGroupBrush(d.level);
+    };
+    var leaveLevel = function () { previewGroupBrush(''); };
+    var levelEvents = { mouseOver: hoverLevel, mouseOut: leaveLevel, click: clickLevel };
     try {
     if (_summaryChartMode === 'bar' && barEl) {
       _charts.summaryBar = Highcharts.chart('summaryBarChart', {
@@ -4715,7 +4823,7 @@
             pointPadding: 0.16,
             groupPadding: 0.18,
             cursor: 'pointer',
-            point: { events: { click: clickLevel } }
+            point: { events: levelEvents }
           },
           errorbar: {
             color: teal.stem,
@@ -4724,7 +4832,7 @@
             whiskerLength: 12,
             lineWidth: 1.6,
             cursor: 'pointer',
-            point: { events: { click: clickLevel } }
+            point: { events: levelEvents }
           }
         },
         tooltip: Object.assign(_summaryTooltip(t.isDark), {
@@ -4788,12 +4896,12 @@
             whiskerLength: 12,
             lineWidth: 1.6,
             cursor: 'pointer',
-            point: { events: { click: clickLevel } }
+            point: { events: levelEvents }
           },
           scatter: {
             cursor: 'pointer',
             marker: { symbol: 'circle', radius: 7, lineWidth: 0, fillColor: teal.point },
-            point: { events: { click: clickLevel } }
+            point: { events: levelEvents }
           }
         },
         tooltip: Object.assign(_summaryTooltip(t.isDark), {
@@ -4858,7 +4966,7 @@
             whiskerColor: teal.point,
             whiskerLength: '50%',
             cursor: 'pointer',
-            point: { events: { click: clickLevel } }
+            point: { events: levelEvents }
           }
         },
         series: [{
@@ -4880,6 +4988,7 @@
         })
       });
     }
+    _applyGroupBrush();
     } finally {
       _summaryRendering = false;
     }

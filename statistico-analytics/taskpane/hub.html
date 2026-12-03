@@ -7,10 +7,24 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>Statistico (tm)- Interactive Statistical Platform</title>
+  <script>
+    /* Wide monitors keep the original task pane. Compact spacing is only
+       for a 14" class screen (including 125% and 150% Windows scaling). */
+    (function () {
+      var scr = window.screen || {};
+      var cssW = scr.availWidth || scr.width || 1920;
+      var cssH = scr.availHeight || scr.height || 1080;
+      var dpr = window.devicePixelRatio || 1;
+      var physW = cssW * dpr;
+      var physH = cssH * dpr;
+      var laptop = (cssW <= 1700 && cssH <= 1100) || (physW <= 1920 && physH <= 1200);
+      document.documentElement.setAttribute("data-host-screen", laptop ? "laptop" : "wide");
+    })();
+  </script>
   <script type="text/javascript" src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"/>
   <link rel="stylesheet" href="../src/shared/css/taskpane-light.css" />
-  <link rel="stylesheet" href="../dialogs/views/shared-header.css?v=20261122glass" />
+  <link rel="stylesheet" href="../dialogs/views/shared-header.css?v=20261203full" />
 
   <style>
     /* Family home is the task pane. Hide the old cluster tabs before any script runs. */
@@ -27,8 +41,18 @@
     }
     body { overflow-x: hidden; }
 
+    /* taskpane-light.css compacts from the pane width, so those rules
+       would restyle a wide monitor the same as a 14" laptop. The wide
+       host keeps the original full-bleed pane. */
+    html[data-host-screen="wide"] body {
+      padding: 0 !important;
+      max-width: none !important;
+      margin: 0 !important;
+    }
+
     /* Fill the taskpane; only the module list below the chrome scrolls. */
     .hub-container {
+      position: relative;
       height: 100%;
       width: 100%;
       min-height: 0;
@@ -1047,7 +1071,7 @@
 
     /* ── Procedure Advisor modal ─────────────────────────────────── */
     #procAdvisorOverlay {
-      display: none; position: fixed; inset: 0; z-index: 10000;
+      display: none; position: absolute; inset: 0; z-index: 10000;
       background: rgba(15, 23, 42, 0.55);
       align-items: center; justify-content: center; padding: 16px;
     }
@@ -1331,7 +1355,7 @@
     }
     #hubWelcomeOverlay {
       display: none;
-      position: fixed;
+      position: absolute;
       inset: 0;
       z-index: 10001;
       /* Solid base styles — never rely on animation fill-mode for visibility.
@@ -1492,6 +1516,25 @@
       justify-content: center;
     }
     .hub-welcome-close:hover { background: rgba(255,255,255,.16); color: #ffffff; }
+
+    /* 14" laptop: shorter chrome so the same pane fits without a horizontal scrollbar. */
+    html[data-host-screen="laptop"] .hub-brand {
+      gap: 6px;
+      margin: 2px 6px 4px;
+      padding: 10px 12px 10px;
+    }
+    html[data-host-screen="laptop"] .hub-brand-slogan { font-size: 12px; }
+    html[data-host-screen="laptop"] .hub-nav-tabs { margin: 2px 6px; padding: 6px; }
+    html[data-host-screen="laptop"] .hub-nav-tab {
+      height: 36px;
+      min-height: 36px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    html[data-host-screen="laptop"] .hub-welcome-banner { width: min(100%, 300px); }
+    html[data-host-screen="laptop"] .hub-welcome-inner { padding: 16px 28px 12px 14px; }
+    html[data-host-screen="laptop"] .hub-welcome-sub,
+    html[data-host-screen="laptop"] .hub-welcome-cta { font-size: 10px; }
 
     /* ── Data source — compact range bar ───────────────────────────── */
     .hub-range-section {
@@ -2616,7 +2659,7 @@
   <script src="global-range-store.js?v=20260928range1"></script>
   <script src="hub-range.js?v=20261123save"></script>
   <script src="../src/shared/js/tooltip-template.js?v=20261123notab"></script>
-  <script src="dialog-sizes.js?v=20260609j"></script>
+  <script src="dialog-sizes.js?v=20261203full"></script>
   <script src="dialog-host.js?v=20261123save"></script>
   <script src="hub-results-bridge-ow.js?v=20261203uni1"></script>
   <script src="univariate/univariate-dialog-payload.js?v=20260519e"></script>
@@ -2631,7 +2674,7 @@
     .hub-license-banner[hidden] { display: none !important; }
     .hub-license-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(244,200,74,.45); background: rgba(244,200,74,.14); color: #f4c84a; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; }
     .hub-license-info { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(147,197,253,.55); background: #1d4ed8; color: #fff; font-size: 10px; font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex-shrink: 0; }
-    .hub-early-overlay { position: fixed; inset: 0; background: rgba(8,12,20,.62); z-index: 80; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .hub-early-overlay { position: absolute; inset: 0; background: rgba(8,12,20,.62); z-index: 80; display: none; align-items: center; justify-content: center; padding: 16px; }
     .hub-early-overlay.open { display: flex; }
     .hub-early-card { width: min(360px, 100%); background: #152033; color: #e2e8f0; border: 1px solid rgba(244,200,74,.4); border-radius: 14px; padding: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
     .hub-early-card h2 { margin: 0 0 6px; font-size: 16px; color: #fff; }

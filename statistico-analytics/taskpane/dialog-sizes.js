@@ -36,7 +36,7 @@
 
  * Add this script to every taskpane HTML before other scripts:
 
- *   <script src="./dialog-sizes.js?v=20260609j"></script>
+ *   <script src="./dialog-sizes.js?v=20261203full"></script>
 
  */
 
@@ -44,7 +44,7 @@
 
 /** Bump when changing presets — keep in sync with taskpane HTML ?v= query strings. */
 
-const DIALOG_SIZES_ASSET_VER = '20260609j';
+const DIALOG_SIZES_ASSET_VER = '20261203full';
 
 
 
@@ -82,13 +82,13 @@ const DIALOG_SIZE_PRESETS = {
 
   MIXED_SETUP:         inputBuilderSize(),
 
-  RESULTS:             { height: 92, width: 70, displayInIframe: false },
+  RESULTS:             { height: 96, width: 78, displayInIframe: false },
 
   RESULTS_HUB:         { height: 96, width: 78, displayInIframe: false },
 
-  RESULTS_CORRELATION: { height: 92, width: 70, displayInIframe: false },
+  RESULTS_CORRELATION: { height: 96, width: 78, displayInIframe: false },
 
-  RESULTS_ANOVA:       { height: 92, width: 72, displayInIframe: false },
+  RESULTS_ANOVA:       { height: 96, width: 78, displayInIframe: false },
 
   MIXED_BUILDER:       inputBuilderSize(),
 
@@ -96,9 +96,9 @@ const DIALOG_SIZE_PRESETS = {
 
   REGRESSION_BUILDER:  inputBuilderSize(),
 
-  BASE_ANALYTICS:      { height: 80, width: 60, displayInIframe: false },
+  BASE_ANALYTICS:      { height: 96, width: 78, displayInIframe: false },
 
-  RESULTS_IFRAME:      { height: 72, width: 70, displayInIframe: true }
+  RESULTS_IFRAME:      { height: 96, width: 78, displayInIframe: true }
 
 };
 

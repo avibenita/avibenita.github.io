@@ -180,17 +180,33 @@
     }
 
     /* ── Page shell matching other modules ─────────────────── */
-    .wrap{ display:flex; justify-content:center; padding:8px 12px 20px; }
-    .card{
-      width:min(1600px,99%);
+    .wrap,
+    body.sb-page .wrap,
+    .sb-layout .wrap{
+      display:flex;
+      flex-direction:column;
+      align-items:stretch;
+      justify-content:flex-start;
+      width:100%;
+      max-width:100%;
+      box-sizing:border-box;
+      padding:8px 10px 8px;
+    }
+    .card,
+    body.sb-page .card,
+    .sb-layout .card{
+      width:100%;
+      max-width:100%;
       background:var(--surface-1);
-      min-height:760px;
+      min-height:0;
+      flex:1 1 auto;
       border-radius:var(--panel-radius);
       box-shadow:var(--panel-shadow);
       border:1px solid var(--border);
-      overflow:visible;
+      overflow:hidden;
       display:flex;
       flex-direction:column;
+      box-sizing:border-box;
     }
 
     /* ── Panels ─────────────────────────────────────────────── */
@@ -847,13 +863,40 @@
     .assump-compact .assump-text .ad{ font-size:12px; margin-top:1px; line-height:1.4; }
 
     /* ── Variance tests and the two diagnostic charts ──────── */
+    body.sb-page #tab-diagnostics.tab-panel.active{
+      width:100%;
+      max-width:100%;
+      overflow-x:hidden;
+      overflow-y:auto;
+    }
+    #tab-diagnostics .results-panel,
+    #tab-diagnostics .assum-charts{
+      width:100%;
+      max-width:100%;
+      box-sizing:border-box;
+    }
     .assum-charts{
       display:grid;
       grid-template-columns:minmax(0,1fr) minmax(0,1fr);
       gap:16px;
       margin-bottom:16px;
+      flex:1 1 auto;
+      min-height:300px;
+      align-items:stretch;
     }
-    .assum-charts > .results-panel{ margin-bottom:0; overflow:visible; }
+    .assum-charts > .results-panel{
+      margin-bottom:0;
+      min-width:0;
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+    }
+    .assum-charts .results-panel-body{
+      flex:1 1 auto;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+    }
     @media (max-width:980px){
       .assum-charts{ grid-template-columns:1fr; }
     }
@@ -890,7 +933,14 @@
       font-size:11px; font-weight:700; letter-spacing:.05em;
       text-transform:uppercase; color:var(--text-muted);
     }
-    .spread-chart, .variance-chart{ width:100%; height:340px; }
+    .spread-chart, .variance-chart{
+      width:100%;
+      max-width:100%;
+      min-width:0;
+      flex:1 1 auto;
+      height:340px;
+      min-height:280px;
+    }
     .spread-caption{
       margin:2px 4px 0;
       text-align:center;
@@ -3778,6 +3828,26 @@
       ]
     });
     renderVarianceChart(groups);
+    _bindAssumptionChartResize();
+    requestAnimationFrame(function () { _reflowAssumptionCharts(); });
+  }
+  function _reflowAssumptionCharts() {
+    ['spread', 'variance'].forEach(function (key) {
+      var chart = _charts[key];
+      if (!chart || !chart.renderTo) return;
+      var width = chart.renderTo.clientWidth;
+      if (!width || width === chart.chartWidth) return;
+      try { chart.reflow(); } catch (e) {}
+    });
+  }
+  function _bindAssumptionChartResize() {
+    if (window._assumResizeBound) return;
+    window._assumResizeBound = true;
+    window.addEventListener('resize', _reflowAssumptionCharts);
+    var host = document.getElementById('assumCharts');
+    if (host && window.ResizeObserver) {
+      new ResizeObserver(_reflowAssumptionCharts).observe(host);
+    }
   }
 
   function populateAssumptions(b) {

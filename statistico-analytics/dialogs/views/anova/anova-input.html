@@ -261,10 +261,13 @@
     .anova-cat-table tbody tr { cursor: pointer; }
     .anova-cat-table tbody tr:hover { background: var(--cfg-tbl-hover, rgba(255,255,255,.04)); }
     .anova-cat-table tbody tr.off { opacity: .45; }
+    .anova-cat-check {
+      display: flex; align-items: center; justify-content: center;
+      min-width: 36px; min-height: 28px; margin: -6px -8px; cursor: pointer;
+    }
     .anova-cat-checkbox {
-      pointer-events: auto !important;
-      width: 16px; height: 16px; cursor: pointer;
-      accent-color: var(--anova-fac);
+      width: 18px; height: 18px; margin: 0; cursor: pointer;
+      accent-color: var(--anova-fac); pointer-events: auto; position: relative; z-index: 2;
     }
     .anova-cat-modal-footer {
       padding: 12px 18px; border-top: 1px solid var(--cfg-border, rgba(255,255,255,.08));
@@ -709,7 +712,11 @@
       cb.className = 'anova-cat-checkbox';
       cb.dataset.value = level.value;
       cb.dataset.freq = String(level.freq);
-      var td1 = document.createElement('td'); td1.style.textAlign = 'center'; td1.appendChild(cb);
+      var td1 = document.createElement('td'); td1.style.textAlign = 'center';
+      var label = document.createElement('label');
+      label.className = 'anova-cat-check';
+      label.appendChild(cb);
+      td1.appendChild(label);
       var td2 = document.createElement('td');
       td2.textContent = level.value === '' ? '(empty)' : level.value;
       var td3 = document.createElement('td');
@@ -723,14 +730,12 @@
   }
 
   function bindFactorLevelToggle(tr, cb) {
-    function toggle(e) {
-      e.preventDefault();
-      e.stopPropagation();
+    cb.addEventListener('change', updateFactorCatStats);
+    tr.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('label, input')) return;
       cb.checked = !cb.checked;
-      updateFactorCatStats();
-    }
-    tr.addEventListener('click', toggle);
-    cb.addEventListener('click', toggle);
+      cb.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   }
 
   function updateFactorCatStats() {

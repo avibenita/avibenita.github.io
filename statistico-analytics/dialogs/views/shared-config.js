@@ -705,7 +705,7 @@
         if (saved) host.textContent = saved;
         showNote('Close the Statistico pane and open it again, then change the range.');
         openMenu();
-      }, 4000);
+      }, 13000);
     }
 
     function showNote(text) {
@@ -777,8 +777,10 @@
         restoreInputAfterRangeError();
         showNote('Range changes are available inside Excel.');
         openMenu();
-      } else {
+      } else if (mode === 'prompt') {
         showRangeSpinner();
+        expectReply();
+      } else {
         expectReply();
       }
     });
@@ -796,7 +798,6 @@
         showNote('Range changes are available inside Excel.');
         openMenu();
       } else {
-        showRangeSpinner();
         expectReply();
       }
     });

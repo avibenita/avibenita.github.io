@@ -2734,11 +2734,61 @@ function rememberRangeDialog(dlg) {
   return dlg;
 }
 
+function noteRangeWait(text) {
+  var el = document.getElementById("hubRangeBadgeText");
+  if (el && text) el.textContent = text;
+}
+
+function whenDialogClosed(dlg, fn) {
+  var ran = false;
+  function go() {
+    if (ran) return;
+    ran = true;
+    setTimeout(fn, 80);
+  }
+  if (!dlg || typeof dlg.close !== "function") {
+    go();
+    return;
+  }
+  try {
+    dlg.addEventHandler(Office.EventType.DialogEventReceived, function (arg) {
+      var code = arg && (arg.error != null ? arg.error : arg.errorCode);
+      if (code != null && Number(code) !== 12006) return;
+      go();
+    });
+  } catch (e) {}
+  hubActiveRangeDialog = null;
+  try { dlg.close(); } catch (e2) { go(); return; }
+  setTimeout(go, 2000);
+}
+
+function withTimeout(promise, ms, fallback) {
+  return new Promise(function (resolve) {
+    var done = false;
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      resolve(fallback);
+    }, ms);
+    Promise.resolve(promise).then(function (value) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value);
+    }, function (err) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ error: (err && err.message) || "Could not read that range." });
+    });
+  });
+}
+
 function reopenAfterRangeRead(reopen) {
   hubPreserveInputRange = true;
   setTimeout(function () {
     try { reopen(); } catch (e) {}
-  }, 700);
+  }, 200);
 }
 
 function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
@@ -2754,31 +2804,11 @@ function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
     }
     return true;
   }
-  // Named, used, and current selection can be read while the module dialog stays open.
-  // Closing it to read the range left the form unloaded when the dialog did not reopen.
-  if (action.mode !== "prompt" && dlg) {
-    var captureOpen = window.hubCaptureRange;
-    if (typeof captureOpen !== "function") {
-      replyInputRange(dlg, errorType, "Range changes are unavailable.");
-      return true;
-    }
-    Promise.resolve(captureOpen(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
-      if (!result || !result.values || result.values.length < 2) {
-        replyInputRange(dlg, errorType, (result && result.error) || "Could not read that range. Select a header row plus data.");
-        return;
-      }
-      if (typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
-      try {
-        dlg.messageChild(JSON.stringify({ type: "INPUT_RANGE_READY", address: result.address || "", mode: action.mode }));
-      } catch (e3) {}
-      if (typeof window.__hubRefreshOpenDialog === "function") window.__hubRefreshOpenDialog();
-    }, function (err) {
-      replyInputRange(dlg, errorType, (err && err.message) || "Could not read that range.");
-    });
+  var capture = window.hubCaptureRange;
+  if (typeof capture !== "function") {
+    if (dlg) replyInputRange(dlg, errorType, "Range changes are unavailable.");
     return true;
   }
-  var capture = window.hubCaptureRange;
-  if (typeof capture !== "function") return true;
   if (typeof reopen !== "function") {
     Promise.resolve(capture(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
       if (!result || !result.values || result.values.length < 2) {
@@ -2791,20 +2821,24 @@ function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
     });
     return true;
   }
-  // Excel.run and the range prompt do not run while a module dialog is open.
-  try { if (dlg && typeof dlg.close === "function") dlg.close(); } catch (e) {}
-  hubActiveRangeDialog = null;
-  setTimeout(function () {
-    Promise.resolve(capture(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
+  // Excel cannot read a range or show the range prompt while this dialog is open.
+  // Wait until the dialog has actually closed, then read, then open the form again.
+  var waitLabel = action.mode === "named" && action.name
+    ? ("Reading named range " + action.name + "…")
+    : (action.mode === "prompt" ? "Select a range in Excel…" : "Reading the worksheet range…");
+  noteRangeWait(waitLabel);
+  whenDialogClosed(dlg, function () {
+    var read = capture(action.mode, "Select the data range (header row + data).", action.name);
+    var limit = action.mode === "prompt" ? 120000 : 15000;
+    withTimeout(read, limit, { error: "Could not read that range. Open the module and try again." }).then(function (result) {
       var failed = !result || !result.values || result.values.length < 2;
       var message = failed ? ((result && result.error) || "Could not read that range. Select a header row plus data.") : "";
-      hubInputRangeError = failed && !/cancel/i.test(message) ? message : "";
-      reopenAfterRangeRead(reopen);
-    }, function (err) {
-      hubInputRangeError = (err && err.message) || "Could not read that range.";
+      if (failed && /cancel/i.test(message)) message = "";
+      hubInputRangeError = message;
+      if (!failed && typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
       reopenAfterRangeRead(reopen);
     });
-  }, 400);
+  });
   return true;
 }
 
@@ -3870,9 +3904,14 @@ function openMultivariableSampleFromHub() {
   return true;
 }
 
-function openBuilderDialogFromHub(options) {
-  var rangeReady = armModuleInputRange();
-  var gr = rangeForNewAnalysis();
+function openBuilderDialogFromHub(options, attempt) {
+  attempt = attempt || 0;
+  var rangeReady = attempt > 0
+    ? Promise.resolve(getGlobalRangePayload() || { values: [], address: "", mode: "used" })
+    : armModuleInputRange();
+  var gr = attempt > 0
+    ? (getGlobalRangePayload() || { values: [], address: "", mode: "used" })
+    : rangeForNewAnalysis();
   var handedOffToResults = false;
   setSelectedModuleCard(options.moduleId, true);
   Office.context.ui.displayDialogAsync(
@@ -3880,8 +3919,13 @@ function openBuilderDialogFromHub(options) {
     options.dialogOptions || (typeof getInputBuilderDialogOptions === "function" ? getInputBuilderDialogOptions() : DIALOG_SIZES.REGRESSION_BUILDER),
     function (res) {
       if (res.status === Office.AsyncResultStatus.Failed) {
-        setSelectedModuleCard(options.moduleId, false);
         var err = res.error || {};
+        var errCode = Number(err.code);
+        if ((errCode === 12007 || errCode === 12009) && attempt < 8) {
+          setTimeout(function () { openBuilderDialogFromHub(options, attempt + 1); }, 400);
+          return;
+        }
+        setSelectedModuleCard(options.moduleId, false);
         var code = err.code != null ? " (code " + err.code + ")" : "";
         var detail = err.message || "Unknown error";
         console.error("Failed to open module dialog:", detail, err);

@@ -272,7 +272,7 @@
 
   function bindProfile(chart) {
     try {
-      chart.update({ chart: { zooming: { type: "xy" }, zoomType: "xy" } }, false);
+      chart.update({ chart: { zooming: { type: "xy", mouseWheel: false }, zoomType: "xy", panning: { enabled: false } } }, false);
     } catch (err) { /* older Highcharts still accepts zoomType */ }
     window.Highcharts.addEvent(chart, "selection", onBrushSelect);
     chart.series.forEach(function (series) {

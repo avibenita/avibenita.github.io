@@ -132,6 +132,14 @@
       overflow-x: auto;
     }
     .stat-panel{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+    /* Tall reports scroll inside the tab. A hidden pane keeps a scrolled position and the chart eats the wheel, so the top cannot be reached. */
+    body.sb-page #tab-trajectories.tab-panel.active,
+    body.sb-page #tab-assumptions.tab-panel.active,
+    body.sb-page #tab-posthoc.tab-panel.active,
+    body.sb-page #tab-power.tab-panel.active,
+    body.sb-page #tab-ai-interpretation.tab-panel.active{overflow-x:hidden !important;overflow-y:auto !important;min-height:0;}
+    #tab-trajectories > .stat-panel,
+    #tab-assumptions > .stat-panel{overflow:visible;}
     .stat-panel.secondary{opacity:0.82;border-color:rgba(45,55,72,0.4);}
     .stat-panel.secondary .stat-panel-heading{background:#37474f;font-size:10px;padding:6px 8px;border-bottom:1px solid rgba(255,165,120,.4);}
     .stat-panel.secondary .stat-field{padding:5px 0;}
@@ -7751,7 +7759,74 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
       if (window._trajChart)          window._trajChart.reflow();
       if (window._corrHeatmapChart)   window._corrHeatmapChart.reflow();
       if (window._depKplusChart)      window._depKplusChart.reflow();
+      unlockReportScroll();
     }
+
+    function reportScrollTab() {
+      var tab = document.querySelector('.tab-panel.active');
+      if (!tab) return null;
+      if (tab.id === 'tab-results' || tab.id === 'tab-explore' || tab.id === 'tab-effects') return null;
+      return tab;
+    }
+
+    function unlockReportScroll() {
+      var tab = reportScrollTab();
+      if (!tab) return;
+      tab.style.setProperty('overflow-x', 'hidden', 'important');
+      tab.style.setProperty('overflow-y', 'auto', 'important');
+      tab.style.setProperty('min-height', '0', 'important');
+      var panel = tab.querySelector(':scope > .stat-panel');
+      if (panel) panel.style.setProperty('overflow', 'visible', 'important');
+      var vc = document.querySelector('.view-container');
+      if (vc && vc.scrollTop) {
+        tab.scrollTop += vc.scrollTop;
+        vc.scrollTop = 0;
+      }
+      if (vc) vc.style.setProperty('overflow', 'hidden', 'important');
+    }
+
+    function installReportScroll() {
+      unlockReportScroll();
+      var api = window.StatisticoHeader;
+      if (api && typeof api._fitResultsToOneView === 'function' && !api._fitResultsToOneView.__reportScroll) {
+        var orig = api._fitResultsToOneView;
+        var wrapped = function () {
+          var result = orig.apply(this, arguments);
+          try { unlockReportScroll(); } catch (err) {}
+          return result;
+        };
+        wrapped.__reportScroll = true;
+        api._fitResultsToOneView = wrapped;
+      }
+      if (installReportScroll.bound) return;
+      installReportScroll.bound = true;
+      document.addEventListener('wheel', function (e) {
+        var tab = reportScrollTab();
+        if (!tab || !tab.contains(e.target)) return;
+        if (tab.scrollHeight <= tab.clientHeight + 2) return;
+        var dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;
+        else if (e.deltaMode === 2) dy *= tab.clientHeight;
+        var node = e.target instanceof Element ? e.target : null;
+        while (node && node !== tab) {
+          var oy = getComputedStyle(node).overflowY;
+          if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 2) {
+            var innerDown = dy > 0 && node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+            var innerUp = dy < 0 && node.scrollTop > 0;
+            if (innerDown || innerUp) return;
+          }
+          node = node.parentElement;
+        }
+        var max = tab.scrollHeight - tab.clientHeight;
+        var next = tab.scrollTop + dy;
+        if (next < 0) next = 0;
+        if (next > max) next = max;
+        if (next === tab.scrollTop) return;
+        tab.scrollTop = next;
+        e.preventDefault();
+      }, { passive: false, capture: true });
+    }
+    installReportScroll();
 
     window.addEventListener('resize', function() {
       requestAnimationFrame(fitDependentKplusLayout);
@@ -7971,6 +8046,6 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
     })();
   </script>
   <script src="dependent-play-math.js?v=20261203a"></script>
-  <script src="dependent-play.js?v=20261204a"></script>
+  <script src="dependent-play.js?v=20261204scroll"></script>
 </body>
 </html>

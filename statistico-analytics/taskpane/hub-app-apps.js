@@ -2754,6 +2754,29 @@ function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
     }
     return true;
   }
+  // Named, used, and current selection can be read while the module dialog stays open.
+  // Closing it to read the range left the form unloaded when the dialog did not reopen.
+  if (action.mode !== "prompt" && dlg) {
+    var captureOpen = window.hubCaptureRange;
+    if (typeof captureOpen !== "function") {
+      replyInputRange(dlg, errorType, "Range changes are unavailable.");
+      return true;
+    }
+    Promise.resolve(captureOpen(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
+      if (!result || !result.values || result.values.length < 2) {
+        replyInputRange(dlg, errorType, (result && result.error) || "Could not read that range. Select a header row plus data.");
+        return;
+      }
+      if (typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
+      try {
+        dlg.messageChild(JSON.stringify({ type: "INPUT_RANGE_READY", address: result.address || "", mode: action.mode }));
+      } catch (e3) {}
+      if (typeof window.__hubRefreshOpenDialog === "function") window.__hubRefreshOpenDialog();
+    }, function (err) {
+      replyInputRange(dlg, errorType, (err && err.message) || "Could not read that range.");
+    });
+    return true;
+  }
   var capture = window.hubCaptureRange;
   if (typeof capture !== "function") return true;
   if (typeof reopen !== "function") {
@@ -3874,6 +3897,7 @@ function openBuilderDialogFromHub(options) {
       hubBuilderDialog = rememberRangeDialog(res.value);
       var dlg = hubBuilderDialog;
       var sendPayload = function () {
+        window.__hubRefreshOpenDialog = sendPayload;
         rangeReady.then(function (next) {
           var live = getGlobalRangePayload();
           if (live && live.values && live.values.length >= 2) gr = live;
@@ -3930,6 +3954,7 @@ function openBuilderDialogFromHub(options) {
       dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
         dlg = null;
         hubBuilderDialog = null;
+        if (window.__hubRefreshOpenDialog === sendPayload) window.__hubRefreshOpenDialog = null;
         /* Keep selected only while handing off to results; X-close clears. */
         if (handedOffToResults) return;
         setSelectedModuleCard(options.moduleId, false);

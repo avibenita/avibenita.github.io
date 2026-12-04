@@ -735,17 +735,26 @@
     if (mode === "named") {
       if (!name) return Promise.resolve({ error: "Choose a named range." });
       return Excel.run(function (ctx) {
-        var rng = ctx.workbook.names.getItem(name).getRange();
-        rng.load(["values", "address"]);
+        var listed = ctx.workbook.names.load("items/name");
         return ctx.sync().then(function () {
-          if (!rng.values || rng.values.length < 2) {
-            return { error: "That named range needs a header row plus at least one data row." };
-          }
-          if (!current()) return { values: rng.values, address: rng.address, mode: "named" };
-          rangeMode = "named";
-          hubSyncRangeModeUI("named");
-          applyRangeData(rng.values, rng.address);
-          return { values: rng.values, address: rng.address, mode: "named" };
+          var match = null;
+          (listed.items || []).some(function (item) {
+            if (item.name === name) { match = item; return true; }
+            return false;
+          });
+          if (!match) throw new Error("Could not find the named range \"" + name + "\".");
+          var rng = match.getRange();
+          rng.load(["values", "address"]);
+          return ctx.sync().then(function () {
+            if (!rng.values || rng.values.length < 2) {
+              return { error: "That named range needs a header row plus at least one data row." };
+            }
+            if (!current()) return { values: rng.values, address: rng.address, mode: "named" };
+            rangeMode = "named";
+            hubSyncRangeModeUI("named");
+            applyRangeData(rng.values, rng.address);
+            return { values: rng.values, address: rng.address, mode: "named" };
+          });
         });
       }).catch(function (e) {
         return { error: (e && e.message) || "Could not read that named range." };

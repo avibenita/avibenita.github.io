@@ -613,6 +613,12 @@
     clearRangeReload();
     var overlay = document.getElementById('cfgRangeSpinner');
     if (overlay) overlay.hidden = true;
+    var spinner = document.getElementById('loadingSpinner');
+    var main = document.getElementById('mainContent');
+    if (!spinner || !main) return;
+    if (!/loading range/i.test(spinner.textContent || '')) return;
+    spinner.style.display = 'none';
+    main.style.display = 'flex';
   }
 
   function restoreInputAfterRangeError() {
@@ -889,6 +895,12 @@
     if (!bar || !bar.__cfgRange) return;
     if (message.type === 'NAMED_RANGES') {
       bar.__cfgRange.setNames(message.names || []);
+      return;
+    }
+    if (message.type === 'INPUT_RANGE_READY') {
+      if (message.address) bar.__cfgRange.setAddress({ address: message.address });
+      else hideRangeSpinner();
+      postParent({ action: 'requestData' });
       return;
     }
     var found = addressFromMessage(message);

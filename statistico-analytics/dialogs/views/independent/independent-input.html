@@ -333,7 +333,16 @@
     function qs(id) { return document.getElementById(id); }
 
     function send(action, data) {
-      var payload = JSON.stringify({ action: action, data: data || null });
+      var body = { action: action, data: data || null };
+      var demo = window.__statisticoDemo;
+      if (demo && demo.headers && demo.rows && demo.rows.length && action !== "ready" && action !== "requestData" && action !== "close") {
+        body.demo = {
+          headers: demo.headers,
+          rows: demo.rows,
+          address: demo.address || "Built-in sample"
+        };
+      }
+      var payload = JSON.stringify(body);
       if (EMBED && window.parent && window.parent !== window) {
         try { window.parent.postMessage({ statisticoIndependentEmbed: true, body: payload }, '*'); } catch (_e) {}
         return;

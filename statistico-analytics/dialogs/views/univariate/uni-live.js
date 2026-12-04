@@ -129,11 +129,8 @@
         state.points.push({ value: value, raw: raw, row: null, excelRow: addr.startRow + 1 + i, group: '' });
       });
     }
-    try {
-      var saved = sessionStorage.getItem(SPLIT_KEY);
-      if (saved != null) state.splitIndex = saved;
-    } catch (_e) {}
-    fillSplitSelect();
+    state.splitIndex = '';
+    try { sessionStorage.removeItem(SPLIT_KEY); } catch (_e) {}
     applyGroups();
   }
 
@@ -319,38 +316,43 @@
     var toCat = function (x) { return ((x - min) / span) * (numBins - 1); };
     var scale = values.length * binWidth;
     var peaks = math.findPeaks(grid).filter(function (peak) { return peak.x >= min && peak.x <= max; });
-    var peakSeries = {
-      name: 'Modes',
-      type: 'scatter',
-      data: peaks.map(function (peak) {
-        var secondary = !!(peak.secondary && peak.separated);
-        return {
-          x: toCat(peak.x),
-          y: peak.y * scale,
-          color: secondary ? 'rgba(251, 191, 36, 1)' : 'rgba(255,165,120,1)',
-          marker: secondary
-            ? { radius: 7, symbol: 'diamond', lineWidth: 1, lineColor: '#fff7ed' }
-            : { radius: 5, symbol: 'circle', lineWidth: 1, lineColor: '#fff7ed' },
-          custom: { lo: peak.lo, hi: peak.hi, secondary: secondary }
-        };
-      }),
-      marker: { radius: 6, symbol: 'circle', lineWidth: 1, lineColor: '#fff7ed' },
-      color: 'rgba(255,165,120,1)',
-      cursor: 'pointer',
-      zIndex: 6,
-      point: {
-        events: {
-          click: function () {
-            var custom = this.custom || this.options.custom || {};
-            state.activePeak = custom;
-            selectInterval(custom.lo, custom.hi);
-            setTimeout(function () {
-              if (typeof global.createHistogram === 'function') global.createHistogram();
-            }, 0);
-          }
-        }
-      }
-    };
+    function onPeakClick() {
+      var custom = this.custom || this.options.custom || {};
+      state.activePeak = custom;
+      selectInterval(custom.lo, custom.hi);
+      setTimeout(function () {
+        if (typeof global.createHistogram === 'function') global.createHistogram();
+      }, 0);
+    }
+    function peakSeries(name, rows, marker, color) {
+      if (!rows.length) return null;
+      return {
+        name: name,
+        type: 'scatter',
+        data: rows,
+        marker: marker,
+        color: color,
+        cursor: 'pointer',
+        zIndex: 6,
+        point: { events: { click: onPeakClick } }
+      };
+    }
+    var primary = [];
+    var secondary = [];
+    peaks.forEach(function (peak) {
+      var isSecondary = !!(peak.secondary && peak.separated);
+      var point = {
+        x: toCat(peak.x),
+        y: peak.y * scale,
+        custom: { lo: peak.lo, hi: peak.hi, at: peak.x, secondary: isSecondary }
+      };
+      (isSecondary ? secondary : primary).push(point);
+    });
+    var series = [];
+    var main = peakSeries('Mode', primary, { radius: 6, symbol: 'circle', lineWidth: 1, lineColor: '#fff7ed' }, 'rgba(255,165,120,1)');
+    var extra = peakSeries('Secondary peak', secondary, { radius: 7, symbol: 'diamond', lineWidth: 1, lineColor: '#fff7ed' }, 'rgba(251, 191, 36, 1)');
+    if (main) series.push(main);
+    if (extra) series.push(extra);
     var bands = [];
     if (state.activePeak) {
       bands.push({
@@ -359,7 +361,7 @@
         color: 'rgba(255,165,120,0.14)'
       });
     }
-    return { series: [peakSeries], bands: bands, peaks: peaks };
+    return { series: series, bands: bands, peaks: peaks };
   }
 
   function selectInterval(lo, hi) {

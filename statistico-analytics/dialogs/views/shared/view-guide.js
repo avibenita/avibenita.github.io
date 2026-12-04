@@ -26,8 +26,7 @@
         'Sturges, Scott, and Freedman–Diaconis choose how many bars to draw. Dragging Bins sets a count from 5 to 60.',
         'Normal, Mean, and Median add reference marks. Normal uses this sample’s mean and standard deviation.',
         'Data Range limits which observations are drawn. The n= figure is how many remain. Reset restores the full range.',
-        'Explore transformations opens Normality · Transformations, with the current sample beside a log, square root, or Box–Cox copy.',
-        'Split by, in the header, draws a separate picture for each level of a category. None keeps one sample.'
+        'Explore transformations opens Normality · Transformations, with the current sample beside a log, square root, or Box–Cox copy.'
       ],
       [
         'Bar height is the count in that interval. A tall middle and thinning tails is a common single peak. Two separated piles suggest more than one cluster.',
@@ -39,7 +38,7 @@
         'The normal curve is a reference. It does not test normality. Tests holds the formal battery, and Transformations holds the side-by-side power comparison.',
         'Narrowing Data Range hides values on this chart. It does not drop them from the analysis.',
         'This histogram does not draw a kernel density over the bars. Kernel is the screen for that curve.',
-        'Split by is descriptive. It does not test whether the categories differ. By Group is the comparison screen.'
+        'Mode marks the highest density peak. Secondary peak marks another separated peak. The legend uses those names.'
       ]
     ),
 

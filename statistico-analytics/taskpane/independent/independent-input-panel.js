@@ -12,6 +12,18 @@ let independentDialog = null;
 let independentFilteredRows = null;
 let _indEmbedMessageHandler = null;
 
+function applyIndependentDemo(message) {
+  var demo = message && message.demo;
+  if (!demo || !Array.isArray(demo.headers) || !Array.isArray(demo.rows) || demo.rows.length < 1) return false;
+  var values = [demo.headers].concat(demo.rows);
+  independentRangeData = values;
+  independentRangeAddress = demo.address || "Demo data";
+  if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.beginRun === "function") {
+    StatisticoGlobalRange.beginRun(values, independentRangeAddress, "demo", null);
+  }
+  return true;
+}
+
 function onRangeDataLoaded(values, address) {
   if (!values || values.length < 2) return showPanel(false);
   independentRangeData = values;
@@ -96,6 +108,7 @@ function attachIndEmbedListener() {
       return;
     }
     if (message.action === "independentModel") {
+      applyIndependentDemo(message);
       sessionStorage.setItem("independentModelSpec", JSON.stringify(message.data || message.payload || {}));
       hideIndependentConfigEmbed();
       updateButtonState();
@@ -126,6 +139,7 @@ function openIndependentBuilderDialog() {
           const message = JSON.parse(arg.message || "{}");
           if (message.action === "ready" || message.action === "requestData") sendDialogData();
           else if (message.action === "independentModel") {
+            applyIndependentDemo(message);
             sessionStorage.setItem("independentModelSpec", JSON.stringify(message.data || message.payload || {}));
             independentDialog.close();
             independentDialog = null;

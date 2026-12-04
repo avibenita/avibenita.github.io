@@ -909,11 +909,15 @@
     .omnibus-effect{font-size:15px;font-weight:650;color:var(--text-secondary);background:transparent!important;border:0!important;padding:0!important;min-width:0;text-align:left;}
     .omnibus-sentence,.omnibus-secondary{margin:0;font-size:14px;line-height:1.5;color:var(--text-secondary);}
     .omnibus-secondary{color:var(--text-muted);font-size:13px;}
+    .omnibus-sentence:empty,.omnibus-secondary:empty{display:none;}
     #resDecision{background:transparent!important;border:0!important;padding:0!important;min-width:0;text-align:left;}
     .test-details{padding:0;}
-    .test-details>summary{cursor:pointer;padding:12px 14px;font-size:13px;font-weight:700;color:var(--text-secondary);list-style:none;}
+    .test-details>summary{cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:13px;font-weight:700;color:var(--text-secondary);list-style:none;}
     .test-details>summary::-webkit-details-marker{display:none;}
+    .test-details>summary::marker{content:none;}
+    .test-details>summary::before{content:"";flex:0 0 auto;width:0;height:0;border-style:solid;border-width:4px 0 4px 6px;border-color:transparent transparent transparent currentColor;transition:transform .15s ease;}
     .test-details[open]>summary{color:#67e8f9;}
+    .test-details[open]>summary::before{transform:rotate(90deg);}
     .test-details .stat-panel-body,.test-details .table-container{padding:0 12px 12px;max-height:none;}
     #tab-posthoc.tab-panel.active{display:flex;flex-direction:column;min-height:0;overflow-x:hidden;overflow-y:auto;}
     #tab-posthoc .stat-panel{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;background:transparent;border:0;box-shadow:none;}
@@ -1875,6 +1879,7 @@
     }
     function setDecimalPrecision(){ globalDecimalPrecision=(document.getElementById("decimalSelect")||{value:"auto"}).value; if(lastBundle) populateBundle(lastBundle); }
     function setText(id,val){ const el=document.getElementById(id); if(el) el.textContent = (val!==undefined&&val!==null&&val!=="")?val:"..."; }
+    function setLine(id,val){ const el=document.getElementById(id); if(!el) return; const text=(val!==undefined&&val!==null)?String(val).trim():""; const blank=!text||text==="..."||text==="…"; el.textContent=blank?"":text; }
     let activeTab = "results";
     function syncExploreChrome(tab) {
       const isExplore = tab === "explore";
@@ -2345,8 +2350,8 @@
         }
 
         const finding = buildKeyFinding(ob, paramPrimary, alpha, s);
-        setText("keyFindingText", "");
-        setText("keyFindingDetail", "");
+        setLine("keyFindingText", "");
+        setLine("keyFindingDetail", "");
         if (window.StatisticoViewReadings) window.StatisticoViewReadings.add("dependent-results", [finding.text, finding.detail].filter(Boolean));
         const keyCard = document.getElementById("keyFindingCard");
         if (keyCard) {
@@ -2365,13 +2370,13 @@
           estimateText = fmt(gmean) + " \u00b7 " + fmt(gmin) + "\u2013" + fmt(gmax) + " (" + means.length + " timepoints)";
         }
         setText("resEstimateLabel", "Grand Mean \u00b7 Range");
-        setText("resPrimaryEstimate", estimateText);
+        setLine("resPrimaryEstimate", estimateText);
 
         const primaryP = paramPrimary ? parseMaybeNumber(ob.anovaP) : parseMaybeNumber(friedmanP);
         const decisionEl = document.getElementById("resDecision");
         if (isFinite(primaryP)) {
           if (primaryP < alpha) {
-            setText("resDecision", "");
+            setLine("resDecision", "");
             if (window.StatisticoViewReadings) window.StatisticoViewReadings.add("dependent-results", ["Significant change over time"]);
             if (decisionEl) {
               decisionEl.title = "Reject H\u2080 at \u03b1 = " + alpha.toFixed(3);
@@ -2380,7 +2385,7 @@
               decisionEl.style.borderColor = "rgba(74,222,128,.32)";
             }
           } else {
-            setText("resDecision", "");
+            setLine("resDecision", "");
             if (window.StatisticoViewReadings) window.StatisticoViewReadings.add("dependent-results", ["No evidence of change over time"]);
             if (decisionEl) {
               decisionEl.title = "Fail to reject H\u2080 at \u03b1 = " + alpha.toFixed(3);
@@ -2390,7 +2395,7 @@
             }
           }
         } else {
-          setText("resDecision", "...");
+          setLine("resDecision", "");
           if (decisionEl) decisionEl.title = "";
         }
 

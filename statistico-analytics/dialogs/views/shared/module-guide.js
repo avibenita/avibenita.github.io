@@ -62,7 +62,7 @@
       }),
       section('obtain', 'What you obtain', {
         items: [
-          'Histogram, cumulative curve, percentiles, kernel density, and box plot answer where the values sit and how they are shaped. On the histogram, Split by can separate that picture by a category.',
+          'Histogram, cumulative curve, percentiles, kernel density, and box plot answer where the values sit and how they are shaped.',
           'Outlier flags answer which points a chosen rule marks as unusual. A flag is not a decision to delete the row.',
           'Normality tests and PP/QQ plots answer whether a reference distribution is a fair sketch. The plot is visual. The tests supply p-values.',
           'Transformations answers whether a log, square root, or Box–Cox copy is closer to a normal shape than the current sample. Each bar shows its share of the sample. The current side stays fixed.',

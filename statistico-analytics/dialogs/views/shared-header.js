@@ -1400,12 +1400,6 @@ const StatisticoHeader = {
       this._renderUnivariateResultsTabs();
     } catch (_e) {}
 
-    try {
-      if (this.module === 'univariate' && window.UniLive && typeof UniLive.fillSplitSelect === 'function') {
-        UniLive.fillSplitSelect();
-      }
-    } catch (_e2) {}
-
     // Inject website link into the footer (create footer if absent)
     (function injectSiteLink() {
       const SITE_URL = 'https://statistico.live/Statistico-Website/index.html';
@@ -5330,17 +5324,8 @@ const StatisticoHeader = {
         </div>`
       : '';
 
-    const splitHtml = this.module === 'univariate' && this.currentView !== 'by-group'
-      ? `<label class="header-uni-split" for="uniSplitBy">Split by
-          <select id="uniSplitBy" aria-label="Split by categorical column" onchange="StatisticoHeader.onUniSplitChange(this.value)">
-            <option value="">None</option>
-          </select>
-        </label>`
-      : '';
-
     return `
       <div class="header-global-controls">
-        ${splitHtml}
         ${uniFilterHtml}
         <select id="decimalSelect" class="header-decimals-hidden-select" aria-hidden="true" tabindex="-1" onchange="StatisticoHeader.onDecimalChange(this.value)">
           ${optionsHtml}
@@ -5348,11 +5333,6 @@ const StatisticoHeader = {
         ${this._renderThemeSwitcherHtml()}
       </div>
     `;
-  },
-
-  onUniSplitChange(value) {
-    try { sessionStorage.setItem('statistico.uni.splitBy', value == null ? '' : String(value)); } catch (_e) {}
-    if (window.UniLive && typeof UniLive.onSplitChange === 'function') UniLive.onSplitChange(value);
   },
 
   _shouldRenderHeaderRowFilter() {
@@ -12588,7 +12568,7 @@ ${this._overallAiReplyFormat()}`;
    */
   _viewControlsDoc() {
     return {
-      histogram: `Controls available: (1) Sturges, Scott, and Freedman–Diaconis pills — each chooses the bar count from the data; (2) Bins slider, 5–60 — sets the bar count directly; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison; (6) Split by, in the header — separates the chart by a category. None keeps one sample. The split is descriptive.`,
+      histogram: `Controls available: (1) Sturges, Scott, and Freedman–Diaconis pills — each chooses the bar count from the data; (2) Bins slider, 5–60 — sets the bar count directly; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison. Legend: Frequency is the bar count. Normal distribution is the reference curve. Mode is the highest density peak. Secondary peak is another separated peak.`,
       transformations: `Current shows the original histogram and its normal Q–Q plot, and those charts stay fixed. Transformed, under its own heading, shows skewness and Shapiro–Wilk p for the current sample and then the transformed sample, followed by the transformed histogram and normal Q–Q plot. Family buttons: Original, Log, Square root, Box–Cox. Box–Cox puts λ, the value, Estimate λ, and Reset on that same row. Estimate λ searches −2 to 2 in steps of 0.05 by the Box–Cox profile log-likelihood. Bars are labeled with the percent of the sample. Q–Q hover values are shown to two decimals. Log, square root, and Box–Cox require every value to be positive and add no offset. Export as new Excel column writes the transformed values and does not replace the analyzed column. Original disables export.`,
 
       boxplot: `Two tabbed views under Box plot: (1) Box plot — stacked charts showing the full data range and the IQR-fence view together; (2) Outliers — the full outlier detection module (IQR, Z-Score, Grubbs, MAD) with scatter visualization and detail table. Switch tabs in the header bar.`,

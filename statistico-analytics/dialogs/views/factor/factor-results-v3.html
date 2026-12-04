@@ -1087,12 +1087,12 @@
       white-space:nowrap;
     }
     .suit-metric-cards .stat-panel-body{
-      display:grid;
-      grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
+      display:flex;
+      flex-wrap:wrap;
       flex:1;
       align-items:center;
-      gap:6px 12px;
-      padding:8px 12px;
+      gap:4px 14px;
+      padding:5px 12px;
       min-width:0;
     }
     .suit-metric-cards .stat-field{
@@ -1102,19 +1102,21 @@
       justify-content:flex-start;
       gap:6px;
       min-width:0;
+      flex:0 1 auto;
     }
     .suit-metric-cards .stat-label{
-      font-size:.75rem;
+      font-size:.72rem;
       white-space:nowrap;
     }
     .suit-metric-cards .stat-value{
-      min-width:52px;
-      padding:3px 8px;
-      font-size:.82rem;
+      min-width:0;
+      padding:2px 8px;
+      font-size:.76rem;
+      white-space:nowrap;
     }
     .suit-metric-cards .suit-verdict-value{
       min-width:0;
-      white-space:normal;
+      white-space:nowrap;
       text-align:left;
     }
     @media (max-width:860px){
@@ -1339,6 +1341,25 @@
             </div>
             <div class="stats-container suit-metric-cards">
               <div class="stat-panel">
+                <div class="stat-panel-heading"><i class="fa-solid fa-table-cells"></i> Data Summary</div>
+                <div class="stat-panel-body">
+                  <div class="stat-field"><span class="stat-label">Variables:</span><span class="stat-value" id="faVarCount">...</span></div>
+                  <div class="stat-field"><span class="stat-label">Cases:</span><span class="stat-value" id="faCaseCount">...</span></div>
+                  <div class="stat-field">
+                    <span class="stat-label">Missing Pattern:
+                      <span class="info-icon">i<span class="tip">How missing values were handled before computing the correlation matrix (e.g. listwise deletion drops any case with a missing value). Heavy missingness can distort correlations.</span></span>
+                    </span>
+                    <span class="stat-value" id="faMissingPattern">...</span>
+                  </div>
+                  <div class="stat-field">
+                    <span class="stat-label">Suitability Verdict:
+                      <span class="info-icon">i<span class="tip">Overall pre-analysis judgement combining KMO, Bartlett's test, and sample size. If unsuitable, factor extraction results should not be trusted.</span></span>
+                    </span>
+                    <span class="stat-value suit-verdict-value" id="faSuitabilityVerdict">...</span>
+                  </div>
+                </div>
+              </div>
+              <div class="stat-panel">
                 <div class="stat-panel-heading"><i class="fa-solid fa-shield-halved"></i> Precheck Metrics</div>
                 <div class="stat-panel-body">
                   <div class="stat-field">
@@ -1365,25 +1386,6 @@
                       <span class="info-icon">i<span class="tip">Determinant of the correlation matrix. Values near <b>0</b> signal multicollinearity (redundant variables); a value of <b>1</b> means no correlation at all. Very small values can make estimation unstable.</span></span>
                     </span>
                     <span class="stat-value" id="determinantR">...</span>
-                  </div>
-                </div>
-              </div>
-              <div class="stat-panel">
-                <div class="stat-panel-heading"><i class="fa-solid fa-table-cells"></i> Data Summary</div>
-                <div class="stat-panel-body">
-                  <div class="stat-field"><span class="stat-label">Variables:</span><span class="stat-value" id="faVarCount">...</span></div>
-                  <div class="stat-field"><span class="stat-label">Cases:</span><span class="stat-value" id="faCaseCount">...</span></div>
-                  <div class="stat-field">
-                    <span class="stat-label">Missing Pattern:
-                      <span class="info-icon">i<span class="tip">How missing values were handled before computing the correlation matrix (e.g. listwise deletion drops any case with a missing value). Heavy missingness can distort correlations.</span></span>
-                    </span>
-                    <span class="stat-value" id="faMissingPattern">...</span>
-                  </div>
-                  <div class="stat-field">
-                    <span class="stat-label">Suitability Verdict:
-                      <span class="info-icon">i<span class="tip">Overall pre-analysis judgement combining KMO, Bartlett's test, and sample size. If unsuitable, factor extraction results should not be trusted.</span></span>
-                    </span>
-                    <span class="stat-value suit-verdict-value" id="faSuitabilityVerdict">...</span>
                   </div>
                 </div>
               </div>
@@ -1416,7 +1418,7 @@
               </div>
             </div>
             <div class="suit-expand-stack refinement-hidden" id="msaPanelsRow">
-              <details class="suit-expand" id="msaSummaryCollapse" open>
+              <details class="suit-expand" id="msaSummaryCollapse">
                 <summary>
                   <span class="suit-expand-title"><i class="fa-solid fa-bars-progress"></i> MSA Summary</span>
                   <button type="button" class="hl-info-btn" onclick="event.preventDefault(); event.stopPropagation(); document.getElementById('msaHelpModal').classList.add('open')" title="What is MSA and how do I use it?">?</button>
@@ -4758,7 +4760,7 @@
       var verdictEl = document.getElementById("faSuitabilityVerdict");
       if (verdictEl) verdictEl.className = "stat-value suit-verdict-value";
       var msaCollapse = document.getElementById("msaSummaryCollapse");
-      if (msaCollapse) msaCollapse.open = true;
+      if (msaCollapse) msaCollapse.open = false;
       var antiCollapse = document.getElementById("antiImageCollapse");
       if (antiCollapse) antiCollapse.open = false;
       var resetBlocks = {

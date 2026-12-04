@@ -12,7 +12,7 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261204taylor"></script>
+  <script src="../shared-header.js?v=20261204menu"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524i" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524i" data-filter-api="1"></script>
@@ -1162,6 +1162,7 @@
         <div class="sb-group-title">Taylor Diagram</div>
         <div class="sb-items-rail">
           <button class="sb-item active" onclick="StatisticoHeader.navigateTo('taylor/taylor-diagram.html')"><i class="fa-solid fa-compass-drafting sb-item-icon"></i><span class="sb-item-label">Taylor Diagram</span></button>
+          <button class="sb-item" onclick="StatisticoHeader.navigateTo('taylor/taylor-matrix.html')"><i class="fa-solid fa-table-cells sb-item-icon"></i><span class="sb-item-label">Correlation matrix</span></button>
           <button class="sb-item" onclick="StatisticoHeader.navigateTo('taylor/taylor-descriptives.html')"><i class="fa-solid fa-list-ol sb-item-icon"></i><span class="sb-item-label">Descriptives</span></button>
         </div>
       </div>
@@ -2027,6 +2028,11 @@
       
       selectedReferenceVariable = varName;
       referenceData = variableData[varName].modelValues;
+      const refOnChart = datasets.findIndex(d => (d.variables && d.variables[0] === varName) || (d.variableNames && d.variableNames[0] === varName));
+      if (refOnChart >= 0) {
+        datasets.splice(refOnChart, 1);
+        datasets.forEach((ds, idx) => { ds.letter = String.fromCharCode(65 + idx); });
+      }
       
       // Calculate actual reference SD
       referenceSDActual = calculateStdDev(referenceData);
@@ -2384,8 +2390,11 @@
           
           if (isOnChart) {
             btn.textContent = 'Remove';
-            btn.style.background = 'var(--danger-color)';
+            btn.style.background = '#b91c1c';
+            btn.style.color = '#fff';
+            btn.style.borderColor = '#b91c1c';
             btn.title = 'Remove from chart';
+            btn.setAttribute('aria-label', 'Remove ' + varName + ' from chart');
             btn.onclick = () => removeVariableFromChart(varName);
           } else if (!hasReference) {
             btn.textContent = '+ Add';
@@ -2453,10 +2462,11 @@
         focusReferenceSelect();
         return;
       }
+      if (varName === selectedReferenceVariable) return;
 
       // Check if variable already exists
       if (datasets.find(d => d.variables[0] === varName)) {
-        console.log(`Variable "${varName}" already on chart`);
+        renderVariableList();
         return;
       }
       
@@ -2481,6 +2491,7 @@
       datasets.push(dataset);
       
       renderDatasetList();
+      renderVariableList();
       updateChart();
       
       console.log(`Added variable "${varName}" as ${letter}:`, dataset);

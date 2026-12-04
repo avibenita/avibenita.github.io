@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taylor Diagram — Correlation matrix</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"/>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261122glass">
+  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <script src="../shared-header.js?v=20261204menu"></script>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body { display: flex; flex-direction: column; background: var(--surface-0, #0E141B); color: var(--text-primary, #fff); font-family: 'Segoe UI', Tahoma, sans-serif; }
+    .sb-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .taylor-matrix-stage { flex: 1; min-height: 0; position: relative; }
+    .taylor-matrix-stage iframe {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
+    }
+    .taylor-matrix-empty {
+      position: relative; z-index: 2;
+      margin: 16px; padding: 16px; border: 1px dashed rgba(255,255,255,.2); border-radius: 10px;
+      font-size: 13px; line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <nav class="sb-nav" id="sidebarNav">
+    <div class="sb-logo"><div class="sb-logo-icon" data-statistico-brand-logo></div></div>
+    <div class="sb-header">
+      <i class="fa-solid fa-bars-staggered sb-menu-icon"></i>
+      <span class="sb-menu-title">Menu</span>
+      <button class="sb-toggle-btn" onclick="StatisticoHeader.toggleSidebar()" title="Collapse / expand">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+    </div>
+    <div class="sb-body">
+      <div class="sb-group">
+        <div class="sb-group-title">Taylor Diagram</div>
+        <div class="sb-items-rail">
+          <button class="sb-item" onclick="StatisticoHeader.navigateTo('taylor/taylor-diagram.html')"><i class="fa-solid fa-compass-drafting sb-item-icon"></i><span class="sb-item-label">Taylor Diagram</span></button>
+          <button class="sb-item active" onclick="StatisticoHeader.navigateTo('taylor/taylor-matrix.html')"><i class="fa-solid fa-table-cells sb-item-icon"></i><span class="sb-item-label">Correlation matrix</span></button>
+          <button class="sb-item" onclick="StatisticoHeader.navigateTo('taylor/taylor-descriptives.html')"><i class="fa-solid fa-list-ol sb-item-icon"></i><span class="sb-item-label">Descriptives</span></button>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <div class="right-col">
+    <div id="header-container"></div>
+    <div class="taylor-matrix-stage" id="taylorMatrixStage">
+      <iframe id="matrixFrame" title="Full correlation matrix" data-src="../correlations/correlation-matrix.html?embed=1&amp;parent=taylor"></iframe>
+      <div class="taylor-matrix-empty" id="taylorMatrixEmpty" hidden>Run the Taylor diagram to load the series. The full correlation matrix appears here.</div>
+    </div>
+  </div>
+  <script>
+    function storedPack() {
+      try { return JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (e) { return null; }
+    }
+
+    function rememberPack(pack) {
+      if (!pack) return;
+      window.taylorData = pack;
+      window.correlationData = pack;
+      try {
+        var json = JSON.stringify(pack);
+        sessionStorage.setItem('taylorData', json);
+        sessionStorage.setItem('correlationData', json);
+      } catch (e) {}
+    }
+
+    function pushInto(frame) {
+      var pack = storedPack();
+      if (!frame || !frame.contentWindow || !pack) return;
+      try {
+        frame.contentWindow.postMessage({ type: 'CORRELATION_DATA', payload: pack, action: 'loadData', data: pack }, '*');
+      } catch (e) {}
+    }
+
+    function showMatrix() {
+      var pack = storedPack();
+      var empty = document.getElementById('taylorMatrixEmpty');
+      var frame = document.getElementById('matrixFrame');
+      if (!pack || !pack.headers || !pack.headers.length) {
+        if (empty) empty.hidden = false;
+        if (frame) frame.style.display = 'none';
+        return;
+      }
+      if (empty) empty.hidden = true;
+      if (frame) frame.style.display = 'block';
+      rememberPack(pack);
+      if (frame && !frame.getAttribute('src')) {
+        frame.addEventListener('load', function () { pushInto(frame); });
+        frame.src = frame.getAttribute('data-src');
+      } else {
+        pushInto(frame);
+      }
+      if (window.StatisticoHeader) {
+        StatisticoHeader.sampleSize = Array.isArray(pack.data) ? pack.data.length : 0;
+        StatisticoHeader.variableName = pack.headers.length + ' series';
+        StatisticoHeader.render();
+      }
+    }
+
+    Office.onReady(function () {
+      if (window.StatisticoHeader) {
+        StatisticoHeader.init('taylor-matrix', 'Correlation matrix', 0, 'taylor');
+        StatisticoHeader.initSidebarPage();
+        StatisticoHeader.updateTitle('Correlation matrix');
+      }
+      showMatrix();
+      Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+        try {
+          var message = JSON.parse(arg.message);
+          if ((message.type === 'TAYLOR_DATA' || message.type === 'CORRELATION_DATA') && message.payload) {
+            rememberPack(message.payload);
+            showMatrix();
+          }
+        } catch (e) {}
+      });
+      Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+    });
+  </script>
+</body>
+</html>

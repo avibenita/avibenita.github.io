@@ -734,6 +734,24 @@
           'Series should measure the same kind of quantity. Mixing unrelated units makes the distances hard to read.'
         ]
       ),
+      'taylor-matrix': guide(
+        'Correlation matrix',
+        'Shows the full pairwise correlation matrix for the same series as the Taylor diagram.',
+        [
+          'Switch Pearson, Spearman, or Kendall. Open a cell for its scatter, p-value, and R².',
+          'Every pair is included, not only the pairs that include the reference.'
+        ],
+        [
+          'The sign is the direction and the absolute value is the strength. The p-value is about that pair alone.',
+          'The matrix is symmetric. The diagonal is a series with itself.',
+          'A high correlation with the reference can still sit far from it on the Taylor diagram when the spread differs.'
+        ],
+        [
+          'The matrix is not a significance screen for the diagram, and the diagram distance is not this p-value.',
+          'Association is not causation. Many pairs inflate the chance of a small p-value.',
+          'A correlation does not say what remains after other series are held fixed.'
+        ]
+      ),
       'taylor-descriptives': guide(
         'Descriptives',
         'Summarises each series and shows the full correlation matrix for the same set.',

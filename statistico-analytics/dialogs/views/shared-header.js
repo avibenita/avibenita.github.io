@@ -1218,6 +1218,7 @@ const StatisticoHeader = {
       'partial-correlations': 'Partial Correlations',
       'reliability': 'Overview',
       'taylor-diagram': 'Taylor Diagram',
+      'taylor-matrix': 'Correlation matrix',
       'taylor-descriptives': 'Descriptives',
       'correlation-by-group': 'By-Group Analysis',
       'rolling-correlations': 'Rolling Correlations',
@@ -1903,6 +1904,7 @@ const StatisticoHeader = {
     if (this.module === 'taylor') {
       return [
         { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'taylor/taylor-diagram.html' },
+        { id: 'taylor-matrix', label: 'Correlation matrix', file: 'taylor/taylor-matrix.html' },
         { id: 'taylor-descriptives', label: 'Descriptives', file: 'taylor/taylor-descriptives.html' }
       ];
     }
@@ -2093,6 +2095,7 @@ const StatisticoHeader = {
       'correlation-matrix': 'Scan pairwise relationships.',
       'correlation-network': 'View relationship structure.',
       'taylor-diagram': 'Compare agreement with a reference.',
+      'taylor-matrix': 'Full pairwise correlation matrix for the Taylor series.',
       'partial-correlations': 'Control variables and compare residual links.',
       reliability: 'Evaluate internal consistency.',
       'descriptive-stats': 'Summarize variables and distributions.',
@@ -2258,13 +2261,14 @@ const StatisticoHeader = {
           {
             title: 'Taylor Diagram',
             items: [
-              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'taylor/taylor-diagram.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each series against the reference using correlation, spread, and centered RMSE.' }
+              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'taylor/taylor-diagram.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each series against the reference using correlation, spread, and centered RMSE.' },
+              { type: 'navigate', viewIn: ['taylor-matrix'], file: 'taylor/taylor-matrix.html', icon: 'fa-table-cells', label: 'Correlation matrix', description: 'Full pairwise matrix: coefficient, p-value, and scatter plot for every pair.' }
             ]
           },
           {
             title: 'Descriptives',
             items: [
-              { type: 'navigate', viewIn: ['taylor-descriptives'], file: 'taylor/taylor-descriptives.html', icon: 'fa-list-ol', label: 'Descriptives', description: 'Variable summaries and the full correlation matrix, including method, p-values, and scatter plots.' }
+              { type: 'navigate', viewIn: ['taylor-descriptives'], file: 'taylor/taylor-descriptives.html', icon: 'fa-list-ol', label: 'Descriptives', description: 'Variable summaries for each series, plus the full correlation matrix.' }
             ]
           }
         ]

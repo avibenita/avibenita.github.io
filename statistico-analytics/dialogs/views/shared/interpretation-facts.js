@@ -1825,12 +1825,15 @@
       findings.push(highRFar.map(function (point) { return point.name; }).join(', ') + ' correlate at |r| ≥ 0.70 and still sit away from the reference because the spread differs.');
     }
     var onDescriptives = payload.view === 'taylor-descriptives';
+    var onMatrix = payload.view === 'taylor-matrix';
     return ruled({
       conclusion: 'Against ' + reference + ' (SD = ' + numText(refSd) + '), ' + nearest.name + ' is the closest series (centered RMSE = ' + numText(nearest.crmse) + ', r = ' + numText(nearest.r) + '). ' + farthest.name + ' is the farthest (centered RMSE = ' + numText(farthest.crmse) + ').',
       findings: findings,
-      interpretation: onDescriptives
+      interpretation: onMatrix
+        ? 'This is the full pairwise matrix for these series. Each cell is one pair, with the selected coefficient, its p-value, and the scatter. The Taylor diagram uses only the pairs that include ' + reference + ', and its distance is centered RMSE, not that p-value.'
+        : (onDescriptives
         ? 'Summaries describe each series on its own. The correlation matrix is the full pairwise matrix for these columns, with the selected coefficient, its p-value, and the scatter for a cell. The Taylor diagram uses only the pairs that include ' + reference + ', and its distance is centered RMSE, not that p-value.'
-        : 'Angle is the correlation with ' + reference + '. Distance from the origin is the series standard deviation. Distance from the reference point is the centered RMSE, which ignores a constant mean shift.',
+        : 'Angle is the correlation with ' + reference + '. Distance from the origin is the series standard deviation. Distance from the reference point is the centered RMSE, which ignores a constant mean shift.'),
       limitations: [
         'Centered RMSE does not show whether the series is higher or lower on average than ' + reference + '.',
         'A smaller distance is not a significance test and does not establish that one series causes the other.',

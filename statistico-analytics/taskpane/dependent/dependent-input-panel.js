@@ -4,6 +4,20 @@ let dependentRangeData = null;
 let dependentRangeAddress = "";
 let dependentDialog = null;
 
+function applyDependentDemo(message) {
+  var demo = message && message.demo;
+  if (!demo || !Array.isArray(demo.headers) || !Array.isArray(demo.rows) || demo.rows.length < 1) return false;
+  var values = [demo.headers].concat(demo.rows);
+  dependentRangeData = values;
+  dependentRangeAddress = demo.address || "Demo data";
+  sessionStorage.setItem("dependentRangeData", JSON.stringify(values));
+  sessionStorage.setItem("dependentRangeAddress", dependentRangeAddress);
+  if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.beginRun === "function") {
+    StatisticoGlobalRange.beginRun(values, dependentRangeAddress, "demo", null);
+  }
+  return true;
+}
+
 function onRangeDataLoaded(values, address) {
   if (!values || values.length < 2) return showPanel(false);
   dependentRangeData = values;
@@ -59,6 +73,7 @@ function openDependentBuilder() {
           else if (message.action === "dependentModel") {
             console.log("=== Received dependentModel from config dialog ===");
             console.log("message.data:", message.data);
+            applyDependentDemo(message);
             sessionStorage.setItem("dependentModelSpec", JSON.stringify(message.data || message.payload || {}));
             console.log("Saved to sessionStorage, closing config dialog...");
             dependentDialog.close();
@@ -1307,7 +1322,43 @@ function buildDependentBundle(headers, rows, spec) {
   };
 }
 
+function numericTimepointNames(values) {
+  const headers = (values && values[0]) || [];
+  const rows = (values && values.length > 1) ? values.slice(1) : [];
+  return headers.filter(function (name, idx) {
+    let numeric = 0;
+    let other = 0;
+    rows.forEach(function (row) {
+      const value = row ? row[idx] : null;
+      if (value === null || value === undefined || value === "") return;
+      const n = typeof value === "number" ? value : parseFloat(value);
+      if (isFinite(n)) numeric++;
+      else other++;
+    });
+    return numeric >= 5 && numeric > other;
+  });
+}
+
+function repeatedMeasuresSpec(spec, values) {
+  const numeric = numericTimepointNames(values);
+  const next = Object.assign({}, spec || {});
+  if (numeric.length < 3) return next;
+  next.compareMode = "k-plus";
+  next.mode = "k-plus";
+  next.selectedColumns = numeric.slice();
+  next.groupA = numeric[0] || "";
+  next.groupB = numeric[1] || "";
+  next.posthocMethod = next.posthocMethod || "paired";
+  next.posthocCorrection = next.posthocCorrection || "holm";
+  next.primaryTest = next.primaryFramework === "nonparametric" ? "friedman" : "rm-anova";
+  return next;
+}
+
 function openDependentResultsDialog() {
+  if (dependentRangeData && dependentRangeData.length > 1) {
+    const promoted = repeatedMeasuresSpec(JSON.parse(sessionStorage.getItem("dependentModelSpec") || "{}"), dependentRangeData);
+    sessionStorage.setItem("dependentModelSpec", JSON.stringify(promoted));
+  }
   const modelSpec = JSON.parse(sessionStorage.getItem("dependentModelSpec") || "{}");
   console.log("=== openDependentResultsDialog ===");
   console.log("modelSpec from sessionStorage:", modelSpec);
@@ -1372,7 +1423,8 @@ function sendDependentBundle() {
   }
   const headers = dependentRangeData[0] || [];
   const rows = dependentRangeData.slice(1);
-  const modelSpec = JSON.parse(sessionStorage.getItem("dependentModelSpec") || "{}");
+  const modelSpec = repeatedMeasuresSpec(JSON.parse(sessionStorage.getItem("dependentModelSpec") || "{}"), dependentRangeData);
+  sessionStorage.setItem("dependentModelSpec", JSON.stringify(modelSpec));
   console.log("sendDependentBundle: calling buildDependentBundle with modelSpec:", modelSpec);
   const bundle = buildDependentBundle(headers, rows, modelSpec);
   console.log("sendDependentBundle: bundle built, sending to dialog");

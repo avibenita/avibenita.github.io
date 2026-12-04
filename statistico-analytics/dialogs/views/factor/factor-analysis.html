@@ -1046,17 +1046,118 @@
       font-size:.85rem; color:var(--text-secondary);
     }
 
-    .msa-panels-row{
-      display:flex; gap:12px; align-items:stretch; flex-wrap:wrap;
-      margin-top:20px;
+    /* Suitability: two compact horizontal metric cards */
+    .suit-metric-cards{
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      margin-bottom:12px;
     }
-    .msa-panels-row .viz-card{
-      flex:1; min-width:300px; margin-top:0;
-      display:flex; flex-direction:column;
+    .suit-metric-cards .stat-panel{
+      display:flex;
+      flex-direction:row;
+      align-items:stretch;
+      min-width:0;
+      width:100%;
+      overflow:visible;
     }
-    .msa-panels-row.refinement-hidden #suggestedRefinementCard{ display:none !important; }
+    .suit-metric-cards .stat-panel-heading{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 168px;
+      width:168px;
+      text-align:left;
+      text-transform:none;
+      letter-spacing:.2px;
+      font-size:.78rem;
+      padding:8px 12px;
+      border-bottom:none;
+      border-right:2px solid var(--accent-1);
+      white-space:nowrap;
+    }
+    .suit-metric-cards .stat-panel-body{
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
+      flex:1;
+      align-items:center;
+      gap:6px 12px;
+      padding:8px 12px;
+      min-width:0;
+    }
+    .suit-metric-cards .stat-field{
+      margin:0;
+      padding:0;
+      border-bottom:none;
+      justify-content:flex-start;
+      gap:6px;
+      min-width:0;
+    }
+    .suit-metric-cards .stat-label{
+      font-size:.75rem;
+      white-space:nowrap;
+    }
+    .suit-metric-cards .stat-value{
+      min-width:52px;
+      padding:3px 8px;
+      font-size:.82rem;
+    }
+    .suit-metric-cards .suit-verdict-value{
+      min-width:0;
+      white-space:normal;
+      text-align:left;
+    }
+    @media (max-width:860px){
+      .suit-metric-cards .stat-panel{ flex-direction:column; }
+      .suit-metric-cards .stat-panel-heading{
+        width:auto; flex:none; border-right:none;
+        border-bottom:2px solid var(--accent-1);
+      }
+    }
+
+    .msa-panels-row,
+    .suit-expand-stack{
+      display:flex; flex-direction:column; gap:8px;
+      margin-top:12px;
+    }
+    .msa-panels-row.refinement-hidden #suggestedRefinementCard,
+    .suit-expand-stack.refinement-hidden #suggestedRefinementCard{ display:none !important; }
+    #suggestedRefinementCard{ margin-top:0; }
     #suggestedRefinementCard .refinement-panel{ flex:1; }
     #suggestedRefinementCard .optimize-vars-btn{ margin-top:10px; align-self:flex-start; }
+    .suit-expand{
+      background:rgba(255,255,255,.04);
+      border:1px solid var(--border);
+      border-radius:10px;
+      overflow:hidden;
+    }
+    .suit-expand > summary{
+      cursor:pointer;
+      list-style:none;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 12px;
+      font-weight:700;
+      font-size:.84rem;
+      color:#fff;
+      background:linear-gradient(135deg, rgba(0,51,102,.82), rgba(0,102,204,.62));
+      user-select:none;
+    }
+    .suit-expand > summary::-webkit-details-marker{ display:none; }
+    .suit-expand > summary::before{
+      content:"▶";
+      font-size:.68rem;
+      color:rgba(186,230,253,.95);
+      transition:transform .15s;
+    }
+    .suit-expand[open] > summary::before{ transform:rotate(90deg); }
+    .suit-expand-title{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+    }
+    .suit-expand-body{ padding:10px 12px 12px; }
     /* Correlation heatmap: inset table so grid lines don't visually connect to panels below */
     .suitability-corr-card .heatmap-wrap{
       border-radius:8px;
@@ -1065,13 +1166,6 @@
       background:rgba(0,0,0,.12);
     }
     .suitability-corr-card .heatmap{ margin:0; }
-    .suitability-antiimage-card{ margin-top:20px !important; }
-    .suitability-antiimage-card .antiimage-collapse{
-      margin-top:10px; border:none; border-radius:0; overflow:visible;
-    }
-    .suitability-antiimage-card .antiimage-collapse summary{
-      border-radius:8px; border:1px solid rgba(120,200,255,.22);
-    }
 
     /* ── Extraction: scree + eigenvalues side by side ── */
     .extraction-main-row{
@@ -1233,7 +1327,7 @@
               <div class="suitability-verdict-title" id="suitabilityVerdictTitle"></div>
               <div class="suitability-verdict-detail" id="suitabilityVerdictDetail"></div>
             </div>
-            <div class="stats-container">
+            <div class="stats-container suit-metric-cards">
               <div class="stat-panel">
                 <div class="stat-panel-heading"><i class="fa-solid fa-shield-halved"></i> Precheck Metrics</div>
                 <div class="stat-panel-body">
@@ -1279,7 +1373,7 @@
                     <span class="stat-label">Suitability Verdict:
                       <span class="info-icon">i<span class="tip">Overall pre-analysis judgement combining KMO, Bartlett's test, and sample size. If unsuitable, factor extraction results should not be trusted.</span></span>
                     </span>
-                    <span class="stat-value" id="faSuitabilityVerdict">...</span>
+                    <span class="stat-value suit-verdict-value" id="faSuitabilityVerdict">...</span>
                   </div>
                 </div>
               </div>
@@ -1311,18 +1405,18 @@
                 <span class="legend-sign-key"><span class="neg">■</span> Negative &nbsp; <span class="pos">■</span> Positive &nbsp; Intensity = |r| (scaled to max in matrix)</span>
               </div>
             </div>
-            <div class="msa-panels-row refinement-hidden" id="msaPanelsRow">
-              <div class="viz-card">
-                <div class="viz-title-row">
-                  <div class="viz-title" style="margin-bottom:0; display:flex; align-items:center; gap:8px;">
-                    MSA Summary
-                    <button class="hl-info-btn" onclick="document.getElementById('msaHelpModal').classList.add('open')" title="What is MSA and how do I use it?">?</button>
+            <div class="suit-expand-stack refinement-hidden" id="msaPanelsRow">
+              <details class="suit-expand" id="msaSummaryCollapse" open>
+                <summary>
+                  <span class="suit-expand-title"><i class="fa-solid fa-bars-progress"></i> MSA Summary</span>
+                  <button type="button" class="hl-info-btn" onclick="event.preventDefault(); event.stopPropagation(); document.getElementById('msaHelpModal').classList.add('open')" title="What is MSA and how do I use it?">?</button>
+                </summary>
+                <div class="suit-expand-body">
+                  <div id="msaTableWrap">
+                    <div class="hint-empty">Awaiting correlation matrix...</div>
                   </div>
                 </div>
-                <div id="msaTableWrap" style="margin-top:8px;">
-                  <div class="hint-empty">Awaiting correlation matrix...</div>
-                </div>
-              </div>
+              </details>
               <div class="viz-card" id="suggestedRefinementCard" style="display:none;">
                 <div class="viz-title-row">
                   <div class="viz-title" style="margin-bottom:0;">Suggested Refinement</div>
@@ -1332,19 +1426,14 @@
                   <i class="fa-solid fa-chart-line"></i> Improve Factorability
                 </button>
               </div>
-            </div>
-            <div class="viz-card suitability-antiimage-card">
-              <div class="viz-title-row">
-                <div class="viz-title" style="margin-bottom:0; display:flex; align-items:center; gap:8px;">
-                  Anti-image Matrix
-                  <button class="hl-info-btn" onclick="document.getElementById('msaHelpModal').classList.add('open')" title="What is the anti-image matrix and how do I read it?">?</button>
-                </div>
-              </div>
-              <details class="antiimage-collapse" id="antiImageCollapse" style="margin-top:10px;">
-                <summary><i class="fa-solid fa-table-cells"></i> Show anti-image matrix</summary>
-                <div class="antiimage-collapse-body">
+              <details class="suit-expand" id="antiImageCollapse">
+                <summary>
+                  <span class="suit-expand-title"><i class="fa-solid fa-table-cells"></i> Anti-image Matrix</span>
+                  <button type="button" class="hl-info-btn" onclick="event.preventDefault(); event.stopPropagation(); document.getElementById('msaHelpModal').classList.add('open')" title="What is the anti-image matrix and how do I read it?">?</button>
+                </summary>
+                <div class="suit-expand-body">
                   <div id="antiImageWrap" class="heatmap-wrap"></div>
-                  <div class="section-note" style="margin-top:10px;">Off-diagonal cells are anti-image correlations; the diagonal shows each variable's MSA. Expand only when you need pair-level detail — the MSA summary above is usually enough.</div>
+                  <div class="section-note" style="margin-top:10px;">Off-diagonal cells are anti-image correlations; the diagonal shows each variable's MSA.</div>
                 </div>
               </details>
             </div>
@@ -2315,14 +2404,17 @@
       var titleEl = document.getElementById("suitabilityVerdictTitle");
       var detailEl = document.getElementById("suitabilityVerdictDetail");
       var statEl = document.getElementById("faSuitabilityVerdict");
-      if (!banner || !verdict) return;
-      var icon = verdict.level === "good" ? "fa-circle-check" : (verdict.level === "warn" ? "fa-triangle-exclamation" : "fa-circle-xmark");
-      banner.style.display = "none";
-      if (titleEl) titleEl.textContent = "";
-      if (detailEl) detailEl.textContent = "";
-      if (statEl) statEl.textContent = "";
+      if (!verdict) return;
+      if (banner) banner.style.display = "none";
+      if (titleEl) titleEl.textContent = verdict.title || "";
+      if (detailEl) detailEl.textContent = verdict.detail || "";
+      if (statEl) {
+        statEl.textContent = verdict.short || verdict.title || "—";
+        statEl.title = verdict.detail || "";
+        var tone = verdict.level === "good" ? "metric-good" : (verdict.level === "warn" ? "metric-warning" : "metric-bad");
+        statEl.className = "stat-value suit-verdict-value " + tone;
+      }
       if (window.StatisticoViewReadings) window.StatisticoViewReadings.set("factor-suitability", [verdict.title, verdict.detail]);
-      void icon;
     }
 
     function msaBarClass(v) {
@@ -4653,6 +4745,10 @@
       if (msaRow) msaRow.classList.add("refinement-hidden");
       var optBtn = document.getElementById("optimizeVarsBtn");
       if (optBtn) optBtn.style.display = "none";
+      var verdictEl = document.getElementById("faSuitabilityVerdict");
+      if (verdictEl) verdictEl.className = "stat-value suit-verdict-value";
+      var msaCollapse = document.getElementById("msaSummaryCollapse");
+      if (msaCollapse) msaCollapse.open = true;
       var antiCollapse = document.getElementById("antiImageCollapse");
       if (antiCollapse) antiCollapse.open = false;
       var resetBlocks = {
@@ -5022,7 +5118,7 @@
         </div>
         <div>
           <h4>Reading the anti-image matrix</h4>
-          <p>Expand <b>Anti-image matrix</b> under MSA Summary to open the full matrix. The <b>diagonal</b> holds each variable's MSA; the <b>off-diagonal</b> cells are the anti-image correlations. A healthy matrix has a bright diagonal and faint off-diagonals — strongly coloured off-diagonal cells reveal variable pairs whose relationship the common factors cannot explain.</p>
+          <p>Open the <b>Anti-image Matrix</b> panel to see the full matrix. The <b>diagonal</b> holds each variable's MSA; the <b>off-diagonal</b> cells are the anti-image correlations. A healthy matrix has a bright diagonal and faint off-diagonals — strongly coloured off-diagonal cells reveal variable pairs whose relationship the common factors cannot explain.</p>
         </div>
       </div>
 

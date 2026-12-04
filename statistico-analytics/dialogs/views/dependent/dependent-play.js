@@ -146,7 +146,8 @@
   }
 
   function installDom() {
-    if ($("playDock")) return;
+    if (installDom.done) return;
+    installDom.done = true;
     var style = document.createElement("style");
     style.textContent = [
       ".play-stat{cursor:pointer; text-decoration:underline dotted rgba(120,200,255,.7); text-underline-offset:3px;}",
@@ -208,22 +209,6 @@
       slot.className = "play-gg";
       reco.insertAdjacentElement("afterend", slot);
     }
-    var dock = document.createElement("aside");
-    dock.id = "playDock";
-    dock.className = "play-dock";
-    dock.innerHTML = [
-      '<div class="play-tabs">',
-      '<button type="button" data-play-open="read">Read</button>',
-      '<button type="button" data-play-open="code">Code</button>',
-      '<button type="button" data-play-open="pins">Pins</button>',
-      "</div>",
-      '<div class="play-panel" id="playPanel" hidden>',
-      '<header><span id="playPanelTitle">Read this number</span><button type="button" class="play-btn" id="playPanelClose">Close</button></header>',
-      '<div class="play-body" id="playPanelBody"></div>',
-      "</div>"
-    ].join("");
-    document.body.appendChild(dock);
-
     document.body.addEventListener("click", onClick);
     document.addEventListener("change", function (e) {
       var t = e.target;

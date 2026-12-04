@@ -64,13 +64,13 @@
   <div class="right-col">
     <div id="header-container"></div>
     <div class="taylor-desc-tabs" id="taylorDescTabs">
-      <button type="button" class="taylor-desc-tab active" data-panel="summaries">Summaries</button>
-      <button type="button" class="taylor-desc-tab" data-panel="matrix">Correlation matrix</button>
+      <button type="button" class="taylor-desc-tab active" data-panel="matrix">Full correlation matrix</button>
+      <button type="button" class="taylor-desc-tab" data-panel="summaries">Summaries</button>
     </div>
     <div class="taylor-desc-stage" id="taylorDescStage">
+      <iframe id="matrixFrame" title="Full correlation matrix" data-src="../correlations/correlation-matrix.html?embed=1&amp;parent=taylor"></iframe>
       <iframe id="sumFrame" title="Variable summaries" data-src="../correlations/descriptive-stats.html?embed=1&amp;parent=taylor"></iframe>
-      <iframe id="matrixFrame" title="Correlation matrix" data-src="../correlations/correlation-matrix.html?embed=1&amp;parent=taylor"></iframe>
-      <div class="taylor-desc-empty" id="taylorDescEmpty" hidden>Run the Taylor diagram setup to load the series. Summaries and the full correlation matrix appear here.</div>
+      <div class="taylor-desc-empty" id="taylorDescEmpty" hidden>Run the Taylor diagram setup to load the series. The full correlation matrix and the variable summaries appear here.</div>
     </div>
   </div>
   <script>
@@ -82,22 +82,43 @@
       if (!pack) return;
       window.taylorData = pack;
       window.correlationData = pack;
-      try { sessionStorage.setItem('taylorData', JSON.stringify(pack)); } catch (e) {}
+      try {
+        var json = JSON.stringify(pack);
+        sessionStorage.setItem('taylorData', json);
+        sessionStorage.setItem('correlationData', json);
+      } catch (e) {}
+    }
+
+    function pushInto(frame) {
+      var pack = storedPack();
+      if (!frame || !frame.contentWindow || !pack) return;
+      try {
+        frame.contentWindow.postMessage({ type: 'CORRELATION_DATA', payload: pack, action: 'loadData', data: pack }, '*');
+      } catch (e) {}
+    }
+
+    function armFrame(frame) {
+      if (!frame || frame.getAttribute('data-armed') === '1') return;
+      frame.setAttribute('data-armed', '1');
+      frame.addEventListener('load', function () { pushInto(frame); });
     }
 
     function showPanels() {
       var pack = storedPack();
       var empty = document.getElementById('taylorDescEmpty');
-      var frames = [document.getElementById('sumFrame'), document.getElementById('matrixFrame')];
+      var frames = [document.getElementById('matrixFrame'), document.getElementById('sumFrame')];
       if (!pack || !pack.headers || !pack.headers.length) {
         if (empty) empty.hidden = false;
         frames.forEach(function (frame) { if (frame) frame.classList.remove('active'); });
         return;
       }
       if (empty) empty.hidden = true;
+      rememberPack(pack);
       frames.forEach(function (frame) {
-        if (!frame || frame.getAttribute('src')) return;
-        frame.src = frame.getAttribute('data-src');
+        if (!frame) return;
+        armFrame(frame);
+        if (!frame.getAttribute('src')) frame.src = frame.getAttribute('data-src');
+        else pushInto(frame);
       });
       if (window.StatisticoHeader) {
         StatisticoHeader.sampleSize = Array.isArray(pack.data) ? pack.data.length : 0;
@@ -105,7 +126,7 @@
         StatisticoHeader.render();
       }
       var activeBtn = document.querySelector('.taylor-desc-tab.active');
-      activate((activeBtn && activeBtn.getAttribute('data-panel')) || 'summaries');
+      activate((activeBtn && activeBtn.getAttribute('data-panel')) || 'matrix');
     }
 
     function activate(name) {

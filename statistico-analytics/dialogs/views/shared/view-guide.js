@@ -739,8 +739,8 @@
         'Descriptives',
         'Summarises each series and shows the full correlation matrix for the same set.',
         [
-          'Summaries lists each series on its own: sample size, center, spread, and shape, with a histogram for the selected row.',
-          'Correlation matrix is the full pairwise matrix. Switch Pearson, Spearman, or Kendall, and open a cell for its scatter, p-value, and R².'
+          'Full correlation matrix is every pair among the series, not only the pairs that include the reference. Switch Pearson, Spearman, or Kendall, and open a cell for its scatter, p-value, and R².',
+          'Summaries lists each series on its own: sample size, center, spread, and shape, with a histogram for the selected row.'
         ],
         [
           'A series with almost no spread cannot sit at a stable place on the Taylor diagram.',

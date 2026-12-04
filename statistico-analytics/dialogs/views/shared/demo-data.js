@@ -103,6 +103,34 @@
     return { headers: headers, rows: rows, address: 'Built-in sample' };
   }
 
+  function normalDraw(rand) {
+    var u = Math.max(1e-12, rand());
+    var v = rand();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function taylorTable() {
+    var headers = ['visit_id', 'Observed', 'Cuff match', 'Cuff wide', 'Clinic model', 'Home monitor'];
+    var rand = mulberry32(20261204);
+    var rows = [];
+    var i;
+    for (i = 0; i < 120; i++) {
+      var z = normalDraw(rand);
+      var observed = Math.round(128 + 12 * z + normalDraw(rand) * 1.5);
+      var match = Math.round(observed + normalDraw(rand) * 3.2);
+      var wide = Math.round(128 + 22 * z + normalDraw(rand) * 4);
+      var model = Math.round(126 + 7 * z + normalDraw(rand) * 9);
+      var home = Math.round(118 + 5 * z + normalDraw(rand) * 10);
+      rows.push(['V' + String(i + 1).padStart(3, '0'), observed, match, wide, model, home]);
+    }
+    return {
+      headers: headers,
+      rows: rows,
+      title: 'Systolic readings against one observed series',
+      address: 'Demo data · Systolic readings (mmHg)'
+    };
+  }
+
   function metaTable() {
     var headers = ['study', 'mean1', 'sd1', 'n1', 'mean2', 'sd2', 'n2', 'site'];
     var studies = ['Adler 2018', 'Brooks 2019', 'Chen 2020', 'Diaz 2020', 'Evans 2021', 'Foster 2021', 'Grant 2022', 'Hassan 2023'];
@@ -318,10 +346,10 @@
       return withSpec(src, spec);
     }
     if (kind === 'taylor') {
-      src = table('correlations');
+      src = taylorTable();
       spec = {
-        variables: src.roles.variables.slice(),
-        reference: 'systolic_mmhg',
+        variables: ['Observed', 'Cuff match', 'Cuff wide', 'Clinic model', 'Home monitor'],
+        reference: 'Observed',
         selectAllNumeric: false
       };
       return withSpec(src, spec);

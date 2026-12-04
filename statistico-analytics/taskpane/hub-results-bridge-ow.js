@@ -17,6 +17,7 @@
       '../dialogs/views/reliability/reliability-engine.js',
       'reliability/reliability-input-panel.js'
     ],
+    taylor: ['taylor/taylor-input-panel.js'],
     logistic: ['logistic/logistic-input-panel.js'],
     contingency: ['contingency/contingency-input-panel.js'],
     'meta-analysis': ['meta-analysis/meta-analysis-input-panel.js'],

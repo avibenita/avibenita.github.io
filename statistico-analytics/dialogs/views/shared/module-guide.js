@@ -192,6 +192,83 @@
     ]
   };
 
+  const taylor = {
+    title: 'Taylor diagram',
+    lead: 'A Taylor diagram compares numeric series with one reference series — for example, several forecasts against the observations. Each point shows correlation, spread, and centered RMSE together. Closeness to the reference is a description of agreement, not a test and not a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'You choose the numeric series and one of them as the reference. The diagram plots every other series against that reference.',
+          'Descriptives then summarises each series and shows the full correlation matrix for the same columns, including the coefficient, the p-value, and the scatter for a pair.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You have several numeric series that are meant to track the same kind of measurement, and one of them is the benchmark.',
+          'You want pattern agreement and spread agreement in one picture, rather than a table of correlations alone.',
+          'You still want the ordinary correlation matrix, with its p-values and scatter plots, beside that picture.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'At least two numeric columns, each with some variation. One column is the reference.',
+          'Each row is one case. A comparison uses rows where both the series and the reference are present.',
+          'The columns should be comparable measurements. Mixing unrelated units makes the radial distances hard to read.',
+          'Categories do not belong on the diagram. A table of counts belongs in Contingency Tables.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'The reference is drawn on the horizontal axis at its own standard deviation. Each other series becomes a point.',
+          'The angle from that axis is the correlation with the reference. The distance from the origin is the series standard deviation. The distance from the reference point is the centered root-mean-square error.'
+        ],
+        detail: {
+          title: 'Mathematical background',
+          items: [
+            'Correlation is Pearson’s r between the series and the reference on their shared rows. It lies between −1 and 1. The diagram uses the absolute correlation for the angle and can still show the sign.',
+            'The radial coordinate is the sample standard deviation.',
+            'Centered RMSE follows from the law of cosines: RMSE² = SD(series)² + SD(reference)² − 2 × SD(series) × SD(reference) × r. It ignores a constant mean difference.',
+            'The correlation matrix on Descriptives is the ordinary pairwise matrix. Pearson, Spearman, and Kendall are available there, each with a p-value for that pair.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'The diagram answers which series match the reference in pattern, which match it in spread, and which are close on both.',
+          'A point near the reference agrees in both pattern and spread. A high correlation with a large distance means the pattern matches and the spread does not.',
+          'Descriptives answers what each series looks like on its own, and what every pair’s correlation is, not only the pairs that include the reference.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'Closeness is not a p-value and not a proof that a series is the better measurement.',
+          'The diagram does not show bias in the mean. Two series can match in pattern and spread and still sit at different levels.',
+          'Pearson’s r is pulled by extreme points and by curved relationships. The matrix can be switched to a rank correlation when that matters.',
+          'A convenient column is not automatically the right reference. The benchmark has to be the series you mean to compare against.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You want every pair, partial correlations, or a network, and no reference series: correlation analysis.',
+          'You want an adjusted prediction of one outcome: regression.',
+          'You want the shape of a single column: univariate analysis.',
+          'The columns are items on one scale: scale reliability, or factor analysis if you are looking for latent dimensions.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The diagram follows Taylor’s polar summary of correlation, standard deviation, and centered RMSE. The matrix uses the same Pearson, Spearman, and Kendall definitions as correlation analysis. Neither view adjusts for sampling weights or a clustered design.'
+        ],
+        items: [
+          'Taylor, K. E. (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research.',
+          'Pearson, K. (1896). Mathematical contributions to the theory of evolution. III. Philosophical Transactions of the Royal Society.',
+          'Spearman, C. (1904). The proof and measurement of association between two things. American Journal of Psychology.',
+          'Kendall, M. G. (1938). A new measure of rank correlation. Biometrika.'
+        ]
+      })
+    ]
+  };
+
   const contingency = {
     title: 'Contingency tables',
     lead: 'Contingency tables describe how two categorical variables occur together — for example, whether renewal (yes or no) lines up with plan type. The tests ask whether the table differs from independence. A difference does not establish why the categories are related.',
@@ -1440,6 +1517,7 @@
     _guides: {
       univariate: univariate,
       correlations: correlations,
+      taylor: taylor,
       contingency: contingency,
       independent: independent,
       dependent: dependent,
@@ -1606,6 +1684,7 @@
         factor: 'factor analysis',
         pca: 'PCA',
         reliability: 'scale reliability',
+        taylor: 'the Taylor diagram',
         cluster: 'cluster analysis',
         anova: 'ANOVA',
         power: 'power and sample size',

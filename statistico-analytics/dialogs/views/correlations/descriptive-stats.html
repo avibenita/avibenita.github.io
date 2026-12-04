@@ -9,9 +9,9 @@
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highcharts/10.3.3/modules/solid-gauge.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
-  <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261122glass">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261123notab"></script>
+  <script src="../shared-header.js?v=20261204taylor"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524o" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524o" data-filter-api="1"></script>
@@ -29,6 +29,19 @@
           }
           if (p.get('parent') === 'logistic') {
             document.documentElement.classList.add('embed-logistic');
+          }
+          if (p.get('parent') === 'taylor') {
+            document.documentElement.classList.add('embed-taylor');
+            var nativeGet = Storage.prototype.getItem;
+            var nativeSet = Storage.prototype.setItem;
+            sessionStorage.getItem = function (key) {
+              if (key === 'correlationData') return nativeGet.call(this, 'taylorData');
+              return nativeGet.call(this, key);
+            };
+            sessionStorage.setItem = function (key, value) {
+              if (key === 'correlationData') return nativeSet.call(this, 'taylorData', value);
+              return nativeSet.call(this, key, value);
+            };
           }
         }
       } catch (e) {}
@@ -111,8 +124,8 @@
     #histogram-panel{flex:1 1 0;min-height:360px;display:none;}
     .wrap.histogram-visible #histogram-panel{
       min-height:360px;
-      width:100%;
-      max-width:100%;
+      width:75%;
+      max-width:75%;
       align-self:center;
       margin-left:auto;
       margin-right:auto;
@@ -355,8 +368,8 @@
       display: flex !important;
       flex-direction: column;
       overflow: hidden;
-      width: 100% !important;
-      max-width: 100% !important;
+      width: 75% !important;
+      max-width: 75% !important;
       align-self: center;
       margin-left: auto;
       margin-right: auto;
@@ -424,8 +437,8 @@
       display: flex !important;
       flex-direction: column !important;
       overflow: hidden;
-      width: 100% !important;
-      max-width: 100% !important;
+      width: 75% !important;
+      max-width: 75% !important;
       align-self: center;
       margin-left: auto;
       margin-right: auto;
@@ -478,7 +491,6 @@
         <div class="sb-group-title">Analysis Views</div>
         <div class="sb-items-rail">
           <button class="sb-item" onclick="StatisticoHeader.navigateTo('correlations/correlation-matrix-v2.html')"><i class="fa-solid fa-table-cells sb-item-icon"></i><span class="sb-item-label">Matrix</span></button>
-          <button class="sb-item" onclick="StatisticoHeader.navigateTo('correlations/correlation-taylor.html')"><i class="fa-solid fa-compass-drafting sb-item-icon"></i><span class="sb-item-label">Taylor Diagram</span></button>
           <button class="sb-item active" onclick="StatisticoHeader.navigateTo('correlations/descriptive-stats.html')"><i class="fa-solid fa-list-ol sb-item-icon"></i><span class="sb-item-label">Descriptives</span></button>
           <button class="sb-item" onclick="StatisticoHeader.navigateTo('correlations/correlation-partial.html')"><i class="fa-solid fa-filter sb-item-icon"></i><span class="sb-item-label">Partial</span></button>
         </div>

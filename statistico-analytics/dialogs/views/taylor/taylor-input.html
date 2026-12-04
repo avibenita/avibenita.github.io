@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taylor Diagram — Setup</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared-config.css?v=20260715a"/>
+  <link rel="stylesheet" href="../shared/module-guide.css?v=20261119help"/>
+  <script src="../shared/module-guide.js?v=20261119help" id="statistico-module-guide-js"></script>
+  <script src="../shared-config.js?v=20261123notab"></script>
+  <script src="../shared/demo-fixtures.js?v=20261117demo6"></script>
+  <script src="../shared/demo-data.js?v=20261119demo"></script>
+  <script src="../../shared/column-type.js?v=20260910num1"></script>
+  <style>
+    :root { --corr-accent: #0284c7; }
+    [data-theme="light"] { --corr-accent: #0369a1; }
+    .taylor-read {
+      border: 1px solid var(--cfg-border);
+      border-radius: 8px;
+      background: var(--cfg-surface);
+      padding: 8px 10px;
+      flex-shrink: 0;
+    }
+    .taylor-read h3 {
+      margin: 0 0 4px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .4px;
+      text-transform: uppercase;
+      color: var(--cfg-text);
+    }
+    .taylor-read p, .taylor-read li {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--cfg-text2, var(--cfg-text));
+    }
+    .taylor-read ul { margin: 4px 0 0; padding-left: 16px; }
+    .taylor-read li { margin: 2px 0; }
+
+    .corr-layout {
+      display: flex; gap: 10px; flex: 1 1 0; min-height: 0;
+      padding: 8px 10px; overflow: hidden;
+    }
+    .reg-vars-col {
+      flex: 0 0 220px; display: flex; flex-direction: column;
+      gap: 6px; min-height: 0; overflow: hidden;
+    }
+    .reg-model-col {
+      flex: 1 1 0; display: flex; flex-direction: column;
+      gap: 8px; min-height: 0; overflow-y: auto; padding-right: 4px;
+    }
+    .reg-vars-header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 2px 6px; border-bottom: 1px solid var(--cfg-border); flex-shrink: 0;
+    }
+    .reg-vars-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .55px; color: var(--cfg-text); white-space: nowrap;
+    }
+    .reg-vars-summary { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+    .reg-vars-badge {
+      font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px;
+      letter-spacing: .1px; white-space: nowrap;
+    }
+    .reg-vb-num  { background: rgba(167,139,250,.12); color: #6d28d9; border: 1px solid rgba(167,139,250,.3); }
+    .reg-vb-cat  { background: rgba(79,195,247,.12);  color: #0369a1; border: 1px solid rgba(79,195,247,.3); }
+    .reg-vb-miss { background: rgba(249,115,22,.1);   color: #c2410c; border: 1px solid rgba(249,115,22,.25); }
+    .reg-vb-ok   { background: rgba(34,197,94,.1);    color: #15803d; border: 1px solid rgba(34,197,94,.28); }
+
+    .reg-vars-box {
+      flex: 1 1 0; min-height: 0; overflow-y: auto;
+      border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface);
+    }
+    .reg-var-row {
+      display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+      cursor: grab; border-bottom: 1px solid var(--cfg-border);
+      transition: background .12s; user-select: none;
+    }
+    .reg-var-row:last-child { border-bottom: none; }
+    .reg-var-row:hover:not(.used):not(.ineligible) { background: var(--cfg-tbl-hover); }
+    .reg-var-row.dragging { opacity: .4; }
+    .reg-var-row.used { opacity: .38; cursor: not-allowed; pointer-events: none; }
+    .reg-var-row.ineligible { opacity: .45; cursor: not-allowed; }
+    .reg-var-icon {
+      width: 16px; height: 16px; border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 8px; font-weight: 700; flex-shrink: 0;
+    }
+    .reg-var-icon.num { background: rgba(167,139,250,.2); color: #a78bfa; }
+    .reg-var-icon.cat { background: rgba(79,195,247,.2);  color: #4fc3f7; }
+    .reg-var-icon.unk { background: rgba(148,163,184,.2); color: #94a3b8; }
+    .reg-var-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .reg-var-name {
+      font-size: 12px; font-weight: 600; color: var(--cfg-text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .reg-var-stats { font-size: 9.5px; color: var(--cfg-text3); line-height: 1.2; }
+    .reg-var-miss { color: #f97316; font-weight: 600; }
+
+    .reg-model-title {
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 2px 6px; border-bottom: 1px solid var(--cfg-border); flex-shrink: 0;
+    }
+    .reg-model-title > span:first-child {
+      font-size: 13px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .6px; color: var(--cfg-text);
+    }
+    .reg-model-meta {
+      font-size: 10px; color: var(--cfg-text3); margin-left: auto;
+      text-align: right; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; max-width: 55%;
+    }
+    .reg-equation-strip {
+      font-size: 11.5px; color: var(--cfg-text3);
+      padding: 5px 8px; background: var(--cfg-surface);
+      border: 1px dashed var(--cfg-border); border-radius: 6px;
+      line-height: 1.4; word-break: break-word; flex-shrink: 0;
+    }
+    .reg-equation-strip strong { color: var(--corr-accent); font-weight: 700; }
+
+    .reg-zone-card {
+      border: 1px solid var(--cfg-border); border-radius: 8px;
+      overflow: hidden; flex-shrink: 0;
+    }
+    .zone-out.reg-zone-card {
+      border: 2px solid rgba(249,115,22,.45);
+      box-shadow: 0 2px 14px rgba(249,115,22,.12);
+    }
+    .reg-zone-head {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 10px; font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .45px;
+      border-bottom: 1px solid var(--cfg-border);
+      background: rgba(249,115,22,.08); color: var(--corr-accent);
+    }
+    .reg-zone-head .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--corr-accent); flex-shrink: 0; }
+    .zone-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .zone-head-main .zone-hint {
+      font-size: 9.5px; font-weight: 400; letter-spacing: .1px;
+      text-transform: none; opacity: .8; line-height: 1.2;
+    }
+    .zone-req { font-size: 13px; font-weight: 900; color: #dc2626; opacity: .85; margin-left: 3px; }
+    .reg-zone-body {
+      padding: 6px; background: rgba(249,115,22,.04);
+      min-height: 54px; display: flex; flex-wrap: wrap;
+      gap: 4px; align-content: flex-start; transition: background .2s;
+    }
+    .reg-zone-body.drag-over { background: rgba(249,115,22,.1); }
+    .reg-zone-placeholder {
+      width: 100%; text-align: center; font-size: 11px; font-style: italic;
+      color: var(--cfg-text3); padding: 8px 0;
+    }
+    .reg-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 6px 3px 8px; border-radius: 20px;
+      font-size: 11px; font-weight: 600; border: 1px solid;
+      white-space: nowrap;
+      background: rgba(249,115,22,.15); border-color: rgba(249,115,22,.4); color: var(--corr-accent);
+    }
+    .reg-chip-x {
+      background: none; border: none; cursor: pointer;
+      padding: 0 1px; opacity: .7; font-size: 12px; color: inherit; line-height: 1;
+    }
+    .reg-chip-x:hover { opacity: 1; }
+
+    .corr-quick-row {
+      display: flex; gap: 6px; flex-shrink: 0;
+    }
+    .corr-quick-btn {
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cfg-border);
+      background: var(--cfg-surface); color: var(--cfg-text2, var(--cfg-text));
+      font-size: 10px; font-weight: 600; cursor: pointer;
+    }
+    .corr-quick-btn:hover { background: var(--cfg-tbl-hover); }
+    .corr-quick-btn i { color: var(--corr-accent); font-size: 10px; }
+
+    .reg-obs-strip {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 10px; font-size: 11px; color: var(--cfg-text);
+      border: 1px solid var(--cfg-border); border-radius: 8px;
+      background: var(--cfg-surface); flex-shrink: 0;
+    }
+    .reg-obs-strip strong { font-weight: 700; }
+    .reg-obs-strip .warn { color: #dc2626; font-size: 10px; }
+
+    .sample-proposal {
+      border: 1px solid rgba(249,115,22,.45);
+      border-radius: 8px;
+      background: rgba(249,115,22,.08);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .sample-proposal[hidden] { display: none !important; }
+    .sample-proposal h3 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--corr-accent);
+    }
+    .sample-proposal p {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--cfg-text);
+    }
+    .sample-choice {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--cfg-text);
+    }
+    .sample-choice input { margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell">
+
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-compass-drafting"></i></div>
+      <span class="cfg-header-title">Taylor Diagram</span>
+      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="taylor" aria-expanded="false" aria-controls="moduleGuideOverlay" title="What this method does, when to use it, and what it cannot show." onclick="if (window.StatisticoModuleGuide) StatisticoModuleGuide.toggle(this.getAttribute('data-module'))">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>About this module</span>
+      </button>
+      <span class="cfg-meta-badge" id="metaBadge">-</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch to light mode">
+        <span class="cfg-toggle-icon">&#x1F319;</span>
+        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+        <span class="cfg-toggle-label">Dark</span>
+      </button>
+    </header>
+
+    <div id="loadingSpinner" class="cfg-spinner">
+      <i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;
+    </div>
+
+    <div id="mainContent" style="display:none;flex:1;min-height:0;overflow:hidden;">
+
+      <div class="corr-layout">
+
+        <div class="reg-vars-col">
+          <div class="reg-vars-header">
+            <span class="reg-vars-title">Available Variables</span>
+            <span class="reg-vars-summary" id="varsSummary"></span>
+          </div>
+          <div class="reg-vars-box" id="variablesListBox">
+            <div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">
+              No data loaded yet.
+            </div>
+          </div>
+        </div>
+
+        <div class="reg-model-col">
+
+          <div class="reg-model-title">
+            <span>Taylor Diagram</span>
+            <span class="reg-model-meta" id="tbRange">-</span>
+          </div>
+
+          <div class="reg-equation-strip" id="analysisSummary">
+            Compare each series with one reference · drag numeric columns below (≥2 required)
+          </div>
+
+          <div class="reg-zone-card zone-out">
+            <div class="reg-zone-head">
+              <div class="dot"></div>
+              <div class="zone-head-main">
+                <div class="zone-label">Series to compare</div>
+                <div class="zone-hint">Numeric columns on a comparable scale (SD &gt; 0, n ≥ 5)</div>
+              </div>
+              <span class="zone-req">*</span>
+            </div>
+            <div class="reg-zone-body drop-zone" id="zoneVars">
+              <div class="reg-zone-placeholder">Drag numeric variables here</div>
+            </div>
+          </div>
+
+          <div class="corr-quick-row">
+            <button type="button" class="corr-quick-btn" id="btnAddAllNumeric">
+              <i class="fa-solid fa-hashtag"></i> Add all numeric
+            </button>
+            <button type="button" class="corr-quick-btn" id="btnClearAll">
+              <i class="fa-solid fa-eraser"></i> Clear all
+            </button>
+          </div>
+
+          <div class="reg-zone-card">
+            <div class="reg-zone-head">
+              <div class="dot"></div>
+              <div class="zone-head-main">
+                <div class="zone-label">Reference series</div>
+                <div class="zone-hint">The benchmark. Every other series is plotted against it.</div>
+              </div>
+              <span class="zone-req">*</span>
+            </div>
+            <div style="padding:8px 10px;">
+              <select id="referenceSelect" class="cfg-select"></select>
+            </div>
+          </div>
+
+          <div class="taylor-read" id="taylorInterpretation">
+            <h3>Interpretation</h3>
+            <p>Each point is one series compared with the reference. Read the three positions together.</p>
+            <ul>
+              <li><strong>Angle</strong> is the correlation. Closer to the horizontal axis means the series rises and falls with the reference.</li>
+              <li><strong>Distance from the origin</strong> is the standard deviation. The reference sits on the horizontal axis at its own spread.</li>
+              <li><strong>Distance from the reference point</strong> is the centered RMSE. A point can correlate highly and still sit far away when its spread differs.</li>
+            </ul>
+            <p style="margin-top:6px;">Closeness is not a significance test, and the diagram does not show a mean bias. Use series that measure the same kind of quantity.</p>
+          </div>
+
+          <div class="reg-obs-strip" id="obsMonitor">
+            <span>Selected: <strong id="selectedCount">0</strong> variables</span>
+            <span class="warn" id="selectionWarn">Need at least 2</span>
+          </div>
+
+          <div class="sample-proposal" id="sampleProposal" hidden>
+            <h3 id="sampleProposalTitle">This range is too large for later views</h3>
+            <p id="sampleProposalBody"></p>
+            <label class="sample-choice">
+              <input type="radio" name="rowScope" id="scopeAll" value="all" checked>
+              <span id="scopeAllLabel">Analyze all rows</span>
+            </label>
+            <label class="sample-choice">
+              <input type="radio" name="rowScope" id="scopeSample" value="sample">
+              <span id="scopeSampleLabel">Analyze a random sample</span>
+            </label>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <div class="cfg-footer">
+      <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
+      <button class="cfg-btn load-prev" id="btnLoadPrev" onclick="showSavedList()" style="gap:6px;" disabled title="Load a previously saved configuration">
+        <i class="fa-solid fa-folder-open"></i> Saved configs...
+      </button>
+      <button class="cfg-btn save-config" id="btnSaveConfig" onclick="saveModelSpec()" style="gap:6px;" disabled title="Save current configuration">
+        <i class="fa-solid fa-floppy-disk"></i> Save this Configuration
+      </button>
+      <button class="cfg-btn run" id="btnRun" onclick="runAnalysis()" disabled>
+        <i class="fa-solid fa-play"></i> Run Analysis
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    var correlationData = null;
+    var preferredReference = '';
+    var variableStats = {};
+    var variableOrder = [];
+    var draggedElement = null;
+    var SAMPLE_SEED = 20260927;
+    var SAMPLE_BUDGET = 2800000;
+    var samplePlan = null;
+
+    Office.onReady(function() {
+      var storedData = sessionStorage.getItem('taylorRawData');
+      if (storedData) {
+        try { correlationData = JSON.parse(storedData); processData(); } catch (_e) {}
+      }
+      Office.context.ui.addHandlerAsync(
+        Office.EventType.DialogParentMessageReceived,
+        function(arg) {
+          try {
+            var message = JSON.parse(arg.message);
+            if ((message.type === 'TAYLOR_DATA' || message.type === 'CORRELATION_DATA') && message.payload) {
+              correlationData = message.payload;
+              processData();
+            }
+          } catch (_e) {}
+        }
+      );
+      setupDropZone();
+      document.getElementById('btnCancel').addEventListener('click', function() {
+        Office.context.ui.messageParent(JSON.stringify({ action: 'close' }));
+      });
+      document.getElementById('referenceSelect').addEventListener('change', function() {
+        preferredReference = currentReference();
+        updateAnalysisSummary(getSelectedVars().length);
+      });
+      document.getElementById('btnAddAllNumeric').addEventListener('click', selectAllNumeric);
+      document.getElementById('btnClearAll').addEventListener('click', clearAllSelected);
+      document.querySelectorAll('input[name="rowScope"]').forEach(function(input) {
+        input.addEventListener('change', updateSelectionSummary);
+      });
+      Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+      setInterval(function() {
+        if (correlationData && correlationData.values) return;
+        Office.context.ui.messageParent(JSON.stringify({ action: 'requestData' }));
+      }, 500);
+    });
+
+    function loadTaylorPayload(pack) {
+      if (!pack) return;
+      correlationData = { values: pack.values || [pack.headers].concat(pack.rows || []), address: pack.address || 'Demo data' };
+      processData();
+      preferredReference = (pack.savedModelSpec && pack.savedModelSpec.reference) || '';
+      var named = pack.savedModelSpec && pack.savedModelSpec.variables;
+      if (named && named.length) {
+        clearAllSelected();
+        named.forEach(addVariable);
+        return;
+      }
+      if (!pack.savedModelSpec || pack.savedModelSpec.selectAllNumeric) selectAllNumeric();
+    }
+
+    function processData() {
+      if (!correlationData || !correlationData.values) return;
+      var values  = correlationData.values;
+      var address = correlationData.address || 'Selection';
+      var headers = values[0] || [];
+      var dataRows = values.slice(1);
+
+      document.getElementById('tbRange').textContent = address;
+      document.getElementById('metaBadge').textContent = dataRows.length + ' rows · ' + headers.length + ' vars';
+
+      variableStats = {};
+      variableOrder = [];
+      headers.forEach(function(header, colIdx) {
+        var name = header || ('Col ' + (colIdx + 1));
+        variableOrder.push(name);
+        var numeric = 0, string = 0, missing = 0, numericValues = [];
+        dataRows.forEach(function(row) {
+          var value = row[colIdx];
+          if (value === null || value === undefined || value === '') { missing++; return; }
+          if (StatisticoColumnType.isNumericCell(value)) {
+            numeric++;
+            numericValues.push(typeof value === 'number' ? value : Number(String(value).trim().replace(',', '.')));
+          } else { string++; }
+        });
+        var avg = 0, std = 0;
+        if (numericValues.length > 0) {
+          avg = numericValues.reduce(function(a, b) { return a + b; }, 0) / numericValues.length;
+          if (numericValues.length > 1) {
+            std = Math.sqrt(numericValues.reduce(function(a, v) { return a + Math.pow(v - avg, 2); }, 0) / numericValues.length);
+          }
+        }
+        var isValid = numeric >= 5 && std > 0;
+        variableStats[name] = {
+          name: name, numeric: numeric, string: string, missing: missing,
+          avg: avg, std: std, isValid: isValid, selected: false
+        };
+      });
+
+      renderVariables();
+      renderAssignment();
+      updateSampleProposal(values);
+      updateSelectionSummary();
+
+      document.getElementById('loadingSpinner').style.display = 'none';
+      document.getElementById('mainContent').style.display = 'flex';
+    }
+
+    function fmt(v) {
+      return Number.isFinite(v) ? v.toFixed(2) : '-';
+    }
+
+    function getSelectedVars() {
+      return variableOrder.filter(function(name) {
+        return variableStats[name] && variableStats[name].selected;
+      });
+    }
+
+    function updateVarsSummary() {
+      var el = document.getElementById('varsSummary');
+      if (!el) return;
+      var numCount = 0, catCount = 0, missCount = 0, validCount = 0;
+      variableOrder.forEach(function(name) {
+        var s = variableStats[name];
+        if (!s) return;
+        if (s.numeric > s.string) numCount++;
+        else if (s.string > 0) catCount++;
+        if (s.missing > 0) missCount++;
+        if (s.isValid) validCount++;
+      });
+      var html = '';
+      if (numCount) html += '<span class="reg-vars-badge reg-vb-num">' + numCount + ' num</span>';
+      if (catCount) html += '<span class="reg-vars-badge reg-vb-cat">' + catCount + ' cat</span>';
+      if (validCount) html += '<span class="reg-vars-badge reg-vb-ok">' + validCount + ' eligible</span>';
+      if (missCount) html += '<span class="reg-vars-badge reg-vb-miss">' + missCount + ' miss</span>';
+      el.innerHTML = html;
+    }
+
+    function renderVariables() {
+      var box = document.getElementById('variablesListBox');
+      box.innerHTML = '';
+      if (!variableOrder.length) {
+        box.innerHTML = '<div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No variables found.</div>';
+        updateVarsSummary();
+        return;
+      }
+      variableOrder.forEach(function(name) {
+        var s = variableStats[name];
+        if (!s) return;
+        var row = document.createElement('div');
+        var isAssigned = !!s.selected;
+        var canDrag = s.isValid && !isAssigned;
+        row.className = 'reg-var-row' +
+          (isAssigned ? ' used' : '') +
+          (!s.isValid ? ' ineligible' : '');
+        row.draggable = canDrag;
+        row.dataset.varName = name;
+
+        var isNum = s.numeric > s.string;
+        var iconClass = isNum ? 'num' : (s.string > 0 ? 'cat' : 'unk');
+        var iconLetter = isNum ? 'N' : (s.string > 0 ? 'C' : '?');
+        var statsText = s.numeric + ' num';
+        if (s.string > 0) statsText += ' · ' + s.string + ' cat';
+        if (s.missing > 0) statsText += ' · <span class="reg-var-miss">' + s.missing + ' miss</span>';
+        if (isNum && s.isValid) statsText += ' · μ ' + fmt(s.avg) + ' · SD ' + fmt(s.std);
+        if (isNum && !s.isValid) statsText += ' · needs n≥5 & SD>0';
+        if (isRecordIdColumn(name)) statsText += ' · not included by Add all numeric';
+
+        row.innerHTML =
+          '<div class="reg-var-icon ' + iconClass + '">' + iconLetter + '</div>' +
+          '<div class="reg-var-body">' +
+            '<div class="reg-var-name">' + name + '</div>' +
+            '<div class="reg-var-stats">' + statsText + '</div>' +
+          '</div>';
+
+        if (canDrag) {
+          row.addEventListener('dragstart', handleDragStart);
+          row.addEventListener('dragend', handleDragEnd);
+        }
+        box.appendChild(row);
+      });
+      updateVarsSummary();
+    }
+
+    function setupDropZone() {
+      var zone = document.getElementById('zoneVars');
+      zone.addEventListener('dragover', handleDragOver);
+      zone.addEventListener('dragenter', handleDragEnter);
+      zone.addEventListener('dragleave', handleDragLeave);
+      zone.addEventListener('drop', handleDrop);
+    }
+
+    function handleDragStart(e) {
+      draggedElement = e.target.closest('.reg-var-row');
+      if (draggedElement) draggedElement.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', '');
+    }
+
+    function handleDragEnd(e) {
+      var row = e.target.closest('.reg-var-row');
+      if (row) row.classList.remove('dragging');
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      return false;
+    }
+
+    function handleDragEnter(e) {
+      var zone = e.target.closest('.drop-zone');
+      if (zone) zone.classList.add('drag-over');
+    }
+
+    function handleDragLeave(e) {
+      var zone = e.target.closest('.drop-zone');
+      if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
+    }
+
+    function handleDrop(e) {
+      e.stopPropagation();
+      e.preventDefault();
+      var zone = e.target.closest('.drop-zone');
+      if (!zone || !draggedElement) return false;
+      zone.classList.remove('drag-over');
+      var varName = draggedElement.dataset.varName;
+      addVariable(varName);
+      return false;
+    }
+
+    function addVariable(varName) {
+      var s = variableStats[varName];
+      if (!s || !s.isValid || s.selected) return;
+      s.selected = true;
+      renderVariables();
+      renderAssignment();
+      updateSelectionSummary();
+    }
+
+    function removeVariable(varName) {
+      if (!variableStats[varName]) return;
+      variableStats[varName].selected = false;
+      renderVariables();
+      renderAssignment();
+      updateSelectionSummary();
+    }
+
+    function renderAssignment() {
+      var zone = document.getElementById('zoneVars');
+      zone.innerHTML = '';
+      var selected = getSelectedVars();
+      if (!selected.length) {
+        zone.innerHTML = '<div class="reg-zone-placeholder">Drag numeric variables here</div>';
+        updateAnalysisSummary(0);
+        return;
+      }
+      selected.forEach(function(name) {
+        var chip = document.createElement('div');
+        chip.className = 'reg-chip';
+        chip.innerHTML = '<span>' + name + '</span><button class="reg-chip-x" title="Remove">✕</button>';
+        chip.querySelector('.reg-chip-x').addEventListener('click', function() { removeVariable(name); });
+        zone.appendChild(chip);
+      });
+      updateAnalysisSummary(selected.length);
+    }
+
+    function updateAnalysisSummary(count) {
+      var el = document.getElementById('analysisSummary');
+      refreshReferenceOptions();
+      if (!count) {
+        el.innerHTML = 'Choose a reference and at least one other numeric series (<strong>≥2</strong> required)';
+        return;
+      }
+      var names = getSelectedVars();
+      var refName = currentReference();
+      var preview = names.filter(function(name) { return name !== refName; }).slice(0, 4).join(', ');
+      if (names.length > 5) preview += '…';
+      el.innerHTML = 'Reference <strong>' + (refName || '—') + '</strong> · ' + Math.max(0, count - 1) + ' comparison series' + (preview ? ' · ' + preview : '');
+    }
+
+    function currentReference() {
+      var sel = document.getElementById('referenceSelect');
+      return sel ? sel.value : '';
+    }
+
+    function refreshReferenceOptions() {
+      var sel = document.getElementById('referenceSelect');
+      if (!sel) return;
+      var names = getSelectedVars();
+      var keep = preferredReference || sel.value;
+      sel.innerHTML = '';
+      if (!names.length) {
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = 'Select series first';
+        sel.appendChild(empty);
+        sel.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      names.forEach(function(name) {
+        var opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+      if (names.indexOf(keep) >= 0) sel.value = keep;
+      else sel.value = names[0];
+    }
+
+    function isRecordIdColumn(name) {
+      return String(name || '').trim().toLowerCase().replace(/[\s_-]+/g, '') === 'recordid';
+    }
+
+    function selectAllNumeric() {
+      variableOrder.forEach(function(name) {
+        if (variableStats[name] && variableStats[name].isValid && !isRecordIdColumn(name)) {
+          variableStats[name].selected = true;
+        }
+      });
+      renderVariables();
+      renderAssignment();
+      updateSelectionSummary();
+    }
+
+    function clearAllSelected() {
+      variableOrder.forEach(function(name) {
+        if (variableStats[name]) variableStats[name].selected = false;
+      });
+      renderVariables();
+      renderAssignment();
+      updateSelectionSummary();
+    }
+
+    function updateSelectionSummary() {
+      var selected = getSelectedVars().length;
+      document.getElementById('selectedCount').textContent = String(selected);
+      var ok = selected >= 2;
+      document.getElementById('selectionWarn').style.display = ok ? 'none' : 'inline';
+      document.getElementById('btnRun').disabled = !ok;
+      document.getElementById('btnRun').innerHTML = '<i class="fa-solid fa-play"></i> Run Analysis';
+      var saveBtn = document.getElementById('btnSaveConfig');
+      if (saveBtn) saveBtn.disabled = !ok;
+      var loadBtn = document.getElementById('btnLoadPrev');
+      if (loadBtn) loadBtn.disabled = !(typeof CfgSave !== 'undefined' && CfgSave.getSavedList(STORAGE_KEY_CORR).length > 0);
+      if (typeof CfgSave !== 'undefined' && typeof CfgSave.syncConfigButtons === 'function') {
+        CfgSave.syncConfigButtons(STORAGE_KEY_CORR);
+      }
+    }
+
+    var STORAGE_KEY_CORR = 'taylor-config';
+
+    function saveModelSpec() {
+      var selectedVars = getSelectedVars();
+      if (selectedVars.length < 2) return;
+      var defaultName = selectedVars.slice(0, 3).join(', ') + (selectedVars.length > 3 ? '…' : '');
+      CfgSave.showPrompt('Save configuration', 'Configuration name', defaultName, function(name) {
+        CfgSave.saveCfgEntry(STORAGE_KEY_CORR, name, { variables: selectedVars, reference: currentReference() }, function() { updateSelectionSummary(); });
+      });
+    }
+
+    function showSavedList() {
+      CfgSave.showSavedList(STORAGE_KEY_CORR, function(item) {
+        var s = item.spec || {};
+        return (s.variables || []).join(', ');
+      }, function(item) {
+        var spec = item.spec || {};
+        preferredReference = spec.reference || preferredReference;
+        var vars = spec.variables || [];
+        variableOrder.forEach(function(name) {
+          if (variableStats[name]) {
+            variableStats[name].selected = vars.indexOf(name) >= 0;
+          }
+        });
+        renderVariables();
+        renderAssignment();
+        updateSelectionSummary();
+      });
+    }
+
+    function estimateObjectChars(values) {
+      var headers = values[0] || [];
+      var rows = values.slice(1);
+      if (!rows.length) return 0;
+      var take = Math.min(24, rows.length);
+      var step = Math.max(1, Math.floor(rows.length / take));
+      var total = 0;
+      var counted = 0;
+      for (var i = 0; i < rows.length && counted < take; i += step) {
+        var obj = {};
+        for (var c = 0; c < headers.length; c++) obj[headers[c] || ('Col ' + (c + 1))] = rows[i][c];
+        total += JSON.stringify(obj).length + 1;
+        counted++;
+      }
+      return counted ? Math.round((total / counted) * rows.length) : 0;
+    }
+
+    function proposeSampleSize(rowCount, estimatedChars) {
+      var perRow = estimatedChars / Math.max(1, rowCount);
+      var n = Math.floor(SAMPLE_BUDGET / Math.max(perRow, 1));
+      n = Math.min(5000, rowCount, n);
+      return Math.max(500, n);
+    }
+
+    function updateSampleProposal(values) {
+      var panel = document.getElementById('sampleProposal');
+      var rows = Math.max(0, (values || []).length - 1);
+      var estimated = estimateObjectChars(values || []);
+      var proposed = proposeSampleSize(rows, estimated);
+      if (!rows || estimated <= 3500000 || proposed >= rows) {
+        samplePlan = null;
+        panel.hidden = true;
+        return;
+      }
+      samplePlan = { n: proposed, seed: SAMPLE_SEED, sourceRows: rows, estimatedChars: estimated };
+      panel.hidden = false;
+      document.getElementById('scopeAll').checked = true;
+      document.getElementById('sampleProposalTitle').textContent = 'This range has ' + rows.toLocaleString() + ' rows';
+      document.getElementById('sampleProposalBody').textContent =
+        'Analyze all ' + rows.toLocaleString() + ' rows so the correlation, p-value, and N stay exact. By Group is calculated from those same rows. ' +
+        'A random sample of ' + proposed.toLocaleString() + ' rows is available if you want a smaller run. It is drawn without replacement (seed ' +
+        SAMPLE_SEED + '), and every reported correlation, p-value, and N then uses the sample.';
+      document.getElementById('scopeAllLabel').textContent = 'Analyze all ' + rows.toLocaleString() + ' rows';
+      document.getElementById('scopeSampleLabel').textContent =
+        'Analyze a random sample of ' + proposed.toLocaleString() + ' rows (seed ' + SAMPLE_SEED + ')';
+    }
+
+    function mulberry32(seed) {
+      var state = seed >>> 0;
+      return function() {
+        state = (state + 0x6D2B79F5) | 0;
+        var t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function drawSampleRows(values, n, seed) {
+      var header = values[0];
+      var rows = values.slice(1);
+      var take = Math.min(n, rows.length);
+      var rand = mulberry32(seed);
+      var order = new Array(rows.length);
+      for (var i = 0; i < rows.length; i++) order[i] = i;
+      for (var k = 0; k < take; k++) {
+        var j = k + Math.floor(rand() * (rows.length - k));
+        var swap = order[k];
+        order[k] = order[j];
+        order[j] = swap;
+      }
+      var picked = order.slice(0, take).sort(function(a, b) { return a - b; });
+      var out = [header];
+      for (var p = 0; p < picked.length; p++) out.push(rows[picked[p]]);
+      return out;
+    }
+
+    function runAnalysis() {
+      var selectedVars = getSelectedVars();
+      var reference = currentReference();
+      if (selectedVars.length < 2 || !reference || selectedVars.indexOf(reference) < 0 || !correlationData) return;
+      var values = correlationData.values;
+      var sampleInfo = null;
+      if (samplePlan && document.getElementById('scopeSample').checked) {
+        values = drawSampleRows(correlationData.values, samplePlan.n, samplePlan.seed);
+        sampleInfo = {
+          method: 'random-without-replacement',
+          seed: samplePlan.seed,
+          sampledRows: values.length - 1,
+          sourceRows: samplePlan.sourceRows
+        };
+      }
+      Office.context.ui.messageParent(JSON.stringify({
+        action: 'runAnalysis',
+        data: {
+          variables: selectedVars,
+          reference: reference,
+          method: 'pearson',
+          viewType: 'taylor',
+          sample: sampleInfo,
+          data: { values: values, address: correlationData.address || '' }
+        }
+      }));
+    }
+  </script>
+  <script>StatisticoDemo.mount("taylor");</script>
+</body>
+</html>

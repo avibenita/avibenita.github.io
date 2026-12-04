@@ -1758,6 +1758,89 @@
     });
   }
 
+  function sampleMoments(values) {
+    var n = values.length;
+    if (n < 2) return null;
+    var mean = 0;
+    var i;
+    for (i = 0; i < n; i++) mean += values[i];
+    mean /= n;
+    var ss = 0;
+    for (i = 0; i < n; i++) {
+      var d = values[i] - mean;
+      ss += d * d;
+    }
+    return { n: n, mean: mean, sd: Math.sqrt(ss / (n - 1)) };
+  }
+
+  function pairedSeries(rows, leftName, rightName) {
+    var left = [];
+    var right = [];
+    (rows || []).forEach(function (row) {
+      if (!row || typeof row !== 'object') return;
+      var a = finite(row[leftName]);
+      var b = finite(row[rightName]);
+      if (a === null || b === null) return;
+      left.push(a);
+      right.push(b);
+    });
+    var leftMom = sampleMoments(left);
+    var rightMom = sampleMoments(right);
+    if (!leftMom || !rightMom || leftMom.sd === 0 || rightMom.sd === 0) return null;
+    var cov = 0;
+    var i;
+    for (i = 0; i < left.length; i++) cov += (left[i] - leftMom.mean) * (right[i] - rightMom.mean);
+    var r = cov / ((left.length - 1) * leftMom.sd * rightMom.sd);
+    if (!Number.isFinite(r)) return null;
+    if (r > 1) r = 1;
+    if (r < -1) r = -1;
+    var crmse = Math.sqrt(Math.max(0, rightMom.sd * rightMom.sd + leftMom.sd * leftMom.sd - 2 * rightMom.sd * leftMom.sd * r));
+    return { n: left.length, r: r, sd: rightMom.sd, refSd: leftMom.sd, crmse: crmse };
+  }
+
+  function buildTaylorAssessment(payload) {
+    payload = payload || {};
+    var headers = payload.headers || payload.selectedVariables || [];
+    var rows = payload.data || [];
+    var reference = payload.reference || headers[0] || '';
+    if (!reference || headers.indexOf(reference) < 0 || !rows.length) return null;
+    var points = [];
+    headers.forEach(function (name) {
+      if (name === reference) return;
+      var stats = pairedSeries(rows, reference, name);
+      if (stats) points.push(Object.assign({ name: name }, stats));
+    });
+    if (!points.length) return null;
+    points.sort(function (a, b) { return a.crmse - b.crmse; });
+    var nearest = points[0];
+    var farthest = points[points.length - 1];
+    var refSd = nearest.refSd;
+    var findings = points.slice(0, 6).map(function (point) {
+      return point.name + ': r = ' + numText(point.r) + ', SD = ' + numText(point.sd) + ', centered RMSE = ' + numText(point.crmse) + ' (n = ' + point.n + ').';
+    });
+    var highRFar = points.filter(function (point) {
+      return Math.abs(point.r) >= 0.7 && point.crmse > refSd * 0.5;
+    });
+    if (highRFar.length) {
+      findings.push(highRFar.map(function (point) { return point.name; }).join(', ') + ' correlate at |r| ≥ 0.70 and still sit away from the reference because the spread differs.');
+    }
+    var onDescriptives = payload.view === 'taylor-descriptives';
+    return ruled({
+      conclusion: 'Against ' + reference + ' (SD = ' + numText(refSd) + '), ' + nearest.name + ' is the closest series (centered RMSE = ' + numText(nearest.crmse) + ', r = ' + numText(nearest.r) + '). ' + farthest.name + ' is the farthest (centered RMSE = ' + numText(farthest.crmse) + ').',
+      findings: findings,
+      interpretation: onDescriptives
+        ? 'Summaries describe each series on its own. The correlation matrix is the full pairwise matrix for these columns, with the selected coefficient, its p-value, and the scatter for a cell. The Taylor diagram uses only the pairs that include ' + reference + ', and its distance is centered RMSE, not that p-value.'
+        : 'Angle is the correlation with ' + reference + '. Distance from the origin is the series standard deviation. Distance from the reference point is the centered RMSE, which ignores a constant mean shift.',
+      limitations: [
+        'Centered RMSE does not show whether the series is higher or lower on average than ' + reference + '.',
+        'A smaller distance is not a significance test and does not establish that one series causes the other.',
+        'The reference is the series selected for this run. A different reference redraws the diagram.'
+      ],
+      signal: 'closest centered RMSE = ' + numText(nearest.crmse),
+      source: 'taylor'
+    });
+  }
+
   function buildKnownModuleAssessment(kind, payload) {
     var key = String(kind || '');
     if (key === 'logistic') return buildLogisticAssessment(payload);
@@ -1774,6 +1857,7 @@
     if (key === 'factor') return buildFactorAssessment(payload);
     if (key === 'cluster') return buildClusterAssessment(payload);
     if (key === 'correlations') return buildCorrelationAssessment(payload);
+    if (key === 'taylor') return buildTaylorAssessment(payload);
     if (key === 'partial-correlations') return buildPartialAssessment(payload);
     if (key === 'power') return buildPowerAssessment(payload);
     return null;

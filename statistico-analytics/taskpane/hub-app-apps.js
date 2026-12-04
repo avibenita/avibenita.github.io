@@ -423,6 +423,28 @@ const TOOLS_CATEGORY_TILES = [
     ]
   },
   {
+    id: "taylor-diagram",
+    section: "Reporting",
+    sectionId: "reporting",
+    title: "Taylor Diagram",
+    icon: "fa-compass-drafting",
+    accent: "#0284c7",
+    accentDark: "#0369a1",
+    color: "#0284c7",
+    colorDark: "#0369a1",
+    subtitle: "Compare series with a reference",
+    desc: "Plot correlation, spread, and centered RMSE against one reference series, and keep the full correlation matrix with the summaries.",
+    info: [
+      "One reference series and the numeric series compared with it",
+      "Angle is correlation, radius is standard deviation, distance is centered RMSE",
+      "Descriptives include variable summaries and the full correlation matrix",
+      "Works from the active range, or from the built-in demo"
+    ],
+    modules: [
+      { id: "taylor", label: "Taylor Diagram", tip: "Compare each series with a reference using correlation, spread, and centered RMSE." }
+    ]
+  },
+  {
     id: "quality-ops",
     section: "Prioritization",
     sectionId: "prioritization",
@@ -3590,6 +3612,61 @@ function openIndependentConfigFromHub() {
   return true;
 }
 
+function openTaylorConfigFromHub() {
+  armModuleInputRange();
+  var gr = rangeForNewAnalysis();
+  setSelectedModuleCard("taylor", true);
+  Office.context.ui.displayDialogAsync(
+    getDialogsBaseUrl() + "taylor/taylor-input.html?v=" + Date.now(),
+    DIALOG_SIZES.REGRESSION_BUILDER,
+    function (res) {
+      if (res.status === Office.AsyncResultStatus.Failed) {
+        setSelectedModuleCard("taylor", false);
+        return;
+      }
+      var dlg = rememberRangeDialog(res.value);
+      var sendTaylorData = function () {
+        afterModuleInputRange(function () {
+          var live = getGlobalRangePayload();
+          if (live) gr = live;
+          if (!dlg || !gr) return;
+          dlg.messageChild(JSON.stringify({
+            type: "TAYLOR_DATA",
+            payload: { values: gr.values, address: gr.address || "" }
+          }));
+        });
+      };
+      setTimeout(sendTaylorData, 550);
+      dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+        try {
+          var msg = JSON.parse(arg.message || "{}");
+          if (handleInputRangeMessage(msg, dlg, null, "", function () { openTaylorConfigFromHub(); })) return;
+          if (msg.action === "ready" || msg.action === "requestData") {
+            sendTaylorData();
+          } else if (msg.action === "runAnalysis") {
+            var liveTaylor = getGlobalRangePayload();
+            if (liveTaylor) gr = liveTaylor;
+            gr = adoptAnalysisScope(gr, msg);
+            try { sessionStorage.setItem("taylorRun", JSON.stringify(msg.data || {})); } catch (e) {}
+            try { dlg.close(); } catch (e2) {}
+            dlg = null;
+            if (window.HubResultsBridge) HubResultsBridge.open("taylor", 500);
+            else setSelectedModuleCard("taylor", false);
+          } else if (msg.action === "close") {
+            try { dlg.close(); } catch (e3) {}
+            dlg = null;
+            setSelectedModuleCard("taylor", false);
+          }
+        } catch (e4) {}
+      });
+      dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+        dlg = null;
+      });
+    }
+  );
+  return true;
+}
+
 function openCorrelationConfigFromHub() {
   armModuleInputRange();
   var gr = rangeForNewAnalysis();
@@ -4830,6 +4907,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "correlations") {
     if (openCorrelationConfigFromHub()) return;
+  }
+  if (id === "taylor") {
+    if (openTaylorConfigFromHub()) return;
   }
   if (id === "dependent") {
     if (openDependentConfigFromHub()) return;

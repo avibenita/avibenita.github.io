@@ -142,16 +142,16 @@
         'The header methods only decide which cases are offered. IQR 1.5, IQR 3, Z-score, MAD, and Grubbs each screen the same eligible values. Changing the method returns the comparison to all outliers removed.',
         'The view opens with All outliers removed checked: every flagged case is left out together. Uncheck any of them to keep that case, or check several to leave out only that group. All cases included puts every eligible value back.',
         'Reset to all, at the top of the case list, puts every eligible value back. The compact table under the cases is the original sample beside the sample with the checked cases left out.',
-        'The index and its four components sit apart from the checklist and the table. The gauge is the index for the cases currently excluded. With none excluded, the index is 0. Each bar is that component’s own normalized change, from 0 to 100. The bars are not weights, and they do not add up to the index.'
+        'The index and its four components sit apart from the checklist and the table. The gauge is the index. Each bar is that component’s own normalized change, from 0 to 100. The bars are not weights, and they do not add up to the index.'
       ],
       [
         'An index of 0 means these four summaries did not move. A larger index means the summaries are more sensitive to leaving that case out. The number is points on a 0–100 scale, not a percentage and not a probability.',
         'Mean and median changes are divided by the original sample standard deviation. The standard-deviation change uses that same original standard deviation. The range change is the reduction in the range, divided by the original range. Each ratio is capped at 1 before it enters the index.',
         'The index is 100 × the square root of 0.25 × mean² + 0.15 × median² + 0.40 × SD² + 0.20 × range², using those capped ratios. This weighting is a proposed description for this view (OII v0.1). It is not an established test.',
-        'The small boxes share one numeric axis. The box is the middle 50% and the line is the median. Whiskers stop at the last value inside the 1.5 × IQR fence. Points beyond that fence are drawn separately.'
+        'The small boxes share one numeric axis. The box is the middle 50%, the line is the median, and the whiskers run from the minimum to the maximum.'
       ],
       [
-        'The reading says what to do with the flagged cases from the summary they move. A range change is about the ends, a spread change is about the standard deviation, a median change means the middle of the sample moved, and a mean change is a reason to compare the mean with the median. The index still does not prove a row is an error.',
+        'The reading says what to do with the flagged cases from the summary they move. A range change is about the ends, a spread change is about the standard deviation, and a mean change is a reason to compare the mean with the median. The index still does not prove a row is an error.',
         'The comparison stays inside this view. Other Univariate views keep the full eligible sample. The original worksheet is left as it is. New sheet without selected outliers writes a copy of the range, with those rows left out, onto a new worksheet.',
         'The index needs at least two observations in the original sample and at least two remaining. Otherwise it is unavailable, rather than shown as zero.',
         'Quartiles follow the box plot: each quartile is an ordered value in the sample. IQR fences are computed once on all eligible cases and are not recomputed after a case is unchecked.'
@@ -651,22 +651,6 @@
           'This is not a regression coefficient and not a causal effect.'
         ]
       ),
-      'taylor-diagram': guide(
-        'Taylor diagram',
-        'Compares each variable with a reference signal using correlation, spread, and the distance that combines them.',
-        [
-          'The reference is the benchmark on the page. Each other variable is a point.',
-          'Read the radial correlation and the distance from the reference point together.'
-        ],
-        [
-          'A point near the reference matches both the pattern and the spread. A point with a high correlation can still sit far away if its spread differs.',
-          'The diagram does not show the sign of a bias in the mean. It is about pattern and variance.'
-        ],
-        [
-          'Closeness to the reference is not a significance test.',
-          'The reference has to be a meaningful benchmark. A convenient column is not automatically the truth.'
-        ]
-      ),
       'descriptive-stats': guide(
         'Descriptives',
         'Summarises each variable before you read the associations.',
@@ -729,6 +713,44 @@
         [
           'The score is not a p-value and not a published coefficient.',
           'It does not test whether two correlations are different.'
+        ]
+      )
+    },
+    taylor: {
+      'taylor-diagram': guide(
+        'Taylor diagram',
+        'Compares each series with a reference using correlation, spread, and the distance that combines them.',
+        [
+          'The reference is the benchmark chosen in setup. Each other series is a point.',
+          'Read the angle, the distance from the origin, and the distance from the reference point together.'
+        ],
+        [
+          'The angle is the correlation. The distance from the origin is the standard deviation. The distance from the reference point is the centered RMSE.',
+          'A point near the reference matches both the pattern and the spread. A high correlation can still sit far away when the spread differs.',
+          'The diagram does not show a mean bias. It is about pattern and variance.'
+        ],
+        [
+          'Closeness to the reference is not a significance test.',
+          'The reference has to be a meaningful benchmark. A convenient column is not automatically the truth.',
+          'Series should measure the same kind of quantity. Mixing unrelated units makes the distances hard to read.'
+        ]
+      ),
+      'taylor-descriptives': guide(
+        'Descriptives',
+        'Summarises each series and shows the full correlation matrix for the same set.',
+        [
+          'Summaries lists each series on its own: sample size, center, spread, and shape, with a histogram for the selected row.',
+          'Correlation matrix is the full pairwise matrix. Switch Pearson, Spearman, or Kendall, and open a cell for its scatter, p-value, and R².'
+        ],
+        [
+          'A series with almost no spread cannot sit at a stable place on the Taylor diagram.',
+          'Each matrix cell is one pair. The sign is the direction and the absolute value is the strength. The p-value is about that pair alone.',
+          'The matrix is symmetric. The diagonal is a series with itself.'
+        ],
+        [
+          'The summaries are not the Taylor distances. The matrix is not a significance screen for the diagram.',
+          'Association is not causation. Many pairs inflate the chance of a small p-value.',
+          'A correlation does not say what remains after other series are held fixed.'
         ]
       )
     },

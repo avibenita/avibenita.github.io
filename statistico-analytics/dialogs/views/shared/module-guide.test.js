@@ -117,7 +117,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, 'module-guide.js'), 'utf8')
 const REQUIRED = ['does', 'when', 'data', 'works', 'obtain', 'cautions', 'other', 'refs'];
 const MODULES = [
   'univariate', 'correlations', 'contingency', 'independent', 'dependent', 'anova',
-  'regression', 'logistic', 'mixed-model', 'factor', 'pca', 'reliability', 'cluster',
+  'regression', 'logistic', 'mixed-model', 'factor', 'pca', 'reliability', 'taylor', 'cluster',
   'meta-analysis', 'power', 'capability', 'gage-rr'
 ];
 

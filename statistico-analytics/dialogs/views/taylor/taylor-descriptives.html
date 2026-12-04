@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taylor Diagram — Descriptives</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"/>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261122glass">
+  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <script src="../shared-header.js?v=20261204taylor"></script>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body { display: flex; flex-direction: column; background: var(--surface-0, #0E141B); color: var(--text-primary, #fff); font-family: 'Segoe UI', Tahoma, sans-serif; }
+    .sb-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .taylor-desc-tabs {
+      display: flex; gap: 6px; padding: 8px 10px 0; flex-shrink: 0;
+    }
+    .taylor-desc-tab {
+      border: 1px solid rgba(255,255,255,.16);
+      background: transparent;
+      color: inherit;
+      border-radius: 8px 8px 0 0;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .taylor-desc-tab.active { background: rgba(2,132,199,.18); border-color: #0284c7; }
+    .taylor-desc-stage { flex: 1; min-height: 0; position: relative; }
+    .taylor-desc-stage iframe {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
+      display: none;
+    }
+    .taylor-desc-stage iframe.active { display: block; }
+    .taylor-desc-empty {
+      position: relative; z-index: 2;
+      margin: 16px; padding: 16px; border: 1px dashed rgba(255,255,255,.2); border-radius: 10px;
+      font-size: 13px; line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <nav class="sb-nav" id="sidebarNav">
+    <div class="sb-logo"><div class="sb-logo-icon" data-statistico-brand-logo></div></div>
+    <div class="sb-header">
+      <i class="fa-solid fa-bars-staggered sb-menu-icon"></i>
+      <span class="sb-menu-title">Menu</span>
+      <button class="sb-toggle-btn" onclick="StatisticoHeader.toggleSidebar()" title="Collapse / expand">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+    </div>
+    <div class="sb-body">
+      <div class="sb-group">
+        <div class="sb-group-title">Taylor Diagram</div>
+        <div class="sb-items-rail">
+          <button class="sb-item" onclick="StatisticoHeader.navigateTo('taylor/taylor-diagram.html')"><i class="fa-solid fa-compass-drafting sb-item-icon"></i><span class="sb-item-label">Taylor Diagram</span></button>
+          <button class="sb-item active" onclick="StatisticoHeader.navigateTo('taylor/taylor-descriptives.html')"><i class="fa-solid fa-list-ol sb-item-icon"></i><span class="sb-item-label">Descriptives</span></button>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <div class="right-col">
+    <div id="header-container"></div>
+    <div class="taylor-desc-tabs" id="taylorDescTabs">
+      <button type="button" class="taylor-desc-tab active" data-panel="summaries">Summaries</button>
+      <button type="button" class="taylor-desc-tab" data-panel="matrix">Correlation matrix</button>
+    </div>
+    <div class="taylor-desc-stage" id="taylorDescStage">
+      <iframe id="sumFrame" title="Variable summaries" data-src="../correlations/descriptive-stats.html?embed=1&amp;parent=taylor"></iframe>
+      <iframe id="matrixFrame" title="Correlation matrix" data-src="../correlations/correlation-matrix.html?embed=1&amp;parent=taylor"></iframe>
+      <div class="taylor-desc-empty" id="taylorDescEmpty" hidden>Run the Taylor diagram setup to load the series. Summaries and the full correlation matrix appear here.</div>
+    </div>
+  </div>
+  <script>
+    function storedPack() {
+      try { return JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (e) { return null; }
+    }
+
+    function rememberPack(pack) {
+      if (!pack) return;
+      window.taylorData = pack;
+      window.correlationData = pack;
+      try { sessionStorage.setItem('taylorData', JSON.stringify(pack)); } catch (e) {}
+    }
+
+    function showPanels() {
+      var pack = storedPack();
+      var empty = document.getElementById('taylorDescEmpty');
+      var frames = [document.getElementById('sumFrame'), document.getElementById('matrixFrame')];
+      if (!pack || !pack.headers || !pack.headers.length) {
+        if (empty) empty.hidden = false;
+        frames.forEach(function (frame) { if (frame) frame.classList.remove('active'); });
+        return;
+      }
+      if (empty) empty.hidden = true;
+      frames.forEach(function (frame) {
+        if (!frame || frame.getAttribute('src')) return;
+        frame.src = frame.getAttribute('data-src');
+      });
+      if (window.StatisticoHeader) {
+        StatisticoHeader.sampleSize = Array.isArray(pack.data) ? pack.data.length : 0;
+        StatisticoHeader.variableName = pack.headers.length + ' series';
+        StatisticoHeader.render();
+      }
+      var activeBtn = document.querySelector('.taylor-desc-tab.active');
+      activate((activeBtn && activeBtn.getAttribute('data-panel')) || 'summaries');
+    }
+
+    function activate(name) {
+      document.querySelectorAll('.taylor-desc-tab').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-panel') === name);
+      });
+      var sum = document.getElementById('sumFrame');
+      var matrix = document.getElementById('matrixFrame');
+      var ready = !!storedPack();
+      if (sum) sum.classList.toggle('active', ready && name === 'summaries');
+      if (matrix) matrix.classList.toggle('active', ready && name === 'matrix');
+      if (name === 'matrix' && matrix && !matrix.getAttribute('src')) showPanels();
+    }
+
+    document.getElementById('taylorDescTabs').addEventListener('click', function (event) {
+      var btn = event.target.closest('.taylor-desc-tab');
+      if (!btn) return;
+      activate(btn.getAttribute('data-panel'));
+    });
+
+    Office.onReady(function () {
+      if (window.StatisticoHeader) {
+        StatisticoHeader.init('taylor-descriptives', 'Descriptives', 0, 'taylor');
+        StatisticoHeader.initSidebarPage();
+        StatisticoHeader.updateTitle('Descriptives');
+      }
+      showPanels();
+      Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+        try {
+          var message = JSON.parse(arg.message);
+          if ((message.type === 'TAYLOR_DATA' || message.type === 'CORRELATION_DATA') && message.payload) {
+            rememberPack(message.payload);
+            showPanels();
+          }
+        } catch (e) {}
+      });
+      Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+    });
+  </script>
+</body>
+</html>

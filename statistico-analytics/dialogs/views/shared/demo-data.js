@@ -317,6 +317,15 @@
       spec = { variables: src.roles.variables.slice(), selectAllNumeric: false };
       return withSpec(src, spec);
     }
+    if (kind === 'taylor') {
+      src = table('correlations');
+      spec = {
+        variables: src.roles.variables.slice(),
+        reference: 'systolic_mmhg',
+        selectAllNumeric: false
+      };
+      return withSpec(src, spec);
+    }
     if (kind === 'factor') {
       var factorId = /(?:^|[?&])mode=pca(?:&|$)/.test(root.location && root.location.search || '') ? 'pca' : 'factor_analysis';
       src = table(factorId);
@@ -696,6 +705,7 @@
     univariate: function (pack) { root.applyPayload(pack); },
     anova: function (pack) { root.loadAnovaPayload(pack); },
     correlation: function (pack) { root.loadCorrelationPayload(pack); },
+    taylor: function (pack) { root.loadTaylorPayload(pack); },
     independent: function (pack) { root.applyPayload(pack); },
     dependent: function (pack) { root.applyPayload(pack); },
     factor: function (pack) { root.applyPayload(pack); },
@@ -722,6 +732,7 @@
     univariate: 'applyPayload',
     anova: 'loadAnovaPayload',
     correlation: 'loadCorrelationPayload',
+    taylor: 'loadTaylorPayload',
     independent: 'applyPayload',
     dependent: 'applyPayload',
     factor: 'applyPayload',

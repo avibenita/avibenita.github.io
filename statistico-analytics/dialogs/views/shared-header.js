@@ -1114,6 +1114,7 @@ const StatisticoHeader = {
       'factor': 'Factor Analysis',
       'pca': 'PCA',
       'reliability': 'Scale Reliability',
+      'taylor': 'Taylor Diagram',
       'cluster': 'Cluster Analysis',
       'anova': 'ANOVA',
       'power': 'Power & Sample Size',
@@ -1140,6 +1141,7 @@ const StatisticoHeader = {
       factor: 'factor analysis',
       pca: 'PCA',
       reliability: 'scale reliability',
+      taylor: 'the Taylor diagram',
       cluster: 'cluster analysis',
       anova: 'ANOVA',
       power: 'power and sample size',
@@ -1216,6 +1218,7 @@ const StatisticoHeader = {
       'partial-correlations': 'Partial Correlations',
       'reliability': 'Overview',
       'taylor-diagram': 'Taylor Diagram',
+      'taylor-descriptives': 'Descriptives',
       'correlation-by-group': 'By-Group Analysis',
       'rolling-correlations': 'Rolling Correlations',
       'correlation-tests': 'Correlation Tests',
@@ -1289,6 +1292,7 @@ const StatisticoHeader = {
       'factor': 'Factor Analysis',
       'pca': 'PCA',
       'reliability': 'Scale Reliability',
+      'taylor': 'Taylor Diagram',
       'cluster': 'Cluster Analysis',
       'anova': 'ANOVA',
       'power': 'Power & Sample Size',
@@ -1308,7 +1312,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1734,6 +1738,11 @@ const StatisticoHeader = {
         'Which items weaken or reverse the scale?',
         'Is a single dominant dimension plausible?'
       ],
+      'taylor': [
+        'Which series match the reference in pattern and in spread?',
+        'Which series correlate with the reference but sit far away because their spread differs?',
+        'What does the full correlation matrix say about the same series?'
+      ],
       'pca': [
         'How many components summarize most variance?',
         'Which loadings define each component?',
@@ -1882,7 +1891,6 @@ const StatisticoHeader = {
       { id: 'correlation-matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
       { id: 'correlation-network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
       { id: 'partial-correlations', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
-      { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
       { id: 'descriptive-stats', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
       { id: 'correlation-by-group', label: 'By Group', file: 'correlations/by-group.html' }
     ];
@@ -1898,6 +1906,12 @@ const StatisticoHeader = {
       { id: 'independent-results-kplus', label: 'K+ Groups',  file: 'independent/independent-results-kplus.html' }
     ];
     
+    if (this.module === 'taylor') {
+      return [
+        { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'taylor/taylor-diagram.html' },
+        { id: 'taylor-descriptives', label: 'Descriptives', file: 'taylor/taylor-descriptives.html' }
+      ];
+    }
     return this.module === 'correlations' ? correlationViews :
            this.module === 'regression'   ? regressionViews  :
            this.module === 'independent'  ? independentViews : univariateViews;
@@ -1989,7 +2003,7 @@ const StatisticoHeader = {
   },
 
   _isSharedSidebarModule() {
-    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr'].includes(this.module);
+    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'taylor', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr'].includes(this.module);
   },
 
   _sidebarGroupKey(title) {
@@ -2222,8 +2236,7 @@ const StatisticoHeader = {
             items: [
               { type: 'navigate', viewIn: ['correlation-matrix'], file: 'correlations/correlation-matrix-v2.html', icon: 'fa-table-cells', label: 'Pairwise Matrix', description: 'All r-values, p-values, and scatterplots side by side.' },
               { type: 'navigate', viewIn: ['correlation-network'], file: 'correlations/correlation-network.html', icon: 'fa-circle-nodes', label: 'Network Graph', description: 'Strong correlations as a graph: spot clusters and isolates.' },
-              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' },
-              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'correlations/correlation-taylor.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each variable against a reference signal.' }
+              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' }
             ]
           },
           {
@@ -2239,6 +2252,28 @@ const StatisticoHeader = {
           viewIn: ['correlation-by-group', 'correlation-by-group-similarity'],
           file: 'correlations/by-group.html'
         })
+      };
+    }
+
+    if (this.module === 'taylor') {
+      return {
+        logoIcon: 'fa-compass-drafting',
+        logoSub: 'Taylor',
+        menuTitle: 'Menu',
+        groups: [
+          {
+            title: 'Taylor Diagram',
+            items: [
+              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'taylor/taylor-diagram.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each series against the reference using correlation, spread, and centered RMSE.' }
+            ]
+          },
+          {
+            title: 'Descriptives',
+            items: [
+              { type: 'navigate', viewIn: ['taylor-descriptives'], file: 'taylor/taylor-descriptives.html', icon: 'fa-list-ol', label: 'Descriptives', description: 'Variable summaries and the full correlation matrix, including method, p-values, and scatter plots.' }
+            ]
+          }
+        ]
       };
     }
 
@@ -2932,7 +2967,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261203uni1',
+  _TAB_ASSET_VER: '20261123notab',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -4857,7 +4892,13 @@ const StatisticoHeader = {
     // All modules navigate within the same dialog window (no new dialog opened).
     // Persist module data in sessionStorage so the destination page can restore it.
     try {
-      if (window.correlationData) {
+      if (this.module === 'taylor') {
+        var taylorPack = window.taylorData || window.correlationData;
+        if (taylorPack) {
+          window.taylorData = taylorPack;
+          try { sessionStorage.setItem('taylorData', JSON.stringify(taylorPack)); } catch (e) {}
+        }
+      } else if (window.correlationData) {
         try { sessionStorage.setItem('correlationData', JSON.stringify(window.correlationData)); } catch(e) {}
       } else {
         try {
@@ -4899,7 +4940,7 @@ const StatisticoHeader = {
    */
   shouldAcceptCorrelationPayload(incoming) {
     try {
-      const stored = JSON.parse(sessionStorage.getItem('correlationData') || 'null');
+      const stored = JSON.parse(sessionStorage.getItem(this.module === 'taylor' ? 'taylorData' : 'correlationData') || 'null');
       if (!stored) return true;
       const localFiltered = stored.rowFilterActive === true ||
         (Array.isArray(stored.sourceRows) && Array.isArray(stored.sourceRowsAll) &&
@@ -5325,7 +5366,7 @@ const StatisticoHeader = {
   _mergeActionsWithFallback(actions) {
     let result = { ...actions };
 
-    if (this.module === 'correlations') {
+    if (this.module === 'correlations' || this.module === 'taylor') {
       const fallback = this._buildCorrelationFallbackActions();
       result = {
         ...fallback,
@@ -5388,7 +5429,7 @@ const StatisticoHeader = {
     if (this.module === 'univariate') {
       const existing = this._pendingActions || {};
       this._pendingActions = this._mergeActionsWithFallback(existing);
-    } else if (this.module === 'correlations') {
+    } else if (this.module === 'correlations' || this.module === 'taylor') {
       const existing = this._pendingActions || {};
       this._pendingActions = this._mergeActionsWithFallback(existing);
     } else if (this._pendingActions) {
@@ -5436,10 +5477,12 @@ const StatisticoHeader = {
         return url;
       }
     };
+    const dataKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
     const getCorrelationData = () => {
-      if (window.correlationData && window.correlationData.headers && window.correlationData.data) return window.correlationData;
+      const live = this.module === 'taylor' ? (window.taylorData || window.correlationData) : window.correlationData;
+      if (live && live.headers && live.data) return live;
       try {
-        const stored = sessionStorage.getItem('correlationData');
+        const stored = sessionStorage.getItem(dataKey);
         if (stored) return JSON.parse(stored);
       } catch (e) {}
       try {
@@ -5489,14 +5532,22 @@ const StatisticoHeader = {
       }
       return out;
     };
-    const getCorrelationMenuItems = () => ([
-      { id: 'matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
-      { id: 'network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
-      { id: 'partial', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
-      { id: 'taylor', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
-      { id: 'descriptives', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
-      { id: 'by-group', label: 'By Group', file: 'correlations/by-group.html' }
-    ]);
+    const getCorrelationMenuItems = () => {
+      if (this.module === 'taylor') {
+        return [
+          { id: 'diagram', label: 'Taylor Diagram', file: 'taylor/taylor-diagram.html' },
+          { id: 'summaries', label: 'Descriptive statistics', file: 'correlations/descriptive-stats.html?embed=1&parent=taylor' },
+          { id: 'matrix', label: 'Correlation matrix', file: 'correlations/correlation-matrix.html?embed=1&parent=taylor' }
+        ];
+      }
+      return [
+        { id: 'matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
+        { id: 'network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
+        { id: 'partial', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
+        { id: 'descriptives', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
+        { id: 'by-group', label: 'By Group', file: 'correlations/by-group.html' }
+      ];
+    };
     const extractRichSnapshot = (doc, sourceUrl) => {
       const headClone = (doc.head ? doc.head.cloneNode(true) : document.createElement('head'));
       headClone.querySelectorAll('script, noscript').forEach((n) => n.remove());
@@ -5556,7 +5607,7 @@ const StatisticoHeader = {
       return `<section><h2>Data Snapshot</h2><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>${data.allRows.length > 500 ? '<p class="meta">Only the first 500 rows are shown.</p>' : ''}</section>`;
     };
     return {
-      moduleName: 'Correlation analysis',
+      moduleName: this.module === 'taylor' ? 'Taylor Diagram' : 'Correlation analysis',
       getData: getFallbackData,
       exportJson: () => {
         const payload = getCorrelationData();
@@ -5606,7 +5657,10 @@ const StatisticoHeader = {
           };
 
           (async () => {
-            try { sessionStorage.setItem('correlationData', JSON.stringify(liveData)); } catch (_) {}
+            try {
+              const exportKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
+              sessionStorage.setItem(exportKey, JSON.stringify(liveData));
+            } catch (_) {}
             const snapshotResults = [];
             for (let i = 0; i < selected.length; i += 1) {
               const s = selected[i];
@@ -6837,7 +6891,7 @@ const StatisticoHeader = {
    */
   _getCorrelationRowFilterDataFromStorage() {
     try {
-      const raw = sessionStorage.getItem('correlationData');
+      const raw = sessionStorage.getItem(this.module === 'taylor' ? 'taylorData' : 'correlationData');
       if (!raw) return null;
       const cd = JSON.parse(raw);
       if (!cd || typeof cd !== 'object') return null;
@@ -6882,7 +6936,7 @@ const StatisticoHeader = {
       // read the persisted correlationData from sessionStorage so the
       // shared filter UI can still show badge / blue column / Clear, and
       // restore the active filter on panel re-open.
-      if ((!result || typeof result !== 'object') && this.module === 'correlations') {
+      if ((!result || typeof result !== 'object') && (this.module === 'correlations' || this.module === 'taylor')) {
         result = this._getCorrelationRowFilterDataFromStorage();
       }
       if (!result || typeof result !== 'object') return null;
@@ -6957,10 +7011,11 @@ const StatisticoHeader = {
    */
   _autoRebuildCorrelationDataFromFilter(payload) {
     if (!payload || !Array.isArray(payload.usedRows)) return;
+    const dataKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
     let cd = null;
-    try { cd = JSON.parse(sessionStorage.getItem('correlationData') || 'null'); } catch (_e) {}
+    try { cd = JSON.parse(sessionStorage.getItem(dataKey) || 'null'); } catch (_e) {}
     if (!cd || typeof cd !== 'object') {
-      cd = (typeof window !== 'undefined' && window.correlationData) ? window.correlationData : null;
+      cd = (typeof window !== 'undefined' && (this.module === 'taylor' ? (window.taylorData || window.correlationData) : window.correlationData)) || null;
     }
     if (!cd || !Array.isArray(cd.headers) || !cd.headers.length) return;
 
@@ -7005,8 +7060,11 @@ const StatisticoHeader = {
       sourceRows: usedRows,
       rowFilterActive: isFiltered
     };
-    if (typeof window !== 'undefined') window.correlationData = next;
-    try { sessionStorage.setItem('correlationData', JSON.stringify(next)); } catch (_e) {}
+    if (typeof window !== 'undefined') {
+      window.correlationData = next;
+      if (this.module === 'taylor') window.taylorData = next;
+    }
+    try { sessionStorage.setItem(dataKey, JSON.stringify(next)); } catch (_e) {}
 
     try {
       document.dispatchEvent(new CustomEvent('statistico-correlation-data-changed', {
@@ -7694,7 +7752,7 @@ const StatisticoHeader = {
         });
         handler(payload);
       } catch (e) { console.warn('Row filter handler failed:', e); }
-    } else if (this.module === 'correlations') {
+    } else if (this.module === 'correlations' || this.module === 'taylor') {
       // Non-matrix correlation views (Network / Taylor / Partial /
       // Reliability / Descriptives) don't register an onFilterRows
       // handler. Auto-rebuild correlationData in sessionStorage so the
@@ -9761,9 +9819,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-view-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261203oi1')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261201sum1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261203oi1');
+    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261201sum1');
     const release = () => {
       const waiters = this._viewGuideWaiters || [];
       this._viewGuideWaiters = null;
@@ -9976,7 +10034,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       if (tab === 'similarity') return 'contingency-by-group-similarity';
       return 'contingency-by-group';
     }
-    if (this.module === 'univariate' || this.module === 'correlations') return this.currentView;
+    if (this.module === 'univariate' || this.module === 'correlations' || this.module === 'taylor') return this.currentView;
     if (this.module === 'independent') return `independent-${this._getIndependentActiveTab()}`;
     if (this.module === 'meta-analysis') {
       const active = document.querySelector('.sb-item.active[data-tab]');
@@ -11243,6 +11301,18 @@ ${this._overallAiReplyFormat()}`;
           typeof window.buildFactorSuitabilityAiPrompt === 'function') {
         prompt = window.buildFactorSuitabilityAiPrompt();
       } else {
+        if (this.module === 'taylor' && this._ix()) {
+          let taylorPack = window.taylorData || null;
+          if (!taylorPack) {
+            try { taylorPack = JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (_e) {}
+          }
+          const builtTaylor = this._ix().buildKnownModuleAssessment('taylor', Object.assign({}, taylorPack || {}, { view: viewKey }));
+          if (builtTaylor) {
+            this._lastAiMeta = builtTaylor.meta;
+            this._showAiOverlay(builtTaylor.sections, viewKey, 'per-view', builtTaylor.meta);
+            return;
+          }
+        }
         if (this.module === 'correlations' && this._ix()) {
           const assessmentKind = viewKey === 'partial-correlations' ? 'partial-correlations' : 'correlations';
           const built = this._ix().buildKnownModuleAssessment(assessmentKind, this._collectAllCorrelationViewsData());
@@ -11291,6 +11361,18 @@ ${this._overallAiReplyFormat()}`;
     setLabel(`<i class="fa-solid fa-spinner fa-spin"></i><span>${this.module === 'correlations' ? 'Collecting views…' : 'Loading views…'}</span>`);
 
     try {
+      if (this.module === 'taylor' && this._ix()) {
+        let taylorPack = window.taylorData || null;
+        if (!taylorPack) {
+          try { taylorPack = JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (_e) {}
+        }
+        const builtTaylor = this._ix().buildKnownModuleAssessment('taylor', Object.assign({}, taylorPack || {}, { view: this.currentView }));
+        if (builtTaylor) {
+          this._lastAiMeta = builtTaylor.meta;
+          this._showAiOverlay(builtTaylor.sections, this.currentView, 'full', builtTaylor.meta);
+          return;
+        }
+      }
       const allData = this.module === 'correlations'
         ? this._collectAllCorrelationViewsData()
         : await this._collectAllViewsViaIframes((done, total, label) => {

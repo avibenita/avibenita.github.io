@@ -101,22 +101,95 @@
         ".fa-export-btn,.fa-refit-btn{background:rgb(255,165,120);color:#1a120c;border:none;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;}",
         ".fa-refit-btn{background:transparent;color:rgb(255,165,120);border:1px solid rgb(255,165,120);}",
         ".fa-inline-select{background:rgba(15,23,42,.95);color:#d7e7f7;border:1px solid rgba(120,200,255,.35);border-radius:8px;padding:6px 8px;}",
-        "#faLiveStatus{color:rgba(255,255,255,.7);font-size:.78rem;}"
+        "#faLiveStatus{color:rgba(255,255,255,.7);font-size:.78rem;}",
+        ".fa-solution-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 10px;padding:8px 12px;background:#121820;border:1px solid rgba(255,255,255,.1);border-radius:10px;position:sticky;top:0;z-index:6;}",
+        ".fa-solution-bar .fa-sol{min-width:0;}",
+        ".fa-solution-bar .fa-sol span{display:block;color:rgba(255,255,255,.55);font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;}",
+        ".fa-solution-bar .fa-sol b{display:block;color:#fff;font-size:.86rem;font-weight:700;white-space:nowrap;}",
+        ".fa-sol-status{font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:999px;}",
+        ".fa-sol-status.base{color:#4ade80;background:rgba(74,222,128,.12);}",
+        ".fa-sol-status.explore{color:#fbbf24;background:rgba(251,191,36,.14);}",
+        ".fa-sol-reset{margin-left:auto;background:transparent;color:#67e8f9;border:1px solid rgba(103,232,249,.45);border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;}",
+        ".fa-sol-reset:disabled{opacity:.4;cursor:default;}",
+        ".fa-threshold-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px 0;}",
+        ".fa-threshold-bar button{background:rgba(255,255,255,.04);color:var(--text-secondary,#c5d0dc);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:6px 10px;cursor:pointer;text-align:left;}",
+        ".fa-threshold-bar button.active{border-color:rgba(103,232,249,.55);color:#67e8f9;}",
+        ".fa-threshold-bar button b{display:block;font-size:1.05rem;}",
+        ".fa-threshold-bar button.clear b{color:#4ade80;}",
+        ".fa-threshold-bar button.cross b{color:#fbbf24;}",
+        ".fa-threshold-bar button.none b{color:#94a3b8;}",
+        ".fa-threshold-defining{flex:1 1 180px;color:rgba(255,255,255,.62);font-size:.75rem;}",
+        ".fa-mode-switch{display:inline-flex;gap:4px;margin-right:8px;}",
+        ".fa-mode-switch button{background:transparent;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:.75rem;font-weight:700;}",
+        ".fa-mode-switch button.active{background:rgba(56,168,218,.18);border-color:#38a8da;color:#fff;}",
+        ".fa-structure-map{padding:8px 10px 12px;overflow:auto;}",
+        ".fa-structure-map svg{width:100%;height:auto;display:block;}",
+        ".fa-structure-map .node{cursor:pointer;}",
+        ".fa-map-note{margin:0 12px 8px;color:rgba(255,255,255,.55);font-size:.75rem;}"
       ].join("");
       document.head.appendChild(style);
     }
 
-    var scree = document.getElementById("screeChart");
-    if (scree && !document.getElementById("faLiveStrip")) {
-      var strip = document.createElement("div");
-      strip.className = "fa-live-strip";
-      strip.id = "faLiveStrip";
-      strip.innerHTML = "<div><span>KMO</span><b id='faLiveKmo'>—</b></div>"
-        + "<div><span>Bartlett p</span><b id='faLiveBart'>—</b></div>"
-        + "<div><span>% variance retained</span><b id='faLiveVar'>—</b></div>"
-        + "<div><span>Factors kept</span><b id='faLiveK'>—</b></div>";
-      var wrap = scree.closest ? scree.closest(".scree-wrap") : scree.parentNode;
-      if (wrap && wrap.parentNode) wrap.parentNode.insertBefore(strip, wrap);
+    var cardBody = document.querySelector(".card-body");
+    if (cardBody && !document.getElementById("faSolutionBar")) {
+      var bar = document.createElement("div");
+      bar.id = "faSolutionBar";
+      bar.className = "fa-solution-bar";
+      bar.innerHTML = "<div class='fa-sol'><span>Extraction</span><b id='faSolMethod'>—</b></div>"
+        + "<div class='fa-sol'><span>Rotation</span><b id='faSolRotation'>—</b></div>"
+        + "<div class='fa-sol'><span>Factors</span><b id='faSolK'>—</b></div>"
+        + "<div class='fa-sol'><span>Variables</span><b id='faSolVars'>—</b></div>"
+        + "<div class='fa-sol'><span>Observations</span><b id='faSolObs'>—</b></div>"
+        + "<span class='fa-sol-status base' id='faSolStatus'>Baseline</span>"
+        + "<button type='button' class='fa-sol-reset' id='faResetSolution' disabled>Reset</button>";
+      cardBody.insertBefore(bar, cardBody.firstChild);
+      document.getElementById("faResetSolution").addEventListener("click", resetSolution);
+    }
+
+    var loadingsPanel = document.getElementById("loadingsBody");
+    var loadingsCard = loadingsPanel && loadingsPanel.closest ? loadingsPanel.closest(".stat-panel") : null;
+    if (loadingsCard && !document.getElementById("faThresholdBar")) {
+      var heading = loadingsCard.querySelector(".stat-panel-heading");
+      if (heading && !document.getElementById("faModeSwitch")) {
+        var modes = document.createElement("div");
+        modes.className = "fa-mode-switch";
+        modes.id = "faModeSwitch";
+        modes.innerHTML = "<button type='button' data-mode='matrix' class='active'>Matrix</button><button type='button' data-mode='map'>Structure map</button>";
+        heading.insertBefore(modes, heading.firstChild);
+        modes.addEventListener("click", function (ev) {
+          var btn = ev.target.closest ? ev.target.closest("button") : null;
+          if (!btn || !session) return;
+          session.viewMode = btn.getAttribute("data-mode") || "matrix";
+          paintDisplayMode();
+          paintStructureMap();
+        });
+      }
+      var counts = document.createElement("div");
+      counts.id = "faThresholdBar";
+      counts.className = "fa-threshold-bar";
+      loadingsCard.insertBefore(counts, loadingsCard.querySelector(".stat-panel-body"));
+      counts.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest("button") : null;
+        if (!btn || !session) return;
+        var next = btn.getAttribute("data-filter");
+        session.listFilter = session.listFilter === next ? "all" : next;
+        renderLoadingsTable();
+        paintThreshold();
+        paintStructureMap();
+      });
+      var map = document.createElement("div");
+      map.id = "faStructureMap";
+      map.className = "fa-structure-map";
+      map.hidden = true;
+      var note = document.createElement("p");
+      note.id = "faMapNote";
+      note.className = "fa-map-note";
+      note.hidden = true;
+      note.textContent = "Line thickness is absolute loading. Solid lines are positive loadings; dashed lines are negative. Click a factor or a variable to isolate its profile.";
+      var body = loadingsCard.querySelector(".stat-panel-body");
+      loadingsCard.insertBefore(note, body);
+      loadingsCard.insertBefore(map, body);
+      map.addEventListener("click", onStructureMapClick);
     }
 
     var loadings = document.getElementById("loadingsBody");
@@ -268,12 +341,21 @@
       selected: {},
       refitActive: false,
       plot3d: false,
+      viewMode: "matrix",
+      listFilter: "all",
+      focus: null,
       matrixRows: null,
       excelRows: [],
       hostScores: bundle.scores || null,
       parallel: null,
       parallelKey: "",
       baseMsa: null
+    };
+    session.baseline = {
+      method: session.method,
+      rotation: session.rotation,
+      k: session.k,
+      scoreMethod: session.scoreMethod
     };
     if (bundle.modelSpec && Array.isArray(bundle.modelSpec.factorNames)) {
       bundle.modelSpec.factorNames.forEach(function (name, i) { if (name) session.names[i] = name; });
@@ -469,6 +551,7 @@
 
   function paint(opts) {
     if (!session || !session.solution) return;
+    ensureChrome();
     opts = opts || {};
     var sol = session.solution;
     var names = factorNames();
@@ -543,6 +626,10 @@
     }
     decorateEigen();
     paintStrip();
+    paintSolutionBar();
+    paintThreshold();
+    paintDisplayMode();
+    paintStructureMap();
     paintPhi();
     paintReliability();
     paintMsa();
@@ -553,6 +640,227 @@
 
   function sessionThreshold() {
     return session && isFinite(session.threshold) ? session.threshold : (typeof _loadingThreshold === "number" ? _loadingThreshold : 0.4);
+  }
+
+  var FACTOR_COLORS = ["#38a8da", "#a78bfa", "#39b99a", "#f0a202", "#f07167", "#7dd3c0", "#c4b5fd", "#fb923c"];
+
+  function factorColor(index) {
+    return FACTOR_COLORS[index % FACTOR_COLORS.length];
+  }
+
+  function methodLabel(method) {
+    if (method === "ML") return "Maximum likelihood";
+    if (method === "PAF") return "Principal axis";
+    return "PCA";
+  }
+
+  function isExploratory() {
+    if (!session || !session.baseline) return false;
+    var base = session.baseline;
+    var droppedVar = Object.keys(session.dropped).some(function (key) { return session.dropped[key]; });
+    var droppedCase = Object.keys(session.droppedCases).some(function (key) { return session.droppedCases[key]; });
+    return droppedVar || droppedCase || session.k !== base.k || session.rotation !== base.rotation || session.method !== base.method || session.scoreMethod !== base.scoreMethod;
+  }
+
+  function observationCounts() {
+    var original = session.excelRows.length || session.nCases;
+    var held = Object.keys(session.droppedCases).filter(function (key) { return session.droppedCases[key]; }).length;
+    var active = session.excelRows.length ? Math.max(0, session.excelRows.length - held) : session.nCases;
+    return { active: active, original: original };
+  }
+
+  function resetSolution() {
+    if (!session || !session.baseline) return;
+    var base = session.baseline;
+    session.method = base.method;
+    session.rotation = base.rotation;
+    session.k = base.k;
+    session.scoreMethod = base.scoreMethod;
+    session.dropped = {};
+    session.droppedCases = {};
+    session.names = {};
+    session.threshold = 0.4;
+    session.focus = null;
+    session.listFilter = "all";
+    session.parallelKey = "";
+    var slider = document.getElementById("loadingSlider");
+    if (slider) slider.value = "40";
+    var shown = document.getElementById("loadingSliderVal");
+    if (shown) shown.textContent = "0.40";
+    if (typeof _loadingThreshold !== "undefined") _loadingThreshold = 0.4;
+    recompute();
+    paint({ heatmap: true, scores: session.matrixRows ? "live" : "host" });
+    scheduleSync();
+  }
+
+  function rowAssignment(row) {
+    var names = factorNames();
+    var threshold = sessionThreshold();
+    var loads = names.map(function (name) { return num(row[name]); });
+    var salient = [];
+    var primary = -1;
+    var primaryAbs = -1;
+    loads.forEach(function (value, index) {
+      if (!isFinite(value)) return;
+      var abs = Math.abs(value);
+      if (abs > primaryAbs) { primaryAbs = abs; primary = index; }
+      if (abs >= threshold) salient.push(index);
+    });
+    var kind = row._dropped ? "dropped" : (salient.length === 0 ? "none" : (salient.length === 1 ? "clear" : "cross"));
+    return { loads: loads, salient: salient, primary: primary, kind: kind };
+  }
+
+  function passesFilter(kind) {
+    var filter = (session && session.listFilter) || "all";
+    if (kind === "dropped") return true;
+    return filter === "all" || filter === kind;
+  }
+
+  function paintSolutionBar() {
+    if (!session || !session.solution) return;
+    var obs = observationCounts();
+    var exploratory = isExploratory();
+    var map = {
+      faSolMethod: methodLabel(session.method),
+      faSolRotation: session.rotation === "None" ? "Unrotated" : session.rotation,
+      faSolK: String(session.solution.k),
+      faSolVars: activeLabels().length + " / " + session.labels.length,
+      faSolObs: obs.active + " / " + obs.original
+    };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = map[id];
+    });
+    var statusEl = document.getElementById("faSolStatus");
+    if (statusEl) {
+      statusEl.textContent = exploratory ? "Exploratory" : "Baseline";
+      statusEl.className = "fa-sol-status " + (exploratory ? "explore" : "base");
+    }
+    var reset = document.getElementById("faResetSolution");
+    if (reset) reset.disabled = !exploratory;
+  }
+
+  function paintThreshold() {
+    var host = document.getElementById("faThresholdBar");
+    if (!host || !session || !_loadingsData.rows) return;
+    var names = factorNames();
+    var counts = { clear: 0, cross: 0, none: 0, defining: names.map(function () { return 0; }) };
+    _loadingsData.rows.forEach(function (row) {
+      if (row._dropped) return;
+      var info = rowAssignment(row);
+      if (info.kind === "clear" || info.kind === "cross" || info.kind === "none") counts[info.kind]++;
+      if (info.primary >= 0 && isFinite(info.loads[info.primary]) && Math.abs(info.loads[info.primary]) >= sessionThreshold()) {
+        counts.defining[info.primary]++;
+      }
+    });
+    var filter = session.listFilter || "all";
+    function chip(kind, label, value) {
+      return "<button type='button' data-filter='" + kind + "' class='" + kind + (filter === kind ? " active" : "") + "'><span>" + label + "</span><b>" + value + "</b></button>";
+    }
+    var defining = names.map(function (name, index) {
+      return name + " " + counts.defining[index];
+    }).join(" · ");
+    host.innerHTML = chip("clear", "Clearly assigned", counts.clear)
+      + chip("cross", "Cross-loading", counts.cross)
+      + chip("none", "Unassigned", counts.none)
+      + "<div class='fa-threshold-defining'>Defining " + escapeHtml(defining) + "</div>";
+  }
+
+  function paintDisplayMode() {
+    var mode = (session && session.viewMode) || "matrix";
+    document.querySelectorAll("#faModeSwitch button").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
+    });
+    var table = document.getElementById("loadingsBody");
+    var wrap = table && table.closest ? table.closest(".table-container") : null;
+    var map = document.getElementById("faStructureMap");
+    var note = document.getElementById("faMapNote");
+    if (wrap) wrap.hidden = mode === "map";
+    if (map) map.hidden = mode !== "map";
+    if (note) note.hidden = mode !== "map";
+  }
+
+  function onStructureMapClick(ev) {
+    var node = ev.target.closest ? ev.target.closest("[data-focus]") : null;
+    if (!session) return;
+    if (!node) { session.focus = null; }
+    else {
+      var kind = node.getAttribute("data-focus");
+      var key = node.getAttribute("data-key");
+      if (session.focus && session.focus.kind === kind && String(session.focus.key) === String(key)) session.focus = null;
+      else session.focus = { kind: kind, key: key };
+    }
+    paintStructureMap();
+  }
+
+  function paintStructureMap() {
+    var host = document.getElementById("faStructureMap");
+    if (!host || !session || !session.solution) return;
+    var names = factorNames();
+    var rows = (_loadingsData.rows || []).filter(function (row) {
+      return !row._dropped && passesFilter(rowAssignment(row).kind);
+    });
+    var groups = names.map(function (name, index) { return { name: name, index: index, rows: [] }; });
+    var loose = [];
+    rows.forEach(function (row) {
+      var info = rowAssignment(row);
+      if (info.primary >= 0 && info.kind !== "none") groups[info.primary].rows.push({ row: row, info: info });
+      else loose.push({ row: row, info: info });
+    });
+    var y = 16;
+    var layout = [];
+    groups.forEach(function (group) {
+      var block = Math.max(64, group.rows.length * 34);
+      layout.push({ group: group, y: y, h: block });
+      y += block + 18;
+    });
+    if (loose.length) {
+      layout.push({ group: { name: "Unassigned", index: -1, rows: loose }, y: y, h: Math.max(64, loose.length * 34) });
+      y += Math.max(64, loose.length * 34) + 18;
+    }
+    var height = Math.max(180, y);
+    var focus = session.focus;
+    function dimmed(kind, key) {
+      if (!focus) return false;
+      if (focus.kind === "factor") return !(kind === "factor" && String(key) === String(focus.key));
+      return !(kind === "var" && String(key) === String(focus.key));
+    }
+    var svg = "<svg viewBox='0 0 920 " + height + "' role='img' aria-label='Factor structure map'>";
+    layout.forEach(function (block) {
+      var color = block.group.index < 0 ? "#94a3b8" : factorColor(block.group.index);
+      var factorY = block.y + block.h / 2;
+      var factorOpacity = block.group.index < 0 || !dimmed("factor", block.group.index) ? 1 : 0.22;
+      if (block.group.index >= 0) {
+        svg += "<g class='node' data-focus='factor' data-key='" + block.group.index + "' opacity='" + factorOpacity + "'>"
+          + "<ellipse cx='108' cy='" + factorY + "' rx='88' ry='28' fill='" + color + "22' stroke='" + color + "' stroke-width='2'></ellipse>"
+          + "<text x='108' y='" + (factorY - 2) + "' text-anchor='middle' fill='#fff' font-size='14' font-weight='700'>" + escapeHtml(block.group.name) + "</text>"
+          + "<text x='108' y='" + (factorY + 14) + "' text-anchor='middle' fill='rgba(255,255,255,.75)' font-size='11'>" + block.group.rows.length + " items</text></g>";
+      }
+      block.group.rows.forEach(function (item, index) {
+        var itemY = block.y + 18 + index * 34;
+        var variable = String(item.row.Variable);
+        var opacity = dimmed("var", variable) ? 0.22 : 1;
+        var primaryLoad = item.info.primary >= 0 ? item.info.loads[item.info.primary] : NaN;
+        item.info.salient.forEach(function (factorIndex) {
+          var value = item.info.loads[factorIndex];
+          var source = layout[factorIndex];
+          if (!source) return;
+          var sourceY = source.y + source.h / 2;
+          var width = 1 + Math.min(5, Math.abs(value) * 5);
+          var secondary = factorIndex !== item.info.primary;
+          var lineOpacity = (secondary ? 0.45 : 0.95) * (dimmed("var", variable) && dimmed("factor", factorIndex) ? 0.25 : 1);
+          svg += "<line x1='196' y1='" + sourceY + "' x2='430' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='" + width.toFixed(1) + "' opacity='" + lineOpacity.toFixed(2) + "'"
+            + (value < 0 ? " stroke-dasharray='5 4'" : "")
+            + "><title>" + escapeHtml(variable) + " on " + escapeHtml(names[factorIndex]) + ": " + fmt(value) + "</title></line>";
+        });
+        svg += "<g class='node' data-focus='var' data-key='" + escapeAttr(variable) + "' opacity='" + opacity + "'>"
+          + "<rect x='430' y='" + (itemY - 13) + "' width='250' height='26' rx='8' fill='" + color + "22' stroke='" + color + "'></rect>"
+          + "<text x='442' y='" + (itemY + 4) + "' fill='#e8eef6' font-size='12'>" + escapeHtml(variable) + "</text>"
+          + "<text x='668' y='" + (itemY + 4) + "' text-anchor='end' fill='#fff' font-size='12' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
+      });
+    });
+    svg += "</svg>";
+    host.innerHTML = svg;
   }
 
   function decorateSimpleStructure(nVars, nCross) {
@@ -1166,6 +1474,7 @@
     body.innerHTML = "";
     var threshold = sessionThreshold();
     rows.forEach(function (row) {
+      if (session && !passesFilter(rowAssignment(row).kind)) return;
       var tr = document.createElement("tr");
       if (row._dropped) tr.classList.add("fa-dropped");
       var loads = cols.slice(1).map(function (col) { return num(row[col]); });
@@ -1253,6 +1562,8 @@
   window.onLoadingSliderChange = function (val) {
     if (session) session.threshold = num(val) / 100;
     if (origSlider) origSlider(val);
+    paintThreshold();
+    paintStructureMap();
   };
 
   window.populateFactorBundle = function (data) {

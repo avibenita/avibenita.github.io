@@ -1404,7 +1404,7 @@
                   <span class="legend-swatch" style="background:rgba(120,200,255,.80)"></span>
                   <span class="legend-tick">+1.0</span>
                 </div>
-                <span class="legend-sign-key"><span class="neg">■</span> Negative &nbsp; <span class="pos">■</span> Positive &nbsp; Intensity = |r| (scaled to max in matrix)</span>
+                <span class="legend-sign-key"><span class="neg">■</span> Negative &nbsp; <span class="pos">■</span> Positive &nbsp; Intensity = |r| on a fixed −1 to +1 scale</span>
               </div>
             </div>
             <div class="suit-expand-stack refinement-hidden" id="msaPanelsRow">
@@ -2101,11 +2101,7 @@
           '<span>Avg |r| <b>' + (isFinite(avgAbs) ? formatNumber(avgAbs) : "—") + '</b></span>'
           + '<span>Median |r| <b>' + (isFinite(medAbs) ? formatNumber(medAbs) : "—") + '</b></span>';
       }
-      var maxAbs = options.normalizeMax;
-      if (!isFinite(maxAbs) || maxAbs <= 0) {
-        maxAbs = absOff.length ? Math.max.apply(null, absOff) : 1;
-        if (maxAbs < 0.05) maxAbs = 0.05;
-      }
+      var maxAbs = 1;
       var html = '<table class="heatmap"><thead><tr><th></th>';
       cols.forEach(function(c){ html += '<th>' + c + '</th>'; });
       html += '</tr></thead><tbody>';
@@ -2972,7 +2968,16 @@
       }
       var cols = labels && labels.length ? labels : numeric.map(function(_, i){ return "V" + (i + 1); });
       var html = '<div class="msa-summary-list">';
-      result.msa.forEach(function(v, i) {
+      var msaOrder = result.msa.map(function(_, i) { return i; });
+      msaOrder.sort(function(a, b) {
+        var va = result.msa[a], vb = result.msa[b];
+        if (!isFinite(va) && !isFinite(vb)) return a - b;
+        if (!isFinite(va)) return -1;
+        if (!isFinite(vb)) return 1;
+        return va - vb;
+      });
+      msaOrder.forEach(function(i) {
+        var v = result.msa[i];
         var low = isFinite(v) && v < 0.50;
         var cls = msaBarClass(v);
         var pct = isFinite(v) ? Math.max(0, Math.min(100, v * 100)) : 0;
@@ -4862,6 +4867,12 @@
     document.addEventListener("DOMContentLoaded", function() {
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.init('factor-analysis', '', 0, 'factor');
+        var msaPanel = document.getElementById("msaSummaryCollapse");
+        var antiPanel = document.getElementById("antiImageCollapse");
+        if (msaPanel && antiPanel) {
+          msaPanel.addEventListener("toggle", function() { if (msaPanel.open) antiPanel.open = false; });
+          antiPanel.addEventListener("toggle", function() { if (antiPanel.open) msaPanel.open = false; });
+        }
         StatisticoHeader.registerActions({
           getData: function() {
             if (!_faVdCols.length || !_faVdAllRows.length) return null;

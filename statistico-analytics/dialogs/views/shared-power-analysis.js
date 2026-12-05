@@ -83,12 +83,16 @@
     return Math.max(0, Math.min(1, sum));
   }
 
+  function powerAtNcp(df1, df2, ncp, alpha) {
+    if (!df1 || df1 <= 0 || !df2 || df2 < 1) return 0;
+    if (typeof jStat === 'undefined' || !jStat.centralF || !jStat.centralF.inv) return 0;
+    var fcrit = jStat.centralF.inv(1 - (alpha || 0.05), df1, df2);
+    return Math.max(0, Math.min(1, 1 - noncentralFCdf(fcrit, df1, df2, ncp || 0)));
+  }
+
   function powerAtF2(n, df1, df2, f2, alpha) {
     if (!f2 || f2 <= 0 || !n || !df1 || df1 < 1 || df2 < 1) return 0;
-    if (typeof jStat === 'undefined' || !jStat.centralF || !jStat.centralF.inv) return 0;
-    var ncp = n * f2;
-    var fcrit = jStat.centralF.inv(1 - (alpha || 0.05), df1, df2);
-    return Math.max(0, Math.min(1, 1 - noncentralFCdf(fcrit, df1, df2, ncp)));
+    return powerAtNcp(df1, df2, n * f2, alpha);
   }
 
   function estimateRequiredN(f2, df1, minN, df2AtN, targetPower, alpha) {
@@ -183,8 +187,43 @@
       return Math.max(ctx.df1 + 2, 5);
     }
 
+    function powerFor(ctx, n, f2) {
+      var useF2 = isFinite(f2) ? f2 : ctx.f2;
+      if (typeof cfg.powerAtN === 'function') return cfg.powerAtN(ctx, n, useF2);
+      return powerAtF2(n, ctx.df1, df2AtN(ctx, n), useF2, ctx.alpha);
+    }
+
+    function searchRequiredN(ctx, targetPower) {
+      var nMin = minN(ctx);
+      var nMax = 20000;
+      var best = 0;
+      var iter;
+      for (iter = 0; iter < 40 && nMin <= nMax; iter++) {
+        var n = Math.floor((nMin + nMax) / 2);
+        if (powerFor(ctx, n) >= targetPower) {
+          best = n;
+          nMax = n - 1;
+        } else {
+          nMin = n + 1;
+        }
+      }
+      return best;
+    }
+
+    function searchDetectableF2(ctx, targetPower) {
+      var lo = 0.0001;
+      var hi = 20;
+      var i;
+      for (i = 0; i < 40; i++) {
+        var mid = (lo + hi) / 2;
+        if (powerFor(ctx, ctx.n, mid) >= targetPower) hi = mid;
+        else lo = mid;
+      }
+      return (lo + hi) / 2;
+    }
+
     function observedPower(ctx) {
-      return powerAtF2(ctx.n, ctx.df1, ctx.df2, ctx.f2, ctx.alpha);
+      return powerFor(ctx, ctx.n);
     }
 
     var reqMemo = Object.create(null);
@@ -197,6 +236,7 @@
         ctx.f2, ctx.df1, ctx.alpha, ctx.n,
         ctx.p || '', ctx.k || '', ctx.withIntercept ? 1 : 0,
         ctx.df2Base || '', ctx.df2Subjects || '',
+        ctx.rho || '', ctx.epsilon || '',
         cfg.balanceGroups ? 1 : 0, cfg.variant || ''
       ].join('|');
     }
@@ -204,7 +244,9 @@
     function computeRequiredN(ctx, targetPower) {
       var key = planKey(ctx, targetPower, 'n');
       if (reqMemo[key] != null) return reqMemo[key];
-      var n = estimateRequiredN(ctx.f2, ctx.df1, minN(ctx), function (nn) { return df2AtN(ctx, nn); }, targetPower, ctx.alpha);
+      var n = typeof cfg.powerAtN === 'function'
+        ? searchRequiredN(ctx, targetPower)
+        : estimateRequiredN(ctx.f2, ctx.df1, minN(ctx), function (nn) { return df2AtN(ctx, nn); }, targetPower, ctx.alpha);
       reqMemo[key] = n;
       return n;
     }
@@ -212,7 +254,10 @@
     function detectableEffect(ctx, targetPower) {
       var key = planKey(ctx, targetPower, 'd');
       if (detMemo[key] != null) return detMemo[key];
-      var effect = effectFromF2(estimateDetectableF2(ctx.n, ctx.df1, minN(ctx), function (n) { return df2AtN(ctx, n); }, targetPower, ctx.alpha));
+      var f2min = typeof cfg.powerAtN === 'function'
+        ? searchDetectableF2(ctx, targetPower)
+        : estimateDetectableF2(ctx.n, ctx.df1, minN(ctx), function (n) { return df2AtN(ctx, n); }, targetPower, ctx.alpha);
+      var effect = effectFromF2(f2min);
       detMemo[key] = effect;
       return effect;
     }
@@ -398,7 +443,8 @@
       if (typeof jStat !== 'undefined' && jStat.centralF && jStat.centralF.inv) {
         critF = jStat.centralF.inv(1 - ctx.alpha, ctx.df1, ctx.df2);
       }
-      powSetText('powOutLambda', isFinite(ctx.n * ctx.f2) ? (ctx.n * ctx.f2).toFixed(3) : '—');
+      var lambda = typeof cfg.lambdaAt === 'function' ? cfg.lambdaAt(ctx, ctx.n) : (ctx.n * ctx.f2);
+      powSetText('powOutLambda', isFinite(lambda) ? lambda.toFixed(3) : '—');
       powSetText('powOutCritF', isFinite(critF) ? critF.toFixed(4) : '—');
       powSetText('powOutDf1', String(ctx.df1));
       powSetText('powOutDf2', String(ctx.df2));
@@ -554,7 +600,7 @@
       var pointKey = [
         lo, maxN, step, ctx.df1, ctx.f2, ctx.alpha,
         ctx.p || '', ctx.k || '', ctx.withIntercept ? 1 : 0,
-        ctx.df2Base || '', ctx.df2Subjects || '', cfg.variant || ''
+        ctx.df2Base || '', ctx.df2Subjects || '', ctx.rho || '', ctx.epsilon || '', cfg.variant || ''
       ].join('|');
       var points;
       if (svg._pwPointCache && svg._pwPointCache.key === pointKey) {
@@ -564,11 +610,11 @@
         for (var n = lo; n <= maxN; n += step) {
           var df2 = df2AtN(ctx, n);
           if (df2 < 1) continue;
-          points.push({ n: n, power: powerAtF2(n, ctx.df1, df2, ctx.f2, ctx.alpha) });
+          points.push({ n: n, power: powerFor(ctx, n) });
         }
         if (!points.length || points[points.length - 1].n !== maxN) {
           var df2Last = df2AtN(ctx, maxN);
-          if (df2Last >= 1) points.push({ n: maxN, power: powerAtF2(maxN, ctx.df1, df2Last, ctx.f2, ctx.alpha) });
+          if (typeof cfg.powerAtN === 'function' || df2Last >= 1) points.push({ n: maxN, power: powerFor(ctx, maxN) });
         }
         svg._pwPointCache = { key: pointKey, points: points };
       }
@@ -1183,6 +1229,189 @@
     return 'Exact noncentral F curve at fixed Cohen\'s f and α — hover to read power at any sample size.';
   }
 
+  function dependentMeansContext(bundle) {
+    var b = bundle || global.lastDependentBundle;
+    if (!b || !b.results) return null;
+    var ob = b.results.omnibus || {};
+    var setup = b.setup || {};
+    var explore = b.explore || {};
+    var k = 0;
+    if (Array.isArray(setup.selectedColumns) && setup.selectedColumns.length) k = setup.selectedColumns.length;
+    else if (Array.isArray(ob.groupDescriptives) && ob.groupDescriptives.length) k = ob.groupDescriptives.length;
+    else if (Array.isArray(ob.levels)) k = ob.levels.length;
+    var n = parseInt(ob.n != null ? ob.n : ob.N, 10);
+    if (!n && isFinite(parseFloat(ob.anovaDf1)) && isFinite(parseFloat(ob.anovaDf2)) && k > 1) {
+      n = Math.round((parseFloat(ob.anovaDf2) / parseFloat(ob.anovaDf1)) + 1);
+    }
+    var alpha = 0.05;
+    if (setup.confidence != null && isFinite(parseFloat(setup.confidence))) alpha = 1 - parseFloat(setup.confidence);
+    if (!isFinite(alpha) || alpha <= 0 || alpha >= 1) alpha = 0.05;
+    if (typeof document !== 'undefined') {
+      var alphaEl = document.getElementById('setAlpha');
+      if (alphaEl && isFinite(parseFloat(alphaEl.value))) {
+        var liveAlpha = parseFloat(alphaEl.value);
+        if (liveAlpha > 0 && liveAlpha < 1) alpha = liveAlpha;
+      }
+    }
+    var isNP = false;
+    if (typeof document !== 'undefined') {
+      var npRadio = document.getElementById('fwNonparametric');
+      if (npRadio) isNP = !!npRadio.checked;
+      else if (global._dependentPrimaryFramework === 'nonparametric') isNP = true;
+    }
+    var partialEta = parseFloat(ob.partialEtaSquared);
+    var cohenF = parseFloat(ob.cohenF);
+    var kendallW = parseFloat(ob.kendallW != null ? ob.kendallW : ob.friedmanW);
+    var effect = NaN;
+    if (isNP && isFinite(kendallW) && kendallW > 0 && kendallW < 1) {
+      effect = kendallW;
+      cohenF = Math.sqrt(kendallW / (1 - kendallW));
+    } else {
+      if (!isFinite(cohenF) || cohenF <= 0) {
+        if (isFinite(partialEta) && partialEta > 0 && partialEta < 1) cohenF = Math.sqrt(partialEta / (1 - partialEta));
+      }
+      effect = isFinite(partialEta) && partialEta >= 0 ? partialEta : NaN;
+      if ((!isFinite(effect) || effect < 0) && isFinite(cohenF) && cohenF > 0) effect = cohenF * cohenF / (1 + cohenF * cohenF);
+    }
+    if (!n || n < 2 || !k || k < 2 || !isFinite(cohenF) || cohenF <= 0) return null;
+    var corr = (explore.correlationMatrix) || {};
+    var rho = parseFloat(corr.avgR);
+    if (!isFinite(rho) && Array.isArray(corr.correlations)) {
+      var rs = corr.correlations.map(function (c) { return parseFloat(c && c.r); }).filter(function (r) { return isFinite(r); });
+      if (rs.length) rho = rs.reduce(function (a, v) { return a + v; }, 0) / rs.length;
+    }
+    if (!isFinite(rho)) rho = 0;
+    rho = Math.max(-0.99, Math.min(0.99, rho));
+    var sph = ob.sphericity || {};
+    var gg = parseFloat(sph.epsilonGG);
+    var hf = parseFloat(sph.epsilonHF);
+    var epsilon = 1;
+    if (isFinite(gg)) epsilon = gg;
+    else if (isFinite(hf)) epsilon = hf;
+    epsilon = Math.max(0.1, Math.min(1, epsilon));
+    var f2 = cohenF * cohenF;
+    var df1 = (k - 1) * epsilon;
+    var df2 = (n - 1) * (k - 1) * epsilon;
+    if (df1 <= 0 || df2 < 1) return null;
+    return {
+      n: n,
+      k: k,
+      f2: f2,
+      cohenF: cohenF,
+      effect: effect,
+      observedEffect: effect,
+      alpha: alpha,
+      df1: df1,
+      df2: df2,
+      rho: rho,
+      epsilon: epsilon,
+      isNonparametric: isNP,
+      effectName: isNP ? "Kendall's W" : 'partial η²',
+      testLabel: isNP ? 'Friedman' : 'repeated-measures ANOVA'
+    };
+  }
+
+  function dependentPowerLabels(ctx) {
+    if (!ctx) return {};
+    if (ctx.isNonparametric) {
+      return {
+        design: 'Dependent Means · Nonparametric',
+        target: 'Friedman omnibus',
+        effectSource: "Observed Kendall's W",
+        effectMetric: "Observed Kendall's W",
+        effectSizeMetric: "Cohen's f (approx.)",
+        planningEffect: "Kendall's W used",
+        assumedEffect: "Assumed Kendall's W",
+        observedEffect: "Observed Kendall's W",
+        countLabel: 'Timepoints',
+        detectableObserved: "Observed Kendall's W",
+        detectableThreshold: "Detectable Kendall's W",
+        minDetectableF: "Min detectable Cohen's f",
+        gpowerField: "Cohen's f (G*Power)"
+      };
+    }
+    return {
+      design: 'Dependent Means · Parametric',
+      target: 'Repeated-measures ANOVA',
+      effectSource: 'Observed partial η²',
+      effectMetric: 'Observed partial η²',
+      effectSizeMetric: "Cohen's f",
+      planningEffect: 'Partial η² used',
+      assumedEffect: 'Assumed partial η²',
+      observedEffect: 'Observed partial η²',
+      countLabel: 'Timepoints',
+      detectableObserved: 'Observed partial η²',
+      detectableThreshold: 'Detectable partial η²',
+      minDetectableF: "Min detectable Cohen's f",
+      gpowerField: "Cohen's f (G*Power)"
+    };
+  }
+
+  function dependentExecutiveSummary(ctx, power, reqN, target) {
+    if (!ctx) return null;
+    var targetInfo = target || { pct: '85%' };
+    var effectName = ctx.effectName || 'partial η²';
+    var reqPart = reqN ? '; required N is ' + reqN + ' for ' + targetInfo.pct + ' power.' : '.';
+    return {
+      text: 'Power is ' + formatPowerPct(power) + ' at N = ' + ctx.n + reqPart,
+      note: 'Power is for the ' + (ctx.testLabel || 'repeated-measures') + ' omnibus at the fitted (or assumed) ' + effectName
+        + ', using the average within-subject correlation and sphericity correction. Use Required N and Detectable '
+        + effectName + ' for planning.',
+      className: 'pwstd-exec--neutral'
+    };
+  }
+
+  function dependentPlanningSummary(ctx) {
+    var target = global.StatisticoPowerTemplate && global.StatisticoPowerTemplate.getSelectedTargetPower
+      ? global.StatisticoPowerTemplate.getSelectedTargetPower()
+      : { pct: '85%', power: 0.85 };
+    var nMin = 3;
+    var nMax = 20000;
+    var best = 0;
+    var iter;
+    for (iter = 0; iter < 40 && nMin <= nMax; iter++) {
+      var n = Math.floor((nMin + nMax) / 2);
+      if (dependentPowerAtN(ctx, n, ctx.f2) >= target.power) {
+        best = n;
+        nMax = n - 1;
+      } else {
+        nMin = n + 1;
+      }
+    }
+    if (!best) return 'Select a target power to see required sample size.';
+    var effectName = ctx.effectName || 'partial η²';
+    return 'Required N at ' + target.pct + ' power is ' + best
+      + ' (' + (ctx.testLabel || 'repeated-measures ANOVA') + ', ' + effectName + ' = ' + ctx.effect.toFixed(3)
+      + ', current N = ' + ctx.n + ' across ' + ctx.k + ' timepoints).';
+  }
+
+  function dependentEngineNote(ctx) {
+    var f = isFinite(ctx.cohenF) ? ctx.cohenF : Math.sqrt(ctx.f2);
+    var lambda = ctx.n * ctx.k * ctx.f2 / Math.max(1e-9, 1 - (ctx.rho || 0));
+    return 'Exact noncentral F for repeated measures: Cohen\'s f = ' + f.toFixed(3)
+      + ', k = ' + ctx.k + ' timepoints, average r = ' + (ctx.rho || 0).toFixed(3)
+      + ', ε = ' + (ctx.epsilon || 1).toFixed(3)
+      + ', λ = N·k·f²/(1−r) = ' + lambda.toFixed(3)
+      + ', df1 = (k−1)ε, df2 = (N−1)(k−1)ε.';
+  }
+
+  function dependentCurveNote(ctx) {
+    if (ctx && ctx.isNonparametric) {
+      return 'Planning curve from Kendall\'s W mapped to Cohen\'s f — hover to read power at any number of subjects.';
+    }
+    return 'Exact noncentral F curve at fixed Cohen\'s f, average correlation, and α — hover to read power at any number of subjects.';
+  }
+
+  function dependentPowerAtN(ctx, n, f2) {
+    var k = ctx.k;
+    var rho = isFinite(ctx.rho) ? ctx.rho : 0;
+    var eps = isFinite(ctx.epsilon) ? ctx.epsilon : 1;
+    var denom = Math.max(1e-9, 1 - rho);
+    var df1 = (k - 1) * eps;
+    var df2 = (n - 1) * (k - 1) * eps;
+    return powerAtNcp(df1, df2, n * k * f2 / denom, ctx.alpha);
+  }
+
   function mixedDesignLabel(ctx) {
     if (!ctx) return '—';
     if (ctx.hasRepeatedMeasures && ctx.hasGroups) return 'Longitudinal / clustered';
@@ -1489,6 +1718,57 @@
         title: 'Power & Sample Size',
         variant: 'anova',
         emptySummary: 'Run an independent-means analysis to populate power results.'
+      }, opts || {}));
+    },
+    mountDependent: function (opts) {
+      return createEngine({
+        variant: 'anova',
+        effectName: 'partial η²',
+        emptyMessage: 'Run a dependent-means analysis to populate power results.',
+        dfFormula: 'df1=(k−1)ε · df2=(N−1)(k−1)ε',
+        curveXAxisLabel: 'Number of subjects',
+        labels: {
+          design: 'Dependent Means · Parametric',
+          target: 'Repeated-measures ANOVA',
+          effectSource: 'Observed partial η²',
+          effectMetric: 'Observed partial η²',
+          effectSizeMetric: "Cohen's f",
+          planningEffect: 'Partial η² used',
+          assumedEffect: 'Assumed partial η²',
+          observedEffect: 'Observed partial η²',
+          countLabel: 'Timepoints',
+          detectableObserved: 'Observed partial η²',
+          detectableThreshold: 'Detectable partial η²',
+          minDetectableF: "Min detectable Cohen's f",
+          gpowerField: "Cohen's f (G*Power)"
+        },
+        resolveLabels: dependentPowerLabels,
+        formatExecutiveSummary: dependentExecutiveSummary,
+        formatPlanningSummary: dependentPlanningSummary,
+        formatCurveNote: dependentCurveNote,
+        getContext: function (source) { return dependentMeansContext(source); },
+        minN: function () { return 3; },
+        df2AtN: function (ctx, n) { return (n - 1) * (ctx.k - 1) * (ctx.epsilon || 1); },
+        powerAtN: dependentPowerAtN,
+        lambdaAt: function (ctx, n) {
+          return n * ctx.k * ctx.f2 / Math.max(1e-9, 1 - (ctx.rho || 0));
+        },
+        onCalculate: function (ctx) {
+          var shell = document.getElementById('pwstd-shell');
+          if (shell) shell.classList.toggle('pwstd-shell--nonparametric', !!(ctx && ctx.isNonparametric));
+          var techNote = document.getElementById('pwstd-tech-note');
+          if (techNote && ctx) {
+            techNote.textContent = ctx.isNonparametric
+              ? 'Planning power maps Kendall\'s W to Cohen\'s f and uses the repeated-measures noncentral F. Use it for sample-size guidance, not an exact rank-test calibration.'
+              : 'Power uses the exact noncentral F distribution for the repeated-measures ANOVA omnibus test, with the average within-subject correlation and the Greenhouse–Geisser correction when it is available.';
+          }
+        },
+        engineNote: dependentEngineNote
+      }).mount(Object.assign({
+        getSource: function () { return global.lastDependentBundle; },
+        title: 'Power & Sample Size',
+        variant: 'anova',
+        emptySummary: 'Run a dependent-means analysis to populate power results.'
       }, opts || {}));
     },
     mountMixed: function (opts) {

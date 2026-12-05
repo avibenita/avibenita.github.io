@@ -21,6 +21,7 @@
   <script src="../shared-header.js?v=20261123notab"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
+  <script src="../shared-power-analysis.js?v=20261205dep"></script>
 
   <script src="../../../src/shared/js/ai-config.js?v=20260429a"></script>
   <style>
@@ -1819,9 +1820,7 @@
       notifySettingsChanged();
       if (lastBundle) {
         populateBundle(lastBundle);
-        if (lastBundle.results && lastBundle.results.omnibus && lastBundle.setup) {
-          calculatePowerAnalysis(lastBundle.results.omnibus, lastBundle.setup);
-        }
+        refreshDependentPower();
       }
     }
 
@@ -2063,6 +2062,7 @@
     }
     function setFrameworkButtons(mode){
       primaryFramework = mode === "nonparametric" ? "nonparametric" : "parametric";
+      window._dependentPrimaryFramework = primaryFramework;
       syncFrameworkSelectUI(primaryFramework);
       
       var rp = document.getElementById("fwParametric");
@@ -3936,6 +3936,7 @@
     function populateBundle(b){
       console.log("populateBundle called with:", b);
       lastBundle = b || {};
+      window.lastDependentBundle = lastBundle;
       const s=b.setup||{}, e=b.explore||{}, a=b.assumptions||{}, r=b.results||{}, fx=b.effects||{}, p=b.power||{}, rep=b.report||{};
       console.log("Bundle sections:", {
         hasSetup: !!b.setup,
@@ -4198,8 +4199,7 @@
       setText("repKw", "Friedman: chi-square(" + Math.round(ob.friedmanDf || ob.kwDf) + ") = " + fmt(ob.friedmanChiSquare || ob.kwH) + ", p " + fmtP(ob.friedmanP || ob.kwP) + ", Kendall W = " + fmt(ob.kendallW || 0) + ".");
       setText("repCons", rep.consistency);
       
-      // Initialize power analysis
-      calculatePowerAnalysis(ob, s);
+      refreshDependentPower();
     }
     
     // ===== POWER ANALYSIS FUNCTIONS =====
@@ -4418,6 +4418,18 @@
       return nMax;
     }
     
+    function refreshDependentPower() {
+      window.lastDependentBundle = lastBundle;
+      var engine = window.StatisticoPowerAnalysis && window.StatisticoPowerAnalysis._activeEngine;
+      if (engine && typeof engine.calculate === 'function' && document.getElementById('pwstd-shell')) {
+        engine.calculate(lastBundle);
+        return;
+      }
+      if (lastBundle && lastBundle.results && lastBundle.setup) {
+        calculatePowerAnalysis(lastBundle.results.omnibus || {}, lastBundle.setup || {});
+      }
+    }
+
     async function calculatePowerAnalysis(omnibus, setup) {
       const explore = (lastBundle && lastBundle.explore) || {};
       const ctx = getPowerContext(omnibus, explore);
@@ -4949,7 +4961,7 @@
     
     function refreshPowerAnalysis() {
       if (lastBundle && lastBundle.results && lastBundle.setup) {
-        calculatePowerAnalysis(lastBundle.results.omnibus || {}, lastBundle.setup || {});
+        refreshDependentPower();
       }
     }
 
@@ -5105,7 +5117,7 @@
       
       // Trigger calculation
       if (lastBundle && lastBundle.results && lastBundle.setup) {
-        calculatePowerAnalysis(lastBundle.results.omnibus || {}, lastBundle.setup || {});
+        refreshDependentPower();
       }
       
       // Remove spinner after a delay
@@ -5127,43 +5139,8 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "dependent-means-report.html"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),500);
     }
     document.addEventListener("DOMContentLoaded", function(){
-      if (window.StatisticoPowerTemplate && typeof window.StatisticoPowerTemplate.renderById === 'function') {
-        window.StatisticoPowerTemplate.renderById('sharedPowerTemplateMount', {
-          title: 'Power & Sample Size',
-          customHandler: 'calculateCustomPower()',
-          detectableHandler: 'calculateDetectableEffect()',
-          ids: {
-            target:          'powTargetWhat',
-            design:          'powDesignType',
-            effectSource:    'powEffectSource',
-            avgCorrelation:  'powAvgCorrelation',
-            epsilon:         'powEpsilon',
-            taskMode:        'powTaskMode',
-            observed:        'powObserved',
-            effectSize:      'powEffectSize',
-            sampleSize:      'powSampleSize',
-            alpha:           'powAlpha',
-            requiredN:       'powRequired',
-            partialEta:      'powPartialEta',
-            req80:           'powReq80',
-            req85:           'powReq85',
-            req90:           'powReq90',
-            req95:           'powReq95',
-            reqCustom:       'customRequiredN',
-            customInput:     'customPowerInput',
-            customIcon:      'customPowerIcon',
-            customStatus:    'customPowerStatus',
-            detectableTarget:'powDetectableTarget',
-            minF:            'powMinDetectableF',
-            minEta:          'powMinDetectableEta',
-            status:          'powStatusMessage',
-            engineNote:      'powEngineNote'
-          }
-        });
-        /* Expose detectable compute to the template's button */
-        window.StatisticoPowerTemplate._computeDetectable = calculateDetectableEffect;
-        window.StatisticoPowerTemplate._customComputeFn = calculateCustomPower;
-        window.StatisticoPowerTemplate._recalcFn = refreshPowerAnalysis;
+      if (window.StatisticoPowerAnalysis && typeof window.StatisticoPowerAnalysis.mountDependent === 'function') {
+        window.StatisticoPowerAnalysis.mountDependent({ mountId: 'sharedPowerTemplateMount' });
       }
 
       // Initialize shared header
@@ -8074,6 +8051,6 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
     })();
   </script>
   <script src="dependent-play-math.js?v=20261203a"></script>
-  <script src="dependent-play.js?v=20261204nodock"></script>
+  <script src="dependent-play.js?v=20261205power"></script>
 </body>
 </html>

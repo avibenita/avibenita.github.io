@@ -900,6 +900,7 @@
   }
 
   function drawPower() {
+    if (document.querySelector(".pwstd-shell--analysis")) return;
     ensurePowerModel();
     var svg = $("pwstd-power-curve-svg");
     if (!svg || !powerModel || !(powerModel.f > 0) || !(powerModel.n >= 2)) return;

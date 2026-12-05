@@ -1083,6 +1083,19 @@
       background:rgba(124,58,237,.18); border-color:var(--accent-1); color:var(--text-primary);
     }
     .cluster-profile-note { margin:8px 2px 0; font-size:.75rem; line-height:1.45; color:var(--text-muted); }
+    .re-tabs { display:flex; gap:6px; margin:0 0 8px; }
+    .ov-r2 {
+      font-size:.78rem; color:var(--text-secondary); line-height:1.35;
+      padding:2px 2px 0;
+    }
+    .pool-controls { display:flex; flex-wrap:wrap; gap:14px 22px; align-items:end; margin:0 0 8px; }
+    .pool-controls label { display:flex; flex-direction:column; gap:3px; font-size:.72rem; color:var(--text-muted); min-width:180px; }
+    .pool-controls input[type=range] { width:100%; }
+    .pool-controls input[type=checkbox] {
+      opacity: 1 !important; position: static !important;
+      width: 16px !important; height: 16px !important; appearance: auto;
+    }
+    .pool-readout { font-size:.84rem; font-weight:700; color:var(--text-primary); }
   </style>
 </head>
 <body>
@@ -1228,6 +1241,7 @@
                   <div class="mm-facts" id="keyFindingsBlock" style="display:none;" aria-label="Model characteristics">
                     <div class="insight-cards-row" id="insightCardsRow" style="display:contents;"></div>
                   </div>
+                  <div class="ov-r2" id="ovR2Line" style="display:none;"></div>
 
                   <div class="mm-section" id="ovEffectsSection" style="display:none;">
                     <div class="mm-section-header">
@@ -1442,6 +1456,12 @@
                 </div><!-- /tab-marginal-means -->
 
                 <div id="tab-random-effects" class="tab-content">
+                  <div class="re-tabs" role="tablist">
+                    <button type="button" class="profile-toggle is-on" data-re="profiles" onclick="switchRandomPane('profiles', this)">Profiles</button>
+                    <button type="button" class="profile-toggle" data-re="ranked" onclick="switchRandomPane('ranked', this)">Ranked effects</button>
+                    <button type="button" class="profile-toggle" data-re="pooling" onclick="switchRandomPane('pooling', this)">Partial pooling</button>
+                  </div>
+                  <div id="rePane-profiles">
                   <div class="mm-section chart-solo" id="clusterProfileSection">
                     <div class="mm-section-header">
                       <span><i class="fa-solid fa-people-group"></i> Cluster profiles</span>
@@ -1454,6 +1474,39 @@
                       </div>
                       <div id="clusterProfileChart" style="height:460px;width:100%;"></div>
                       <p id="clusterProfileNote" class="cluster-profile-note">Cluster profiles appear after the model is fit.</p>
+                    </div>
+                  </div>
+                  </div>
+                  <div id="rePane-ranked" hidden>
+                    <div class="mm-section chart-solo">
+                      <div class="mm-section-header"><span><i class="fa-solid fa-ranking-star"></i> Random intercepts, ranked</span></div>
+                      <div class="mm-section-body padded">
+                        <div id="reRankChart" style="width:100%;"></div>
+                        <p id="reRankNote" class="cluster-profile-note"></p>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="rePane-pooling" hidden>
+                    <div class="mm-section chart-solo">
+                      <div class="mm-section-header"><span><i class="fa-solid fa-compress"></i> Partial pooling</span></div>
+                      <div class="mm-section-body padded">
+                        <div class="pool-controls">
+                          <label>Between-cluster variance share (ICC)
+                            <input id="poolIcc" type="range" min="0" max="80" step="1" value="0" oninput="updatePartialPooling()">
+                            <span class="pool-readout" id="poolIccRead">0%</span>
+                          </label>
+                          <label>Observations used in the illustration
+                            <input id="poolN" type="range" min="1" max="40" step="1" value="5" oninput="updatePartialPooling()">
+                            <span class="pool-readout" id="poolNRead">Each cluster’s own n</span>
+                          </label>
+                          <label style="flex-direction:row;align-items:center;gap:8px;min-width:0;">
+                            <input id="poolOwnN" type="checkbox" checked onchange="updatePartialPooling()">
+                            Use each cluster’s own sample size
+                          </label>
+                        </div>
+                        <div id="rePoolChart" style="height:420px;width:100%;"></div>
+                        <p id="rePoolNote" class="cluster-profile-note"></p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2817,6 +2870,19 @@ ${sectionsHtml}
     if (window.StatisticoViewReadings) {
       window.StatisticoViewReadings.set('mixed-model-overview', cards.map((card) => card[0] + ' ' + card[1] + '. ' + card[2]));
     }
+    const r2line = document.getElementById('ovR2Line');
+    if (r2line) {
+      const r2m = parseFloat(d.r2m);
+      const r2c = parseFloat(d.r2c);
+      if (isFinite(r2m) && isFinite(r2c)) {
+        const extra = (r2c - r2m) * 100;
+        r2line.style.display = '';
+        r2line.textContent = 'Marginal R\u00b2 ' + (r2m * 100).toFixed(1) + '% from fixed effects \u00b7 Conditional R\u00b2 '
+          + (r2c * 100).toFixed(1) + '% \u00b7 Random effects add ' + extra.toFixed(1) + ' percentage points';
+      } else {
+        r2line.style.display = 'none';
+      }
+    }
   }
 
   function renderSampleInfo(d) {
@@ -4177,7 +4243,7 @@ ${sectionsHtml}
 
     // Residual normality — look for Shapiro-Wilk or similar in diagnostics
     const normTest = (d.diagnostics ?? {}).normalityTest ?? (d.residualTests ?? {});
-    const normP    = parseFloat(normTest.p ?? normTest.pval ?? normTest.shapiroP ?? -1);
+    const normP    = parseFloat(normTest.p ?? normTest.pval ?? normTest.shapiroP ?? (d.residuals && d.residuals.swP) ?? -1);
     if (normP >= 0) {
       items.push({
         dot: normP > .05 ? 'ok' : normP > .01 ? 'warn' : 'fail',
@@ -4313,6 +4379,8 @@ ${sectionsHtml}
   ───────────────────────────────────────────────────────────── */
   let _profileLayers = { raw: true, means: true, blup: true };
   let _clusterProfileChart = null;
+  let _reRankChart = null;
+  let _rePoolChart = null;
 
   function _reflowClusterProfile() {
     if (_clusterProfileChart && typeof _clusterProfileChart.reflow === 'function') {
@@ -4558,7 +4626,184 @@ ${sectionsHtml}
         <td>${fmt(r.ciHigh ?? r.upper)}</td>
       </tr>`).join('');
     renderCaterpillarPlot(shown);
+    renderRankedEffects(shown);
+    renderPartialPooling(_results);
   }
+
+  window.switchRandomPane = function(name, btn) {
+    ['profiles', 'ranked', 'pooling'].forEach((key) => {
+      const pane = document.getElementById('rePane-' + key);
+      if (pane) pane.hidden = key !== name;
+    });
+    document.querySelectorAll('.re-tabs .profile-toggle').forEach((el) => {
+      el.classList.toggle('is-on', el === btn);
+    });
+    setTimeout(function() {
+      if (name === 'profiles') _reflowClusterProfile();
+      if (name === 'ranked' && _reRankChart && _reRankChart.reflow) _reRankChart.reflow();
+      if (name === 'pooling' && _rePoolChart && _rePoolChart.reflow) _rePoolChart.reflow();
+    }, 40);
+  };
+
+  function _mmChartInk() {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    return {
+      label: light ? '#334155' : 'rgba(255,255,255,.75)',
+      grid: light ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.08)',
+      zero: light ? 'rgba(15,23,42,.35)' : 'rgba(255,255,255,.35)'
+    };
+  }
+
+  function renderRankedEffects(blups) {
+    const el = document.getElementById('reRankChart');
+    const note = document.getElementById('reRankNote');
+    if (!el || typeof Highcharts === 'undefined') return;
+    const rows = (blups || []).filter((r) => isFinite(parseFloat(r.blup ?? r.estimate)));
+    if (!rows.length) {
+      if (note) note.textContent = 'Random intercepts appear after the model is fit.';
+      return;
+    }
+    const sorted = rows.slice().sort((a, b) => parseFloat(a.blup ?? a.estimate) - parseFloat(b.blup ?? b.estimate));
+    const ink = _mmChartInk();
+    const cats = sorted.map((r) => String(r.group ?? r.label ?? '\u2014'));
+    const vals = sorted.map((r) => parseFloat(r.blup ?? r.estimate ?? 0));
+    const lows = sorted.map((r) => parseFloat(r.ciLow ?? r.lower));
+    const highs = sorted.map((r) => parseFloat(r.ciHigh ?? r.upper));
+    const hasCi = lows.every(isFinite) && highs.every(isFinite);
+    if (_reRankChart) { try { _reRankChart.destroy(); } catch (e) {} _reRankChart = null; }
+    const series = [];
+    if (hasCi) {
+      series.push({
+        name: 'Interval',
+        type: 'errorbar',
+        data: vals.map((v, i) => [i, lows[i], highs[i]]),
+        color: 'rgba(124,58,237,.55)',
+        stemWidth: 1.5,
+        whiskerLength: '40%'
+      });
+    }
+    series.push({
+      name: 'Random intercept',
+      type: 'scatter',
+      data: vals.map((v, i) => ({ x: i, y: v, color: v >= 0 ? '#059669' : '#e11d48' })),
+      marker: { radius: 5, symbol: 'circle' }
+    });
+    _reRankChart = Highcharts.chart(el, {
+      chart: { inverted: true, backgroundColor: 'transparent', height: Math.min(640, Math.max(280, 70 + sorted.length * 28)), spacingLeft: 8 },
+      title: { text: '' },
+      xAxis: { categories: cats, labels: { style: { color: ink.label, fontSize: '12px' } }, lineColor: ink.grid },
+      yAxis: {
+        title: { text: 'Random intercept', style: { color: ink.label } },
+        labels: { style: { color: ink.label } },
+        gridLineColor: ink.grid,
+        plotLines: [{ value: 0, color: ink.zero, width: 1, dashStyle: 'Dash', zIndex: 3 }]
+      },
+      legend: { enabled: false },
+      tooltip: { pointFormatter() { return 'Random intercept: ' + fmt(this.y); } },
+      series: series,
+      exporting: { enabled: false },
+      credits: { enabled: false }
+    });
+    if (note) {
+      note.textContent = hasCi
+        ? 'Clusters are ordered by the estimated random intercept. A bar is the model interval around that intercept. Nothing is connected, because the order is only a ranking.'
+        : 'Clusters are ranked by the estimated random intercept.';
+    }
+  }
+
+  function _poolLambda(icc, n) {
+    const rho = Math.max(0, Math.min(0.99, icc));
+    const nn = Math.max(1, n);
+    if (rho <= 0) return 0;
+    return (nn * rho) / (1 + (nn - 1) * rho);
+  }
+
+  function renderPartialPooling(d) {
+    if (!d || !d.clusterProfiles || !d.clusterProfiles.clusters) return;
+    const clusters = d.clusterProfiles.clusters;
+    const icc = parseFloat(d.ICC != null ? d.ICC : d.icc);
+    const iccEl = document.getElementById('poolIcc');
+    const nEl = document.getElementById('poolN');
+    if (iccEl && !iccEl.dataset.ready) {
+      iccEl.value = String(Math.round((isFinite(icc) ? icc : 0) * 100));
+      iccEl.dataset.ready = '1';
+    }
+    if (nEl && !nEl.dataset.ready) {
+      const ns = clusters.map((c) => c.n).filter((n) => n > 0).sort((a, b) => a - b);
+      nEl.value = String(ns.length ? ns[Math.floor(ns.length / 2)] : 5);
+      nEl.max = String(Math.max(40, ns.length ? ns[ns.length - 1] : 40));
+      nEl.dataset.ready = '1';
+    }
+    updatePartialPooling();
+  }
+
+  window.updatePartialPooling = function() {
+    const d = _results;
+    const el = document.getElementById('rePoolChart');
+    const note = document.getElementById('rePoolNote');
+    if (!el || !d || !d.clusterProfiles || typeof Highcharts === 'undefined') return;
+    const clusters = d.clusterProfiles.clusters.slice().sort((a, b) => b.meanY - a.meanY);
+    if (!clusters.length) return;
+    const totalN = clusters.reduce((s, c) => s + (c.n || 0), 0) || 1;
+    const grand = clusters.reduce((s, c) => s + c.meanY * (c.n || 0), 0) / totalN;
+    const iccPct = parseFloat(document.getElementById('poolIcc')?.value || '0');
+    const own = !!(document.getElementById('poolOwnN') && document.getElementById('poolOwnN').checked);
+    const nSlider = parseFloat(document.getElementById('poolN')?.value || '1');
+    const iccRead = document.getElementById('poolIccRead');
+    const nRead = document.getElementById('poolNRead');
+    const nInput = document.getElementById('poolN');
+    if (iccRead) iccRead.textContent = iccPct + '%';
+    if (nRead) nRead.textContent = own ? 'Each cluster\u2019s own n' : String(nSlider);
+    if (nInput) nInput.disabled = own;
+    const ink = _mmChartInk();
+    const cats = clusters.map((c) => String(c.group));
+    const links = [];
+    const illustrated = [];
+    let weightSum = 0;
+    clusters.forEach((c, i) => {
+      const n = own ? (c.n || 1) : nSlider;
+      const lambda = _poolLambda(iccPct / 100, n);
+      const pooled = lambda * c.meanY + (1 - lambda) * grand;
+      weightSum += lambda;
+      links.push([i, c.meanY], [i, pooled], null);
+      illustrated.push({ x: i, y: pooled, lambda: lambda, n: n });
+    });
+    if (_rePoolChart) { try { _rePoolChart.destroy(); } catch (e) {} _rePoolChart = null; }
+    _rePoolChart = Highcharts.chart(el, {
+      chart: { backgroundColor: 'transparent', height: 420 },
+      title: { text: '' },
+      xAxis: {
+        categories: cats,
+        labels: { style: { color: ink.label, fontSize: '12px' } },
+        lineColor: ink.grid
+      },
+      yAxis: {
+        title: { text: d.clusterProfiles.outcome || 'Outcome', style: { color: ink.label } },
+        labels: { style: { color: ink.label } },
+        gridLineColor: ink.grid,
+        plotLines: [{ value: grand, color: ink.zero, width: 1, dashStyle: 'Dash', zIndex: 3, label: { text: 'Overall mean', style: { color: ink.label, fontSize: '11px' } } }]
+      },
+      legend: { itemStyle: { color: ink.label, fontWeight: '500' } },
+      tooltip: { shared: false, pointFormatter() { return this.series.name + ': ' + fmt(this.y); } },
+      series: [
+        { name: 'Illustration', type: 'line', data: links, color: 'rgba(124,58,237,.45)', lineWidth: 1.5, marker: { enabled: false }, enableMouseTracking: false, zIndex: 1 },
+        { name: 'Unpooled mean', type: 'scatter', data: clusters.map((c, i) => ({ x: i, y: c.meanY })), color: '#64748b', marker: { radius: 5, symbol: 'circle' }, zIndex: 3 },
+        { name: 'Illustrated pooling', type: 'scatter', data: illustrated, color: '#7c3aed', marker: { radius: 6, symbol: 'circle' }, zIndex: 4 },
+        { name: 'This model\u2019s BLUP level', type: 'scatter', data: clusters.map((c, i) => ({ x: i, y: c.adjusted })), color: '#d97706', marker: { radius: 6, symbol: 'diamond' }, zIndex: 5 }
+      ],
+      exporting: { enabled: false },
+      credits: { enabled: false }
+    });
+    if (note) {
+      const avgL = weightSum / clusters.length;
+      note.textContent = 'The purple points shrink each cluster mean toward the overall mean. Weight on the cluster mean: '
+        + (avgL * 100).toFixed(0) + '%. Shrinkage toward the overall mean: ' + ((1 - avgL) * 100).toFixed(0)
+        + '%. ' + (own
+          ? 'Each cluster uses its own sample size, so smaller clusters shrink more.'
+          : 'Every cluster is treated as if it had ' + nSlider + ' observations.')
+        + ' This illustration does not refit the model. The diamonds are the fitted model\u2019s BLUP-adjusted levels.';
+    }
+  };
 
   /* ─────────────────────────────────────────────────────────────
      CATERPILLAR PLOT
@@ -6556,7 +6801,11 @@ ${sectionsHtml}
     if (name === 'diagnostics' && !window._residualsLoaded)   { loadResidualsTab();    window._residualsLoaded = true; }
     if (name === 'diagnostics' && !window._influentialLoaded) { loadInfluentialTab();  window._influentialLoaded = true; }
     if (name === 'advanced'    && _results) { updateCovStructure(); renderCovCompChart(); }
-    if (name === 'random-effects') _reflowClusterProfile();
+    if (name === 'random-effects') {
+      _reflowClusterProfile();
+      if (_reRankChart && _reRankChart.reflow) _reRankChart.reflow();
+      if (_rePoolChart && _rePoolChart.reflow) _rePoolChart.reflow();
+    }
     if (name === 'model-structure' && _results) { _renderInlineMsd(); }
     if (name === 'descriptives') { _loadMixedDescriptivesTab(); }
     if (name === 'power' && window.StatisticoPowerAnalysis && window.StatisticoPowerAnalysis._activeEngine) {
@@ -7721,6 +7970,7 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
         if (typeof _shapiroWilkApprox === 'function') {
           const sw = _shapiroWilkApprox(finalResid);
           rv.swW = sw.W; rv.swP = sw.p;
+          if (typeof renderDiagnosticsHealth === 'function') renderDiagnosticsHealth(result);
         }
       }, 0);
 

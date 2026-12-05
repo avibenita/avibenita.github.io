@@ -2279,7 +2279,7 @@
         'States whether the mixed model converged and what the fixed effects and the clustering look like at a glance.',
         [
           'Read model health, the model-fact cards, and the coefficient plot, then the questions the model answers.',
-          'Effects and tests, marginal means, cluster profiles, and diagnostics are separate views.'
+          'Effects and tests, marginal means, ranked random effects, partial pooling, and diagnostics are separate views.'
         ],
         [
           'The ICC is the share of leftover variation that sits between clusters. A high ICC means observations in the same cluster are not independent.',

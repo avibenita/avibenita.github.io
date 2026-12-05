@@ -82,7 +82,11 @@ function prepareDialogSize(kind) {
   var base = (typeof DIALOG_SIZES !== 'undefined' && (kind === 'results' ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER))
     ? (kind === 'results' ? DIALOG_SIZES.RESULTS : DIALOG_SIZES.REGRESSION_BUILDER)
     : { height: 74, width: 38, displayInIframe: false };
-  return { height: base.height || 74, width: kind === 'results' ? (base.width || 80) : 38, displayInIframe: base.displayInIframe === true };
+  return {
+    height: base.height || (kind === 'results' ? 96 : 74),
+    width: base.width || (kind === 'results' ? 100 : 30),
+    displayInIframe: base.displayInIframe === true
+  };
 }
 
 function isPrepareRangeAction(msg) {

@@ -1125,7 +1125,8 @@ const StatisticoHeader = {
       'pareto': 'Pareto Analysis',
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
-      'gage-rr': 'Gage R&R (Crossed)'
+      'gage-rr': 'Gage R&R (Crossed)',
+      'prepare': 'Check & Prepare Data'
     };
     return moduleNames[this.module] || this.module || 'Analytics';
   },
@@ -1304,7 +1305,8 @@ const StatisticoHeader = {
       'pareto': 'Pareto Analysis',
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
-      'gage-rr': 'Gage R&R (Crossed)'
+      'gage-rr': 'Gage R&R (Crossed)',
+      'prepare': 'Check & Prepare Data'
     };
     const moduleName = moduleNames[this.module] || this._getModuleDisplayName();
     
@@ -1313,7 +1315,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1999,7 +2001,7 @@ const StatisticoHeader = {
   },
 
   _isSharedSidebarModule() {
-    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'taylor', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr'].includes(this.module);
+    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'taylor', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr', 'prepare'].includes(this.module);
   },
 
   _sidebarGroupKey(title) {
@@ -2647,6 +2649,40 @@ const StatisticoHeader = {
             { type: 'tab', tab: 'diagnostics', icon: 'fa-stethoscope', label: 'Diagnostics' }
           ]
         }]
+      };
+    }
+
+    if (this.module === 'prepare') {
+      const active = globalThis.__prepareActiveTab || 'check';
+      const item = (tab, icon, label, description) => ({
+        type: 'tab', tab, icon, label, description, active: active === tab
+      });
+      return {
+        logoIcon: 'fa-broom',
+        logoSub: 'Prepare',
+        menuTitle: 'Menu',
+        groups: [
+          {
+            title: 'Check',
+            items: [
+              item('check', 'fa-clipboard-check', 'Data checks', 'Scan findings before anything is changed.')
+            ]
+          },
+          {
+            title: 'Prepare',
+            items: [
+              item('variables', 'fa-table-columns', 'Variables', 'Recode, compute, and drop columns.'),
+              item('cases', 'fa-bars-staggered', 'Cases', 'Filter rows and flag duplicates.'),
+              item('structure', 'fa-table', 'Structure', 'Stack, unstack, split, or transpose the table.')
+            ]
+          },
+          {
+            title: 'Review',
+            items: [
+              item('preview', 'fa-eye', 'Preview', 'Review the new worksheet before you create it.')
+            ]
+          }
+        ]
       };
     }
 

@@ -12,8 +12,10 @@
     }
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
-  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20260817prep1"/>
-  <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20260715b"></script>
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261205prep1"/>
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20261205prep1"/>
+  <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261205prep1"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261205prep1"></script>
   <script src="prepare-engine.js?v=20261107split1"></script>
   <script src="prepare-op-examples-v5.js?v=20261107split1"></script>
   <script src="prepare-demo.js?v=20261129prep2"></script>
@@ -362,35 +364,26 @@
     .op-table.one-family { display:block; }
     .op-table.one-family .op-col { display:block; width:auto; border-left:none; }
     .op-table.one-family .op-cat { display:none; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body { display: flex; flex-direction: column; background: var(--surface-0, var(--cfg-bg)); }
+    .sb-layout { flex: 1; min-height: 0; }
+    .right-col { min-height: 0; background: var(--cfg-bg); }
+    #header-container { flex: 0 0 auto; }
+    .prep-frame { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .prep-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    .prep-scroll > .prep-pane { display: none; }
+    .prep-scroll > .prep-pane.active { display: flex; }
   </style>
 </head>
 <body>
-  <div class="cfg-shell">
-    <header class="cfg-header">
-      <div class="cfg-header-icon"><i class="fa-solid fa-broom"></i></div>
-      <span class="cfg-header-title">Check &amp; Prepare Data</span>
-      <span class="cfg-meta-badge" id="metaBadge">-</span>
-      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch to light mode">
-        <span class="cfg-toggle-icon">&#x1F319;</span>
-        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
-        <span class="cfg-toggle-label">Dark</span>
-      </button>
-    </header>
-    <div id="loadingSpinner" class="cfg-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;</div>
-    <div class="prep-shell" id="prepShell" style="display:none;">
-      <nav class="prep-side" id="prepSide" aria-label="Preparation">
-        <button type="button" data-side="check" class="active">Data checks<small>Scan findings</small></button>
-        <button type="button" data-side="variables">Variables<small>Columns</small></button>
-        <button type="button" data-side="cases">Cases<small>Rows</small></button>
-        <button type="button" data-side="structure">Structure<small>Table shape</small></button>
-      </nav>
-      <div class="prep-main">
-        <div class="prep-tabs" id="tabBar">
-          <button type="button" class="prep-tab active" data-tab="work">Prepare</button>
-          <button type="button" class="prep-tab" data-tab="preview">Preview</button>
-        </div>
+  <div class="sb-layout">
+    <nav class="sb-nav" id="sidebarNav" aria-label="Analyses"></nav>
+    <div class="right-col">
+      <div id="header-container"></div>
+      <div id="loadingSpinner" class="cfg-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;</div>
+      <div class="prep-frame" id="prepShell" style="display:none;">
         <div class="flow-note" id="flowNote">A new worksheet will be created. The source data will remain unchanged.</div>
-        <div id="mainContent" style="display:flex;flex:1;min-height:0;overflow:hidden;flex-direction:column;">
+        <div id="mainContent" class="prep-scroll">
           <div class="prep-pane active" id="pane-work">
             <div id="sideCheck">
         <div class="check-body">
@@ -706,10 +699,11 @@
         </div>
       </div>
     </div>
+  </div>
     <div class="how-ov" id="howOverlay" role="dialog" aria-modal="true" aria-labelledby="howTitle">
       <div class="how-card">
         <h3 id="howTitle">How this screen works</h3>
-        <p>The <strong>left list</strong> chooses the job: Data checks, Variables, Cases, or Structure. This tab shows that job, the column setup, and the recipe. The recipe stays here when you switch jobs. <strong>Preview</strong> is the other tab.</p>
+        <p>The <strong>sidebar</strong> chooses the view: Data checks, Variables, Cases, Structure, or Preview. The recipe stays with the prepare views. <strong>Preview</strong> shows the new table before a worksheet is created.</p>
         <div class="how-ex">
           <strong>Example</strong>
           <div class="how-box">
@@ -735,7 +729,6 @@
         </div>
       </div>
     </div>
-  </div>
   <script>
     var STATE = {
       headers: [], rows: [], address: '', sheetName: '', sheetNames: [],
@@ -1031,6 +1024,31 @@
       var family = qs('opFamilyLabel');
       if (family) family.textContent = SIDE_HINT[side] || 'What do you want to do?';
     }
+    var PREP_TITLES = {
+      check: 'Data checks',
+      variables: 'Variables',
+      cases: 'Cases',
+      structure: 'Structure',
+      preview: 'Preview'
+    };
+    function syncPrepareNav() {
+      var key = STATE.tab === 'preview' ? 'preview' : (STATE.side || 'check');
+      window.__prepareActiveTab = key;
+      if (!window.StatisticoHeader) return;
+      try {
+        StatisticoHeader.updateTitle(PREP_TITLES[key] || 'Check & Prepare Data');
+        if (typeof StatisticoHeader._renderSharedSidebar === 'function') StatisticoHeader._renderSharedSidebar();
+      } catch (e) {}
+    }
+    window.switchTab = function (tab) {
+      if (tab === 'preview') {
+        if (qs('btnPreview') && !qs('btnPreview').disabled) showPreview();
+        else setTab('preview');
+        return;
+      }
+      setSide(tab, { show: true });
+      setTab('work');
+    };
     function setSide(side, opts) {
       opts = opts || {};
       STATE.side = side || 'check';
@@ -1040,7 +1058,7 @@
       var checks = STATE.side === 'check';
       if (qs('sideCheck')) qs('sideCheck').style.display = checks ? '' : 'none';
       if (qs('sideOps')) qs('sideOps').style.display = checks ? 'none' : '';
-      if (checks) return;
+      if (checks) { syncPrepareNav(); return; }
       var cur = currentOp();
       var changed = categoryOf(cur) !== STATE.side;
       if (changed) {
@@ -1055,6 +1073,7 @@
       }
       renderOpTable();
       if (changed || opts.show) showOp();
+      syncPrepareNav();
     }
     function selectedVars() {
       return STATE.headers.filter(function (h) { return STATE.selected[h]; });
@@ -1785,8 +1804,8 @@
       } else if (tab === 'preview') {
         STATE.tab = 'preview';
       }
-      document.querySelectorAll('.prep-tab').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === STATE.tab); });
       document.querySelectorAll('.prep-pane').forEach(function (p) { p.classList.toggle('active', p.id === 'pane-' + STATE.tab); });
+      syncPrepareNav();
       if (tab === 'recipe') {
         var block = qs('recipeBlock');
         if (block && block.scrollIntoView) block.scrollIntoView({ block: 'nearest' });
@@ -1874,7 +1893,11 @@
       if (qs('prepSource')) qs('prepSource').textContent = STATE.address || '—';
       qs('tbSheet').textContent = STATE.sheetName || '—';
       qs('tbDims').textContent = STATE.rows.length + ' × ' + STATE.headers.length;
-      qs('metaBadge').textContent = STATE.rows.length ? (STATE.rows.length + ' × ' + STATE.headers.length) : '-';
+      if (window.StatisticoHeader) {
+        StatisticoHeader.sampleSize = STATE.rows.length;
+        StatisticoHeader.variableName = STATE.headers.length + ' variables';
+        if (StatisticoHeader.render) StatisticoHeader.render();
+      }
       qs('loadingSpinner').style.display = 'none';
       if (qs('prepShell')) qs('prepShell').style.display = 'flex';
       qs('mainContent').style.display = 'flex';
@@ -2055,7 +2078,7 @@
         setTab('work');
       });
     }
-    qs('tabBar').addEventListener('click', function (e) {
+    if (qs('tabBar')) qs('tabBar').addEventListener('click', function (e) {
       var t = e.target.getAttribute('data-tab') || (e.target.closest && e.target.closest('[data-tab]') && e.target.closest('[data-tab]').getAttribute('data-tab'));
       if (t === 'preview') {
         if (!qs('btnPreview').disabled) showPreview();
@@ -2131,6 +2154,13 @@
       renderRecipe();
       updateButtons();
     });
+
+    if (window.StatisticoHeader) {
+      StatisticoHeader.init('prepare-check', 'Check & Prepare Data', 0, 'prepare');
+      StatisticoHeader.initSidebarPage();
+      StatisticoHeader.updateTitle('Data checks');
+      syncPrepareNav();
+    }
 
     function bootDemo() {
       if (!/[?&]demo=1(?:&|$)/.test(location.search) || !window.StatisticoPrepareDemo || STATE.headers.length) return;

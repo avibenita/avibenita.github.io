@@ -111,6 +111,12 @@
     body.kplus-tab-explore .view-container::before,
     .card.kplus-descriptives-active .view-container::before{display:none;}
     #tab-explore.tab-panel.active{display:flex;flex-direction:column;gap:8px;overflow:hidden;box-sizing:border-box;}
+    .desc-tabs{display:flex;gap:6px;flex:0 0 auto;}
+    .desc-tab{border:1px solid var(--border);background:transparent;color:var(--text-secondary);border-radius:8px;padding:6px 14px;font-size:13px;font-weight:700;cursor:pointer;}
+    .desc-tab.on{background:rgba(120,200,255,.18);color:var(--text-primary);border-color:rgba(120,200,255,.7);}
+    #tab-explore .desc-pane{display:none;flex:1 1 0;min-height:0;flex-direction:column;gap:8px;overflow:hidden;}
+    #tab-explore .desc-pane.on{display:flex;}
+    #descViewCorr #xp-desc-corr{flex:1 1 0;min-height:0;}
     /* Panel shell */
     .xp{background:var(--surface-1);border:2px solid var(--border);border-radius:var(--panel-radius);overflow:hidden;flex:0 0 auto;box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
     .xp--grow{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border-radius:var(--panel-radius);border:2px solid var(--border);box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
@@ -1086,6 +1092,11 @@
 
       <div class="view-container parametric">
         <section id="tab-explore" class="tab-panel">
+          <div class="desc-tabs" role="tablist">
+            <button type="button" class="desc-tab on" id="descTabStats" onclick="showDescPane('stats')">Statistics</button>
+            <button type="button" class="desc-tab" id="descTabCorr" onclick="showDescPane('corr')">Correlations</button>
+          </div>
+          <div id="descViewStats" class="desc-pane on">
 
           <!-- Panel: Descriptive Statistics Table -->
           <div class="xp" id="xp-desc-table">
@@ -1146,13 +1157,40 @@
             </div>
           </div>
 
-          <!-- Panel: Correlation Matrix -->
-          <div class="xp xp--grow" id="xp-desc-corr" style="min-height:160px;">
+          <!-- Panel: Histogram (grows to fill remaining height) -->
+          <div class="xp xp--grow" id="desc-histogram-panel" style="display:none;">
+            <div class="xp-hdr">
+              <span style="color:var(--accent-1);font-weight:800;">
+                Histogram: <span id="desc-histogram-title">-</span>
+              </span>
+              <div style="display:flex;align-items:center;gap:12px;">
+                <label for="histogramBins" style="font-size:13px;color:var(--text-secondary);font-weight:700;white-space:nowrap;">Bins:</label>
+                <input type="range" id="histogramBins" min="1" max="15" value="5" step="1" style="width:100px;height:4px;opacity:0.8;accent-color:#4a90e2;cursor:pointer;">
+                <span id="histogramBinsValue" style="font-size:13px;color:var(--accent-2);font-weight:700;min-width:24px;text-align:center;">5</span>
+                <button class="normality-button" onclick="openNormalityModal()"
+                  style="background:linear-gradient(to right,rgb(255,192,192),rgb(255,160,160));color:#000;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700;font-size:11px;">
+                  Normality Tests
+                </button>
+              </div>
+            </div>
+            <div class="xp-body--grow" id="xp-hist-body">
+              <div class="hist-grid">
+                <div id="histogram-container-kplus"></div>
+                <div style="overflow-y:auto;padding:8px 10px;">
+                  <div id="desc-summary-table" class="desc-summary-stats"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div id="descViewCorr" class="desc-pane">
+          <div class="xp xp--grow" id="xp-desc-corr">
             <div class="xp-hdr">
               <span style="color:var(--accent-1)"><i class="fa-solid fa-grip"></i> Correlation Matrix</span>
-              <span style="font-size:13px;font-weight:400;color:var(--text-muted);">Pairwise correlations between timepoints (click cells for scatter plots)</span>
+              <span style="font-size:13px;font-weight:400;color:var(--text-muted);">Full matrix of pairwise correlations between timepoints. Click a cell for the scatter plot.</span>
             </div>
-            <div class="xp-body" style="padding:10px 12px;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0;">
+            <div class="xp-body" style="padding:10px 12px;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1 1 auto;">
               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;flex:0 0 auto;">
                 <div style="flex:0 0 auto;">
                   <label style="font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:3px;display:block;">Type:</label>
@@ -1183,7 +1221,7 @@
               <div id="correlationMatrixContainer" style="flex:1 1 auto;min-height:0;padding:8px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:6px;overflow:auto;">
                 <div id="correlationHeatmap" style="display:none;overflow-x:auto;"></div>
                 <div style="overflow-x:auto;">
-                  <table id="correlationTable" style="width:100%;border-collapse:collapse;font-size:10px;">
+                  <table id="correlationTable" style="width:100%;border-collapse:collapse;font-size:13px;">
                     <thead>
                       <tr id="corrTableHeader" style="background:#003366cc;"></tr>
                     </thead>
@@ -1200,31 +1238,6 @@
               </div>
             </div>
           </div>
-
-          <!-- Panel: Histogram (grows to fill remaining height) -->
-          <div class="xp xp--grow" id="desc-histogram-panel" style="display:none;">
-            <div class="xp-hdr">
-              <span style="color:var(--accent-1);font-weight:800;">
-                Histogram: <span id="desc-histogram-title">-</span>
-              </span>
-              <div style="display:flex;align-items:center;gap:12px;">
-                <label for="histogramBins" style="font-size:13px;color:var(--text-secondary);font-weight:700;white-space:nowrap;">Bins:</label>
-                <input type="range" id="histogramBins" min="1" max="15" value="5" step="1" style="width:100px;height:4px;opacity:0.8;accent-color:#4a90e2;cursor:pointer;">
-                <span id="histogramBinsValue" style="font-size:13px;color:var(--accent-2);font-weight:700;min-width:24px;text-align:center;">5</span>
-                <button class="normality-button" onclick="openNormalityModal()"
-                  style="background:linear-gradient(to right,rgb(255,192,192),rgb(255,160,160));color:#000;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700;font-size:11px;">
-                  Normality Tests
-                </button>
-              </div>
-            </div>
-            <div class="xp-body--grow" id="xp-hist-body">
-              <div class="hist-grid">
-                <div id="histogram-container-kplus"></div>
-                <div style="overflow-y:auto;padding:8px 10px;">
-                  <div id="desc-summary-table" class="desc-summary-stats"></div>
-                </div>
-              </div>
-            </div>
           </div>
 
         </section>
@@ -1924,6 +1937,19 @@
       requestAnimationFrame(fitDependentKplusLayout);
     }
     window.switchTab = switchTab;
+    function showDescPane(which) {
+      var onCorr = which === 'corr';
+      var stats = document.getElementById('descViewStats');
+      var corr = document.getElementById('descViewCorr');
+      if (stats) stats.classList.toggle('on', !onCorr);
+      if (corr) corr.classList.toggle('on', onCorr);
+      var statsBtn = document.getElementById('descTabStats');
+      var corrBtn = document.getElementById('descTabCorr');
+      if (statsBtn) statsBtn.classList.toggle('on', !onCorr);
+      if (corrBtn) corrBtn.classList.toggle('on', onCorr);
+      requestAnimationFrame(fitDependentKplusLayout);
+    }
+    window.showDescPane = showDescPane;
     function sendToHost(cmd,data){ if(Office&&Office.context&&Office.context.ui&&Office.context.ui.messageParent) Office.context.ui.messageParent(JSON.stringify({action:"HOST_EVENT",cmd:cmd,data:data||{}})); }
     function fillSelect(id, options, selected){
       const el = document.getElementById(id);
@@ -7734,7 +7760,8 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
       // Histogram container: anchor to just above footer gap
       const histPanel = document.getElementById('desc-histogram-panel');
       const histCont  = document.getElementById('histogram-container-kplus');
-      if (histPanel && histPanel.style.display !== 'none' && histCont) {
+      const statsPane = document.getElementById('descViewStats');
+      if (histPanel && histPanel.style.display !== 'none' && histCont && (!statsPane || statsPane.classList.contains('on'))) {
         const top   = histCont.getBoundingClientRect().top;
         const histH = Math.max(120, H - top - bottomGap);
         histCont.style.height = histH + 'px';

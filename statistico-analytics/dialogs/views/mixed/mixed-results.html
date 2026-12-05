@@ -791,6 +791,58 @@
     }
     .insight-card-value { font-size: .92rem; font-weight: 700; color: var(--text-primary); line-height: 1.2; }
     .insight-card-sub   { font-size: .70rem; color: var(--text-muted); margin-top: 2px; }
+    .ov-kicker {
+      font-size: .68rem; font-weight: 700; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--text-muted); margin: 2px 2px 8px;
+    }
+    .kf-card {
+      flex: 1; min-width: 150px;
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kf-card-label { font-size: .78rem; color: var(--text-secondary); margin-bottom: 6px; }
+    .kf-card-value { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+    .kf-card-sub { font-size: .75rem; color: var(--text-muted); margin-top: 6px; }
+    .kf-pos { color: #4ade80; }
+    .kf-neg { color: #fb7185; }
+    .kf-ns  { color: #94a3b8; }
+    :root[data-theme="light"] .kf-pos { color: #15803d; }
+    :root[data-theme="light"] .kf-neg { color: #be123c; }
+    :root[data-theme="light"] .kf-ns  { color: #64748b; }
+    .ov-coef-row { cursor: pointer; border-radius: 6px; }
+    .ov-coef-row:hover { background: rgba(124,58,237,.08); }
+    .ov-coef-row:focus-visible { outline: 2px solid var(--accent-1); outline-offset: 2px; }
+    #feCoefRows tr.is-focus td { background: rgba(124,58,237,.16); }
+    .qa-answer { font-weight: 650; text-align: right; white-space: nowrap; }
+    .qa-yes { color: #4ade80; }
+    .qa-no { color: var(--text-secondary); font-weight: 500; }
+    .qa-warn { color: #fbbf24; }
+    .qa-na { color: var(--text-muted); font-weight: 500; }
+    :root[data-theme="light"] .qa-yes { color: #15803d; }
+    :root[data-theme="light"] .qa-warn { color: #b45309; }
+    .qa-note {
+      display: flex; gap: 8px; align-items: flex-start;
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+      background: rgba(148,163,184,.08); color: var(--text-muted);
+      font-size: .78rem; line-height: 1.45;
+    }
+    .mm-eq { margin-top: 12px; }
+    .mm-eq > summary {
+      cursor: pointer; font-size: .78rem; font-weight: 650; color: var(--text-secondary);
+    }
+    .mm-eq-body {
+      font-family: Consolas, 'Courier New', monospace;
+      background: rgba(148,163,184,.08);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 8px 0 0;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .mm-eq-note { margin: 8px 0 0; font-size: .75rem; color: var(--text-muted); }
     .insight-card-tags  { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
     .ic-tag {
       display: inline-flex; align-items: center; gap: 3px;
@@ -987,6 +1039,16 @@
     .dci-ok   { color: #4ade80; }
     .dci-warn { color: #fbbf24; }
     .dci-fail { color: #fb7185; }
+    .profile-toggles { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
+    .profile-toggle {
+      border:1px solid var(--border); background:transparent; color:var(--text-secondary);
+      border-radius:99px; padding:4px 10px; font-size:.72rem; font-weight:600;
+      letter-spacing:0; text-transform:none; cursor:pointer;
+    }
+    .profile-toggle.is-on {
+      background:rgba(124,58,237,.18); border-color:var(--accent-1); color:var(--text-primary);
+    }
+    .cluster-profile-note { margin:8px 2px 0; font-size:.75rem; line-height:1.45; color:var(--text-muted); }
   </style>
 </head>
 <body>
@@ -1017,7 +1079,7 @@
               <i class="fa-solid fa-table-cells-large sb-item-icon"></i>
               <span class="sb-item-copy">
                 <span class="sb-item-label">Model Summary</span>
-                <span class="sb-item-description">Conclusion, health &amp; effect visualization.</span>
+                <span class="sb-item-description">Health, findings, and questions answered.</span>
               </span>
             </button>
             <button class="sb-item" onclick="switchTab('model-effects')" data-tab="model-effects">
@@ -1116,65 +1178,46 @@
                      TAB: OVERVIEW
                 ══════════════════════════════════════════════════════ -->
                 <div id="tab-overview" class="tab-content active">
-                  <nav class="ws-mode-bar ws-mode-bar--attached ws-mode-bar--connected mm-overview-tab-bar" role="tablist" aria-label="Overview views">
-                    <button type="button" class="ws-mode-tab active" data-ov-tab="summary" onclick="switchOverviewSubtab('summary')">
-                      <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
-                      <span class="ws-tab-text">
-                        <span class="ws-tab-label">Summary</span>
-                        <span class="ws-tab-sub">Conclusion and key signals</span>
-                      </span>
-                    </button>
-                    <button type="button" class="ws-mode-tab" data-ov-tab="tested" onclick="switchOverviewSubtab('tested')">
-                      <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
-                      <span class="ws-tab-text">
-                        <span class="ws-tab-label">Questions Tested</span>
-                        <span class="ws-tab-sub">Questions with direct answers</span>
-                      </span>
-                    </button>
-                  </nav>
-
-                  <div id="overviewSummaryPane" class="overview-subtab-pane active">
-                  <!-- Interpretation -->
-                  <div class="conclusion-card" id="conclusionCard">
-                    <div class="conclusion-header"><i class="fa-solid fa-lightbulb"></i> Model Conclusion</div>
-                    <div class="conclusion-body">
-                      <p class="conclusion-verdict" id="conclusionVerdict"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>Awaiting results…</p>
-                      <ul class="conclusion-bullets" id="conclusionBullets"></ul>
-                      <div class="conclusion-microtags" id="conclusionTags"></div>
-                    </div>
-                  </div>
-
-                  <!-- Model Recommendation card — populated by populateRecommendationCard() -->
-                  <div class="recommendation-card" id="recommendationCard" style="display:none;">
-                    <div class="rec-header">
-                      <i class="fa-solid fa-circle-check"></i>
-                      <span id="recTitle">Model Recommendation</span>
-                    </div>
-                    <p class="rec-body" id="recBody"></p>
-                    <div class="rec-pills" id="recPills"></div>
-                  </div>
-
-                  <!-- Important predictors + clustering summary -->
-                  <div class="insight-cards-row" id="insightCardsRow"></div>
-
-                  <!-- Model health strip — populated by renderDiagnosticsHealth() -->
+                  <div id="overviewSummaryPane">
                   <div class="model-health-row" id="modelHealthRow" style="display:none;">
-                    <div class="mh-label"><i class="fa-solid fa-heart-pulse"></i> Model Health</div>
+                    <div class="mh-label">Model health</div>
                     <div class="mh-checks" id="mhChecks"></div>
                   </div>
 
-                  <!-- Coefficient plot — visual summary stays in overview -->
+                  <div class="ov-block" id="keyFindingsBlock" style="display:none;">
+                    <div class="ov-kicker">Key model findings</div>
+                    <div class="insight-cards-row" id="insightCardsRow"></div>
+                  </div>
+
                   <div class="mm-section" id="ovEffectsSection" style="display:none;">
                     <div class="mm-section-header">
-                      <span><i class="fa-solid fa-arrows-left-right"></i> Predictor Coefficients (B)</span>
-                    </div>
-                    <div style="padding:4px 14px 6px;font-size:.72rem;color:var(--text-muted);border-bottom:1px solid var(--border);">
-                      Unstandardized coefficient (B) with 95% CI. Dot = estimate, line = confidence interval.
-                      <span style="color:#6ee7b7;font-weight:600;">Mint = significant</span> ·
-                      <span style="color:#fca5a5;font-weight:600;">Rose = significant negative</span> ·
-                      <span style="color:#94a3b8;font-weight:600;">Slate = not significant</span>
+                      <span><i class="fa-solid fa-arrows-left-right"></i> Fixed-effect coefficients · 95% CI</span>
                     </div>
                     <div class="mm-section-body padded" id="ovEffectsBody"></div>
+                  </div>
+
+                  <div class="mm-section" id="questionsSection">
+                    <div class="mm-section-header">
+                      <span><i class="fa-solid fa-circle-question"></i> Questions answered by the model</span>
+                    </div>
+                    <div class="mm-section-body padded" id="testedHypothesisBody">
+                      <p style="color:var(--text-muted);font-style:italic;"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Awaiting results…</p>
+                    </div>
+                  </div>
+
+                  <div class="mm-section chart-solo" id="clusterProfileSection" style="display:none;">
+                    <div class="mm-section-header">
+                      <span><i class="fa-solid fa-people-group"></i> Cluster profiles</span>
+                    </div>
+                    <div class="mm-section-body padded">
+                      <div class="profile-toggles" id="clusterProfileToggles">
+                        <button type="button" class="profile-toggle is-on" data-profile="raw" onclick="toggleClusterProfile('raw', this)">Observations</button>
+                        <button type="button" class="profile-toggle is-on" data-profile="means" onclick="toggleClusterProfile('means', this)">Cluster means</button>
+                        <button type="button" class="profile-toggle is-on" data-profile="blup" onclick="toggleClusterProfile('blup', this)">BLUP-adjusted</button>
+                      </div>
+                      <div id="clusterProfileChart" style="height:340px;width:100%;"></div>
+                      <p id="clusterProfileNote" class="cluster-profile-note"></p>
+                    </div>
                   </div>
 
                   <!-- Hidden elements kept for other tabs that still read these IDs -->
@@ -1189,18 +1232,17 @@
                     <span id="sCovStruct"></span><span id="sDFMethod"></span>
                     <span id="iccInterpret"></span>
                     <div id="iccTableContainer" style="display:none;"></div>
-                  </div>
-                  </div>
-
-                  <div id="overviewTestedPane" class="overview-subtab-pane">
-                    <div class="mm-section">
-                      <div class="mm-section-header">
-                        <span><i class="fa-solid fa-circle-question"></i> Questions Tested</span>
-                      </div>
-                      <div class="mm-section-body padded" id="testedHypothesisBody">
-                        <p style="color:var(--text-muted);font-style:italic;"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Awaiting results…</p>
-                      </div>
+                    <div class="conclusion-card" id="conclusionCard">
+                      <p class="conclusion-verdict" id="conclusionVerdict"></p>
+                      <ul class="conclusion-bullets" id="conclusionBullets"></ul>
+                      <div class="conclusion-microtags" id="conclusionTags"></div>
                     </div>
+                    <div class="recommendation-card" id="recommendationCard">
+                      <span id="recTitle"></span>
+                      <p class="rec-body" id="recBody"></p>
+                      <div class="rec-pills" id="recPills"></div>
+                    </div>
+                  </div>
                   </div>
 
                 </div><!-- /tab-overview -->
@@ -2565,107 +2607,158 @@ ${sectionsHtml}
   }
 
   /* ─────────────────────────────────────────────────────────────
-     OVERVIEW INSIGHT CARDS  (Layer 1 — quick narrative answer)
+     OVERVIEW TERMS — one entry per fitted fixed effect
   ───────────────────────────────────────────────────────────── */
-  function renderInsightCards(d) {
-    const row = document.getElementById('insightCardsRow');
-    if (!row) return;
-
-    // ── Card 1: Strongest Predictor ─────────────────────────
-    const typeIII = (d.typeIII || []).filter(r =>
-      (r.source ?? r.effect ?? r.Source ?? '').toLowerCase() !== 'intercept');
-    const sorted  = [...typeIII].sort((a, b) =>
-      parseFloat(a.pval ?? a.p ?? 1) - parseFloat(b.pval ?? b.p ?? 1));
-    const top    = sorted[0];
-    let card1HTML;
-    if (top) {
-      const name  = top.source ?? top.effect ?? top.Source ?? '—';
-      const p     = parseFloat(top.pval ?? top.p ?? top.sig ?? 1);
-      const F     = parseFloat(top.F ?? top.f ?? 0);
-      const dfN   = parseFloat(top.numDF ?? top.df1);
-      const dfD   = parseFloat(top.denDF ?? top.df2);
-      const eta2  = etaSquaredPartial(F, dfN, dfD);
-      const sLbl  = !isNaN(eta2)
-        ? (eta2 >= 0.14 ? 'Large' : eta2 >= 0.06 ? 'Medium' : eta2 >= 0.01 ? 'Small' : 'Negligible')
-        : '';
-      const isSig  = p < .05;
-      const dotClr = isSig ? '#6ee7b7' : '#94a3b8';
-      const valTxt = isSig ? name : 'None significant';
-      const sub1   = isSig
-        ? `${sLbl ? sLbl + ' effect · ' : ''}p = ${fmtP(p)}`
-        : `Smallest p = ${fmtP(p)}`;
-      card1HTML = `
-      <div class="insight-card">
-        <svg width="22" height="22" viewBox="0 0 22 22" style="flex-shrink:0;margin-top:2px;">
-          <circle cx="11" cy="11" r="10" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="2"/>
-          <circle cx="11" cy="11" r="4" fill="${dotClr}"/>
-        </svg>
-        <div class="insight-card-body">
-          <div class="insight-card-label">Strongest Predictor</div>
-          <div class="insight-card-value" style="color:${dotClr};">${valTxt}</div>
-          <div class="insight-card-sub">${isSig ? (sLbl ? sLbl + ' positive effect detected' : 'Effect detected') : 'No significant predictors'}</div>
-          <div class="insight-card-sub" style="margin-top:2px;">${sub1}</div>
-        </div>
-      </div>`;
-    } else {
-      card1HTML = `
-      <div class="insight-card">
-        <i class="fa-solid fa-circle-xmark insight-card-icon" style="color:#94a3b8"></i>
-        <div class="insight-card-body">
-          <div class="insight-card-label">Strongest Predictor</div>
-          <div class="insight-card-value">No data</div>
-        </div>
-      </div>`;
-    }
-
-    // ── Card 2: Clustering — mini variance-partition bar + ICC ──
-    const iccVal  = parseFloat(d.ICC ?? d.icc ?? 0);
-    const iccPct  = (iccVal * 100).toFixed(1);
-    const withinP = (100 - parseFloat(iccPct)).toFixed(1);
-    const iccLbl  = iccVal < .05 ? 'Negligible' : iccVal < .10 ? 'Modest' : iccVal < .30 ? 'Moderate' : 'Substantial';
-    const iccSub  = iccVal < .05 ? 'Between-group variance < 5%'
-                  : iccVal < .10 ? 'Some clustering present'
-                  : iccVal < .30 ? 'Multilevel structure justified'
-                  : 'Strong clustering — LMM strongly advised';
-    const iccClr  = iccVal < .05 ? '#94a3b8' : iccVal < .10 ? '#fcd34d' : '#6ee7b7';
-    const card2HTML = `
-      <div class="insight-card">
-        <svg width="36" height="36" viewBox="0 0 36 36" style="flex-shrink:0;">
-          <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="5"/>
-          <circle cx="18" cy="18" r="15" fill="none" stroke="${iccClr}" stroke-width="5"
-            stroke-dasharray="${(iccVal * 94.25).toFixed(1)} 94.25"
-            stroke-linecap="round" transform="rotate(-90 18 18)" opacity=".8"/>
-          <text x="18" y="22" text-anchor="middle" font-size="8" font-weight="700"
-            fill="${iccClr}">${iccPct}%</text>
-        </svg>
-        <div class="insight-card-body">
-          <div class="insight-card-label">Clustering (ICC)</div>
-          <div class="insight-card-value" style="color:${iccClr};">${iccLbl}</div>
-          <div class="insight-card-sub">${iccSub}</div>
-          <div style="margin-top:6px;height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;">
-            <div style="height:100%;width:${iccPct}%;background:${iccClr};opacity:.75;transition:width .5s;"></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:.62rem;color:var(--text-muted);margin-top:2px;">
-            <span>Between: ${iccPct}%</span><span>Within: ${withinP}%</span>
-          </div>
-        </div>
-      </div>`;
-
-    var holder = document.createElement('div');
-    holder.innerHTML = card1HTML + card2HTML;
-    var insightLines = [];
-    holder.querySelectorAll('.insight-card').forEach(function (card) {
-      var text = (card.textContent || '').replace(/\s+/g, ' ').trim();
-      if (text) insightLines.push(text);
-    });
-    if (window.StatisticoViewReadings) window.StatisticoViewReadings.set('mixed-model-overview', insightLines);
-    row.innerHTML = '';
+  function _mmIsTimeName(name) {
+    return /\btime\b|visit|wave|occasion|trial|period|\bday\b|\bweek\b|\bmonth\b|session/i.test(String(name || ''));
   }
 
+  function _mmStripLevel(label) {
+    return String(label || '').replace(/\s*\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function _mmSubNum(n) {
+    const digits = '₀₁₂₃₄₅₆₇₈₉';
+    return String(n).replace(/\d/g, (d) => digits[d] || d);
+  }
+
+  function _mmNum(row, keys) {
+    if (!row) return null;
+    for (let i = 0; i < keys.length; i++) {
+      const v = parseFloat(row[keys[i]]);
+      if (isFinite(v)) return v;
+    }
+    return null;
+  }
+
+  function _mmOverviewTerms(d) {
+    const spec = _modelSpec || {};
+    const coefs = (d.fixedEffects || d.coefficients || []).filter((r) => {
+      const n = _mmNormText(r.parameter ?? r.name ?? r.term);
+      return n && n !== 'intercept';
+    });
+    const typeIII = (d.typeIII || []).filter((r) => {
+      const n = _mmNormText(r.source ?? r.effect ?? r.Source ?? r.name);
+      return n && n !== 'intercept';
+    });
+    const listed = [];
+    (spec.fix || []).forEach((name) => { if (name) listed.push({ key: String(name), interaction: false, categorical: true }); });
+    (spec.cov || []).forEach((name) => { if (name) listed.push({ key: String(name), interaction: false, categorical: false }); });
+    (spec.interactions || []).forEach((int) => {
+      const a = int && (int.v1 || int[0]);
+      const b = int && (int.v2 || int[1]);
+      if (a && b) listed.push({ key: a + ' × ' + b, interaction: true, categorical: false, v1: a, v2: b });
+    });
+
+    function coefsFor(item) {
+      return coefs.filter((r) => {
+        const raw = String(r.parameter ?? r.name ?? r.term ?? '');
+        const inter = _isInteractionLabel(raw);
+        if (item.interaction !== inter) return false;
+        const base = inter ? _mmStripLevel(_prettyTermLabel(raw)) : _mmStripLevel(raw);
+        return _mmNormText(base) === _mmNormText(item.key);
+      });
+    }
+    function typeFor(item, matched) {
+      const exact = typeIII.find((r) => _mmNormText(r.source ?? r.effect ?? r.Source ?? r.name) === _mmNormText(item.key));
+      if (exact) return exact;
+      const loose = typeIII.filter((r) => {
+        const raw = String(r.source ?? r.effect ?? r.Source ?? r.name ?? '');
+        if (_isInteractionLabel(raw) !== item.interaction) return false;
+        return _mmNormText(_mmStripLevel(_prettyTermLabel(raw))) === _mmNormText(item.key);
+      });
+      if (loose.length === 1) return loose[0];
+      if (matched.length === 1) {
+        const only = _mmNormText(matched[0].parameter ?? matched[0].name ?? matched[0].term);
+        return typeIII.find((r) => _mmNormText(r.source ?? r.effect ?? r.Source ?? r.name) === only) || null;
+      }
+      return null;
+    }
+
+    let terms = listed.map((item) => {
+      const matched = coefsFor(item);
+      return Object.assign({}, item, { coefs: matched, typeRow: typeFor(item, matched) });
+    }).filter((item) => item.coefs.length || item.typeRow);
+
+    if (!listed.length) {
+      const seen = new Set();
+      coefs.forEach((r) => {
+        const raw = String(r.parameter ?? r.name ?? r.term ?? '');
+        const inter = _isInteractionLabel(raw);
+        const key = inter ? _mmStripLevel(_prettyTermLabel(raw)) : _mmStripLevel(raw);
+        const id = _mmNormText(key) + (inter ? '*' : '');
+        if (!key || seen.has(id)) return;
+        seen.add(id);
+        const item = { key: key, interaction: inter, categorical: !inter && /\(/.test(raw) };
+        const matched = coefsFor(item);
+        terms.push(Object.assign(item, { coefs: matched, typeRow: typeFor(item, matched) }));
+      });
+    }
+    return terms;
+  }
+
+  function _mmPrimaryCoef(coefs) {
+    if (!coefs || !coefs.length) return null;
+    return coefs.slice().sort((a, b) => {
+      const pa = _mmNum(a, ['pval', 'p', 'Sig', 'sig']);
+      const pb = _mmNum(b, ['pval', 'p', 'Sig', 'sig']);
+      return (pa == null ? 1 : pa) - (pb == null ? 1 : pb);
+    })[0];
+  }
+
+  function _mmTermCall(term) {
+    const omnibus = term.typeRow && _mmNormText(term.typeRow.source ?? term.typeRow.effect ?? term.typeRow.Source ?? '') === _mmNormText(term.key)
+      ? term.typeRow
+      : (term.coefs.length > 1 ? null : term.typeRow);
+    const p = _mmNum(omnibus, ['pval', 'p', 'sig', 'Sig']);
+    const coef = _mmPrimaryCoef(term.coefs);
+    const pCoef = _mmNum(coef, ['pval', 'p', 'Sig', 'sig']);
+    const used = p != null ? p : pCoef;
+    const b = _mmNum(coef, ['estimate', 'coef']);
+    return { p: used, b: b, sig: used != null && used < 0.05, coef: coef };
+  }
 
   /* ─────────────────────────────────────────────────────────────
-     SAMPLE INFO
+     OVERVIEW INSIGHT CARDS
   ───────────────────────────────────────────────────────────── */
+  function renderInsightCards(d) {
+    const block = document.getElementById('keyFindingsBlock');
+    const row = document.getElementById('insightCardsRow');
+    if (!row) return;
+    const terms = _mmOverviewTerms(d);
+    if (!terms.length) {
+      row.innerHTML = '';
+      if (block) block.style.display = 'none';
+      return;
+    }
+    if (block) block.style.display = '';
+    row.innerHTML = terms.map((term) => {
+      const call = _mmTermCall(term);
+      const b = call.b;
+      const value = b == null ? '\u2014' : (b > 0 ? '+' : '') + fmt(b);
+      let cls = 'kf-ns';
+      let sub = 'Not significant';
+      if (call.sig) {
+        cls = b != null && b < 0 ? 'kf-neg' : 'kf-pos';
+        sub = b != null && b < 0 ? 'Significant negative effect' : 'Significant positive effect';
+        if (term.categorical && term.coefs.length > 1) sub = 'Significant overall effect';
+      } else if (term.categorical && term.coefs.length > 1) {
+        sub = 'No significant overall difference';
+      }
+      return '<div class="kf-card"><div class="kf-card-label">' + _mm_esc(term.key) + ' effect</div>'
+        + '<div class="kf-card-value ' + cls + '">' + value + '</div>'
+        + '<div class="kf-card-sub">' + sub + '</div></div>';
+    }).join('');
+    if (window.StatisticoViewReadings) {
+      const lines = [];
+      row.querySelectorAll('.kf-card').forEach((card) => {
+        const label = (card.textContent || '').replace(/\s+/g, ' ').trim();
+        if (label) lines.push(label);
+      });
+      window.StatisticoViewReadings.set('mixed-model-overview', lines);
+    }
+  }
+
   function renderSampleInfo(d) {
     setText('sN',       d.n ?? d.N ?? '—');
     setText('sGroups',  d.nGroups ?? d.numGroups ?? '—');
@@ -3472,6 +3565,18 @@ ${sectionsHtml}
     const rows  = coefs.filter(r => (r.parameter ?? r.name ?? '').toLowerCase() !== 'intercept');
     if (!rows.length) return;
     section.style.display = '';
+    if (!section.dataset.coefNav) {
+      section.dataset.coefNav = '1';
+      const go = (ev) => {
+        const row = ev.target.closest('.ov-coef-row');
+        if (!row || !section.contains(row)) return;
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        if (ev.type === 'keydown') ev.preventDefault();
+        openFixedEffect(row.getAttribute('data-term'));
+      };
+      section.addEventListener('click', go);
+      section.addEventListener('keydown', go);
+    }
 
     // Shared scale: widest CI span sets the range
     const maxAbs = rows.reduce((mx, r) => {
@@ -3516,9 +3621,10 @@ ${sectionsHtml}
         const ciLineL = Math.min(parseFloat(ciLPct), parseFloat(ciHPct)).toFixed(1);
         const ciLineW = Math.abs(parseFloat(ciHPct) - parseFloat(ciLPct)).toFixed(1);
 
+        const safeName = _mm_esc(name);
         return `
-          <div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);">
-            <div style="width:190px;font-size:.77rem;font-weight:600;color:var(--text-secondary);white-space:normal;overflow-wrap:anywhere;line-height:1.25;" title="${name}">${name}</div>
+          <div class="ov-coef-row" role="button" tabindex="0" data-term="${safeName}" title="Open ${safeName} in Effects &amp; Tests" style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+            <div style="width:190px;font-size:.77rem;font-weight:600;color:var(--text-secondary);white-space:normal;overflow-wrap:anywhere;line-height:1.25;">${safeName}</div>
             <!-- Forest plot track -->
             <div style="flex:1;position:relative;height:20px;">
               <!-- subtle track -->
@@ -3603,9 +3709,10 @@ ${sectionsHtml}
       const beta = r.stdBeta ?? r.beta ?? null;
       const pNum = parseFloat(pval);
       const decision = isFinite(pNum) ? (pNum < 0.05 ? '✓ Significant' : '✗ Not significant') : '—';
+      const termName = r.parameter ?? r.name ?? r.term ?? '—';
       html += `
-        <tr>
-          <td class="coef-cell">${r.parameter ?? r.name ?? r.term ?? '—'}</td>
+        <tr data-term="${_mm_esc(termName)}">
+          <td class="coef-cell">${_mm_esc(termName)}</td>
           <td class="coef-cell">${fmt(r.estimate ?? r.coef)}</td>
           <td>${fmt(r.se ?? r.stderr)}</td>
           <td>${fmt(r.df ?? r.DF, 1)}</td>
@@ -3713,149 +3820,129 @@ ${sectionsHtml}
     return String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
-  function _findTypeIIIRow(typeIII, predicates) {
-    if (!Array.isArray(typeIII)) return null;
-    for (const row of typeIII) {
-      const src = _mmNormText(row.source ?? row.effect ?? row.Source ?? row.name ?? '');
-      if (!src || src === 'intercept') continue;
-      if (predicates.some((p) => p(src))) return row;
-    }
-    return null;
-  }
-
-  function _findFixedEffectRow(fixedEffects, predicates) {
-    if (!Array.isArray(fixedEffects)) return null;
-    for (const row of fixedEffects) {
-      const term = _mmNormText(row.parameter ?? row.name ?? row.term ?? '');
-      if (!term || term === 'intercept') continue;
-      if (predicates.some((p) => p(term))) return row;
-    }
-    return null;
-  }
-
   function _isInteractionLabel(s) {
-    return s.includes('*') || s.includes('×') || s.includes(':') || s.includes(' x ');
+    return s.includes('*') || s.includes('\u00d7') || s.includes(':') || s.includes(' x ');
   }
 
   function _prettyTermLabel(raw) {
     const txt = String(raw || '').trim();
     return txt
-      .replace(/\s*\*\s*/g, ' × ')
-      .replace(/\s*:\s*/g, ' × ')
-      .replace(/\s+x\s+/gi, ' × ')
+      .replace(/\s*\*\s*/g, ' \u00d7 ')
+      .replace(/\s*:\s*/g, ' \u00d7 ')
+      .replace(/\s+x\s+/gi, ' \u00d7 ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
   function _interactionQuestionFromTerm(rawTerm) {
     const pretty = _prettyTermLabel(rawTerm);
-    const parts = pretty.split('×').map(function (p) { return p.trim(); }).filter(Boolean);
+    const parts = pretty.split('\u00d7').map(function (part) { return part.trim(); }).filter(Boolean);
     if (parts.length >= 2) {
-      return `Does the effect of ${parts[1]} differ across ${parts[0]}?`;
+      return 'Does the effect of ' + parts[1] + ' differ across ' + parts[0] + '?';
     }
-    return 'Does the interaction effect differ across predictor levels?';
+    return 'Does this interaction change the other effect?';
   }
 
-  function _answerWithStats(coefRow, typeRow) {
-    const bRaw = parseFloat(coefRow && (coefRow.estimate ?? coefRow.coef));
-    const pCoef = parseFloat(coefRow && (coefRow.pval ?? coefRow.p ?? coefRow.Sig ?? coefRow.sig));
-    const pType = parseFloat(typeRow && (typeRow.pval ?? typeRow.p ?? typeRow.sig));
-    const pRaw = isFinite(pCoef) ? pCoef : pType;
-    if (!isFinite(bRaw) && !isFinite(pRaw)) return 'Not estimable from current model output.';
-    const yesNo = isFinite(pRaw) ? (pRaw < 0.05 ? 'Yes' : 'No') : 'N/A';
-    const bTxt = isFinite(bRaw) ? fmt(bRaw, 3) : '—';
-    const pTxt = isFinite(pRaw) ? fmtP(pRaw) : '—';
-    return `${yesNo} (B=${bTxt}, p=${pTxt})`;
+  function _mmQuestionFor(term) {
+    if (term.interaction) return _interactionQuestionFromTerm(term.key);
+    if (!term.categorical && _mmIsTimeName(term.key)) return 'Does the outcome change over time?';
+    if (term.categorical) {
+      const name = String(term.key || '').toLowerCase();
+      if (name === 'program') return 'Do programs differ significantly?';
+      if (name === 'treatment') return 'Do treatments differ significantly?';
+      if (name === 'group') return 'Do groups differ significantly?';
+      return 'Do ' + term.key + ' groups differ significantly?';
+    }
+    if (/baseline/i.test(term.key)) return 'Does baseline predict the outcome?';
+    return 'Does ' + String(term.key).replace(/_/g, ' ') + ' predict the outcome?';
+  }
+
+  function _mmAnswerFor(term) {
+    const call = _mmTermCall(term);
+    if (call.p == null && call.b == null) return { text: 'Not available in this fit', cls: 'qa-na' };
+    if (term.interaction) {
+      return call.sig
+        ? { text: 'Yes \u2014 the effects depend on each other', cls: 'qa-yes' }
+        : { text: 'No significant interaction', cls: 'qa-no' };
+    }
+    if (!term.categorical && _mmIsTimeName(term.key)) {
+      if (!call.sig) return { text: 'No significant change', cls: 'qa-no' };
+      return { text: call.b != null && call.b < 0 ? 'Yes \u2014 decreases' : 'Yes \u2014 increases', cls: 'qa-yes' };
+    }
+    if (term.categorical) {
+      return call.sig
+        ? { text: 'Yes \u2014 levels differ', cls: 'qa-yes' }
+        : { text: 'No significant difference', cls: 'qa-no' };
+    }
+    if (!call.sig) return { text: 'No significant association', cls: 'qa-no' };
+    return { text: call.b != null && call.b < 0 ? 'Yes \u2014 negatively' : 'Yes \u2014 positively', cls: 'qa-yes' };
+  }
+
+  function _mmEquation(d, terms) {
+    const spec = _modelSpec || {};
+    const outcome = d.outcome || d.y || spec.dep || spec.y || 'Outcome';
+    const pieces = terms.map((term, i) => '\u03b2' + _mmSubNum(i + 1) + '(' + term.key + ')');
+    let eq = outcome + ' = \u03b2' + _mmSubNum(0);
+    if (pieces.length) eq += ' + ' + pieces.join(' + ');
+    const cluster = spec.rnd || spec.rndVar || d.subject || d.subjectVar;
+    const slopes = spec.randomSlopes || [];
+    if (cluster) {
+      if (slopes.length) {
+        eq += ' + u' + _mmSubNum(0) + '(' + cluster + ')';
+        slopes.forEach((slope, i) => { eq += ' + u' + _mmSubNum(i + 1) + '(' + slope + ')'; });
+      } else {
+        eq += ' + u(' + cluster + ')';
+      }
+    }
+    eq += ' + \u03b5';
+    return eq;
   }
 
   function renderTestedHypothesis(d) {
     const host = document.getElementById('testedHypothesisBody');
     if (!host) return;
-    const typeIII = Array.isArray(d.typeIII) ? d.typeIII : [];
-    const fixedEffects = Array.isArray(d.fixedEffects ?? d.coefficients) ? (d.fixedEffects ?? d.coefficients) : [];
-    const baselineRow = _findTypeIIIRow(typeIII, [
-      (s) => s.includes('baseline'),
-      (s) => s === 'baseline'
-    ]);
-    const treatmentRow = _findTypeIIIRow(typeIII, [
-      (s) => s.includes('group'),
-      (s) => s.includes('treatment'),
-      (s) => s.includes('arm')
-    ]);
-    const interactionRow = _findTypeIIIRow(typeIII, [
-      (s) => _isInteractionLabel(s),
-      (s) => s.includes('interaction')
-    ]);
-    const baselineCoef = _findFixedEffectRow(fixedEffects, [
-      (s) => s.includes('baseline') && !(s.includes('*') || s.includes('×') || s.includes(':'))
-    ]);
-    const treatmentCoef = _findFixedEffectRow(fixedEffects, [
-      (s) => (s.includes('group') || s.includes('treatment') || s.includes('arm')) && !(s.includes('baseline') || s.includes('*') || s.includes('×') || s.includes(':'))
-    ]);
-    const interactionCoef = _findFixedEffectRow(fixedEffects, [
-      (s) => _isInteractionLabel(s),
-      (s) => s.includes('interaction')
-    ]);
-    const interactionRawTerm =
-      interactionCoef ? (interactionCoef.parameter ?? interactionCoef.name ?? interactionCoef.term ?? '')
-        : interactionRow ? (interactionRow.source ?? interactionRow.effect ?? interactionRow.Source ?? interactionRow.name ?? '')
-        : '';
-    const interactionLabel = interactionRawTerm ? _prettyTermLabel(interactionRawTerm) : 'Interaction';
-    const interactionQuestion = _interactionQuestionFromTerm(interactionRawTerm);
-
-    const icc = parseFloat(d.ICC ?? d.icc);
-    let clusteringAnswer = 'Not estimable from current model output.';
+    const terms = _mmOverviewTerms(d);
+    const rows = terms.map((term) => {
+      const answer = _mmAnswerFor(term);
+      return '<tr><td>' + _mm_esc(_mmQuestionFor(term)) + '</td>'
+        + '<td class="qa-answer ' + answer.cls + '">' + _mm_esc(answer.text) + '</td></tr>';
+    }).join('');
+    const icc = parseFloat(d.ICC != null ? d.ICC : d.icc);
+    let clusterText = 'Not available in this fit';
+    let clusterCls = 'qa-na';
+    let note = '';
     if (isFinite(icc)) {
-      clusteringAnswer = `${icc >= 0.05 ? 'Yes' : 'No'} (ICC=${(icc * 100).toFixed(3)}%)`;
+      if (icc < 0.05) {
+        clusterText = 'Near-zero estimated between-cluster variance';
+        clusterCls = 'qa-warn';
+        note = '<div class="qa-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Near-zero estimated clustering variance. Review whether the random-effects structure is necessary.</span></div>';
+      } else if (icc < 0.10) {
+        clusterText = 'Small estimated between-cluster variance (ICC ' + (icc * 100).toFixed(1) + '%)';
+        clusterCls = 'qa-warn';
+      } else {
+        clusterText = 'Yes \u2014 estimated ICC ' + (icc * 100).toFixed(1) + '%';
+        clusterCls = 'qa-yes';
+      }
     }
-
-    host.innerHTML = `
-      <p style="margin-top:0;">
-        In a mixed model, all fixed effects are estimated simultaneously, so technically:
-      </p>
-      <p style="font-family:Consolas,'Courier New',monospace;background:rgba(148,163,184,.08);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:8px 0 12px;">
-        Score = β<sub>0</sub> + β<sub>1</sub>(Baseline) + β<sub>2</sub>(Group) + β<sub>3</sub>(Group × Baseline)
-      </p>
-      <p>Every coefficient is interpreted conditional on the others being in the model.</p>
-
-      <div class="mm-table-wrap" style="margin-top:12px;">
-        <table class="mm-table hypothesis-table">
-          <thead>
-            <tr>
-              <th>Effect</th>
-              <th>Question Being Tested</th>
-              <th>Answer</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Baseline</td>
-              <td>Does baseline score contribute to predicting the outcome?</td>
-              <td>${_answerWithStats(baselineCoef, baselineRow)}</td>
-            </tr>
-            <tr>
-              <td>Treatment</td>
-              <td>Do treatment groups differ in outcome?</td>
-              <td>${_answerWithStats(treatmentCoef, treatmentRow)}</td>
-            </tr>
-            <tr>
-              <td>${interactionLabel}</td>
-              <td>${interactionQuestion}</td>
-              <td>${_answerWithStats(interactionCoef, interactionRow)}</td>
-            </tr>
-            <tr>
-              <td>Clustering</td>
-              <td>Is there meaningful between-cluster variability?</td>
-              <td>${clusteringAnswer}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div style="margin-top:12px;color:var(--text-muted);font-size:13px;line-height:1.5;">
-        All fixed effects are estimated simultaneously; each test evaluates the unique contribution of that predictor while holding the other predictors constant.
-      </div>
-    `;
+    const equation = _mmEquation(d, terms);
+    host.innerHTML = ''
+      + '<div class="mm-table-wrap"><table class="mm-table hypothesis-table"><thead><tr>'
+      + '<th>Question</th><th style="text-align:right;">Answer</th></tr></thead><tbody>'
+      + rows
+      + '<tr><td>Is there between-cluster variability?</td>'
+      + '<td class="qa-answer ' + clusterCls + '">' + _mm_esc(clusterText) + '</td></tr>'
+      + '</tbody></table></div>'
+      + note
+      + '<details class="mm-eq"><summary>Model equation</summary>'
+      + '<p class="mm-eq-body">' + _mm_esc(equation) + '</p>'
+      + '<p class="mm-eq-note">Each coefficient is conditional on the other terms in the fitted model. The u term is the random effect for the clustering variable.</p>'
+      + '</details>';
+    if (window.StatisticoViewReadings) {
+      const lines = terms.map((term) => _mmQuestionFor(term) + ' ' + _mmAnswerFor(term).text);
+      lines.push('Is there between-cluster variability? ' + clusterText);
+      lines.push(equation);
+      window.StatisticoViewReadings.add('mixed-model-overview', lines);
+    }
   }
 
   /* ─────────────────────────────────────────────────────────────
@@ -4049,12 +4136,14 @@ ${sectionsHtml}
     }
 
     // Was a mixed model needed? (ICC)
-    items.push({
-      dot: icc >= .10 ? 'ok' : icc >= .05 ? 'warn' : 'fail',
-      label: icc >= .10 ? `Mixed model justified (ICC ${(icc*100).toFixed(1)}%)`
-           : icc >= .05 ? `Clustering modest (ICC ${(icc*100).toFixed(1)}%)`
-           : `Mixed model questionable (ICC ≈ ${(icc*100).toFixed(1)}%)`
-    });
+    const varianceLabel = !isFinite(icc)
+      ? { dot: 'na', label: 'Random-effect variance \u2014 n/a' }
+      : icc >= .10
+        ? { dot: 'ok', label: 'Clustering present (ICC ' + (icc * 100).toFixed(1) + '%)' }
+        : icc >= .05
+          ? { dot: 'warn', label: 'Clustering modest (ICC ' + (icc * 100).toFixed(1) + '%)' }
+          : { dot: 'warn', label: 'Near-zero random-effect variance' };
+    items.splice(1, 0, varianceLabel);
 
     checks.innerHTML = items.map(it =>
       `<span class="mh-check"><span class="mh-dot ${it.dot}"></span>${it.label}</span>`
@@ -4152,6 +4241,229 @@ ${sectionsHtml}
       exporting:{ enabled:false },
       credits:{ enabled:false }
     });
+  }
+
+  /* ─────────────────────────────────────────────────────────────
+     CLUSTER PROFILES — observations, means, BLUP-adjusted level
+  ───────────────────────────────────────────────────────────── */
+  let _profileLayers = { raw: true, means: true, blup: true };
+  let _clusterProfileChart = null;
+
+  function _reflowClusterProfile() {
+    if (_clusterProfileChart && typeof _clusterProfileChart.reflow === 'function') {
+      _clusterProfileChart.reflow();
+    }
+  }
+
+  window.toggleClusterProfile = function(key, btn) {
+    if (!_profileLayers || !(key in _profileLayers)) return;
+    _profileLayers[key] = !_profileLayers[key];
+    if (btn) btn.classList.toggle('is-on', !!_profileLayers[key]);
+    renderClusterProfiles(_results);
+  };
+
+  function renderClusterProfiles(d) {
+    const section = document.getElementById('clusterProfileSection');
+    const note = document.getElementById('clusterProfileNote');
+    const profiles = d && d.clusterProfiles;
+    if (!section) return;
+    if (!profiles || !profiles.clusters || !profiles.clusters.length || typeof Highcharts === 'undefined') {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = '';
+
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    const labelColor = light ? '#334155' : 'rgba(255,255,255,.75)';
+    const gridColor = light ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.07)';
+    const outcome = profiles.outcome || 'Outcome';
+    const clusterName = profiles.cluster || 'Cluster';
+    const clusters = profiles.clusters.slice().sort((a, b) =>
+      String(a.group).localeCompare(String(b.group), undefined, { numeric: true }));
+    const catIndex = {};
+    clusters.forEach((c, i) => { catIndex[c.group] = i; });
+
+    const times = (profiles.points || []).map((p) => p.time).filter((t) => t != null && isFinite(t));
+    const uniqueTimes = [...new Set(times)];
+    const longitudinal = !!(profiles.time && uniqueTimes.length >= 2);
+    const palette = ['#7c3aed', '#0284c7', '#059669', '#db2777', '#d97706', '#4f46e5'];
+    const series = [];
+
+    if (longitudinal && _profileLayers.raw) {
+      const byGroup = {};
+      (profiles.points || []).forEach((p) => {
+        if (catIndex[p.group] == null || p.time == null) return;
+        if (!byGroup[p.group]) byGroup[p.group] = [];
+        byGroup[p.group].push(p);
+      });
+      const names = Object.keys(byGroup).slice(0, 40);
+      names.forEach((name, i) => {
+        const pts = byGroup[name].slice().sort((a, b) => a.time - b.time);
+        series.push({
+          name: name,
+          type: 'line',
+          data: pts.map((p) => ({ x: p.time, y: p.y, group: name })),
+          color: palette[i % palette.length],
+          lineWidth: 1.5,
+          marker: { radius: 3, symbol: 'circle' },
+          showInLegend: names.length <= 12
+        });
+      });
+    } else if (_profileLayers.raw) {
+      const byLevel = {};
+      (profiles.points || []).forEach((p, i) => {
+        const x0 = catIndex[p.group];
+        if (x0 == null || !isFinite(p.y)) return;
+        const key = p.level || 'Observed';
+        if (!byLevel[key]) byLevel[key] = [];
+        const frac = Math.abs(Math.sin((i + 1) * 12.9898) * 43758.5453);
+        const jitter = (frac - Math.floor(frac) - 0.5) * 0.5;
+        byLevel[key].push({ x: x0 + jitter, y: p.y, group: p.group, level: p.level });
+      });
+      Object.keys(byLevel).forEach((key, i) => {
+        series.push({
+          name: profiles.level ? key : 'Observations',
+          type: 'scatter',
+          data: byLevel[key],
+          color: palette[i % palette.length],
+          marker: { radius: 3.5, symbol: 'circle' },
+          zIndex: 2
+        });
+      });
+    }
+
+    if (_profileLayers.means) {
+      if (longitudinal) {
+        const buckets = {};
+        (profiles.points || []).forEach((p) => {
+          if (p.time == null || !isFinite(p.y)) return;
+          if (!buckets[p.time]) buckets[p.time] = [];
+          buckets[p.time].push(p.y);
+        });
+        const meanPts = Object.keys(buckets).map(Number).sort((a, b) => a - b).map((t) => ({
+          x: t,
+          y: buckets[t].reduce((s, v) => s + v, 0) / buckets[t].length
+        }));
+        series.push({
+          name: 'Group mean',
+          type: 'line',
+          data: meanPts,
+          color: '#94a3b8',
+          lineWidth: 3,
+          marker: { radius: 4, symbol: 'circle' },
+          zIndex: 4
+        });
+      } else {
+        series.push({
+          name: 'Cluster mean',
+          type: 'spline',
+          data: clusters.map((c, i) => ({ x: i, y: c.meanY, group: c.group })),
+          color: '#94a3b8',
+          lineWidth: 1.5,
+          marker: { radius: 5, symbol: 'circle' },
+          zIndex: 3
+        });
+      }
+    }
+
+    if (_profileLayers.blup) {
+      if (longitudinal) {
+        const byGroup = {};
+        (profiles.points || []).forEach((p) => {
+          if (p.time == null || !isFinite(p.fitted)) return;
+          if (!byGroup[p.group]) byGroup[p.group] = [];
+          byGroup[p.group].push(p);
+        });
+        const blupOf = {};
+        clusters.forEach((c) => { blupOf[c.group] = c.blup || 0; });
+        Object.keys(byGroup).slice(0, 40).forEach((name, i) => {
+          const u = blupOf[name] || 0;
+          const pts = byGroup[name].slice().sort((a, b) => a.time - b.time);
+          series.push({
+            name: name + ' BLUP',
+            type: 'line',
+            dashStyle: 'ShortDash',
+            data: pts.map((p) => ({ x: p.time, y: p.fitted + u, group: name })),
+            color: palette[i % palette.length],
+            lineWidth: 1.25,
+            marker: { enabled: false },
+            showInLegend: false,
+            zIndex: 3
+          });
+        });
+      } else {
+        series.push({
+          name: 'BLUP-adjusted',
+          type: 'scatter',
+          data: clusters.map((c, i) => ({ x: i, y: c.adjusted, group: c.group, blup: c.blup })),
+          color: '#d97706',
+          marker: { radius: 7, symbol: 'diamond' },
+          zIndex: 4
+        });
+      }
+    }
+
+    if (_clusterProfileChart) {
+      try { _clusterProfileChart.destroy(); } catch (e) { /* chart already gone */ }
+      _clusterProfileChart = null;
+    }
+
+    const axisLabel = { style: { color: labelColor, fontSize: '11px' } };
+    _clusterProfileChart = Highcharts.chart('clusterProfileChart', {
+      chart: { backgroundColor: 'transparent', height: 340, spacingTop: 8 },
+      title: { text: '' },
+      xAxis: longitudinal ? {
+        title: { text: profiles.time, style: { color: labelColor } },
+        labels: axisLabel,
+        gridLineWidth: 0,
+        lineColor: gridColor
+      } : {
+        min: -0.6,
+        max: Math.max(0.6, clusters.length - 0.4),
+        tickPositions: clusters.map((_, i) => i),
+        labels: {
+          style: { color: labelColor, fontSize: '11px' },
+          formatter() { return clusters[this.value] ? String(clusters[this.value].group) : ''; }
+        },
+        title: { text: clusterName, style: { color: labelColor } },
+        gridLineWidth: 0,
+        lineColor: gridColor
+      },
+      yAxis: {
+        title: { text: outcome, style: { color: labelColor } },
+        labels: axisLabel,
+        gridLineColor: gridColor
+      },
+      legend: { itemStyle: { color: labelColor, fontWeight: '500' } },
+      tooltip: {
+        formatter() {
+          const p = this.point || {};
+          const group = p.group || '';
+          const lines = [];
+          if (group) lines.push('<b>' + clusterName + ': ' + group + '</b>');
+          lines.push(outcome + ': ' + fmt(this.y));
+          if (p.level) lines.push((profiles.level || 'Level') + ': ' + p.level);
+          if (p.blup != null && isFinite(p.blup)) lines.push('Random intercept: ' + fmt(p.blup));
+          return lines.join('<br/>');
+        }
+      },
+      series: series,
+      exporting: { enabled: false },
+      credits: { enabled: false }
+    });
+
+    if (note) {
+      const bits = [];
+      if (longitudinal) {
+        bits.push('Each line is one ' + clusterName + ' across ' + profiles.time + '. Group mean averages those lines. Dashed lines are the fixed-part fit plus that cluster’s random intercept.');
+      } else {
+        bits.push('Each point is one observed ' + outcome + ' inside a ' + clusterName + '. Circles are the raw cluster average. Diamonds are that cluster’s fixed-part average plus its random intercept.');
+      }
+      if (profiles.truncated) bits.push('The plot shows the first ' + profiles.points.length.toLocaleString() + ' rows.');
+      if (!series.length) bits.push('Turn a layer back on to draw the chart.');
+      note.textContent = bits.join(' ');
+    }
+    setTimeout(_reflowClusterProfile, 60);
   }
 
   /* ─────────────────────────────────────────────────────────────
@@ -6112,19 +6424,39 @@ ${sectionsHtml}
     'descriptives':    'Descriptives',
   };
 
+  function openFixedEffect(term) {
+    if (!term) return;
+    window.switchTab('model-effects');
+    const body = document.getElementById('feCoefBody');
+    if (body) body.classList.remove('is-collapsed');
+    const btn = document.getElementById('feCoefToggle');
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-chevron-up"></i> Collapse';
+    const want = _mmNormText(term);
+    setTimeout(function () {
+      const rows = document.querySelectorAll('#feCoefRows tr[data-term]');
+      let hit = null;
+      rows.forEach(function (tr) {
+        tr.classList.remove('is-focus');
+        if (!hit && _mmNormText(tr.getAttribute('data-term')) === want) hit = tr;
+      });
+      if (hit) {
+        hit.classList.add('is-focus');
+        hit.scrollIntoView({ block: 'center' });
+      } else {
+        const table = document.getElementById('feCoefTable');
+        if (table) table.scrollIntoView({ block: 'start' });
+      }
+    }, 40);
+  }
+  window.openFixedEffect = openFixedEffect;
+
   window.switchOverviewSubtab = function(name) {
-    const summary = document.getElementById('overviewSummaryPane');
-    const tested = document.getElementById('overviewTestedPane');
-    if (!summary || !tested) return;
-    const showTested = name === 'tested';
-    summary.classList.toggle('active', !showTested);
-    tested.classList.toggle('active', showTested);
-    document.querySelectorAll('.mm-overview-tab-bar .ws-mode-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.ovTab === (showTested ? 'tested' : 'summary'));
-    });
-    if (typeof StatisticoWorkspaceTabs !== 'undefined') {
-      StatisticoWorkspaceTabs.onActiveChanged();
+    if (name === 'tested') {
+      const questions = document.getElementById('questionsSection');
+      if (questions) questions.scrollIntoView({ block: 'start' });
+      return;
     }
+    _reflowClusterProfile();
   };
 
   window._mmActiveTab = 'overview';   // track for Explain View
@@ -6609,6 +6941,7 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
       }
     }
     if (res.blups && res.blups.length) renderBLUPs(res.blups);
+    renderClusterProfiles(res);
     renderEMM();
     renderPairwise();
   }
@@ -7173,6 +7506,57 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
       return { group: g, blup: u, se: seU, ciLow: u-1.96*seU, ciHigh: u+1.96*seU };
     });
 
+    const blupByGroup = {};
+    blups.forEach((b) => { blupByGroup[b.group] = b.blup; });
+    const colorVar = (modelSpec.fix || []).filter(Boolean)[0] || null;
+    const colorIdx = colorVar ? colIdx(colorVar) : -1;
+    const timeIdx = repVar ? colIdx(repVar) : -1;
+    const pointCap = 2500;
+    const profilePoints = [];
+    const profileClusters = [];
+    groups.forEach((g) => {
+      const idx = groupMap[g];
+      let sumY = 0;
+      let sumFit = 0;
+      for (let t = 0; t < idx.length; t++) {
+        const i = idx[t];
+        sumY += Y[i];
+        sumFit += fittedVals[i];
+        if (profilePoints.length < pointCap) {
+          let time = null;
+          if (timeIdx >= 0) {
+            const tv = parseFloat(complete[i][timeIdx]);
+            time = isNaN(tv) ? null : tv;
+          }
+          profilePoints.push({
+            group: g,
+            y: Y[i],
+            fitted: fittedVals[i],
+            time: time,
+            level: colorIdx >= 0 ? String(complete[i][colorIdx] ?? '') : ''
+          });
+        }
+      }
+      const ni = idx.length || 1;
+      const u = blupByGroup[g] || 0;
+      profileClusters.push({
+        group: g,
+        n: idx.length,
+        meanY: sumY / ni,
+        adjusted: sumFit / ni + u,
+        blup: u
+      });
+    });
+    const clusterProfiles = {
+      cluster: rndVar,
+      outcome: dep,
+      time: timeIdx >= 0 ? repVar : null,
+      level: colorIdx >= 0 ? colorVar : null,
+      points: profilePoints,
+      clusters: profileClusters,
+      truncated: complete.length > pointCap
+    };
+
     // ── Build result object matching receiveMixedModelResults format ──
     const avgObsPerGroup = n / nGroups;
     const result = {
@@ -7217,6 +7601,7 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
           group: 'Residual' }
       ],
       blups,
+      clusterProfiles,
       lrt: [
         { model: 'Intercept Only',  neg2LL: neg2LL + 2*p, params: 3, delta2LL: null, deltaDF: null, pval: null },
         { model: 'Full Fixed Model', neg2LL,               params: nParams, delta2LL: 2*p, deltaDF: p-1, pval: fDist_p(2*p, p-1, n-nParams) }
@@ -7557,7 +7942,7 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
         'What is the overall conclusion about the outcome variable?'
       ],
       interact: [
-        'Switch between <strong>Summary</strong> and <strong>Questions Tested</strong> sub-tabs for different lenses on the model.',
+        'Read model health, the finding cards, and the coefficient plot, then the questions answered underneath.',
         'Hover over any KPI card to see its tooltip definition.',
         'Click <strong>Model Structure</strong> in the sidebar for a visual diagram of the model.'
       ],

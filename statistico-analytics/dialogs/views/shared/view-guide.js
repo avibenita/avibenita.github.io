@@ -2278,7 +2278,7 @@
         'Model summary',
         'States whether the mixed model converged and what the fixed effects and the clustering look like at a glance.',
         [
-          'Read the conclusion, the convergence note, and the intraclass correlation before the coefficient table.',
+          'Read model health, the finding cards, and the coefficient plot, then the questions the model answers.',
           'Effects and tests, marginal means, and diagnostics are separate views.'
         ],
         [

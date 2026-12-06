@@ -17,6 +17,9 @@
   var origBundle = window.populateFactorBundle;
   var origView = window.populateFactorViewData;
   var origSlider = window.onLoadingSliderChange;
+  var origInterp = typeof renderInterpretation === "function" ? renderInterpretation : function () {};
+  var origResidual = typeof renderResidualHeatmap === "function" ? renderResidualHeatmap : function () {};
+  var origCommBars = typeof renderCommunalityBars === "function" ? renderCommunalityBars : function () {};
 
   function num(v) {
     var n = typeof parseMaybeNumber === "function" ? parseMaybeNumber(v) : Number(v);
@@ -134,7 +137,7 @@
         ".fa-frow.below{opacity:.72;}",
         ".fa-fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
         ".fa-also{display:block;font-style:normal;font-size:.66rem;opacity:.75;}",
-        ".fa-bar{height:7px;border-radius:99px;background:rgba(127,140,160,.32);overflow:hidden;}",
+        ".fa-bar{display:flex;height:7px;border-radius:99px;background:rgba(127,140,160,.32);overflow:hidden;}",
         ".fa-bar>span{display:block;height:100%;border-radius:99px;background:var(--fc,#38a8da);}",
         ".fa-bar>span.neg{background:repeating-linear-gradient(90deg,var(--fc,#38a8da) 0 3px,transparent 3px 6px);}",
         ".fa-fval{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.2em;text-align:right;}",
@@ -181,7 +184,30 @@
         ".fa-rot-compare{margin-top:10px;border:1px solid rgba(120,200,255,.25);border-radius:8px;background:rgba(12,22,36,.45);padding:8px 10px;}",
         ".fa-rot-compare summary{cursor:pointer;color:rgb(120,200,255);font-weight:700;}",
         ".fa-rot-compare .fa-compare-note{color:inherit;opacity:.8;}",
-        ".fa-rot-compare .fa-compare-card{flex:1 1 180px;}"
+        ".fa-rot-compare .fa-compare-card{flex:1 1 180px;}",
+        ".fa-interp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;}",
+        ".fa-interp-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.14));border-top:3px solid var(--fc,#38a8da);border-radius:10px;padding:8px 10px;cursor:pointer;text-align:left;}",
+        ".fa-interp-card .fa-frow{width:100%;}",
+        ".fa-interp-card.is-dim{opacity:.45;}",
+        ".fa-interp-detail{margin-top:8px;}",
+        ".fa-interp-detail input{background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.2));border-radius:8px;padding:4px 8px;}",
+        ".fa-diag-stats{display:flex;flex-wrap:wrap;gap:12px 18px;margin:0 0 8px;font-size:.78rem;}",
+        ".fa-diag-stats b{display:block;font-size:1rem;}",
+        ".fa-diag-switch{display:none;gap:6px;margin-bottom:8px;}",
+        ".fa-diag-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;}",
+        ".fa-diag-grid .viz-card{min-width:0;margin-top:0;}",
+        "@media (max-width:900px){.fa-diag-switch{display:flex;}.fa-diag-grid{grid-template-columns:1fr;}}",
+        ".fa-comm-table{margin-top:10px;}",
+        ".fa-comm-table>summary{cursor:pointer;font-weight:700;}",
+        ".fa-res-cell{margin-top:8px;font-size:.78rem;}",
+        ".heatmap td.fa-res{cursor:pointer;}",
+        ".scores-viz-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);}",
+        ".scores-viz-row .viz-card:first-child{order:2;}",
+        ".scores-viz-row .viz-card:nth-child(2){order:1;}",
+        "@media (max-width:900px){.scores-viz-row{grid-template-columns:1fr;}}",
+        ".scores-export-table thead th{position:sticky;top:0;z-index:3;background:var(--surface-1,#242C37);}",
+        ".scores-export-table thead th:first-child{z-index:4;}",
+        ".fa-score-note{margin:6px 0 0;font-size:.75rem;color:var(--text-muted,#9fb0c3);}"
       ].join("");
       document.head.appendChild(style);
     }
@@ -354,7 +380,7 @@
       var bar = document.createElement("div");
       bar.className = "fa-export-bar";
       bar.style.marginTop = "8px";
-      bar.innerHTML = "<button type='button' class='fa-refit-btn' id='faRefitBtn'>Refit without selected outliers</button>"
+      bar.innerHTML = "<button type='button' class='fa-refit-btn' id='faRefitBtn'>Refit without selected cases</button>"
         + "<button type='button' class='fa-export-btn' id='faExportBtn'>Export factor scores to Excel</button>"
         + "<span id='faLiveStatus'></span>";
       scatterCard.parentNode.insertBefore(bar, scatterCard.nextSibling);
@@ -387,6 +413,7 @@
       clone.addEventListener("change", function () { setRotation(clone.value); });
     }
     arrangeStructureLayout();
+    arrangeFourViews();
   }
 
   function arrangeStructureLayout() {
@@ -795,6 +822,7 @@
     paintSwitches();
     paintFit();
     paintRefitButton();
+    paintFourViews();
   }
 
   function sessionThreshold() {
@@ -1156,6 +1184,406 @@
     ssEl.classList.add(cls);
   }
 
+  function scoreScaleLabel(scores) {
+    if (!scores || !scores.length || !scores[0]) return session.scoreMethod + " scores";
+    var low = [];
+    scores[0].forEach(function (_, factor) {
+      var vals = scores.map(function (row) { return row[factor]; }).filter(function (v) { return isFinite(v); });
+      if (vals.length < 2) return;
+      var mean = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+      var sd = Math.sqrt(vals.reduce(function (a, v) { return a + (v - mean) * (v - mean); }, 0) / (vals.length - 1));
+      if (sd < 0.05) low.push(factorName(factor) + " SD " + fmt(sd));
+    });
+    var text = session.scoreMethod + " scores, on their estimated scale. SD is not forced to 1.";
+    if (low.length) text += " Near-zero dispersion: " + low.join(", ") + ".";
+    return text;
+  }
+
+  function arrangeFourViews() {
+    var disclaimer = document.getElementById("interpAiDisclaimer");
+    if (disclaimer && !disclaimer.dataset.faSet) {
+      var span = disclaimer.querySelector("span");
+      if (span) span.innerHTML = "<b>Names are hypotheses.</b> Check a name against its defining items before using it. An undefined factor is not given a construct name.";
+      disclaimer.dataset.faSet = "1";
+    }
+    var cards = document.getElementById("interpFactorCards");
+    if (cards && !document.getElementById("faInterpDetail")) {
+      var detail = document.createElement("div");
+      detail.id = "faInterpDetail";
+      detail.className = "fa-interp-detail";
+      cards.parentNode.insertBefore(detail, cards.nextSibling);
+      cards.addEventListener("click", onInterpClick);
+      detail.addEventListener("click", onInterpClick);
+    }
+    var bars = document.getElementById("communalityBars");
+    var heat = document.getElementById("residualHeatmap");
+    if (bars && heat && !document.getElementById("faDiagWork")) {
+      var barsCard = bars.closest(".viz-card");
+      var heatCard = heat.closest(".viz-card");
+      var work = document.createElement("div");
+      work.id = "faDiagWork";
+      work.innerHTML = "<div class='fa-diag-stats' id='faDiagStats'></div>"
+        + "<div class='fa-diag-switch' id='faDiagSwitch'>"
+        + "<button type='button' data-diag='both'>Both</button>"
+        + "<button type='button' data-diag='comm'>Communalities</button>"
+        + "<button type='button' data-diag='res'>Residuals</button></div>"
+        + "<div class='fa-diag-grid' id='faDiagGrid'></div>";
+      if (barsCard && barsCard.parentNode) barsCard.parentNode.insertBefore(work, barsCard);
+      var grid = work.querySelector("#faDiagGrid");
+      if (barsCard) grid.appendChild(barsCard);
+      if (heatCard) grid.appendChild(heatCard);
+      var tableBody = document.getElementById("communalityBody");
+      var tablePanel = tableBody && tableBody.closest ? tableBody.closest(".stat-panel") : null;
+      if (tablePanel && tablePanel.parentNode) {
+        var details = document.createElement("details");
+        details.className = "fa-comm-table";
+        details.innerHTML = "<summary>Communalities table</summary>";
+        tablePanel.parentNode.insertBefore(details, tablePanel);
+        details.appendChild(tablePanel);
+      }
+      var heatNote = heatCard && heatCard.querySelector(".section-note");
+      if (heatNote) heatNote.textContent = "Residuals are observed correlation minus the reproduced correlation. A large residual describes that pair. It is not by itself a reason to extract another factor.";
+      work.querySelector("#faDiagSwitch").addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest("button") : null;
+        if (!btn || !session) return;
+        session.diagMode = btn.getAttribute("data-diag");
+        applyDiagMode();
+      });
+      if (heat) heat.addEventListener("click", onResidualClick);
+      var sortBtn = document.createElement("button");
+      sortBtn.type = "button";
+      sortBtn.id = "faCommSort";
+      sortBtn.className = "fa-inline-select";
+      sortBtn.textContent = "Sort: lowest first";
+      if (barsCard) barsCard.insertBefore(sortBtn, bars);
+      sortBtn.addEventListener("click", function () {
+        if (!session) return;
+        session.commOrder = session.commOrder === "input" ? "asc" : "input";
+        sortBtn.textContent = session.commOrder === "input" ? "Sort: original order" : "Sort: lowest first";
+        if (session.solution) renderCommunalityBars(session.solution.communalities);
+      });
+    }
+    var ellipseLabel = document.querySelector(".score-ellipse-toggle span");
+    if (ellipseLabel && !ellipseLabel.dataset.faSet) {
+      ellipseLabel.textContent = "95% Hotelling ellipse";
+      ellipseLabel.dataset.faSet = "1";
+    }
+    var scatter = document.getElementById("scoreScatterChart");
+    if (scatter && !document.getElementById("faScoreNote")) {
+      var note = document.createElement("p");
+      note.id = "faScoreNote";
+      note.className = "fa-score-note";
+      note.textContent = "Points outside the ellipse are candidates for investigation, not proven outliers. The ellipse is a 95% Hotelling boundary for the score cloud, not a confidence interval for the mean. Score correlations are not factor correlations Φ.";
+      scatter.parentNode.insertBefore(note, scatter.nextSibling);
+    }
+    var summaryBody = document.getElementById("scoreSummaryBody");
+    var summaryPanel = summaryBody && summaryBody.closest ? summaryBody.closest(".stat-panel") : null;
+    if (summaryPanel && !summaryPanel.dataset.faFold) {
+      var fold = document.createElement("details");
+      fold.className = "fa-comm-table";
+      fold.innerHTML = "<summary>Per-factor descriptives</summary>";
+      summaryPanel.parentNode.insertBefore(fold, summaryPanel);
+      fold.appendChild(summaryPanel);
+      summaryPanel.dataset.faFold = "1";
+    }
+    var expWrap = document.querySelector(".scores-export-wrap");
+    var expPanel = expWrap && expWrap.closest ? expWrap.closest(".stat-panel") : null;
+    if (expPanel && !document.getElementById("faScoreExport")) {
+      var exp = document.createElement("details");
+      exp.id = "faScoreExport";
+      exp.className = "fa-comm-table";
+      exp.innerHTML = "<summary>Case scores</summary>";
+      expPanel.parentNode.insertBefore(exp, expPanel);
+      exp.appendChild(expPanel);
+    }
+    var scoreRow = document.querySelector(".scores-viz-row");
+    if (scoreRow && !document.getElementById("faScoreSwitch")) {
+      var sw = document.createElement("div");
+      sw.id = "faScoreSwitch";
+      sw.className = "fa-diag-switch";
+      sw.innerHTML = "<button type='button' data-score='map'>Map</button><button type='button' data-score='dist'>Distribution</button><button type='button' data-score='cases'>Cases</button>";
+      scoreRow.parentNode.insertBefore(sw, scoreRow);
+      sw.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest("button") : null;
+        if (!btn || !session) return;
+        session.scoreView = btn.getAttribute("data-score");
+        applyScoreMode();
+      });
+    }
+    if (!window.__faFourResize && window.addEventListener) {
+      window.__faFourResize = true;
+      window.addEventListener("resize", function () {
+        if (!session) return;
+        applyDiagMode();
+        applyScoreMode();
+      });
+    }
+  }
+
+  function onInterpClick(ev) {
+    if (!session) return;
+    var save = ev.target.closest && ev.target.closest("#faInterpSave");
+    if (save) {
+      var input = document.getElementById("faInterpName");
+      var index = Number(save.getAttribute("data-factor"));
+      if (input && isFinite(index)) session.names[index] = input.value.trim();
+      paintInterpretation();
+      scheduleSync();
+      return;
+    }
+    var card = ev.target.closest && ev.target.closest("[data-interp]");
+    if (!card) return;
+    var key = card.getAttribute("data-interp");
+    session.interpFocus = session.interpFocus === key ? null : key;
+    paintInterpretation();
+  }
+
+  function definingItems(index) {
+    var items = [];
+    (_loadingsData.rows || []).forEach(function (row) {
+      if (row._dropped) return;
+      var info = rowAssignment(row);
+      if (info.primary === index && info.kind !== "none") {
+        items.push({ name: String(row.Variable), value: info.loads[index], info: info });
+      }
+    });
+    items.sort(function (a, b) { return Math.abs(b.value) - Math.abs(a.value); });
+    return items;
+  }
+
+  function paintInterpretation() {
+    var host = document.getElementById("interpFactorCards");
+    if (!host || !session || !session.solution) return;
+    var names = factorNames();
+    var counts = assignmentCounts();
+    var focus = session.interpFocus;
+    host.innerHTML = "<div class='fa-interp-grid'>" + names.map(function (name, index) {
+      var items = definingItems(index);
+      var defined = counts.defining[index];
+      var shown = defined ? name : ("Factor " + (index + 1));
+      var rows = items.slice(0, 4).map(function (item) {
+        return "<div class='fa-frow' style='--fc:" + factorColor(index) + "'><span class='fa-fname'>" + escapeHtml(item.name) + "</span><b class='fa-fval'>" + fmt(item.value) + "</b></div>";
+      }).join("");
+      var empty = defined ? "" : "<div class='fa-fempty'><b>No defining items</b><span>Not given a construct name.</span></div>";
+      return "<button type='button' class='fa-interp-card" + (focus != null && focus !== String(index) ? " is-dim" : "") + "' style='--fc:" + factorColor(index) + "' data-interp='" + index + "'>"
+        + "<span class='fa-fmeta'>Factor " + (index + 1) + " · " + defined + " defining</span><b>" + escapeHtml(shown) + "</b>"
+        + empty + rows + "</button>";
+    }).join("") + "</div>";
+    var detail = document.getElementById("faInterpDetail");
+    if (!detail) return;
+    if (focus == null) {
+      detail.innerHTML = "<p class='fa-score-note'>Select a factor to see its signed loadings and edit its label. Retained variance is " + fmt(session.solution.varianceRetained) + "% of the unrotated correlation trace.</p>";
+      return;
+    }
+    var index = Number(focus);
+    var items = definingItems(index);
+    var defined = counts.defining[index];
+    var rel = (session.solution.reliability || [])[index] || {};
+    var alpha = rel.alpha;
+    var omega = session.solution.sharedVariance ? rel.omega : NaN;
+    var scale = 1;
+    (_loadingsData.rows || []).forEach(function (row) {
+      if (row._dropped) return;
+      var value = rowAssignment(row).loads[index];
+      if (isFinite(value)) scale = Math.max(scale, Math.abs(value));
+    });
+    var allRows = (_loadingsData.rows || []).filter(function (row) { return !row._dropped; }).map(function (row) {
+      var info = rowAssignment(row);
+      var also = (info.salient || []).filter(function (fi) { return fi !== index; }).map(factorName).join(", ");
+      return loadingBar(String(row.Variable), info.loads[index], factorColor(index), also, "", "", scale);
+    }).join("");
+    var reliability = "<span>Cronbach's α <b>" + (isFinite(alpha) ? fmt(alpha) : "—") + "</b></span>";
+    if (session.solution.sharedVariance) {
+      reliability += "<span>ω <b>" + (isFinite(omega) ? fmt(omega) : "—") + "</b></span>";
+    } else {
+      reliability += "<span>ω <b>not used for PCA</b></span>";
+    }
+    detail.innerHTML = "<div class='fa-focus'><span class='fa-fmeta'>Factor " + (index + 1) + "</span>"
+      + (defined ? "<label class='fa-tool-field'>Label <input id='faInterpName' value='" + escapeAttr(names[index]) + "'> <button type='button' id='faInterpSave' data-factor='" + index + "'>Apply name</button></label>" : "<b>Factor " + (index + 1) + "</b><p>No defining items at the loading cutoff. This factor stays in the solution and is not given a construct name.</p>")
+      + "<p class='fa-score-note'>Unrotated variance retained for the solution is " + fmt(session.solution.varianceRetained) + "%. That figure is the PCA eigenvalue share through k factors. It is not variance explained by this rotated factor. α uses items whose primary |loading| is at least 0.30."
+      + (session.solution.sharedVariance ? " ω uses absolute pattern loadings and ignores Φ." : "")
+      + "</p><div class='fa-focus-stats'><span>Defining items <b>" + items.length + "</b></span>"
+      + reliability
+      + "</div>" + allRows + "</div>";
+  }
+
+  function residualMatrix() {
+    var sol = session.solution;
+    if (!sol || typeof FactorSandbox.reproduce !== "function") return null;
+    return {
+      labels: sol.labels,
+      R: sol.R,
+      hat: FactorSandbox.reproduce(sol.loadings, sol.phi, sol.oblique),
+      oblique: sol.oblique
+    };
+  }
+
+  function paintResiduals() {
+    var host = document.getElementById("residualHeatmap");
+    if (!host || !session || !session.solution) return;
+    var pack = residualMatrix();
+    if (!pack) return;
+    var threshold = 0.10;
+    var pairs = 0;
+    var over = 0;
+    var html = "<table class='heatmap'><thead><tr><th></th>";
+    pack.labels.forEach(function (label) { html += "<th>" + escapeHtml(label) + "</th>"; });
+    html += "</tr></thead><tbody>";
+    pack.labels.forEach(function (label, i) {
+      html += "<tr><th>" + escapeHtml(label) + "</th>";
+      pack.labels.forEach(function (_, j) {
+        if (i === j) { html += "<td>—</td>"; return; }
+        var residual = pack.R[i][j] - pack.hat[i][j];
+        if (i < j) {
+          pairs++;
+          if (Math.abs(residual) > threshold) over++;
+        }
+        var alpha = Math.min(0.85, Math.abs(residual) * 3);
+        var bg = residual >= 0 ? "rgba(120,200,255," + alpha.toFixed(2) + ")" : "rgba(255,165,120," + alpha.toFixed(2) + ")";
+        html += "<td class='fa-res' data-i='" + i + "' data-j='" + j + "' style='background:" + bg + (Math.abs(residual) > threshold ? ";font-weight:700;" : "") + "'>" + fmt(residual) + "</td>";
+      });
+      html += "</tr>";
+    });
+    html += "</tbody></table><p class='fa-score-note'>" + over + " / " + pairs + " unique pairs have |residual| above 0.10. "
+      + (pack.oblique ? "Reproduced correlations are ΛΦΛ′." : "Reproduced correlations are LL′.")
+      + " RMSR " + fmt(session.solution.fit.rmsr) + " uses this same matrix.</p><div id='faResidualCell' class='fa-res-cell'></div>";
+    host.innerHTML = html;
+    var stats = document.getElementById("faDiagStats");
+    if (stats) {
+      stats.innerHTML = "<span>RMSR<b>" + fmt(session.solution.fit.rmsr) + "</b></span>"
+        + "<span>Mean communality<b>" + fmt(session.solution.meanCommunality) + "</b></span>"
+        + "<span>Residual pairs<b>" + over + " / " + pairs + "</b></span>";
+    }
+  }
+
+  function onResidualClick(ev) {
+    var cell = ev.target.closest ? ev.target.closest("td[data-i]") : null;
+    var box = document.getElementById("faResidualCell");
+    if (!cell || !box || !session) return;
+    var pack = residualMatrix();
+    if (!pack) return;
+    var i = Number(cell.getAttribute("data-i"));
+    var j = Number(cell.getAttribute("data-j"));
+    box.textContent = pack.labels[i] + " · " + pack.labels[j]
+      + "  observed " + fmt(pack.R[i][j])
+      + "  reproduced " + fmt(pack.hat[i][j])
+      + "  residual " + fmt(pack.R[i][j] - pack.hat[i][j]);
+  }
+
+  function paintCommunalities(rows) {
+    var host = document.getElementById("communalityBars");
+    if (!host) return;
+    var items = (rows || []).map(function (row, index) {
+      return { variable: row.variable || "—", value: num(row.extracted), index: index };
+    }).filter(function (item) { return isFinite(item.value); });
+    if ((session && session.commOrder) !== "input") items.sort(function (a, b) { return a.value - b.value; });
+    if (!items.length) {
+      host.innerHTML = "<div class='hint-empty'>Awaiting communalities...</div>";
+      return;
+    }
+    var pca = session && session.solution && !session.solution.sharedVariance;
+    host.innerHTML = items.map(function (item) {
+      var over = item.value >= 0.999;
+      var width = Math.max(0, Math.min(100, item.value * 100));
+      var rest = Math.max(0, Math.min(100 - width, (1 - item.value) * 100));
+      var warn = item.value < 0.20 ? "#fb7185" : (item.value < 0.30 ? "#f0a202" : "#38a8da");
+      return "<div class='fa-frow'><span class='fa-fname' title='" + escapeAttr(item.variable) + "'>" + escapeHtml(item.variable) + "</span>"
+        + "<span class='fa-bar' title='" + (pca ? "Extracted share and unexplained remainder" : "Communality and uniqueness") + "'>"
+        + "<span style='width:" + width.toFixed(1) + "%;background:" + warn + "'></span>"
+        + "<span style='width:" + rest.toFixed(1) + "%;background:rgba(127,140,160,.45)'></span></span>"
+        + "<b class='fa-fval'>" + fmt(item.value) + (over ? " !" : "") + "</b></div>";
+    }).join("") + (pca ? "<p class='fa-score-note'>For PCA, 1 − h² is unexplained variance, not a latent uniqueness. Values at or above 1 are flagged and are not clipped.</p>" : "");
+  }
+
+  function applyDiagMode() {
+    var grid = document.getElementById("faDiagGrid");
+    if (!grid || !session) return;
+    var narrow = window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+    var mode = session.diagMode || (narrow ? "comm" : "both");
+    var cards = grid.querySelectorAll(".viz-card");
+    if (cards[0]) cards[0].hidden = mode === "res";
+    if (cards[1]) cards[1].hidden = mode === "comm";
+    document.querySelectorAll("#faDiagSwitch button").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-diag") === mode);
+    });
+  }
+
+  function applyScoreMode() {
+    var row = document.querySelector(".scores-viz-row");
+    if (!row || !session) return;
+    var narrow = window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+    var mode = session.scoreView || (narrow ? "map" : "both");
+    var cards = row.querySelectorAll(".viz-card");
+    if (cards[0]) cards[0].hidden = mode === "map" || mode === "cases";
+    if (cards[1]) cards[1].hidden = mode === "dist" || mode === "cases";
+    var exp = document.getElementById("faScoreExport");
+    if (exp) {
+      exp.hidden = !!(narrow && mode !== "cases");
+      if (mode === "cases") exp.open = true;
+    }
+    document.querySelectorAll("#faScoreSwitch button").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-score") === mode);
+    });
+  }
+
+  function paintDiagLabels() {
+    if (!session || !session.solution) return;
+    var fit = document.getElementById("fitIndexValue");
+    if (fit && !document.getElementById("faFitDef")) {
+      var def = document.createElement("span");
+      def.id = "faFitDef";
+      def.className = "fa-score-note";
+      fit.parentNode.appendChild(def);
+    }
+    var defEl = document.getElementById("faFitDef");
+    if (defEl) {
+      var tli = session.solution.fit && session.solution.fit.tli;
+      defEl.textContent = session.solution.sharedVariance && isFinite(tli)
+        ? "Tucker–Lewis index from the common-factor fit."
+        : "Descriptive 1 − RMSR. RMSEA and TLI are not reported for this extraction.";
+    }
+    var hey = document.getElementById("heywoodCount");
+    if (hey && !session.solution.sharedVariance) {
+      var n = session.solution.diagnostics ? session.solution.diagnostics.heywoodCases : 0;
+      hey.textContent = n ? n + " communality at or above 1" : "No communality at or above 1";
+      var hwRow = document.getElementById("heywoodVariablesRow");
+      if (hwRow && n) hwRow.textContent = "Affected: " + (session.solution.diagnostics.heywoodVariables || []).join(", ") + ". For PCA this is a communality at or above 1, not a latent-model Heywood case.";
+    }
+    var body = document.getElementById("communalityBody");
+    var head = body && body.closest ? body.closest("table") : null;
+    var last = head && head.querySelector("thead th:last-child");
+    var pca = !session.solution.sharedVariance;
+    if (last && pca) last.textContent = "Unexplained (1 − h²)";
+    if (!body) return;
+    var rows = body.querySelectorAll("tr");
+    (session.solution.communalities || []).forEach(function (item, i) {
+      var tr = rows[i];
+      if (!tr || !isFinite(item.extracted)) return;
+      var cells = tr.querySelectorAll("td");
+      var cell = cells[cells.length - 1];
+      if (!cell) return;
+      var remainder = 1 - item.extracted;
+      cell.textContent = fmt(remainder) + (item.extracted >= 0.999 ? " (h² ≥ 1)" : "");
+    });
+  }
+
+  function paintFourViews() {
+    arrangeFourViews();
+    paintInterpretation();
+    paintResiduals();
+    if (session && session.solution) paintCommunalities(session.solution.communalities);
+    applyDiagMode();
+    applyScoreMode();
+    paintDiagLabels();
+    var scaling = document.getElementById("scoreScaling");
+    if (scaling && session && session.solution) {
+      scaling.textContent = session.solution.scores
+        ? scoreScaleLabel(session.solution.scores)
+        : (session.scoreMethod + " scores stay on the estimated scale. SD is not forced to 1.");
+    }
+  }
+
+
   function paintScores(mode) {
     if (mode === "live" && session.solution.scores && session.solution.excelRows) {
       var names = factorNames();
@@ -1163,7 +1591,7 @@
         method: session.scoreMethod,
         dimensions: session.solution.k,
         exportReady: true,
-        scaling: "Standardized (mean ≈ 0, SD ≈ 1)",
+        scaling: scoreScaleLabel(session.solution.scores),
         columns: ["Case"].concat(names),
         rows: session.solution.scores.map(function (score, i) {
           var row = { Case: session.solution.excelRows[i] };
@@ -1468,11 +1896,16 @@
   function paintReliability() {
     var host = document.getElementById("faScaleCards");
     if (!host || !session.solution) return;
-    var html = "<div class='viz-title' style='margin-top:12px;'>Scale reliability</div><div class='fa-scale-grid'>";
+    var shared = !!session.solution.sharedVariance;
+    var html = "<div class='viz-title' style='margin-top:12px;'>Scale reliability</div><p class='fa-score-note'>"
+      + (shared
+        ? "ω uses absolute pattern loadings and ignores Φ. "
+        : "McDonald's ω is not shown for PCA. ")
+      + "Cronbach's α uses items whose primary |loading| is at least 0.30.</p><div class='fa-scale-grid'>";
     session.solution.reliability.forEach(function (rel) {
       html += "<div class='fa-scale-card'><b class='fa-scale-name' data-factor='" + rel.factor + "'>" + escapeHtml(factorName(rel.factor)) + "</b>"
         + "<div>Cronbach's α <strong>" + (isFinite(rel.alpha) ? fmt(rel.alpha) : "—") + "</strong></div>"
-        + "<div>McDonald's ω <strong>" + (isFinite(rel.omega) ? fmt(rel.omega) : "—") + "</strong></div>"
+        + (shared ? "<div>McDonald's ω <strong>" + (isFinite(rel.omega) ? fmt(rel.omega) : "—") + "</strong></div>" : "")
         + "<div>" + rel.items.length + " defining item" + (rel.items.length === 1 ? "" : "s") + "</div></div>";
     });
     html += "</div>";
@@ -1540,7 +1973,7 @@
     if (!btn || !session) return;
     var n = Object.keys(session.selected).length;
     if (session.refitActive) btn.textContent = "Restore excluded outliers";
-    else btn.textContent = n ? ("Refit without " + n + " selected outlier" + (n === 1 ? "" : "s")) : "Refit without selected outliers";
+    else btn.textContent = n ? ("Refit without " + n + " selected case" + (n === 1 ? "" : "s")) : "Refit without selected cases";
   }
 
   function decorateEigen() {
@@ -1726,7 +2159,7 @@
     });
     var series = [
       { name: "Cases", type: "scatter", data: normal, color: "rgba(120,200,255,.8)", marker: { radius: 4, lineWidth: 1, lineColor: "rgba(120,200,255,1)" } },
-      { name: "Outside 95% ellipse", type: "scatter", data: outliers, color: "rgb(255,165,120)", marker: { radius: 6, lineWidth: 1, lineColor: "#fff" } },
+      { name: "Outside 95% Hotelling ellipse", type: "scatter", data: outliers, color: "rgb(255,165,120)", marker: { radius: 6, lineWidth: 1, lineColor: "#fff" } },
       { name: "Selected", type: "scatter", data: picked, color: "#fff", marker: { radius: 6, lineWidth: 2, lineColor: "rgb(255,165,120)", fillColor: "rgba(255,165,120,.35)" } }
     ];
     if (ellipse.length) {
@@ -2187,6 +2620,24 @@
     guidePayload: guidePayload,
     session: function () { return session; }
   };
+
+
+  renderInterpretation = function () {
+    if (!session || !session.solution) return origInterp();
+    try { origInterp(); } catch (err) {}
+    paintInterpretation();
+  };
+  window.renderInterpretation = renderInterpretation;
+  renderResidualHeatmap = function () {
+    if (!session || !session.solution) return origResidual();
+    paintResiduals();
+  };
+  window.renderResidualHeatmap = renderResidualHeatmap;
+  renderCommunalityBars = function (rows) {
+    if (!session || !session.solution) return origCommBars(rows);
+    paintCommunalities(rows);
+  };
+  window.renderCommunalityBars = renderCommunalityBars;
 
   function boot() { ensureChrome(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

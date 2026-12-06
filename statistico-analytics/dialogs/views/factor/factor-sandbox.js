@@ -818,6 +818,7 @@ var FactorSandbox = (function () {
   return {
     analyze: analyze,
     alignLoadings: alignLoadings,
+    reproduce: reproduce,
     parallel95: parallel95,
     chi2sf: chi2sf,
     cronbachAlpha: cronbachAlpha,

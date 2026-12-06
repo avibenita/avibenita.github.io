@@ -6,7 +6,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Structure and Rotation layout (2026-12-06). Factor cards replace the tree, one loading cutoff drives highlighting and assignment, and the three secondary tools share one workspace. Oblique views are labeled as pattern coefficients. A structure matrix is not estimated. Live script token: `factor-live.js?v=20261206cards`.
+**Last completed:** Four-view layout (2026-12-06). Residual cells, the pair count, and RMSR share the engine reproduced matrix. Variance, score scaling, omega, Heywood, and the fit index are labeled as what the engine already computes. Interpretation, diagnostics, and factor scores use the card and two-panel layouts. Live script token: `factor-live.js?v=20261206four`.
 
 **Next task:** Phase 2.3 — variable exclusion impact. Pattern versus structure matrices stay unchanged until that split is validated.
 
@@ -23,7 +23,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | Loading cutoff slider highlights the matrix and classifies assignments. Communality flags at 0.20 and 0.30 stay separate | Done |
 | Fixed −1 to +1 correlation scale; MSA sorted weakest first; MSA and anti-image close each other | Done |
 | Data Summary above Precheck Metrics, one row when it fits | Done |
-| Residual heatmap, communality chart, Heywood flag, score scatter, ellipse, 3D toggle, case refit, score export | Present; Phase 2 and 3 still extend them |
+| Residual heatmap, communality chart, Heywood flag, score scatter, ellipse, 3D toggle, case refit, score export | Residual display uses the same matrix as RMSR. Score scaling reports the estimated scale. Ellipse is labeled Hotelling |
 | Active Solution Bar on every tab, with reset | Done in Phase 1 |
 | Threshold counters and category filter | Done in Phase 1 |
 | Factor Structure Map (responsive factor cards, or the rotated loadings matrix) | Done |
@@ -31,7 +31,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | One rotation control | Done. The Structure and Rotation toolbar holds the only rotation select |
 | Side-by-side rotation comparison | Done. Collapsed on Structure and Rotation. Factors are aligned to the active rotation |
 | Variable-impact before/after card | Not started |
-| Compact interpretation cards and collapsed AI prompt tools | Not started |
+| Compact interpretation cards and collapsed AI prompt tools | Done. Undefined factors are not given a construct name |
 | Linked score selection, case profile, by-group centroids | Not started |
 | Bootstrap stability | Not started. **Needs validation** before any implementation |
 | Principal axis factoring as the default extraction method | Not changed. **Needs validation** |

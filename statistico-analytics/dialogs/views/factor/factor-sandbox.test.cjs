@@ -111,6 +111,28 @@ const mismatch = S.alignLoadings([[0.2, 0.3]], [[0.4]]);
 assert.strictEqual(mismatch.order, null);
 assert.ok(!isFinite(mismatch.meanCongruence));
 
+const pattern = [[0.8, 0.1], [0.2, 0.7], [0.6, 0.3]];
+const phi = [[1, 0.4], [0.4, 1]];
+const hat = S.reproduce(pattern, phi, true);
+const ll = S.reproduce(pattern, phi, false);
+assert.ok(Math.abs(hat[0][1] - ll[0][1]) > 0.01, "oblique reproduction uses phi");
+let manual = 0;
+for (let g = 0; g < 2; g++) {
+  for (let h = 0; h < 2; h++) manual += pattern[0][g] * phi[g][h] * pattern[1][h];
+}
+approx(hat[0][1], manual, 1e-12);
+approx(hat[1][0], manual, 1e-12);
+let sumsq = 0;
+let pairs = 0;
+for (let i = 0; i < pca.R.length; i++) {
+  for (let j = i + 1; j < pca.R.length; j++) {
+    const e = pca.R[i][j] - S.reproduce(pca.loadings, pca.phi, pca.oblique)[i][j];
+    sumsq += e * e;
+    pairs++;
+  }
+}
+approx(Math.sqrt(sumsq / pairs), pca.fit.rmsr, 1e-12);
+
 console.log("factor-sandbox tests passed");
 console.log("PCA variance", pca.varianceRetained.toFixed(1), "KMO", pca.kmo.toFixed(3), "Bartlett p", pca.bartlettP.toExponential(2));
 console.log("ML RMSEA", ml.fit.rmsea.toFixed(3), "TLI", ml.fit.tli.toFixed(3), "phi", ml.phi[0][1].toFixed(3));

@@ -1499,8 +1499,8 @@
                 <div class="stat-panel-heading"><i class="fa-solid fa-percent"></i> Solution Quality</div>
                 <div class="stat-panel-body">
                   <div class="stat-field">
-                    <span class="stat-label">Variance Explained:
-                      <span class="info-icon">i<span class="tip">Cumulative share of total variance the retained factors reproduce. <b>&ge; 60%</b> is typically considered good in social science; lower values mean much of the data is left unexplained.</span></span>
+                    <span class="stat-label">Unrotated variance retained:
+                      <span class="info-icon">i<span class="tip">PCA eigenvalue share through the retained factors, including when extraction is principal axis or maximum likelihood. It is not variance attributed to a rotated factor. For PCA, unexplained variance is 100 minus this figure.</span></span>
                     </span>
                     <span class="stat-value" id="cumVariance">...</span>
                   </div>
@@ -1642,7 +1642,7 @@
           <section id="tab-interpretation" class="tab-panel">
             <div class="interp-ai-disclaimer" id="interpAiDisclaimer">
               <i class="fa-solid fa-robot"></i>
-              <span><b>AI-suggested names.</b> The dashed badges are machine interpretations of the variable wording — not statistical results. Treat them as hypotheses: check each name against the defining variables and your theory before using it in a report.</span>
+              <span><b>Names are hypotheses.</b> Check a name against its defining items before using it. An undefined factor is not given a construct name.</span>
             </div>
             <div id="interpFactorCards">
               <div class="hint-empty">Run a factor analysis to build the interpretation view.</div>
@@ -1700,7 +1700,7 @@
               </div>
             </div>
 
-            <div class="section-note">This page turns the loading pattern into meaning: defining variables per factor, AI-suggested names, variance explained, and internal consistency. Cross-loading variables without a clear home are flagged separately; expand AI Details for naming rationale and the full model summary.</div>
+            <div class="section-note">This page turns the loading pattern into meaning: defining variables per factor, editable names, and internal consistency. Variance retained is a solution total, not a rotated-factor share. Cross-loading variables without a clear home are flagged separately; expand AI Details for naming rationale and the full model summary.</div>
           </section>
 
           <section id="tab-diagnostics" class="tab-panel">
@@ -1716,7 +1716,7 @@
                   </div>
                   <div class="stat-field">
                     <span class="stat-label">Fit Index:
-                      <span class="info-icon">i<span class="tip">Overall goodness-of-fit of the factor model to the correlation matrix. Values closer to <b>1</b> (typically &ge; 0.90) indicate the retained factors reproduce the data well.</span></span>
+                      <span class="info-icon">i<span class="tip">When the extraction reports a Tucker–Lewis index, this is that index. Otherwise it is the descriptive value 1 − RMSR. The number is not a new fit statistic.</span></span>
                     </span>
                     <span class="stat-value" id="fitIndexValue">...</span>
                   </div>
@@ -1733,7 +1733,7 @@
                 <div class="stat-panel-body">
                   <div class="stat-field">
                     <span class="stat-label">Heywood Check:
-                      <span class="info-icon">i<span class="tip">A Heywood case is a communality estimated at or above 1 (more variance explained than the variable has) — an improper solution. Causes include too many factors, too few cases, or model misfit.</span></span>
+                      <span class="info-icon">i<span class="tip">For principal axis and maximum likelihood, a Heywood case is a communality at or above 1. For PCA this check reports a communality at or above 1; it is not a latent-model Heywood test.</span></span>
                     </span>
                     <span class="stat-value" id="heywoodCount" style="min-width:180px; font-size:.8rem;">...</span>
                   </div>
@@ -1747,7 +1747,7 @@
               <div id="communalityBars">
                 <div class="hint-empty">Awaiting communalities...</div>
               </div>
-              <div class="section-note">Each bar shows how much of a variable's variance the retained factors reproduce. <span style="color:var(--warning); font-weight:700;">Amber</span> flags communalities below 0.30; <span style="color:var(--danger); font-weight:700;">red</span> flags values below 0.20 — those variables are poorly represented by the factor solution.</div>
+              <div class="section-note">Each bar shows how much of a variable's variance the retained factors reproduce. <span style="color:var(--warning); font-weight:700;">Amber</span> flags communalities below 0.30; <span style="color:var(--danger); font-weight:700;">red</span> flags values below 0.20 — those marks are descriptive warnings, not universal cutoffs.</div>
             </div>
             <div class="stat-panel">
               <div class="stat-panel-heading"><i class="fa-solid fa-table-list"></i> Communalities & Uniqueness</div>
@@ -1771,7 +1771,7 @@
               <div id="residualHeatmap" class="heatmap-wrap">
                 <div class="hint-empty">Awaiting loadings and correlation matrix...</div>
               </div>
-              <div class="section-note">Residuals near zero mean the factor model reproduces the observed correlations well. Cells with |residual| &gt; 0.10 indicate correlations the current solution fails to capture — many of them suggests extracting more factors.</div>
+              <div class="section-note">Residuals near zero mean the factor model reproduces the observed correlations well. Cells with |residual| &gt; 0.10 are pairs the current solution does not reproduce. A large residual describes that pair. It is not, by itself, a reason to extract another factor.</div>
             </div>
           </section>
 
@@ -1789,19 +1789,19 @@
                   </div>
                   <div class="stat-field">
                     <span class="stat-label">Dimensions:
-                      <span class="info-icon">i<span class="tip">Number of factor-score columns produced — one per retained factor. Each case receives one standardised score per dimension.</span></span>
+                      <span class="info-icon">i<span class="tip">Number of factor-score columns produced — one per retained factor. Each case receives one score per dimension, on the estimated scale. The SD is not forced to 1.</span></span>
                     </span>
                     <span class="stat-value" id="scoreDims">...</span>
                   </div>
                   <div class="stat-field">
                     <span class="stat-label">Scaling:
-                      <span class="info-icon">i<span class="tip">How scores are scaled. Standard factor scores are usually near <b>0</b> with SD <b>≈ 1</b>. Values like 140–190 suggest <b>T-scores</b> or another rescaled metric — not an error, but check before interpreting.</span></span>
+                      <span class="info-icon">i<span class="tip">Observed location and spread of the estimated scores. Regression, Bartlett, and Anderson–Rubin scores are not rescaled to SD 1. A near-zero SD means that factor barely separates cases.</span></span>
                     </span>
                     <span class="stat-value" id="scoreScaling" style="min-width:160px; font-size:.78rem;">...</span>
                   </div>
                   <div class="stat-field">
                     <span class="stat-label">Factor Correlation:
-                      <span class="info-icon">i<span class="tip">Pearson correlation between factor score columns. Especially meaningful with <b>oblique</b> rotations where factors may correlate. Near zero suggests orthogonal factors.</span></span>
+                      <span class="info-icon">i<span class="tip">Pearson correlation between the factor-score columns. This is not the factor correlation Φ.</span></span>
                     </span>
                     <span class="stat-value" id="scoreFactorCorr">...</span>
                   </div>
@@ -1847,9 +1847,9 @@
                     <select id="scoreScatterX" class="score-select" onchange="renderScoreScatter()"></select>
                     <span style="color:var(--text-muted); font-size:.8rem;">vs</span>
                     <select id="scoreScatterY" class="score-select" onchange="renderScoreScatter()"></select>
-                    <label class="score-ellipse-toggle" title="Draw a 95% confidence ellipse around the score cloud">
+                    <label class="score-ellipse-toggle" title="Draw a 95% Hotelling ellipse around the score cloud">
                       <input type="checkbox" id="scoreShowEllipse" onchange="renderScoreScatter()">
-                      <span>95% ellipse</span>
+                      <span>95% Hotelling ellipse</span>
                     </label>
                   </div>
                 </div>
@@ -1858,7 +1858,7 @@
                 </div>
               </div>
             </div>
-            <div class="section-note">Distribution shows how cases spread on each factor; the map plots two factors together. Orange points are outliers; click a point to jump to its row in the export table below.</div>
+            <div class="section-note">Distribution shows how cases spread on each factor; the map plots two factors together. Orange points sit outside the 95% Hotelling ellipse and are candidates for investigation, not proven outliers. Open Case scores to see the matching row.</div>
             <!-- Section 4: Export table -->
             <div class="stat-panel">
               <div class="stat-panel-heading"><i class="fa-solid fa-table-cells-large"></i> Case-wise Factor Scores (Export)</div>
@@ -4938,8 +4938,8 @@
       }
     });
   </script>
-  <script src="factor-sandbox.js?v=20261206rotcmp"></script>
-  <script src="factor-live.js?v=20261206cards"></script>
+  <script src="factor-sandbox.js?v=20261206four"></script>
+  <script src="factor-live.js?v=20261206four"></script>
   </div><!-- /right-col -->
 
   <!-- ── Score Distribution Help Modal ───────────────────────────────── -->
@@ -4993,7 +4993,7 @@
       <div class="hrm-rule">
         <div class="hrm-icon" style="background:rgba(255,165,120,.1); color:rgba(255,165,120,.9);"><i class="fa-solid fa-triangle-exclamation"></i></div>
         <div>
-          <h4>Orange outliers</h4>
+          <h4>Points outside the ellipse</h4>
           <p>Points outside the <b>95% Hotelling T²</b> ellipse are marked in orange. They are unusual on the two factors together, not merely far from one axis. Inspect them before deciding they are errors.</p>
         </div>
       </div>
@@ -5001,7 +5001,7 @@
         <div class="hrm-icon" style="background:rgba(196,165,255,.15); color:rgba(196,165,255,.9);"><i class="fa-solid fa-ellipsis"></i></div>
         <div>
           <h4>95% ellipse &amp; interaction</h4>
-          <p>Leave <b>95% ellipse</b> on to draw the Hotelling boundary. <b>Click</b> a point or drag a lasso to select cases. The matching rows highlight in the table and in the active Excel worksheet. <b>Refit without selected outliers</b> drops those cases and refits; <b>Restore</b> brings them back. <b>Export factor scores to Excel</b> writes the chosen method — Regression, Bartlett, or Anderson–Rubin — into new columns, using the current factor names as headers.</p>
+          <p>Leave <b>95% ellipse</b> on to draw the Hotelling boundary. <b>Click</b> a point or drag a lasso to select cases. The matching rows highlight in the table and in the active Excel worksheet. <b>Refit without selected cases</b> drops those cases and refits; <b>Restore</b> brings them back. <b>Export factor scores to Excel</b> writes the chosen method — Regression, Bartlett, or Anderson–Rubin — into new columns, using the current factor names as headers.</p>
         </div>
       </div>
       <div class="hrm-rule">
@@ -5221,7 +5221,7 @@
         </div>
         <div>
           <h4>Reliability cards</h4>
-          <p>Under the matrix, each factor shows <b>Cronbach’s α</b> and <b>McDonald’s ω</b> for the items whose primary |loading| is at least 0.30. That reliability rule stays separate from the loading cutoff. Both are shown to 2 decimal places. A factor with no defining items shows a dash. Oblique rotations show pattern coefficients. A structure matrix is not estimated here.</p>
+          <p>Under the matrix, each factor shows <b>Cronbach’s α</b> for the items whose primary |loading| is at least 0.30. That reliability rule stays separate from the loading cutoff. <b>McDonald’s ω</b> is hidden for PCA. For principal axis and maximum likelihood it uses absolute pattern loadings and ignores Φ. A factor with no defining items shows a dash. Oblique rotations show pattern coefficients. A structure matrix is not estimated here.</p>
         </div>
       </div>
 

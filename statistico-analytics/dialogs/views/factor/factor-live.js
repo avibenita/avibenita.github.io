@@ -135,7 +135,11 @@
         ".fa-compare-card button{background:transparent;color:#67e8f9;border:1px solid rgba(103,232,249,.45);border-radius:8px;padding:3px 8px;font-weight:700;cursor:pointer;}",
         ".fa-compare-card button:disabled{color:#4ade80;border-color:rgba(74,222,128,.4);cursor:default;}",
         ".fa-compare-metrics{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.74rem;color:rgba(255,255,255,.68);}",
-        ".fa-compare-metrics b{color:#fff;font-weight:700;text-align:right;}"
+        ".fa-compare-metrics b{color:#fff;font-weight:700;text-align:right;}",
+        ".fa-rot-compare{margin-top:10px;border:1px solid rgba(120,200,255,.25);border-radius:8px;background:rgba(12,22,36,.45);padding:8px 10px;}",
+        ".fa-rot-compare summary{cursor:pointer;color:rgb(120,200,255);font-weight:700;}",
+        ".fa-rot-compare .fa-compare-note{color:inherit;opacity:.8;}",
+        ".fa-rot-compare .fa-compare-card{flex:1 1 180px;}"
       ].join("");
       document.head.appendChild(style);
     }
@@ -219,6 +223,21 @@
         host.id = "faScaleCards";
         grid.parentNode.insertBefore(host, grid.nextSibling);
       }
+    }
+
+    var factorGrid = document.getElementById("factorGroupGrid");
+    var factorCard = factorGrid && factorGrid.closest ? factorGrid.closest(".viz-card") : null;
+    if (factorCard && factorCard.parentNode && !document.getElementById("faRotCompare")) {
+      var rotationCompare = document.createElement("details");
+      rotationCompare.id = "faRotCompare";
+      rotationCompare.className = "fa-rot-compare";
+      rotationCompare.innerHTML = "<summary>Compare rotations</summary><div id='faRotCompareBody'></div>";
+      factorCard.parentNode.insertBefore(rotationCompare, factorCard.nextSibling);
+      rotationCompare.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest("button[data-rotation]") : null;
+        if (!btn || btn.disabled) return;
+        setRotation(btn.getAttribute("data-rotation"));
+      });
     }
 
     var extraction = document.getElementById("tab-extraction");
@@ -430,7 +449,7 @@
     };
   }
 
-  function analysisInput(k) {
+  function analysisInput(k, rotation) {
     if (!session) return null;
     var cases = filteredCases();
     if (cases && cases.rows.length >= 3 && cases.labels.length >= 2) {
@@ -440,7 +459,7 @@
           rows: cases.rows,
           nCases: cases.rows.length,
           k: k,
-          rotation: session.rotation,
+          rotation: rotation || session.rotation,
           method: session.method,
           scoreMethod: session.scoreMethod
         },
@@ -455,7 +474,7 @@
         R: sub.R,
         nCases: session.nCases,
         k: k,
-        rotation: session.rotation,
+        rotation: rotation || session.rotation,
         method: session.method,
         scoreMethod: session.scoreMethod
       },
@@ -654,6 +673,7 @@
     paintDisplayMode();
     paintStructureMap();
     paintCompare();
+    paintRotationCompare();
     paintPhi();
     paintReliability();
     paintMsa();
@@ -1036,6 +1056,152 @@
     }).join("");
     host.innerHTML = "<p class='fa-compare-note'>" + escapeHtml(retentionGuide(session.solution)) + " Counts use the current loading cutoff (" + sessionThreshold().toFixed(2) + ") and do not refit when the cutoff moves.</p>"
       + "<div class='fa-compare-row'>" + cards + "</div>";
+  }
+
+  var ROTATION_COMPARE = [["None", "Unrotated"], ["Varimax", "Varimax"], ["Promax", "Promax"], ["Oblimin", "Oblimin"]];
+
+  function rotationCacheKey() {
+    var held = Object.keys(session.droppedCases).filter(function (id) { return session.droppedCases[id]; }).sort();
+    return [session.method, session.k, session.scoreMethod, activeLabels().join("|"), session.nCases, held.join(",")].join("~");
+  }
+
+  function rotationSolutions() {
+    var key = rotationCacheKey();
+    if (session.rotationCache && session.rotationCache.key === key) return session.rotationCache.list;
+    var list = [];
+    ROTATION_COMPARE.forEach(function (pair) {
+      var built = analysisInput(session.k, pair[0]);
+      if (!built) return;
+      var sol = FactorSandbox.analyze(built.input);
+      if (!sol || sol.k !== session.k) return;
+      list.push(sol);
+    });
+    session.rotationCache = { key: key, list: list };
+    return list;
+  }
+
+  function loadingsForLabels(sol, labels) {
+    return labels.map(function (label) {
+      var index = sol.labels.indexOf(label);
+      var source = index >= 0 ? sol.loadings[index] : [];
+      var row = [];
+      for (var factor = 0; factor < sol.k; factor++) row.push(Number(source[factor]) || 0);
+      return row;
+    });
+  }
+
+  function loadingShift(referenceRow, otherRow) {
+    var max = 0;
+    var width = Math.max(referenceRow.length, otherRow.length);
+    for (var factor = 0; factor < width; factor++) {
+      max = Math.max(max, Math.abs((referenceRow[factor] || 0) - (otherRow[factor] || 0)));
+    }
+    return max;
+  }
+
+  function primaryFactor(row) {
+    var best = -1;
+    var index = -1;
+    row.forEach(function (value, factor) {
+      if (Math.abs(value) > best) { best = Math.abs(value); index = factor; }
+    });
+    return index;
+  }
+
+  function salientKey(row) {
+    var threshold = sessionThreshold();
+    var hits = [];
+    row.forEach(function (value, factor) {
+      if (Math.abs(value) >= threshold) hits.push(factor);
+    });
+    return hits.join(",");
+  }
+
+  function structurallySensitive(referenceRow, otherRow) {
+    if (primaryFactor(referenceRow) !== primaryFactor(otherRow)) return true;
+    return salientKey(referenceRow) !== salientKey(otherRow);
+  }
+
+  function peakProfile(loadings) {
+    if (!loadings.length || !loadings[0].length) return "—";
+    var peaks = [];
+    for (var factor = 0; factor < loadings[0].length; factor++) {
+      var best = 0;
+      loadings.forEach(function (row) {
+        if (Math.abs(row[factor]) > Math.abs(best)) best = row[factor];
+      });
+      peaks.push(fmt(best));
+    }
+    return peaks.join(" · ");
+  }
+
+  function paintRotationCompare() {
+    var host = document.getElementById("faRotCompare");
+    var body = document.getElementById("faRotCompareBody");
+    if (!host || !body || !session || !session.solution || typeof FactorSandbox.alignLoadings !== "function") return;
+    var labels = session.solution.labels.slice();
+    var reference = loadingsForLabels(session.solution, labels);
+    var list = rotationSolutions();
+    var prepared = list.map(function (sol) {
+      var matrix = loadingsForLabels(sol, labels);
+      var aligned = FactorSandbox.alignLoadings(reference, matrix);
+      var loadings = aligned.order ? aligned.loadings : matrix;
+      var shifts = labels.map(function (label, index) {
+        var referenceRow = reference[index] || [];
+        var otherRow = loadings[index] || [];
+        return {
+          name: label,
+          shift: loadingShift(referenceRow, otherRow),
+          sensitive: structurallySensitive(referenceRow, otherRow)
+        };
+      });
+      return {
+        sol: sol,
+        loadings: loadings,
+        match: aligned.meanCongruence,
+        sensitive: shifts.filter(function (item) { return item.sensitive; }).length,
+        shifts: shifts
+      };
+    });
+    var worst = {};
+    prepared.forEach(function (item) {
+      if (item.sol.rotation === session.rotation) return;
+      item.shifts.forEach(function (shift) {
+        if (!worst[shift.name] || shift.shift > worst[shift.name].shift) {
+          worst[shift.name] = { name: shift.name, shift: shift.shift, rotation: item.sol.rotation, sensitive: shift.sensitive };
+        }
+      });
+    });
+    var sensitive = Object.keys(worst).map(function (name) { return worst[name]; })
+      .filter(function (item) { return item.sensitive; })
+      .sort(function (a, b) { return b.shift - a.shift; });
+    var summary = host.querySelector("summary");
+    if (summary) summary.textContent = "Compare rotations" + (sensitive.length ? " · " + sensitive.length + " sensitive" : "");
+    if (!prepared.length) { body.innerHTML = ""; return; }
+    var cards = prepared.map(function (item) {
+      var active = item.sol.rotation === session.rotation;
+      var summarySol = summarizeSolution({ loadings: item.loadings, k: item.sol.k, reliability: item.sol.reliability, varianceRetained: item.sol.varianceRetained, meanCommunality: item.sol.meanCommunality, diagnostics: item.sol.diagnostics });
+      var label = ROTATION_COMPARE.filter(function (pair) { return pair[0] === item.sol.rotation; })[0];
+      return "<article class='fa-compare-card" + (active ? " active" : "") + "'>"
+        + "<header><b>" + escapeHtml(label ? label[1] : item.sol.rotation) + "</b><button type='button' data-rotation='" + escapeAttr(item.sol.rotation) + "'" + (active ? " disabled" : "") + ">" + (active ? "Active" : "Use") + "</button></header>"
+        + "<div class='fa-compare-metrics'>"
+        + "<span>Cross-loadings</span><b>" + summarySol.cross + "</b>"
+        + "<span>Unassigned</span><b>" + summarySol.none + "</b>"
+        + "<span>Structure</span><b>" + summarySol.structure + "</b>"
+        + "<span>Defining per factor</span><b>" + escapeHtml(summarySol.defining || "—") + "</b>"
+        + "<span>Peak loadings</span><b>" + escapeHtml(peakProfile(item.loadings)) + "</b>"
+        + "<span>Factor correlation</span><b>" + (item.sol.oblique ? fmt(item.sol.phiMax) : "orthogonal") + "</b>"
+        + "<span>Factor match</span><b>" + (isFinite(item.match) ? fmt(item.match) : "—") + "</b>"
+        + "<span>Sensitive</span><b>" + (active ? "—" : item.sensitive) + "</b>"
+        + "</div></article>";
+    }).join("");
+    var moves = sensitive.slice(0, 4).map(function (item) {
+      var label = ROTATION_COMPARE.filter(function (pair) { return pair[0] === item.rotation; })[0];
+      return escapeHtml(item.name) + " " + fmt(item.shift) + " on " + escapeHtml(label ? label[1] : item.rotation);
+    }).join(" · ");
+    body.innerHTML = "<p class='fa-compare-note'>Factors are matched to the active rotation and signs are aligned before loadings are compared. A variable is sensitive when its primary factor changes, or when the factors it clears the cutoff on change.</p>"
+      + "<div class='fa-compare-row'>" + cards + "</div>"
+      + "<p class='fa-compare-note'>" + (moves ? "Largest assignment changes: " + moves : "No variable changes its factor assignment against the active rotation.") + "</p>";
   }
 
   function paintPhi() {

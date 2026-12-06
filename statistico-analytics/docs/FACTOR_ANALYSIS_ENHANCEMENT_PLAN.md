@@ -6,9 +6,9 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** One rotation control (2026-12-06). The pill row duplicated the Rotation dropdown in Structure Overview, so the pills are gone. Live script token: `factor-live.js?v=20261206rot1`.
+**Last completed:** Rotation comparison (2026-12-06). Structure and Rotation has a collapsed comparison of Unrotated, Varimax, Promax, and Oblimin. Loadings are matched to the active rotation before they are compared. Live script token: `factor-live.js?v=20261206rotcmp3`.
 
-**Next task:** Phase 2.2 — optional side-by-side rotation comparison. Align factor order and sign before comparing loadings.
+**Next task:** Phase 2.3 — variable exclusion impact. Pattern versus structure matrices stay unchanged until that split is validated.
 
 ## Audit summary
 
@@ -29,7 +29,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | Factor Structure Map (matrix or map) | Done in Phase 1 |
 | Side-by-side factor-count comparison | Done. Two, three, and four factors, with Use to activate |
 | One rotation control | Done. Structure Overview dropdown is the only rotation control |
-| Side-by-side rotation comparison | Not started |
+| Side-by-side rotation comparison | Done. Collapsed on Structure and Rotation. Factors are aligned to the active rotation |
 | Variable-impact before/after card | Not started |
 | Compact interpretation cards and collapsed AI prompt tools | Not started |
 | Linked score selection, case profile, by-group centroids | Not started |
@@ -52,9 +52,9 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 ## Phase 2 — Analytical exploration
 
 - [x] Compare two-, three-, and four-factor solutions and activate one of them
-- [ ] Align factor order and sign before comparing loadings
+- [x] Align factor order and sign before comparing loadings
 - [x] One rotation control (the Structure Overview dropdown; the duplicate button row is removed)
-- [ ] Optional side-by-side rotation comparison, including rotation-sensitive variables
+- [x] Optional side-by-side rotation comparison, including rotation-sensitive variables
 - [ ] For oblique rotations, label Pattern, Structure, and Factor Correlation matrices separately. **Needs validation** if the current oblique output is only one loadings matrix
 - [ ] Variable exclusion impact: KMO change, MSA, Bartlett, recommended factors, correlation structure, one-click restore of every variable
 - [ ] Residual heatmap: fixed diverging scale, adjustable threshold, count and percent of large residuals, cell detail (observed, reproduced, residual), link to the variable in Structure and Rotation

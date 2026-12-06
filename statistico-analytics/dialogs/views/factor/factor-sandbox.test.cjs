@@ -79,6 +79,38 @@ assert.ok(para.every((v) => v > 0));
 const one = S.analyze({ labels, rows, k: 1, rotation: "Varimax", method: "PAF", nCases: rows.length });
 assert.ok(one.varianceRetained < pca.varianceRetained);
 
+const ref = [
+  [0.90, 0.10],
+  [0.80, 0.20],
+  [0.10, 0.90],
+  [0.20, 0.85]
+];
+const swapped = [
+  [-0.10, 0.90],
+  [-0.20, 0.80],
+  [-0.90, 0.10],
+  [-0.85, 0.20]
+];
+const aligned = S.alignLoadings(ref, swapped);
+assert.strictEqual(Array.from(aligned.order).join(","), "1,0");
+assert.strictEqual(Array.from(aligned.signs).join(","), "1,-1");
+aligned.loadings.forEach((row, i) => {
+  row.forEach((value, j) => approx(value, ref[i][j], 1e-12));
+});
+approx(aligned.meanCongruence, 1, 1e-12);
+
+const same = S.alignLoadings(ref, ref);
+assert.strictEqual(Array.from(same.order).join(","), "0,1");
+assert.strictEqual(Array.from(same.signs).join(","), "1,1");
+
+const flipped = S.alignLoadings([[0.5], [0.4]], [[-0.5], [-0.4]]);
+assert.strictEqual(Array.from(flipped.signs).join(","), "-1");
+approx(flipped.loadings[0][0], 0.5, 1e-12);
+
+const mismatch = S.alignLoadings([[0.2, 0.3]], [[0.4]]);
+assert.strictEqual(mismatch.order, null);
+assert.ok(!isFinite(mismatch.meanCongruence));
+
 console.log("factor-sandbox tests passed");
 console.log("PCA variance", pca.varianceRetained.toFixed(1), "KMO", pca.kmo.toFixed(3), "Bartlett p", pca.bartlettP.toExponential(2));
 console.log("ML RMSEA", ml.fit.rmsea.toFixed(3), "TLI", ml.fit.tli.toFixed(3), "phi", ml.phi[0][1].toFixed(3));

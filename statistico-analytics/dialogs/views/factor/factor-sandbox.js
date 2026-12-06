@@ -726,8 +726,98 @@ var FactorSandbox = (function () {
     };
   }
 
+  function columnCongruence(a, b) {
+    var dot = 0;
+    var na = 0;
+    var nb = 0;
+    var n = Math.min(a.length, b.length);
+    for (var i = 0; i < n; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    var den = Math.sqrt(na * nb);
+    return den ? dot / den : 0;
+  }
+
+  function alignLoadings(reference, candidate) {
+    var rows = candidate && candidate.length ? candidate.length : 0;
+    var k = reference && reference[0] ? reference[0].length : 0;
+    var ck = candidate && candidate[0] ? candidate[0].length : 0;
+    if (!rows || !k || k !== ck || (reference && reference.length !== rows)) {
+      return { loadings: candidate || [], order: null, signs: null, meanCongruence: NaN };
+    }
+    var refCols = [];
+    var candCols = [];
+    for (var f = 0; f < k; f++) {
+      refCols.push([]);
+      candCols.push([]);
+      for (var r = 0; r < rows; r++) {
+        refCols[f].push(Number(reference[r][f]) || 0);
+        candCols[f].push(Number(candidate[r][f]) || 0);
+      }
+    }
+    var orders = [];
+    if (k <= 6) {
+      var used = [];
+      var prefix = [];
+      (function walk() {
+        if (prefix.length === k) { orders.push(prefix.slice()); return; }
+        for (var i = 0; i < k; i++) {
+          if (used[i]) continue;
+          used[i] = true;
+          prefix.push(i);
+          walk();
+          prefix.pop();
+          used[i] = false;
+        }
+      })();
+    } else {
+      var taken = {};
+      var greedy = [];
+      for (var refIndex = 0; refIndex < k; refIndex++) {
+        var bestIndex = 0;
+        var bestAbs = -1;
+        for (var candIndex = 0; candIndex < k; candIndex++) {
+          if (taken[candIndex]) continue;
+          var abs = Math.abs(columnCongruence(refCols[refIndex], candCols[candIndex]));
+          if (abs > bestAbs) { bestAbs = abs; bestIndex = candIndex; }
+        }
+        taken[bestIndex] = true;
+        greedy.push(bestIndex);
+      }
+      orders.push(greedy);
+    }
+    var best = null;
+    orders.forEach(function (order) {
+      var score = 0;
+      var signs = [];
+      for (var col = 0; col < k; col++) {
+        var congruence = columnCongruence(refCols[col], candCols[order[col]]);
+        score += Math.abs(congruence);
+        signs.push(congruence < 0 ? -1 : 1);
+      }
+      if (!best || score > best.score) best = { score: score, order: order.slice(), signs: signs };
+    });
+    var loadings = [];
+    for (var rowIndex = 0; rowIndex < rows; rowIndex++) {
+      var aligned = [];
+      for (var factor = 0; factor < k; factor++) {
+        aligned.push((Number(candidate[rowIndex][best.order[factor]]) || 0) * best.signs[factor]);
+      }
+      loadings.push(aligned);
+    }
+    return {
+      loadings: loadings,
+      order: best.order,
+      signs: best.signs,
+      meanCongruence: best.score / k
+    };
+  }
+
   return {
     analyze: analyze,
+    alignLoadings: alignLoadings,
     parallel95: parallel95,
     chi2sf: chi2sf,
     cronbachAlpha: cronbachAlpha,

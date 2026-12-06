@@ -6,7 +6,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Phase 1 (2026-12-05). Live script token: `factor-live.js?v=20261205p1b`.
+**Last completed:** Phase 1 (2026-12-06). Structure and Rotation opens on the structure map. Live script token: `factor-live.js?v=20261206map`.
 
 **Next task:** Phase 2.1 — alternative factor-count comparison (two, three, and four factors side by side, with the ability to activate one solution).
 

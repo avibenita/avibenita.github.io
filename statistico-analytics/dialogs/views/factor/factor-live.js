@@ -341,7 +341,7 @@
       selected: {},
       refitActive: false,
       plot3d: false,
-      viewMode: "matrix",
+      viewMode: "map",
       listFilter: "all",
       focus: null,
       matrixRows: null,

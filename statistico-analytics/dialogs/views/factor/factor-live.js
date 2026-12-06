@@ -1040,7 +1040,6 @@
 
   function paintPhi() {
     var body = document.getElementById("faPhiBody");
-    var drawer = document.getElementById("faPhiDrawer");
     if (!body || !session.solution) return;
     var sol = session.solution;
     if (!sol.oblique) {
@@ -1063,7 +1062,6 @@
       ? "At least one factor correlation exceeds 0.30, so the oblique rotation is carrying real overlap."
       : "Factor correlations stay at or below 0.30, so an orthogonal rotation would tell a similar story.") + "</p>";
     body.innerHTML = html;
-    if (drawer) drawer.open = true;
   }
 
   function paintReliability() {

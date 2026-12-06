@@ -802,8 +802,12 @@
     .ov-coef-p { font-size: .86rem; font-weight: 700; text-align: right; white-space: nowrap; }
     .ov-coef-b { font-size: .9rem; font-weight: 750; text-align: right; }
     .ov-coef-ci { font-size: .78rem; color: var(--text-muted); text-align: center; white-space: nowrap; }
-    .ov-zero-line { position: absolute; top: 15%; left: 50%; width: 1px; height: 70%; background: rgba(100,116,139,.55); transform: translateX(-50%); }
-    .ov-coef-track { position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: rgba(100,116,139,.22); transform: translateY(-50%); }
+    .ov-zero-line { position: absolute; top: 12%; left: 50%; width: 1.5px; height: 76%; background: rgba(148,163,184,.85); transform: translateX(-50%); }
+    .ov-coef-track { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: rgba(148,163,184,.28); transform: translateY(-50%); }
+    .ov-coef-bar { position: absolute; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 3px; }
+    .ov-coef-cap { position: absolute; top: 18%; width: 2.5px; height: 64%; transform: translateX(-50%); border-radius: 2px; }
+    .ov-coef-dot { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
+    .ov-coef-hint { margin: 0 0 10px; font-size: .8rem; color: var(--text-secondary); }
     #tab-overview.tab-content.active { gap: 28px; padding: 18px 18px 24px; overflow-x: hidden; overflow-y: auto; }
     #overviewSummaryPane { display: flex; flex-direction: column; gap: 28px; }
     #tab-overview .model-health-row { margin-bottom: 0; }
@@ -3716,11 +3720,12 @@ ${sectionsHtml}
     const scale = 46 / maxAbs;   // 46% each side, leaving 4% padding
 
     // Calmer palette: soft muted tones
-    const SIG_POS  = { line: 'rgba(110,231,183,.7)', dot: '#6ee7b7', text: '#6ee7b7' };
-    const SIG_NEG  = { line: 'rgba(252,165,165,.7)', dot: '#fca5a5', text: '#fca5a5' };
-    const NOT_SIG  = { line: 'rgba(148,163,184,.4)', dot: '#94a3b8', text: '#94a3b8' };
+    const SIG_POS  = { line: '#34d399', dot: '#6ee7b7', text: '#6ee7b7' };
+    const SIG_NEG  = { line: '#f87171', dot: '#fca5a5', text: '#fca5a5' };
+    const NOT_SIG  = { line: '#cbd5e1', dot: '#e2e8f0', text: '#cbd5e1' };
 
     body.innerHTML = `
+      <p class="ov-coef-hint"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Click a bar to open that term in Effects &amp; Tests.</p>
       <div class="ov-coef-grid" style="padding:2px 0 6px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:2px;">
         <div class="ov-coef-head">Predictor</div>
         <div style="position:relative;height:16px;">
@@ -3754,18 +3759,13 @@ ${sectionsHtml}
         return `
           <div class="ov-coef-row ov-coef-grid" role="button" tabindex="0" data-term="${safeName}" title="Open ${shownName} in Effects &amp; Tests" style="padding:16px 0;border-bottom:1px solid rgba(255,255,255,.04);">
             <div class="ov-coef-name">${shownName}</div>
-            <div style="position:relative;height:22px;">
-              <!-- subtle track -->
+            <div style="position:relative;height:28px;">
               <div class="ov-coef-track"></div>
               <div class="ov-zero-line"></div>
-              <!-- CI horizontal line -->
-              <div style="position:absolute;top:50%;left:${ciLineL}%;width:${ciLineW}%;height:2px;background:${pal.line};transform:translateY(-50%);border-radius:1px;"></div>
-              <!-- CI left cap -->
-              <div style="position:absolute;top:30%;left:${ciLPct}%;width:1.5px;height:40%;background:${pal.line};transform:translateX(-50%);border-radius:1px;"></div>
-              <!-- CI right cap -->
-              <div style="position:absolute;top:30%;left:${ciHPct}%;width:1.5px;height:40%;background:${pal.line};transform:translateX(-50%);border-radius:1px;"></div>
-              <!-- Estimate dot -->
-              <div style="position:absolute;top:50%;left:${estPct}%;width:9px;height:9px;background:${pal.dot};border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px rgba(0,0,0,.4);"></div>
+              <div class="ov-coef-bar" style="left:${ciLineL}%;width:${ciLineW}%;background:${pal.line};"></div>
+              <div class="ov-coef-cap" style="left:${ciLPct}%;background:${pal.line};"></div>
+              <div class="ov-coef-cap" style="left:${ciHPct}%;background:${pal.line};"></div>
+              <div class="ov-coef-dot" style="left:${estPct}%;background:${pal.dot};"></div>
             </div>
             <div class="ov-coef-b" style="color:${pal.text};">${fmt(est)}</div>
             <div class="ov-coef-ci">[${fmt(ciL)}, ${fmt(ciH)}]</div>

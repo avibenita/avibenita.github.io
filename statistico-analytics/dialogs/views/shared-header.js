@@ -8269,12 +8269,34 @@ const StatisticoHeader = {
     }
 
     extra = overflow();
-    if (extra > 2 && extra <= 240) {
+    if (extra > 2 && extra <= 280) {
+      const decision = pane.querySelector('.decision-card');
+      const decisionVisible = decision && getComputedStyle(decision).display !== 'none' && decision.offsetHeight > 0;
+      if (decisionVisible) {
+        const rows = [...pane.querySelectorAll('.stats-row, .results-grid')];
+        let left = extra + 8;
+        rows.forEach((row) => {
+          if (left <= 0) return;
+          const h = row.getBoundingClientRect().height;
+          const floorRow = 56;
+          const give = Math.min(left, Math.max(0, h - floorRow));
+          if (give > 0) {
+            const next = Math.floor(h - give);
+            row.style.setProperty('flex', '0 0 ' + next + 'px', 'important');
+            row.style.setProperty('height', next + 'px', 'important');
+            row.style.setProperty('min-height', '0', 'important');
+            row.style.setProperty('overflow', 'hidden', 'important');
+            left -= give;
+          }
+        });
+        extra = overflow();
+      }
       const blocks = [...pane.children].filter((child) => {
         if (!child || child.nodeType !== 1 || child.offsetHeight < 40) return false;
         const pos = getComputedStyle(child).position;
         if (pos === 'fixed' || pos === 'absolute') return false;
         if (child.querySelector('details.log-support')) return false;
+        if (child.querySelector('.decision-card')) return false;
         return child.matches('.results-grid, .visual-output, .chart-wrap, .chart-panel, .boxplot-panel, #main-content, .results-section')
           || !!child.querySelector('.highcharts-container, canvas, .chart-container, .chart-wrap');
       });
@@ -8309,6 +8331,20 @@ const StatisticoHeader = {
       pane.style.setProperty('overflow-x', 'hidden', 'important');
       pane.style.setProperty('overflow-y', 'hidden', 'important');
       return;
+    }
+
+    const decisionCard = pane.querySelector('.decision-card');
+    if (decisionCard && decisionCard.offsetHeight > 0 && getComputedStyle(decisionCard).display !== 'none') {
+      const paneRect = pane.getBoundingClientRect();
+      const cardRect = decisionCard.getBoundingClientRect();
+      if (cardRect.bottom > paneRect.bottom - 1 || cardRect.right > paneRect.right - 1) {
+        pane.classList.add('results-fit-scroll');
+        pane.style.setProperty('overflow-x', 'hidden', 'important');
+        pane.style.setProperty('overflow-y', 'auto', 'important');
+        const delta = cardRect.bottom - paneRect.bottom + 8;
+        if (delta > 0) pane.scrollTop += delta;
+        return;
+      }
     }
 
     if (overflow() <= 2) {

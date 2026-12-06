@@ -121,8 +121,15 @@
         ".fa-mode-switch{display:inline-flex;gap:4px;margin-right:8px;}",
         ".fa-mode-switch button{background:transparent;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:.75rem;font-weight:700;}",
         ".fa-mode-switch button.active{background:rgba(56,168,218,.18);border-color:#38a8da;color:#fff;}",
-        ".fa-structure-map{padding:2px 12px 6px;max-height:220px;overflow:auto;}",
-        ".fa-structure-map svg{width:100%;height:auto;display:block;}",
+        ".fa-structure-map{padding:4px 10px 8px;overflow:visible;}",
+        ".fa-vmap{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;}",
+        ".fa-vmap svg{flex:1 1 180px;width:180px;max-width:260px;height:auto;display:block;}",
+        ".fa-loads-panel>summary{cursor:pointer;list-style:none;}",
+        ".fa-loads-panel>summary::-webkit-details-marker{display:none;}",
+        ".fa-loads-panel>summary::before{content:'▸  ';}",
+        ".fa-loads-panel[open]>summary::before{content:'▾  ';}",
+        ".fa-loads-panel>summary.viz-title{margin-bottom:0;}",
+        ".fa-loads-panel[open]>summary.viz-title{margin-bottom:8px;}",
         ".fa-structure-map .node{cursor:pointer;}",
         ".fa-map-note{margin:0 12px 4px;color:rgba(255,255,255,.5);font-size:.72rem;}",
         ".fa-compare{margin-top:12px;}",
@@ -851,63 +858,65 @@
       if (info.primary >= 0 && info.kind !== "none") groups[info.primary].rows.push({ row: row, info: info });
       else loose.push({ row: row, info: info });
     });
-    var ROW = 18;
-    var y = 2;
     var layout = [];
-    var byIndex = {};
-    function pushGroup(group) {
-      var count = group.rows.length;
-      var block = { group: group, y: y, h: Math.max(26, count * ROW) };
-      layout.push(block);
-      byIndex[group.index] = block;
-      y += block.h + 6;
-    }
     groups.forEach(function (group) {
-      if (group.rows.length) pushGroup(group);
+      if (group.rows.length) layout.push(group);
     });
-    if (loose.length) pushGroup({ name: "Unassigned", index: -1, rows: loose });
-    var height = Math.max(48, y);
+    if (loose.length) layout.push({ name: "Unassigned", index: -1, rows: loose });
     var focus = session.focus;
     function dimmed(kind, key) {
       if (!focus) return false;
       if (focus.kind === "factor") return !(kind === "factor" && String(key) === String(focus.key));
       return !(kind === "var" && String(key) === String(focus.key));
     }
-    var svg = "<svg viewBox='0 0 720 " + height + "' role='img' aria-label='Factor structure map'>";
-    layout.forEach(function (block) {
-      var color = block.group.index < 0 ? "#94a3b8" : factorColor(block.group.index);
-      var factorY = block.y + block.h / 2;
-      var factorOpacity = block.group.index < 0 || !dimmed("factor", block.group.index) ? 1 : 0.22;
-      if (block.group.index >= 0) {
-        svg += "<g class='node' data-focus='factor' data-key='" + block.group.index + "' opacity='" + factorOpacity + "'>"
-          + "<ellipse cx='118' cy='" + factorY + "' rx='102' ry='12' fill='" + color + "26' stroke='" + color + "' stroke-width='1.25'></ellipse>"
-          + "<text x='118' y='" + (factorY + 4) + "' text-anchor='middle' fill='#fff' font-size='11' font-weight='700'>" + escapeHtml(block.group.name) + " · " + block.group.rows.length + "</text></g>";
+    function clipLabel(text, max) {
+      text = String(text || "");
+      if (text.length <= max) return text;
+      return text.slice(0, max - 1) + "…";
+    }
+    var COL_W = 210;
+    var ROW = 26;
+    var TOP = 40;
+    var columns = layout.map(function (group) {
+      var color = group.index < 0 ? "#94a3b8" : factorColor(group.index);
+      var count = group.rows.length;
+      var height = TOP + Math.max(1, count) * ROW;
+      var headerOpacity = group.index < 0 || !dimmed("factor", group.index) ? 1 : 0.28;
+      var svg = "<svg class='fa-vcol' viewBox='0 0 " + COL_W + " " + height + "' role='img' aria-label='" + escapeAttr(group.name) + "'>";
+      svg += "<g class='node' opacity='" + headerOpacity + "'" + (group.index >= 0 ? " data-focus='factor' data-key='" + group.index + "'" : "") + ">"
+        + "<rect x='2' y='2' width='" + (COL_W - 4) + "' height='26' rx='13' fill='" + color + "26' stroke='" + color + "' stroke-width='1.25'></rect>"
+        + "<text x='" + (COL_W / 2) + "' y='19' text-anchor='middle' fill='#fff' font-size='12' font-weight='700'>"
+        + "<title>" + escapeHtml(group.name) + "</title>" + escapeHtml(clipLabel(group.name, 16)) + " · " + count + "</text></g>";
+      if (count) {
+        var lastY = TOP + (count - 1) * ROW;
+        svg += "<line x1='16' y1='28' x2='16' y2='" + lastY + "' stroke='" + color + "' stroke-width='1.4' opacity='0.45'></line>";
       }
-      block.group.rows.forEach(function (item, index) {
-        var itemY = block.y + 9 + index * ROW;
+      group.rows.forEach(function (item, index) {
+        var itemY = TOP + index * ROW;
         var variable = String(item.row.Variable);
-        var opacity = dimmed("var", variable) ? 0.22 : 1;
+        var opacity = dimmed("var", variable) ? 0.28 : 1;
         var primaryLoad = item.info.primary >= 0 ? item.info.loads[item.info.primary] : NaN;
-        item.info.salient.forEach(function (factorIndex) {
+        var width = 1.1 + (isFinite(primaryLoad) ? Math.min(2.2, Math.abs(primaryLoad) * 2.2) : 0);
+        var negative = isFinite(primaryLoad) && primaryLoad < 0;
+        svg += "<line x1='16' y1='" + itemY + "' x2='30' y2='" + itemY + "' stroke='" + color + "' stroke-width='" + width.toFixed(1) + "' opacity='" + opacity + "'"
+          + (negative ? " stroke-dasharray='4 3'" : "") + "></line>";
+        var extras = (item.info.salient || []).filter(function (factorIndex) { return factorIndex !== item.info.primary; });
+        extras.forEach(function (factorIndex, extraIndex) {
           var value = item.info.loads[factorIndex];
-          var source = byIndex[factorIndex];
-          if (!source) return;
-          var sourceY = source.y + source.h / 2;
-          var width = 0.8 + Math.min(2.2, Math.abs(value) * 2.4);
-          var secondary = factorIndex !== item.info.primary;
-          var lineOpacity = (secondary ? 0.38 : 0.92) * (dimmed("var", variable) && dimmed("factor", factorIndex) ? 0.25 : 1);
-          svg += "<line x1='220' y1='" + sourceY + "' x2='268' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='" + width.toFixed(1) + "' opacity='" + lineOpacity.toFixed(2) + "'"
-            + (value < 0 ? " stroke-dasharray='4 3'" : "")
-            + "><title>" + escapeHtml(variable) + " on " + escapeHtml(names[factorIndex]) + ": " + fmt(value) + "</title></line>";
+          svg += "<line x1='8' y1='" + (itemY - 4 + extraIndex * 5) + "' x2='16' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='1.2' opacity='" + (0.7 * opacity).toFixed(2) + "'"
+            + (value < 0 ? " stroke-dasharray='3 2'" : "")
+            + "><title>Also " + escapeHtml(names[factorIndex] || "") + ": " + fmt(value) + "</title></line>";
         });
         svg += "<g class='node' data-focus='var' data-key='" + escapeAttr(variable) + "' opacity='" + opacity + "'>"
-          + "<rect x='268' y='" + (itemY - 8) + "' width='430' height='16' rx='8' fill='" + color + "22' stroke='" + color + "' stroke-width='1'></rect>"
-          + "<text x='280' y='" + (itemY + 3.5) + "' fill='#eef6ff' font-size='11'>" + escapeHtml(variable) + "</text>"
-          + "<text x='686' y='" + (itemY + 3.5) + "' text-anchor='end' fill='#fff' font-size='11' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
+          + "<title>" + escapeHtml(variable) + (isFinite(primaryLoad) ? " " + fmt(primaryLoad) : "") + "</title>"
+          + "<rect x='30' y='" + (itemY - 10) + "' width='" + (COL_W - 34) + "' height='20' rx='8' fill='" + color + "22' stroke='" + color + "' stroke-width='1'></rect>"
+          + "<text x='38' y='" + (itemY + 4) + "' fill='#eef6ff' font-size='11'>" + escapeHtml(clipLabel(variable, 22)) + "</text>"
+          + "<text x='" + (COL_W - 8) + "' y='" + (itemY + 4) + "' text-anchor='end' fill='#fff' font-size='11' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
       });
-    });
-    svg += "</svg>";
-    host.innerHTML = svg;
+      svg += "</svg>";
+      return svg;
+    }).join("");
+    host.innerHTML = "<div class='fa-vmap'>" + columns + "</div>";
   }
 
   function decorateSimpleStructure(nVars, nCross) {

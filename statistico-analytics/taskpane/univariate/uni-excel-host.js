@@ -33,38 +33,70 @@
   }
 
   function writeColumn(message) {
-    var cells = message.cells || [];
+    var cells = (message.cells || []).filter(function (cell) {
+      return cell && isFinite(Number(cell.row)) && Number(cell.row) >= 1;
+    });
     if (!cells.length || typeof Excel === 'undefined' || !Excel.run) return;
     var column = isFinite(message.column) ? Number(message.column) : 0;
-    Excel.run(function (ctx) {
-      var sheet = sheetOf(ctx, message.sheet);
-      var headerRow = Math.min.apply(null, cells.map(function (cell) { return cell.row; })) - 1;
-      sheet.getRangeByIndexes(Math.max(0, headerRow), column, 1, 1).values = [[message.header || 'Transformed']];
-      var ordered = cells.slice().sort(function (a, b) { return a.row - b.row; });
-      var runStart = 0;
-      function flush(end) {
-        var run = ordered.slice(runStart, end);
-        if (!run.length) return;
-        var contiguous = run.every(function (cell, idx) { return cell.row === run[0].row + idx; });
-        if (!contiguous) {
-          run.forEach(function (cell) {
-            sheet.getRangeByIndexes(cell.row - 1, column, 1, 1).values = [[cell.value]];
-          });
-          return;
-        }
-        sheet.getRangeByIndexes(run[0].row - 1, column, run.length, 1).values = run.map(function (cell) {
-          return [cell.value === '' || cell.value == null ? '' : cell.value];
+    var rows = cells.map(function (cell) { return Number(cell.row); });
+    var firstExcelRow = Math.min.apply(null, rows);
+    var lastExcelRow = Math.max.apply(null, rows);
+    var headerExcelRow = isFinite(message.headerRow) && Number(message.headerRow) >= 1
+      ? Number(message.headerRow)
+      : (firstExcelRow > 1 ? firstExcelRow - 1 : 1);
+    var byRow = {};
+    cells.forEach(function (cell) {
+      var value = cell.value;
+      if (value == null || value === '') byRow[Number(cell.row)] = '';
+      else if (typeof value === 'number' && isFinite(value)) byRow[Number(cell.row)] = value;
+      else if (isFinite(Number(value)) && String(value).trim() !== '') byRow[Number(cell.row)] = Number(value);
+      else byRow[Number(cell.row)] = '';
+    });
+
+    function columnBlock() {
+      var start = Math.min(headerExcelRow, firstExcelRow);
+      var end = Math.max(headerExcelRow, lastExcelRow);
+      var values = [];
+      for (var r = start; r <= end; r++) {
+        if (Object.prototype.hasOwnProperty.call(byRow, r)) values.push([byRow[r]]);
+        else if (r === headerExcelRow) values.push([message.header || 'Transformed']);
+        else values.push(['']);
+      }
+      return { start: start, values: values };
+    }
+
+    function nextColumn(sheetName) {
+      return Excel.run(function (ctx) {
+        var sheet = sheetOf(ctx, sheetName);
+        var used = sheet.getUsedRange(true);
+        used.load('columnIndex,columnCount');
+        return ctx.sync().then(function () {
+          return Math.max(column, (used.columnIndex || 0) + (used.columnCount || 0));
         });
-      }
-      for (var i = 1; i <= ordered.length; i++) {
-        if (i === ordered.length || ordered[i].row !== ordered[i - 1].row + 1) {
-          flush(i);
-          runStart = i;
-        }
-      }
-      sheet.getRangeByIndexes(Math.max(0, headerRow), column, 1, 1).select();
-      return ctx.sync();
-    }).catch(function () {});
+      }).catch(function () { return column; });
+    }
+
+    function commit(sheetName, target) {
+      var block = columnBlock();
+      return Excel.run(function (ctx) {
+        var sheet = sheetOf(ctx, sheetName);
+        sheet.getRangeByIndexes(block.start - 1, target, block.values.length, 1).values = block.values;
+        return ctx.sync();
+      });
+    }
+
+    function writeOn(sheetName) {
+      return nextColumn(sheetName).then(function (target) {
+        return commit(sheetName, target);
+      });
+    }
+
+    writeOn(message.sheet || null).catch(function () {
+      if (!message.sheet) throw new Error('no sheet');
+      return writeOn(null);
+    }).catch(function (error) {
+      console.error('Transformed column was not written.', error);
+    });
   }
 
   function handle(message) {

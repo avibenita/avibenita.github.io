@@ -264,6 +264,12 @@
     return name;
   }
 
+  function transformedCell(raw, mode, lambda, kind) {
+    if (raw == null || !isFinite(raw)) return '';
+    var z = mode ? M().applyFamily(raw, mode, lambda) : M().transformSeries([raw], lambda, kind)[0];
+    return z == null || !isFinite(z) ? '' : z;
+  }
+
   function writeTransformed(spec) {
     var meta = state.meta || {};
     var rows = meta.sourceRows || meta.sourceRowsAll || [];
@@ -274,10 +280,19 @@
       raws.push(isFinite(v) ? v : null);
     });
     var finite = raws.filter(function (v) { return v != null; });
+    if (!finite.length && state.points.length) {
+      state.points.forEach(function (point) {
+        if (isFinite(point.raw)) finite.push(point.raw);
+      });
+    }
     var mode = spec && spec.mode ? spec.mode : '';
     var lambda = typeof spec === 'number' ? spec : Number(spec && spec.lambda);
     if (!isFinite(lambda)) lambda = 1;
     var kind = mode || M().transformKind(finite);
+    if (!mode || mode === 'original') {
+      toast('Choose Log, Square root, or Box–Cox before exporting.');
+      return false;
+    }
     if (mode === 'log' || mode === 'sqrt' || mode === 'boxcox') {
       var block = M().familyBlock(finite, mode);
       if (block) {
@@ -287,25 +302,36 @@
     }
     var addr = parseAddress(meta.dataSource);
     var cells = [];
-    raws.forEach(function (v, i) {
-      var z = '';
-      if (v != null) {
-        z = mode ? M().applyFamily(v, mode, lambda) : M().transformSeries([v], lambda, kind)[0];
-      }
-      cells.push({ row: addr.startRow + 1 + i, value: z == null || !isFinite(z) ? '' : z });
-    });
-    var header = mode
-      ? transformColumnName(meta.column, mode, lambda)
-      : (meta.column || 'Value') + (kind === 'boxcox' ? ' (Box-Cox λ=' : ' (Yeo-Johnson λ=') + Number(lambda).toFixed(2) + ')';
+    if (rows.length) {
+      rows.forEach(function (row, i) {
+        var raw = parseFloat(row && row[col]);
+        cells.push({ row: addr.startRow + 1 + i, value: transformedCell(isFinite(raw) ? raw : null, mode, lambda, kind) });
+      });
+    } else {
+      state.points.forEach(function (point) {
+        cells.push({ row: point.excelRow, value: transformedCell(point.raw, mode, lambda, kind) });
+      });
+    }
+    if (!cells.length) {
+      toast('There are no values to export.');
+      return false;
+    }
+    var headers = meta.sourceHeaders || [];
+    var width = headers.length;
+    if (!width && rows[0]) width = rows[0].length;
+    var targetCol = addr.startCol + (width > col ? width : col + 1);
+    var firstRow = Math.min.apply(null, cells.map(function (cell) { return cell.row; }));
+    var header = transformColumnName(meta.column, mode, lambda);
     var sent = post({
       action: 'writeTransformedColumn',
       header: header,
-      column: addr.startCol + col + 1,
+      column: targetCol,
+      headerRow: firstRow > 1 ? firstRow - 1 : 0,
       sheet: addr.sheet,
       cells: cells
     });
     if (!sent) toast('Export writes the next worksheet column when this view runs inside Excel.');
-    else toast('Writing transformed values into the next column.');
+    else toast('Writing ' + header + ' into the next empty column.');
     return sent;
   }
 

@@ -10,13 +10,13 @@
     }
   </script>
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">
-  <link rel="stylesheet" href="uni-live.css?v=20261130tf1">
+  <link rel="stylesheet" href="uni-live.css?v=20261204export1">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261130tf3"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="uni-live-math.js?v=20261130tf1"></script>
-  <script src="uni-live.js?v=20261130tf1"></script>
+  <script src="uni-live.js?v=20261204export1"></script>
   <style>
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; overflow: hidden; }
@@ -41,17 +41,7 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,.12);
       overflow: hidden;
-    }
-    .uni-section-current {
-      background: rgba(34, 211, 238, 0.07);
-      box-shadow: inset 4px 0 0 #22d3ee;
-    }
-    .uni-section-transformed {
-      background: rgba(255, 165, 120, 0.08);
-      box-shadow: inset 4px 0 0 rgb(255, 165, 120);
     }
     .uni-section-head { flex: none; padding: 8px 12px 4px; }
     .uni-section-name {
@@ -73,8 +63,6 @@
       color: #1c140f;
       border-color: rgb(255, 165, 120);
     }
-    html[data-theme="light"] .uni-section-current { background: rgba(14, 116, 144, 0.08); }
-    html[data-theme="light"] .uni-section-transformed { background: rgba(194, 65, 12, 0.08); }
     html[data-theme="light"] .uni-section-transformed .uni-compare { background: rgba(255, 255, 255, 0.72); }
     @media (max-width: 640px) {
       .uni-pair { grid-template-columns: 1fr; }
@@ -446,7 +434,39 @@
       paint();
     }
 
-    function loadPayload(data) {
+    function registerRange(data) {
+      var headers = data && data.sourceHeaders;
+      var allRows = data && (data.sourceRowsAll || data.sourceRows);
+      if (!headers || !headers.length || !allRows || !allRows.length) return;
+      var payload = {
+        column: columnName,
+        variableName: columnName,
+        columnIndex: data.columnIndex != null ? Number(data.columnIndex) : 0,
+        transform: 'none',
+        trim: data.trim || { min: 0, max: 100 },
+        dataSource: data.dataSource || '',
+        sourceHeaders: headers,
+        sourceRowsAll: data.sourceRowsAll || allRows,
+        sourceRows: data.sourceRows || allRows,
+        values: rawValues.slice(),
+        n: rawValues.length
+      };
+      try { sessionStorage.setItem('univariateResults', JSON.stringify(payload)); } catch (_e) {}
+      function arm() {
+        if (!window.StatisticoHeader || typeof UniRowFilter === 'undefined') return false;
+        StatisticoHeader._initUniRowFilterFromStorage();
+        StatisticoHeader.updateUniFilterChrome(payload);
+        return true;
+      }
+      if (arm()) return;
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries += 1;
+        if (arm() || tries > 20) clearInterval(timer);
+      }, 150);
+    }
+
+    function loadPayload(data, keepFamily) {
       columnName = data.column || data.variableName || 'Variable';
       var rows = data.sourceRows || data.sourceRowsAll;
       var col = data.columnIndex != null ? Number(data.columnIndex) : 0;
@@ -460,10 +480,17 @@
       }
       if (window.StatisticoHeader) StatisticoHeader.updateVariable(columnName, rawValues.length);
       originalStamp = '';
-      mode = UniLiveMath.familyBlock(rawValues, 'log') ? 'original' : 'log';
-      lambda = 1;
+      if (!keepFamily) {
+        mode = UniLiveMath.familyBlock(rawValues, 'log') ? 'original' : 'log';
+        lambda = 1;
+      }
       paint();
+      registerRange(data);
     }
+
+    window.handleDataReceived = function (payload) {
+      if (payload) loadPayload(payload, true);
+    };
 
     document.getElementById('familyPills').addEventListener('click', function (event) {
       var btn = event.target.closest('button');

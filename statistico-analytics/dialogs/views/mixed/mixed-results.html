@@ -808,6 +808,8 @@
     .ov-coef-cap { position: absolute; top: 18%; width: 2.5px; height: 64%; transform: translateX(-50%); border-radius: 2px; }
     .ov-coef-dot { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
     .ov-coef-hint { margin: 0 0 6px; font-size: .78rem; color: var(--text-secondary); }
+    .mm-demo-bar { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--text-secondary); }
+    .mm-demo-bar select { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
     #tab-overview.tab-content.active { gap: 12px; padding: 10px 14px 12px; overflow-x: hidden; overflow-y: auto; }
     #overviewSummaryPane { display: flex; flex-direction: column; gap: 12px; }
     #tab-overview .model-health-row { margin-bottom: 0; padding: 6px 12px; }
@@ -7424,7 +7426,8 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
     // even when coded numerically (e.g., time = 1..4).
     // Include repVar in catSets detection so interactions with it work correctly.
     const catSets = {};
-    const forcedCategorical = new Set([...(modelSpec.fix || []), ...(repVar ? [repVar] : [])].filter(Boolean));
+    const continuousCov = new Set(modelSpec.cov || []);
+    const forcedCategorical = new Set([...(modelSpec.fix || []), ...(repVar && !continuousCov.has(repVar) ? [repVar] : [])].filter(Boolean));
     const allModelVars = fixVars.concat(repVar ? [repVar] : []);
     allModelVars.forEach(v => {
       const idx = colIdx(v);
@@ -7690,34 +7693,38 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
 
       // Update variance components (REML-like moment estimators)
       const rNew = new Array(n);
-      let newSSE = 0;
-      for (let i = 0; i < n; i++) {
-        const r = Y[i] - dotBeta(i);
-        rNew[i] = r;
-        newSSE += r * r;
-      }
-      const dfREML = method === 'REML' ? n - p : n;
-      const newSigma2 = Math.max(1e-6, newSSE / dfREML);
-
-      // Between-group variance: moment estimator
-      let grandSum = 0;
+      for (let i = 0; i < n; i++) rNew[i] = Y[i] - dotBeta(i);
+      // ANOVA moment estimator on the current residuals. σ² is the
+      // within-cluster mean square. τ² compares the size-weighted
+      // between-cluster mean square with that within mean square.
+      let ssw = 0;
+      let ssb = 0;
+      let grandW = 0;
       const groupMeans = new Array(groupList.length);
+      const groupN = new Array(groupList.length);
       for (let g = 0; g < groupList.length; g++) {
         const idx = groupList[g];
         let s = 0;
         for (let t = 0; t < idx.length; t++) s += rNew[idx[t]];
-        const yBar = s / idx.length;
-        groupMeans[g] = yBar;
-        grandSum += yBar;
+        groupMeans[g] = s / idx.length;
+        groupN[g] = idx.length;
+        grandW += s;
       }
-      const grandMean = grandSum / nGroups;
-      let msbNum = 0;
+      const grandMean = n ? grandW / n : 0;
       for (let g = 0; g < groupList.length; g++) {
         const d = groupMeans[g] - grandMean;
-        msbNum += d * d;
+        ssb += groupN[g] * d * d;
+        const idx = groupList[g];
+        for (let t = 0; t < idx.length; t++) {
+          const dw = rNew[idx[t]] - groupMeans[g];
+          ssw += dw * dw;
+        }
       }
-      const MSB = nGroups > 1 ? msbNum / (nGroups - 1) : 0;
-      const newSigma2_b = Math.max(0, n0 ? (MSB - newSigma2) / n0 : 0);
+      const withinDf = Math.max(1, n - nGroups);
+      const msw = ssw / withinDf;
+      const msb = nGroups > 1 ? ssb / (nGroups - 1) : 0;
+      const newSigma2 = Math.max(1e-6, msw);
+      const newSigma2_b = Math.max(0, n0 ? (msb - msw) / n0 : 0);
 
       const delta = Math.abs(newSigma2 - sigma2) + Math.abs(newSigma2_b - sigma2_b);
       sigma2 = newSigma2;
@@ -7792,9 +7799,12 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
     // ── Variance components ─────────────────────────────────────────
     const varBetween = sigma2_b;
     const varWithin  = sigma2;
-    const icc = varBetween / (varBetween + varWithin);
-    const r2m = SSfitted / (SSfitted + sigma2 * n);
-    const r2c = (SSfitted + sigma2_b * n) / (SStot + sigma2_b * n);
+    const icc = (varBetween + varWithin) > 0 ? varBetween / (varBetween + varWithin) : 0;
+    const fitMean = fittedVals.reduce((s, v) => s + v, 0) / n;
+    const varFixed = fittedVals.reduce((s, v) => s + (v - fitMean) ** 2, 0) / Math.max(1, n - 1);
+    const r2Den = varFixed + varBetween + varWithin;
+    const r2m = r2Den > 0 ? varFixed / r2Den : 0;
+    const r2c = r2Den > 0 ? (varFixed + varBetween) / r2Den : 0;
 
     // ── Information criteria ────────────────────────────────────────
     // log-likelihood approx
@@ -8495,8 +8505,27 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
           StatisticoHeader.updateTitle('Model Summary');
         }
       } catch (_e) {}
+      var scenario = params.get('scenario') || 'longitudinal';
+      var bar = document.createElement('div');
+      bar.id = 'mmDemoBar';
+      bar.className = 'mm-demo-bar';
+      bar.innerHTML = '<label>Demo <select id="mmDemoScenario" aria-label="Demo scenario">'
+        + '<option value="longitudinal">Longitudinal study</option>'
+        + '<option value="minimal">Minimal clustering</option>'
+        + '</select></label>';
+      var pane = document.getElementById('overviewSummaryPane');
+      if (pane) pane.insertBefore(bar, pane.firstChild);
+      var select = document.getElementById('mmDemoScenario');
+      if (select) {
+        select.value = scenario === 'minimal' ? 'minimal' : 'longitudinal';
+        select.addEventListener('change', function () {
+          var next = new URL(window.location.href);
+          next.searchParams.set('scenario', select.value);
+          window.location.href = next.toString();
+        });
+      }
       var worker = document.createElement('iframe');
-      worker.src = 'mixed-demo-worker.html';
+      worker.src = 'mixed-demo-worker.html?scenario=' + encodeURIComponent(select ? select.value : scenario);
       worker.style.display = 'none';
       worker.setAttribute('aria-hidden', 'true');
       window.addEventListener('message', function (event) {

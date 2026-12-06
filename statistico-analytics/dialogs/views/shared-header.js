@@ -8335,16 +8335,35 @@ const StatisticoHeader = {
 
     const decisionCard = pane.querySelector('.decision-card');
     if (decisionCard && decisionCard.offsetHeight > 0 && getComputedStyle(decisionCard).display !== 'none') {
-      const paneRect = pane.getBoundingClientRect();
-      const cardRect = decisionCard.getBoundingClientRect();
-      if (cardRect.bottom > paneRect.bottom - 1 || cardRect.right > paneRect.right - 1) {
-        pane.classList.add('results-fit-scroll');
-        pane.style.setProperty('overflow-x', 'hidden', 'important');
-        pane.style.setProperty('overflow-y', 'auto', 'important');
-        const delta = cardRect.bottom - paneRect.bottom + 8;
-        if (delta > 0) pane.scrollTop += delta;
-        return;
+      const section = pane.querySelector('.results-section');
+      if (section) section.style.setProperty('overflow', 'hidden', 'important');
+      let guard = 0;
+      while (guard < 6) {
+        guard += 1;
+        const paneRect = pane.getBoundingClientRect();
+        const cardRect = decisionCard.getBoundingClientRect();
+        const over = cardRect.bottom - paneRect.bottom;
+        if (over <= 1) break;
+        const rows = [...pane.querySelectorAll('.stats-row, .results-grid')];
+        let gave = 0;
+        rows.forEach((row) => {
+          const h = row.getBoundingClientRect().height;
+          const give = Math.min(over, Math.max(0, h - 40));
+          if (give > 1) {
+            const next = Math.floor(h - give);
+            row.style.setProperty('height', next + 'px', 'important');
+            row.style.setProperty('min-height', '0', 'important');
+            row.style.setProperty('overflow', 'hidden', 'important');
+            row.style.setProperty('flex', '0 0 ' + next + 'px', 'important');
+            gave += give;
+          }
+        });
+        if (!gave) break;
       }
+      pane.classList.remove('results-fit-scroll');
+      pane.style.setProperty('overflow-x', 'hidden', 'important');
+      pane.style.setProperty('overflow-y', 'hidden', 'important');
+      return;
     }
 
     if (overflow() <= 2) {

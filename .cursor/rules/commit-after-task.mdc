@@ -1,17 +1,13 @@
 ---
-description: Always publish completed changes to statistico.live without asking again.
+description: Publish completed changes by running scripts/publish-live.ps1
 alwaysApply: true
 ---
 
 # Always publish
 
-When a coding change in this repository is finished, commit it and push `main` in the same turn. Do not wait to be asked, and do not stop after a local edit.
+When a coding change in this repository is finished, publish it with `scripts/publish-live.ps1`. Do not wait to be asked, and do not commit or push by a separate sequence.
 
-1. Commit only the files for that change, on `main`. If this checkout is detached at `origin/main` because `main` is open in another worktree, commit here and push with `git push origin HEAD:main`. Do not create another branch.
-2. Leave unrelated dirty files unstaged. Do not discard them, force-push, or reset.
-3. The message is one imperative sentence about why.
-4. If push fails with `unable to get local issuer certificate`, retry once with `git -c http.sslBackend=schannel push origin HEAD:main`. Do not change git config and do not disable certificate checks.
-5. If push still fails, report the error and leave the commit local.
-6. After a successful push, confirm the changed file on `https://statistico.live` is the new copy. An open Excel dialog keeps the old page until it is closed and reopened.
-
-Skip publishing only when the user explicitly says not to publish, to keep the change local, or to stop at a diff.
+- Pass only the files for that change, a validation command that must succeed, and one imperative sentence about why.
+- The script leaves unrelated dirty files unstaged. It refuses to force-push, and it stops if this checkout is not `origin/main`.
+- If the script exits non-zero, report its output. Leave a local commit in place when the script says the push failed.
+- Skip the script only when the user explicitly says not to publish, to keep the change local, or to stop at a diff.

@@ -47,18 +47,19 @@ Every implementation request that affects Statistico is, by default, a request t
 
 This is standing authorization for routine publication. Do not ask for additional approval unless a genuine security, destructive-operation, or repository-conflict risk exists.
 
+Every production implementation must conclude by executing `scripts/publish-live.ps1` unless the request explicitly asks for a local experiment, prototype, review, discussion, or unpublished implementation.
+
 ### Execution sequence
 
-1. Identify the correct repository, working directory, and production deployment destination.
-2. Check the current Git branch, remote status, and working tree.
-3. Implement the requested changes.
-4. Perform the relevant functional, visual, and statistical validation.
-5. Stage only the files related to the current task.
-6. Commit with a meaningful message.
-7. Push to the authorized production branch.
-8. Confirm that deployment succeeded.
-9. Verify the changes on `https://statistico.live`, not only in the local environment.
-10. If the live site does not show the changes, check caching, incorrect paths, and deployment failures.
+1. Identify the live checkout of `avibenita/avibenita.github.io`. GitHub Pages workflow `.github/workflows/static.yml` serves that `main` branch at `https://statistico.live`. On this computer the checkout is `C:\GitHub\statistico-live-push`.
+2. When the edit was made in `C:\GitHub\statistico-analytics`, copy only this task's files into the matching path in that checkout. Keep existing `?v=` cache-busters.
+3. Implement and validate the change. Functional, visual, and statistical checks happen before publication.
+4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-live.ps1` from the live checkout. Pass `-Message` (one imperative sentence about why), `-Paths` (only this task's files), and `-ValidateCommand` or `-ValidateFile` (the check that must pass before commit).
+5. The script checks the repository, branch, and working tree, runs the validation command, stages only those paths, commits, and pushes `HEAD` to `main`. It refuses another repository, a checkout that is not `origin/main`, a missing validation command, secret files, directory-wide adds, force-push, and any staged file outside `-Paths`.
+6. The script then waits for the existing `Deploy static content to Pages` workflow and verifies each path on `https://statistico.live` against the committed blob. A cached or missing live file is a failure.
+7. Use the script's completion report. A non-zero exit is a blocker. Do not describe the deployment as successful.
+
+Do not commit, push, or deploy by a separate sequence.
 
 ### Definition of done
 
@@ -76,7 +77,7 @@ If deployment is blocked, report the blocker. Never describe an unverified deplo
 
 ### Completion report
 
-Conclude every implementation task with:
+Conclude every implementation task with the report printed by `scripts/publish-live.ps1`:
 
 - Implementation status
 - Validation status

@@ -6,9 +6,9 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Phase 2 comparison (2026-12-06). Extraction shows two-, three-, and four-factor cards. Use activates that solution. Live script token: `factor-live.js?v=20261206cmp`.
+**Last completed:** One rotation control (2026-12-06). The pill row duplicated the Rotation dropdown in Structure Overview, so the pills are gone. Live script token: `factor-live.js?v=20261206rot1`.
 
-**Next task:** Phase 2.2 — one rotation control, then optional side-by-side rotation comparison. Align factor order and sign before comparing loadings.
+**Next task:** Phase 2.2 — optional side-by-side rotation comparison. Align factor order and sign before comparing loadings.
 
 ## Audit summary
 
@@ -28,7 +28,8 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | Threshold counters and category filter | Done in Phase 1 |
 | Factor Structure Map (matrix or map) | Done in Phase 1 |
 | Side-by-side factor-count comparison | Done. Two, three, and four factors, with Use to activate |
-| Side-by-side rotation comparison; one rotation control | Not started |
+| One rotation control | Done. Structure Overview dropdown is the only rotation control |
+| Side-by-side rotation comparison | Not started |
 | Variable-impact before/after card | Not started |
 | Compact interpretation cards and collapsed AI prompt tools | Not started |
 | Linked score selection, case profile, by-group centroids | Not started |
@@ -52,7 +53,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 - [x] Compare two-, three-, and four-factor solutions and activate one of them
 - [ ] Align factor order and sign before comparing loadings
-- [ ] One rotation control (remove the duplicate dropdown or button row)
+- [x] One rotation control (the Structure Overview dropdown; the duplicate button row is removed)
 - [ ] Optional side-by-side rotation comparison, including rotation-sensitive variables
 - [ ] For oblique rotations, label Pattern, Structure, and Factor Correlation matrices separately. **Needs validation** if the current oblique output is only one loadings matrix
 - [ ] Variable exclusion impact: KMO change, MSA, Bartlett, recommended factors, correlation structure, one-click restore of every variable

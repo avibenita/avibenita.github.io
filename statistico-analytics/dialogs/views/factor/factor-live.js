@@ -79,9 +79,8 @@
         ".fa-live-strip div{flex:1;min-width:120px;background:rgba(12,22,36,.72);border:1px solid rgba(255,165,120,.35);border-radius:8px;padding:8px 10px;}",
         ".fa-live-strip span{display:block;color:rgba(255,255,255,.62);font-size:.72rem;letter-spacing:.03em;text-transform:uppercase;}",
         ".fa-live-strip b{display:block;color:#fff;font-size:1.05rem;margin-top:2px;}",
-        ".fa-rot-switch{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}",
-        ".fa-rot-switch button,.fa-method-switch button{background:rgba(15,23,42,.9);color:#d7e7f7;border:1px solid rgba(120,200,255,.28);border-radius:999px;padding:6px 10px;font-size:.78rem;cursor:pointer;}",
-        ".fa-rot-switch button.active,.fa-method-switch button.active{background:rgba(255,165,120,.2);border-color:rgb(255,165,120);color:#fff;font-weight:700;}",
+        ".fa-method-switch button{background:rgba(15,23,42,.9);color:#d7e7f7;border:1px solid rgba(120,200,255,.28);border-radius:999px;padding:6px 10px;font-size:.78rem;cursor:pointer;}",
+        ".fa-method-switch button.active{background:rgba(255,165,120,.2);border-color:rgb(255,165,120);color:#fff;font-weight:700;}",
         ".fa-method-switch{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}",
         ".fa-phi{margin-top:10px;border:1px solid rgba(120,200,255,.25);border-radius:8px;background:rgba(12,22,36,.45);padding:8px 10px;}",
         ".fa-phi summary{cursor:pointer;color:rgb(120,200,255);font-weight:700;}",
@@ -205,19 +204,7 @@
 
     var loadings = document.getElementById("loadingsBody");
     var panel = loadings && loadings.closest ? loadings.closest(".stat-panel") : null;
-    if (panel && !document.getElementById("faRotSwitch")) {
-      var rot = document.createElement("div");
-      rot.className = "fa-rot-switch";
-      rot.id = "faRotSwitch";
-      [["None", "Unrotated"], ["Varimax", "Varimax (Orthogonal)"], ["Promax", "Promax (Oblique)"], ["Oblimin", "Oblimin"]].forEach(function (pair) {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.setAttribute("data-rot", pair[0]);
-        btn.textContent = pair[1];
-        btn.addEventListener("click", function () { setRotation(pair[0]); });
-        rot.appendChild(btn);
-      });
-      panel.insertBefore(rot, panel.firstChild);
+    if (panel && !document.getElementById("faPhiDrawer")) {
       var phi = document.createElement("details");
       phi.className = "fa-phi";
       phi.id = "faPhiDrawer";
@@ -1124,9 +1111,6 @@
   }
 
   function paintSwitches() {
-    document.querySelectorAll("#faRotSwitch button").forEach(function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-rot") === session.rotation);
-    });
     document.querySelectorAll("#faMethodSwitch button").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-method") === session.method);
     });

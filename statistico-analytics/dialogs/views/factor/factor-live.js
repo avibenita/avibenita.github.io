@@ -118,20 +118,55 @@
         ".fa-threshold-bar button.cross b{color:#fbbf24;}",
         ".fa-threshold-bar button.none b{color:#94a3b8;}",
         ".fa-threshold-defining{flex:1 1 180px;color:rgba(255,255,255,.62);font-size:.75rem;}",
-        ".fa-mode-switch{display:inline-flex;gap:4px;margin-right:8px;}",
-        ".fa-mode-switch button{background:transparent;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:.75rem;font-weight:700;}",
-        ".fa-mode-switch button.active{background:rgba(56,168,218,.18);border-color:#38a8da;color:#fff;}",
+        ".fa-mode-switch{display:inline-flex;gap:4px;margin-left:auto;}",
+        ".fa-mode-switch button{background:transparent;color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.16));border-radius:999px;padding:4px 10px;cursor:pointer;font-size:.75rem;font-weight:700;}",
+        ".fa-mode-switch button.active{background:#1a6f8a;border-color:#38a8da;color:#fff;}",
         ".fa-structure-map{padding:4px 10px 8px;overflow:visible;}",
-        ".fa-vmap{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;}",
-        ".fa-vmap svg{flex:1 1 180px;width:180px;max-width:260px;height:auto;display:block;}",
-        ".fa-loads-panel>summary{cursor:pointer;list-style:none;}",
-        ".fa-loads-panel>summary::-webkit-details-marker{display:none;}",
-        ".fa-loads-panel>summary::before{content:'▸  ';}",
-        ".fa-loads-panel[open]>summary::before{content:'▾  ';}",
-        ".fa-loads-panel>summary.viz-title{margin-bottom:0;}",
-        ".fa-loads-panel[open]>summary.viz-title{margin-bottom:8px;}",
-        ".fa-structure-map .node{cursor:pointer;}",
-        ".fa-map-note{margin:0 12px 4px;color:rgba(255,255,255,.5);font-size:.72rem;}",
+        ".fa-factor-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;align-items:start;}",
+        ".fa-fcard{min-width:0;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.14));border-top:3px solid var(--fc,#38a8da);border-radius:10px;padding:8px 10px;}",
+        ".fa-fcard.is-dim{opacity:.42;}",
+        ".fa-fcard header{display:flex;flex-direction:column;gap:1px;cursor:pointer;margin-bottom:6px;}",
+        ".fa-fmeta{font-size:.68rem;letter-spacing:.03em;text-transform:uppercase;opacity:.72;}",
+        ".fa-fcard header b,.fa-focus>b{font-size:.95rem;}",
+        ".fa-frow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(52px,1fr) auto;gap:6px;align-items:center;padding:2px 0;cursor:pointer;font-size:.78rem;}",
+        ".fa-focus .fa-frow{cursor:default;}",
+        ".fa-frow.is-dim{opacity:.35;}",
+        ".fa-frow.below{opacity:.72;}",
+        ".fa-fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+        ".fa-also{display:block;font-style:normal;font-size:.66rem;opacity:.75;}",
+        ".fa-bar{height:7px;border-radius:99px;background:rgba(127,140,160,.32);overflow:hidden;}",
+        ".fa-bar>span{display:block;height:100%;border-radius:99px;background:var(--fc,#38a8da);}",
+        ".fa-bar>span.neg{background:repeating-linear-gradient(90deg,var(--fc,#38a8da) 0 3px,transparent 3px 6px);}",
+        ".fa-fval{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.2em;text-align:right;}",
+        ".fa-fval.neg{color:#c2410c;}",
+        "html:not([data-theme='light']) .fa-fval.neg{color:#f0a202;}",
+        ".fa-fempty{font-size:.78rem;line-height:1.35;padding:4px 0 2px;}",
+        ".fa-fempty b{display:block;color:#c2410c;}",
+        "html:not([data-theme='light']) .fa-fempty b{color:#f0a202;}",
+        ".fa-retain-warn{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(240,162,2,.5);background:rgba(240,162,2,.12);color:var(--text-primary,#eef6ff);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;}",
+        ".fa-retain-warn span{display:block;font-size:.78rem;}",
+        ".fa-retain-warn button{background:transparent;color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.3));border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;}",
+        ".fa-focus{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);}",
+        ".fa-focus-stats{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 6px;font-size:.75rem;}",
+        ".fa-rot-toolbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px 0;}",
+        ".fa-tool-field{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--text-muted,#9fb0c3);}",
+        ".fa-cutoff-control{display:flex;align-items:center;gap:8px;}",
+        "#faCutSlot{display:inline-flex;align-items:center;gap:8px;}",
+        "#tab-rotation .fa-inline-select{background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(120,200,255,.35));}",
+        ".fa-hidden-overview{display:none !important;}",
+        ".fa-viz-titlebar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}",
+        ".fa-viz-titlebar #rotationSpinner,.fa-viz-titlebar #rotationMethodBadge{display:none;}",
+        ".fa-secondary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0;}",
+        ".fa-secondary button{text-align:left;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.14));border-radius:10px;padding:8px 10px;cursor:pointer;}",
+        ".fa-secondary button.active{border-color:#38a8da;}",
+        ".fa-secondary button b{display:block;font-size:.84rem;}",
+        ".fa-secondary button span{display:block;margin-top:2px;font-size:.72rem;opacity:.75;}",
+        ".fa-secondary-body{margin:0 0 10px;}",
+        ".fa-secondary-body [data-tool-panel]>summary{display:none;}",
+        ".fa-secondary-body .fa-phi,.fa-secondary-body .fa-rot-compare,.fa-secondary-body .fa-loads-panel{margin:0;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:10px;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);padding:10px;}",
+        ".fa-secondary-body .fa-compare-note{color:var(--text-primary,#eef6ff);opacity:.8;}",
+        "@media (max-width:720px){.fa-secondary{grid-template-columns:1fr;}}",
+        ".fa-map-note{margin:0 12px 4px;color:var(--text-muted,#9fb0c3);font-size:.72rem;}",
         ".fa-compare{margin-top:12px;}",
         ".fa-compare-note{margin:0 0 8px;color:rgba(255,255,255,.62);font-size:.75rem;line-height:1.4;}",
         ".fa-compare-row{display:flex;flex-wrap:wrap;gap:8px;}",
@@ -175,7 +210,7 @@
         var modes = document.createElement("div");
         modes.className = "fa-mode-switch";
         modes.id = "faModeSwitch";
-        modes.innerHTML = "<button type='button' data-mode='matrix' class='active'>Matrix</button><button type='button' data-mode='map'>Structure map</button>";
+        modes.innerHTML = "<button type='button' data-mode='map' class='active'>Structure map</button><button type='button' data-mode='matrix'>Matrix</button>";
         heading.insertBefore(modes, heading.firstChild);
         modes.addEventListener("click", function (ev) {
           var btn = ev.target.closest ? ev.target.closest("button") : null;
@@ -206,7 +241,7 @@
       note.id = "faMapNote";
       note.className = "fa-map-note";
       note.hidden = true;
-      note.textContent = "Line thickness is absolute loading. Solid lines are positive loadings; dashed lines are negative. Click a factor or a variable to isolate its profile.";
+      note.textContent = "Bar length is the absolute loading. A broken bar is a negative loading. Click a factor or a variable for its profile.";
       var body = loadingsCard.querySelector(".stat-panel-body");
       loadingsCard.insertBefore(note, body);
       loadingsCard.insertBefore(map, body);
@@ -351,6 +386,77 @@
       rotSel.parentNode.replaceChild(clone, rotSel);
       clone.addEventListener("change", function () { setRotation(clone.value); });
     }
+    arrangeStructureLayout();
+  }
+
+  function arrangeStructureLayout() {
+    var tab = document.getElementById("tab-rotation");
+    if (!tab || document.getElementById("faRotToolbar")) return;
+    var loadingsPanel = document.getElementById("loadingsBody");
+    var loadingsCard = loadingsPanel && loadingsPanel.closest ? loadingsPanel.closest(".stat-panel") : null;
+    if (!loadingsCard) return;
+    var overview = tab.querySelector(".suit-metric-cards");
+    var heading = loadingsCard.querySelector(".stat-panel-heading");
+    if (heading) {
+      heading.classList.add("fa-viz-titlebar");
+      var title = heading.querySelector("span");
+      if (title && !title.id) title.id = "faVizTitle";
+      var modes = document.getElementById("faModeSwitch");
+      if (modes) heading.appendChild(modes);
+    }
+    var toolbar = document.createElement("div");
+    toolbar.id = "faRotToolbar";
+    toolbar.className = "fa-rot-toolbar";
+    toolbar.innerHTML = "<label class='fa-tool-field'><span>Rotation</span><span id='faRotSlot'></span></label>"
+      + "<label class='fa-tool-field' title='This cutoff highlights the matrix and classifies clearly assigned, cross-loading, and unassigned variables. Communality warnings at 0.20 and 0.30 are separate.'><span>Loading cutoff</span><span id='faCutSlot'></span></label>"
+      + "<span id='faLoadingKind' class='fa-tool-field'></span>";
+    if (heading) loadingsCard.insertBefore(toolbar, heading);
+    else loadingsCard.insertBefore(toolbar, loadingsCard.firstChild);
+    var rotSel = document.getElementById("rotationApplySelect");
+    if (rotSel) {
+      rotSel.removeAttribute("style");
+      rotSel.classList.add("fa-inline-select");
+      document.getElementById("faRotSlot").appendChild(rotSel);
+    }
+    if (overview) overview.classList.add("fa-hidden-overview");
+    var slider = document.getElementById("loadingSlider");
+    if (slider && slider.parentElement) {
+      var wrap = slider.parentElement;
+      wrap.classList.add("fa-cutoff-control");
+      var labelSpan = wrap.querySelector("span");
+      var slot = document.getElementById("faCutSlot");
+      if (labelSpan) {
+        var info = labelSpan.querySelector(".hl-info-btn");
+        if (info && slot) slot.appendChild(info);
+        labelSpan.remove();
+      }
+      if (slot) slot.appendChild(wrap);
+    }
+    var tools = document.createElement("div");
+    tools.id = "faSecondary";
+    tools.className = "fa-secondary";
+    tools.innerHTML = "<button type='button' data-tool='phi'><b>Factor correlations</b><span id='faPhiMetric'>—</span></button>"
+      + "<button type='button' data-tool='rot'><b>Compare rotations</b><span id='faRotMetric'>—</span></button>"
+      + "<button type='button' data-tool='loads'><b>Loading details</b><span>Full variable profiles</span></button>";
+    var workspace = document.createElement("div");
+    workspace.id = "faSecondaryBody";
+    workspace.className = "fa-secondary-body";
+    workspace.hidden = true;
+    var phi = document.getElementById("faPhiDrawer");
+    var loads = tab.querySelector(".fa-loads-panel");
+    var rot = document.getElementById("faRotCompare");
+    if (phi) { phi.dataset.toolPanel = "phi"; workspace.appendChild(phi); }
+    if (rot) { rot.dataset.toolPanel = "rot"; workspace.appendChild(rot); }
+    if (loads) { loads.dataset.toolPanel = "loads"; workspace.appendChild(loads); }
+    loadingsCard.parentNode.insertBefore(tools, loadingsCard.nextSibling);
+    tools.parentNode.insertBefore(workspace, tools.nextSibling);
+    tools.addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("button[data-tool]") : null;
+      if (!btn || !session) return;
+      var name = btn.getAttribute("data-tool");
+      session.secondaryTool = session.secondaryTool === name ? null : name;
+      paintSecondary();
+    });
   }
 
   function bundleLabels(bundle) {
@@ -383,6 +489,7 @@
       viewMode: "map",
       listFilter: "all",
       focus: null,
+      secondaryTool: null,
       matrixRows: null,
       excelRows: [],
       hostScores: bundle.scores || null,
@@ -682,6 +789,7 @@
     paintCompare();
     paintRotationCompare();
     paintPhi();
+    paintSecondary();
     paintReliability();
     paintMsa();
     paintSwitches();
@@ -764,7 +872,23 @@
   function passesFilter(kind) {
     var filter = (session && session.listFilter) || "all";
     if (kind === "dropped") return true;
-    return filter === "all" || filter === kind;
+    if (filter === "all" || filter === "defined") return true;
+    return filter === kind;
+  }
+
+  function assignmentCounts() {
+    var names = factorNames();
+    var counts = { clear: 0, cross: 0, none: 0, defining: names.map(function () { return 0; }) };
+    (_loadingsData.rows || []).forEach(function (row) {
+      if (row._dropped) return;
+      var info = rowAssignment(row);
+      if (counts[info.kind] != null) counts[info.kind]++;
+      if (info.primary >= 0 && isFinite(info.loads[info.primary]) && Math.abs(info.loads[info.primary]) >= sessionThreshold()) {
+        counts.defining[info.primary]++;
+      }
+    });
+    counts.defined = counts.defining.filter(function (n) { return n > 0; }).length;
+    return counts;
   }
 
   function paintSolutionBar() {
@@ -794,34 +918,37 @@
   function paintThreshold() {
     var host = document.getElementById("faThresholdBar");
     if (!host || !session || !_loadingsData.rows) return;
-    var names = factorNames();
-    var counts = { clear: 0, cross: 0, none: 0, defining: names.map(function () { return 0; }) };
-    _loadingsData.rows.forEach(function (row) {
-      if (row._dropped) return;
-      var info = rowAssignment(row);
-      if (info.kind === "clear" || info.kind === "cross" || info.kind === "none") counts[info.kind]++;
-      if (info.primary >= 0 && isFinite(info.loads[info.primary]) && Math.abs(info.loads[info.primary]) >= sessionThreshold()) {
-        counts.defining[info.primary]++;
-      }
-    });
+    var counts = assignmentCounts();
     var filter = session.listFilter || "all";
+    var total = factorNames().length;
     function chip(kind, label, value) {
       return "<button type='button' data-filter='" + kind + "' class='" + kind + (filter === kind ? " active" : "") + "'><span>" + label + "</span><b>" + value + "</b></button>";
     }
-    var defining = names.map(function (name, index) {
-      return name + " " + counts.defining[index];
-    }).join(" · ");
     host.innerHTML = chip("clear", "Clearly assigned", counts.clear)
       + chip("cross", "Cross-loading", counts.cross)
       + chip("none", "Unassigned", counts.none)
-      + "<div class='fa-threshold-defining'>Defining " + escapeHtml(defining) + "</div>";
+      + chip("defined", "Factors with defining items", counts.defined + " / " + total);
+  }
+
+  function setVizTitle(text) {
+    var el = document.getElementById("faVizTitle");
+    if (!el) return;
+    var icon = el.querySelector("i");
+    el.textContent = "";
+    if (icon) el.appendChild(icon);
+    el.appendChild(document.createTextNode(" " + text));
   }
 
   function paintDisplayMode() {
-    var mode = (session && session.viewMode) || "matrix";
+    var mode = (session && session.viewMode) || "map";
     document.querySelectorAll("#faModeSwitch button").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
     });
+    setVizTitle(mode === "map" ? "Factor Structure Map" : "Rotated Loadings Matrix");
+    var kind = document.getElementById("faLoadingKind");
+    if (kind && session && session.solution) {
+      kind.textContent = session.solution.oblique ? "Pattern coefficients" : "Orthogonal loadings";
+    }
     var table = document.getElementById("loadingsBody");
     var wrap = table && table.closest ? table.closest(".table-container") : null;
     var map = document.getElementById("faStructureMap");
@@ -831,103 +958,198 @@
     if (note) note.hidden = mode !== "map";
   }
 
+  function paintSecondary() {
+    var workspace = document.getElementById("faSecondaryBody");
+    var tool = session && session.secondaryTool;
+    if (workspace) workspace.hidden = !tool;
+    document.querySelectorAll("#faSecondary button").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-tool") === tool);
+    });
+    ["phi", "rot", "loads"].forEach(function (name) {
+      var panel = document.querySelector("[data-tool-panel='" + name + "']");
+      if (!panel) return;
+      var show = tool === name;
+      panel.hidden = !show;
+      if (panel.tagName === "DETAILS") panel.open = !!show;
+    });
+  }
+
   function onStructureMapClick(ev) {
-    var node = ev.target.closest ? ev.target.closest("[data-focus]") : null;
     if (!session) return;
-    if (!node) { session.focus = null; }
-    else {
+    var fewer = ev.target.closest && ev.target.closest("[data-fewer]");
+    if (fewer) {
+      setK(session.k - 1);
+      return;
+    }
+    var node = ev.target.closest ? ev.target.closest("[data-focus]") : null;
+    if (!node) {
+      if (ev.target.closest && ev.target.closest(".fa-focus")) return;
+      session.focus = null;
+    } else {
       var kind = node.getAttribute("data-focus");
       var key = node.getAttribute("data-key");
       if (session.focus && session.focus.kind === kind && String(session.focus.key) === String(key)) session.focus = null;
-      else session.focus = { kind: kind, key: key };
+      else session.focus = { kind: kind, key: kind === "factor" ? Number(key) : key };
     }
     paintStructureMap();
+  }
+
+  function loadingBar(label, value, color, also, extraClass, focusAttr, scale) {
+    var negative = isFinite(value) && value < 0;
+    var basis = scale > 1 ? scale : 1;
+    var width = isFinite(value) ? Math.max(0, Math.min(100, Math.abs(value) / basis * 100)) : 0;
+    if (width > 0 && width < 2) width = 2;
+    return "<div class='fa-frow" + (extraClass ? " " + extraClass : "") + "'" + (focusAttr || "") + " style='--fc:" + color + "'>"
+      + "<span class='fa-fname' title='" + escapeAttr(label) + "'>" + escapeHtml(label)
+      + (also ? "<em class='fa-also'>also " + escapeHtml(also) + "</em>" : "") + "</span>"
+      + "<span class='fa-bar'><span class='" + (negative ? "neg" : "") + "' style='width:" + width.toFixed(0) + "%'></span></span>"
+      + "<b class='fa-fval" + (negative ? " neg" : "") + "'>" + (isFinite(value) ? fmt(value) : "—") + "</b></div>";
   }
 
   function paintStructureMap() {
     var host = document.getElementById("faStructureMap");
     if (!host || !session || !session.solution) return;
     var names = factorNames();
-    var rows = (_loadingsData.rows || []).filter(function (row) {
-      return !row._dropped && passesFilter(rowAssignment(row).kind);
-    });
+    var filter = session.listFilter || "all";
+    var counts = assignmentCounts();
     var groups = names.map(function (name, index) { return { name: name, index: index, rows: [] }; });
     var loose = [];
-    rows.forEach(function (row) {
+    (_loadingsData.rows || []).forEach(function (row) {
+      if (row._dropped) return;
       var info = rowAssignment(row);
-      if (info.primary >= 0 && info.kind !== "none") groups[info.primary].rows.push({ row: row, info: info });
-      else loose.push({ row: row, info: info });
-    });
-    var layout = [];
-    groups.forEach(function (group) {
-      if (group.rows.length) layout.push(group);
-    });
-    if (loose.length) layout.push({ name: "Unassigned", index: -1, rows: loose });
-    var focus = session.focus;
-    function dimmed(kind, key) {
-      if (!focus) return false;
-      if (focus.kind === "factor") return !(kind === "factor" && String(key) === String(focus.key));
-      return !(kind === "var" && String(key) === String(focus.key));
-    }
-    function clipLabel(text, max) {
-      text = String(text || "");
-      if (text.length <= max) return text;
-      return text.slice(0, max - 1) + "…";
-    }
-    var COL_W = 210;
-    var ROW = 26;
-    var TOP = 40;
-    var columns = layout.map(function (group) {
-      var color = group.index < 0 ? "#94a3b8" : factorColor(group.index);
-      var count = group.rows.length;
-      var height = TOP + Math.max(1, count) * ROW;
-      var headerOpacity = group.index < 0 || !dimmed("factor", group.index) ? 1 : 0.28;
-      var svg = "<svg class='fa-vcol' viewBox='0 0 " + COL_W + " " + height + "' role='img' aria-label='" + escapeAttr(group.name) + "'>";
-      svg += "<g class='node' opacity='" + headerOpacity + "'" + (group.index >= 0 ? " data-focus='factor' data-key='" + group.index + "'" : "") + ">"
-        + "<rect x='2' y='2' width='" + (COL_W - 4) + "' height='26' rx='13' fill='" + color + "26' stroke='" + color + "' stroke-width='1.25'></rect>"
-        + "<text x='" + (COL_W / 2) + "' y='19' text-anchor='middle' fill='#fff' font-size='12' font-weight='700'>"
-        + "<title>" + escapeHtml(group.name) + "</title>" + escapeHtml(clipLabel(group.name, 16)) + " · " + count + "</text></g>";
-      if (count) {
-        var lastY = TOP + (count - 1) * ROW;
-        svg += "<line x1='16' y1='28' x2='16' y2='" + lastY + "' stroke='" + color + "' stroke-width='1.4' opacity='0.45'></line>";
+      var item = { row: row, info: info };
+      if (info.primary >= 0 && info.kind !== "none") {
+        if (filter === "all" || filter === "defined" || filter === info.kind) groups[info.primary].rows.push(item);
+      } else if (filter === "all" || filter === "none") {
+        loose.push(item);
       }
-      group.rows.forEach(function (item, index) {
-        var itemY = TOP + index * ROW;
-        var variable = String(item.row.Variable);
-        var opacity = dimmed("var", variable) ? 0.28 : 1;
-        var primaryLoad = item.info.primary >= 0 ? item.info.loads[item.info.primary] : NaN;
-        var width = 1.1 + (isFinite(primaryLoad) ? Math.min(2.2, Math.abs(primaryLoad) * 2.2) : 0);
-        var negative = isFinite(primaryLoad) && primaryLoad < 0;
-        svg += "<line x1='16' y1='" + itemY + "' x2='30' y2='" + itemY + "' stroke='" + color + "' stroke-width='" + width.toFixed(1) + "' opacity='" + opacity + "'"
-          + (negative ? " stroke-dasharray='4 3'" : "") + "></line>";
-        var extras = (item.info.salient || []).filter(function (factorIndex) { return factorIndex !== item.info.primary; });
-        extras.forEach(function (factorIndex, extraIndex) {
-          var value = item.info.loads[factorIndex];
-          svg += "<line x1='8' y1='" + (itemY - 4 + extraIndex * 5) + "' x2='16' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='1.2' opacity='" + (0.7 * opacity).toFixed(2) + "'"
-            + (value < 0 ? " stroke-dasharray='3 2'" : "")
-            + "><title>Also " + escapeHtml(names[factorIndex] || "") + ": " + fmt(value) + "</title></line>";
-        });
-        svg += "<g class='node' data-focus='var' data-key='" + escapeAttr(variable) + "' opacity='" + opacity + "'>"
-          + "<title>" + escapeHtml(variable) + (isFinite(primaryLoad) ? " " + fmt(primaryLoad) : "") + "</title>"
-          + "<rect x='30' y='" + (itemY - 10) + "' width='" + (COL_W - 34) + "' height='20' rx='8' fill='" + color + "22' stroke='" + color + "' stroke-width='1'></rect>"
-          + "<text x='38' y='" + (itemY + 4) + "' fill='#eef6ff' font-size='11'>" + escapeHtml(clipLabel(variable, 22)) + "</text>"
-          + "<text x='" + (COL_W - 8) + "' y='" + (itemY + 4) + "' text-anchor='end' fill='#fff' font-size='11' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
+    });
+    groups.forEach(function (group) {
+      group.rows.sort(function (a, b) {
+        return Math.abs(b.info.loads[group.index]) - Math.abs(a.info.loads[group.index]);
       });
-      svg += "</svg>";
-      return svg;
+    });
+    var scale = 1;
+    (_loadingsData.rows || []).forEach(function (row) {
+      if (row._dropped) return;
+      rowAssignment(row).loads.forEach(function (value) {
+        if (isFinite(value)) scale = Math.max(scale, Math.abs(value));
+      });
+    });
+    var focus = session.focus;
+    function factorDim(index) {
+      if (!focus) return false;
+      if (focus.kind === "factor") return String(focus.key) !== String(index);
+      if (focus.kind === "var") {
+        return !groups[index].rows.some(function (item) { return String(item.row.Variable) === String(focus.key); });
+      }
+      return false;
+    }
+    var cards = groups.filter(function (group) {
+      return !(filter === "defined" && counts.defining[group.index] === 0);
+    }).map(function (group) {
+      var color = factorColor(group.index);
+      var defined = counts.defining[group.index];
+      var body;
+      if (!defined) {
+        body = "<div class='fa-fempty'><b>No defining variables</b><span>Nothing on this factor clears the cutoff.</span></div>";
+      } else if (!group.rows.length) {
+        body = "<div class='fa-fempty'><span>No variables in this filter.</span></div>";
+      } else {
+        body = group.rows.map(function (item) {
+          var value = item.info.loads[group.index];
+          var also = (item.info.salient || []).filter(function (factorIndex) { return factorIndex !== group.index; }).map(factorName).join(", ");
+          var dim = focus && focus.kind === "var" && String(focus.key) !== String(item.row.Variable);
+          return loadingBar(String(item.row.Variable), value, color, also, dim ? "is-dim" : "", " data-focus='var' data-key='" + escapeAttr(item.row.Variable) + "'", scale);
+        }).join("");
+      }
+      return "<article class='fa-fcard" + (factorDim(group.index) ? " is-dim" : "") + "' style='--fc:" + color + "' data-focus='factor' data-key='" + group.index + "'>"
+        + "<header><span class='fa-fmeta'>Factor " + (group.index + 1) + " · " + defined + " defining</span><b>" + escapeHtml(group.name) + "</b></header>"
+        + body + "</article>";
     }).join("");
-    host.innerHTML = "<div class='fa-vmap'>" + columns + "</div>";
+    if (loose.length) {
+      cards += "<article class='fa-fcard' style='--fc:#94a3b8'><header><span class='fa-fmeta'>Below the cutoff</span><b>Unassigned</b></header>"
+        + loose.map(function (item) {
+          var best = -1;
+          var bestAbs = -1;
+          item.info.loads.forEach(function (value, index) {
+            if (isFinite(value) && Math.abs(value) > bestAbs) { bestAbs = Math.abs(value); best = index; }
+          });
+          var dim = focus && focus.kind === "var" && String(focus.key) !== String(item.row.Variable);
+          return loadingBar(String(item.row.Variable), best >= 0 ? item.info.loads[best] : NaN, "#94a3b8", best >= 0 ? names[best] : "", dim ? "is-dim" : "", " data-focus='var' data-key='" + escapeAttr(item.row.Variable) + "'", scale);
+        }).join("")
+        + "</article>";
+    }
+    var undefinedCount = counts.defining.length - counts.defined;
+    var warn = "";
+    if (undefinedCount > 0) {
+      warn = "<div class='fa-retain-warn'><div><b>Potential over-extraction</b><span>"
+        + counts.defined + (counts.defined === 1 ? " factor has" : " factors have") + " defining items and "
+        + undefinedCount + (undefinedCount === 1 ? " has none." : " have none.") + "</span></div>"
+        + (session.k > 1 ? "<button type='button' data-fewer='1'>Compare with " + (session.k - 1) + "-factor solution</button>" : "")
+        + "</div>";
+    }
+    host.innerHTML = "<div class='fa-factor-cards'>" + cards + "</div>" + warn + focusPanel(names, scale);
   }
 
-  function decorateSimpleStructure(nVars, nCross) {
+  function focusPanel(names, scale) {
+    var focus = session && session.focus;
+    if (!focus) return "";
+    if (focus.kind === "factor") {
+      var index = Number(focus.key);
+      if (!isFinite(index) || index < 0 || index >= names.length) return "";
+      var items = [];
+      var sum = 0;
+      (_loadingsData.rows || []).forEach(function (row) {
+        if (row._dropped) return;
+        var info = rowAssignment(row);
+        if (info.primary === index && info.kind !== "none") {
+          items.push({ name: String(row.Variable), value: info.loads[index] });
+          sum += Math.abs(info.loads[index]);
+        }
+      });
+      items.sort(function (a, b) { return Math.abs(b.value) - Math.abs(a.value); });
+      var mean = items.length ? sum / items.length : NaN;
+      var color = factorColor(index);
+      return "<div class='fa-focus'><span class='fa-fmeta'>Selected factor</span><b>" + escapeHtml(names[index]) + "</b>"
+        + "<div class='fa-focus-stats'><span>Defining variables <b>" + items.length + "</b></span><span>Mean absolute defining loading <b>" + (isFinite(mean) ? fmt(mean) : "—") + "</b></span></div>"
+        + items.map(function (item) { return loadingBar(item.name, item.value, color, "", "", "", scale); }).join("")
+        + "</div>";
+    }
+    if (focus.kind === "var") {
+      var found = null;
+      (_loadingsData.rows || []).some(function (row) {
+        if (String(row.Variable) === String(focus.key)) { found = row; return true; }
+      });
+      if (!found) return "";
+      var info = rowAssignment(found);
+      var threshold = sessionThreshold();
+      return "<div class='fa-focus'><span class='fa-fmeta'>Loading profile</span><b>" + escapeHtml(String(found.Variable)) + "</b>"
+        + names.map(function (name, index) {
+          var value = info.loads[index];
+          var below = !isFinite(value) || Math.abs(value) < threshold;
+          return loadingBar(name, value, factorColor(index), "", below ? "below" : "", "", scale);
+        }).join("")
+        + "</div>";
+    }
+    return "";
+  }
+
+  function decorateSimpleStructure() {
     var ssEl = document.getElementById("simpleStructure");
     if (!ssEl) return;
     ssEl.classList.remove("metric-good", "metric-warning", "metric-bad");
-    if (!(nVars > 0)) return;
-    var ratio = nCross / nVars;
+    var counts = assignmentCounts();
+    var active = counts.clear + counts.cross + counts.none;
+    if (!(active > 0)) return;
+    var crossEl = document.getElementById("crossLoadingCount");
+    if (crossEl) crossEl.textContent = String(counts.cross);
+    var undefinedFactors = counts.defined < counts.defining.length;
+    var ratio = counts.cross / active;
     var rating = "Poor";
     var cls = "metric-bad";
-    if (nCross === 0) { rating = "Excellent"; cls = "metric-good"; }
+    if (counts.cross === 0 && !undefinedFactors) { rating = "Excellent"; cls = "metric-good"; }
+    else if (counts.cross === 0) { rating = "Clean loadings"; cls = "metric-good"; }
     else if (ratio <= 0.10) { rating = "Good"; cls = "metric-good"; }
     else if (ratio <= 0.25) { rating = "Fair"; cls = "metric-warning"; }
     ssEl.textContent = rating;
@@ -1186,6 +1408,8 @@
       .sort(function (a, b) { return b.shift - a.shift; });
     var summary = host.querySelector("summary");
     if (summary) summary.textContent = "Compare rotations" + (sensitive.length ? " · " + sensitive.length + " sensitive" : "");
+    var metric = document.getElementById("faRotMetric");
+    if (metric) metric.textContent = sensitive.length ? sensitive.length + " sensitive variables" : "No assignment changes";
     if (!prepared.length) { body.innerHTML = ""; return; }
     var cards = prepared.map(function (item) {
       var active = item.sol.rotation === session.rotation;
@@ -1217,6 +1441,8 @@
     var body = document.getElementById("faPhiBody");
     if (!body || !session.solution) return;
     var sol = session.solution;
+    var metric = document.getElementById("faPhiMetric");
+    if (metric) metric.textContent = sol.oblique ? "Maximum |φ| " + fmt(sol.phiMax) : "Orthogonal";
     if (!sol.oblique) {
       body.innerHTML = "<p>This rotation keeps factors uncorrelated, so Φ is the identity. Promax or Oblimin estimates the correlations.</p>";
       return;
@@ -1785,7 +2011,7 @@
         if (!isFinite(v)) return;
         var abs = Math.abs(v);
         if (abs > primaryAbs) { primaryAbs = abs; primary = i; }
-        if (abs > 0.30) salient++;
+        if (abs >= threshold) salient++;
       });
       cols.forEach(function (col, ci) {
         var td = document.createElement("td");

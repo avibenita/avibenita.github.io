@@ -6,7 +6,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Rotation comparison (2026-12-06). Structure and Rotation has a collapsed comparison of Unrotated, Varimax, Promax, and Oblimin. Loadings are matched to the active rotation before they are compared. Live script token: `factor-live.js?v=20261206rotcmp3`.
+**Last completed:** Structure and Rotation layout (2026-12-06). Factor cards replace the tree, one loading cutoff drives highlighting and assignment, and the three secondary tools share one workspace. Oblique views are labeled as pattern coefficients. A structure matrix is not estimated. Live script token: `factor-live.js?v=20261206cards`.
 
 **Next task:** Phase 2.3 — variable exclusion impact. Pattern versus structure matrices stay unchanged until that split is validated.
 
@@ -20,15 +20,15 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | Kaiser line and Horn parallel-analysis curve on the scree plot; Kaiser is not the only retention control | Done |
 | Rotation switch (Varimax, Promax, Oblimin, unrotated) refits the current solution | Done |
 | MSA checkboxes exclude a variable and restore it; the source data is unchanged | Done |
-| Loading-threshold slider changes highlighting only | Done |
+| Loading cutoff slider highlights the matrix and classifies assignments. Communality flags at 0.20 and 0.30 stay separate | Done |
 | Fixed −1 to +1 correlation scale; MSA sorted weakest first; MSA and anti-image close each other | Done |
 | Data Summary above Precheck Metrics, one row when it fits | Done |
 | Residual heatmap, communality chart, Heywood flag, score scatter, ellipse, 3D toggle, case refit, score export | Present; Phase 2 and 3 still extend them |
 | Active Solution Bar on every tab, with reset | Done in Phase 1 |
 | Threshold counters and category filter | Done in Phase 1 |
-| Factor Structure Map (matrix or map) | Done in Phase 1 |
+| Factor Structure Map (responsive factor cards, or the rotated loadings matrix) | Done |
 | Side-by-side factor-count comparison | Done. Two, three, and four factors, with Use to activate |
-| One rotation control | Done. Structure Overview dropdown is the only rotation control |
+| One rotation control | Done. The Structure and Rotation toolbar holds the only rotation select |
 | Side-by-side rotation comparison | Done. Collapsed on Structure and Rotation. Factors are aligned to the active rotation |
 | Variable-impact before/after card | Not started |
 | Compact interpretation cards and collapsed AI prompt tools | Not started |

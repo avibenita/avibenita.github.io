@@ -122,10 +122,10 @@
         ".fa-mode-switch{display:inline-flex;gap:4px;margin-right:8px;}",
         ".fa-mode-switch button{background:transparent;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:.75rem;font-weight:700;}",
         ".fa-mode-switch button.active{background:rgba(56,168,218,.18);border-color:#38a8da;color:#fff;}",
-        ".fa-structure-map{padding:8px 10px 12px;overflow:auto;}",
+        ".fa-structure-map{padding:2px 12px 6px;max-height:220px;overflow:auto;}",
         ".fa-structure-map svg{width:100%;height:auto;display:block;}",
         ".fa-structure-map .node{cursor:pointer;}",
-        ".fa-map-note{margin:0 12px 8px;color:rgba(255,255,255,.55);font-size:.75rem;}",
+        ".fa-map-note{margin:0 12px 4px;color:rgba(255,255,255,.5);font-size:.72rem;}",
         ".fa-compare{margin-top:12px;}",
         ".fa-compare-note{margin:0 0 8px;color:rgba(255,255,255,.62);font-size:.75rem;line-height:1.4;}",
         ".fa-compare-row{display:flex;flex-wrap:wrap;gap:8px;}",
@@ -844,56 +844,59 @@
       if (info.primary >= 0 && info.kind !== "none") groups[info.primary].rows.push({ row: row, info: info });
       else loose.push({ row: row, info: info });
     });
-    var y = 16;
+    var ROW = 18;
+    var y = 2;
     var layout = [];
-    groups.forEach(function (group) {
-      var block = Math.max(64, group.rows.length * 34);
-      layout.push({ group: group, y: y, h: block });
-      y += block + 18;
-    });
-    if (loose.length) {
-      layout.push({ group: { name: "Unassigned", index: -1, rows: loose }, y: y, h: Math.max(64, loose.length * 34) });
-      y += Math.max(64, loose.length * 34) + 18;
+    var byIndex = {};
+    function pushGroup(group) {
+      var count = group.rows.length;
+      var block = { group: group, y: y, h: Math.max(26, count * ROW) };
+      layout.push(block);
+      byIndex[group.index] = block;
+      y += block.h + 6;
     }
-    var height = Math.max(180, y);
+    groups.forEach(function (group) {
+      if (group.rows.length) pushGroup(group);
+    });
+    if (loose.length) pushGroup({ name: "Unassigned", index: -1, rows: loose });
+    var height = Math.max(48, y);
     var focus = session.focus;
     function dimmed(kind, key) {
       if (!focus) return false;
       if (focus.kind === "factor") return !(kind === "factor" && String(key) === String(focus.key));
       return !(kind === "var" && String(key) === String(focus.key));
     }
-    var svg = "<svg viewBox='0 0 920 " + height + "' role='img' aria-label='Factor structure map'>";
+    var svg = "<svg viewBox='0 0 720 " + height + "' role='img' aria-label='Factor structure map'>";
     layout.forEach(function (block) {
       var color = block.group.index < 0 ? "#94a3b8" : factorColor(block.group.index);
       var factorY = block.y + block.h / 2;
       var factorOpacity = block.group.index < 0 || !dimmed("factor", block.group.index) ? 1 : 0.22;
       if (block.group.index >= 0) {
         svg += "<g class='node' data-focus='factor' data-key='" + block.group.index + "' opacity='" + factorOpacity + "'>"
-          + "<ellipse cx='108' cy='" + factorY + "' rx='88' ry='28' fill='" + color + "22' stroke='" + color + "' stroke-width='2'></ellipse>"
-          + "<text x='108' y='" + (factorY - 2) + "' text-anchor='middle' fill='#fff' font-size='14' font-weight='700'>" + escapeHtml(block.group.name) + "</text>"
-          + "<text x='108' y='" + (factorY + 14) + "' text-anchor='middle' fill='rgba(255,255,255,.75)' font-size='11'>" + block.group.rows.length + " items</text></g>";
+          + "<ellipse cx='118' cy='" + factorY + "' rx='102' ry='12' fill='" + color + "26' stroke='" + color + "' stroke-width='1.25'></ellipse>"
+          + "<text x='118' y='" + (factorY + 4) + "' text-anchor='middle' fill='#fff' font-size='11' font-weight='700'>" + escapeHtml(block.group.name) + " · " + block.group.rows.length + "</text></g>";
       }
       block.group.rows.forEach(function (item, index) {
-        var itemY = block.y + 18 + index * 34;
+        var itemY = block.y + 9 + index * ROW;
         var variable = String(item.row.Variable);
         var opacity = dimmed("var", variable) ? 0.22 : 1;
         var primaryLoad = item.info.primary >= 0 ? item.info.loads[item.info.primary] : NaN;
         item.info.salient.forEach(function (factorIndex) {
           var value = item.info.loads[factorIndex];
-          var source = layout[factorIndex];
+          var source = byIndex[factorIndex];
           if (!source) return;
           var sourceY = source.y + source.h / 2;
-          var width = 1 + Math.min(5, Math.abs(value) * 5);
+          var width = 0.8 + Math.min(2.2, Math.abs(value) * 2.4);
           var secondary = factorIndex !== item.info.primary;
-          var lineOpacity = (secondary ? 0.45 : 0.95) * (dimmed("var", variable) && dimmed("factor", factorIndex) ? 0.25 : 1);
-          svg += "<line x1='196' y1='" + sourceY + "' x2='430' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='" + width.toFixed(1) + "' opacity='" + lineOpacity.toFixed(2) + "'"
-            + (value < 0 ? " stroke-dasharray='5 4'" : "")
+          var lineOpacity = (secondary ? 0.38 : 0.92) * (dimmed("var", variable) && dimmed("factor", factorIndex) ? 0.25 : 1);
+          svg += "<line x1='220' y1='" + sourceY + "' x2='268' y2='" + itemY + "' stroke='" + factorColor(factorIndex) + "' stroke-width='" + width.toFixed(1) + "' opacity='" + lineOpacity.toFixed(2) + "'"
+            + (value < 0 ? " stroke-dasharray='4 3'" : "")
             + "><title>" + escapeHtml(variable) + " on " + escapeHtml(names[factorIndex]) + ": " + fmt(value) + "</title></line>";
         });
         svg += "<g class='node' data-focus='var' data-key='" + escapeAttr(variable) + "' opacity='" + opacity + "'>"
-          + "<rect x='430' y='" + (itemY - 13) + "' width='250' height='26' rx='8' fill='" + color + "22' stroke='" + color + "'></rect>"
-          + "<text x='442' y='" + (itemY + 4) + "' fill='#e8eef6' font-size='12'>" + escapeHtml(variable) + "</text>"
-          + "<text x='668' y='" + (itemY + 4) + "' text-anchor='end' fill='#fff' font-size='12' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
+          + "<rect x='268' y='" + (itemY - 8) + "' width='430' height='16' rx='8' fill='" + color + "22' stroke='" + color + "' stroke-width='1'></rect>"
+          + "<text x='280' y='" + (itemY + 3.5) + "' fill='#eef6ff' font-size='11'>" + escapeHtml(variable) + "</text>"
+          + "<text x='686' y='" + (itemY + 3.5) + "' text-anchor='end' fill='#fff' font-size='11' font-weight='700'>" + (isFinite(primaryLoad) ? fmt(primaryLoad) : "—") + "</text></g>";
       });
     });
     svg += "</svg>";

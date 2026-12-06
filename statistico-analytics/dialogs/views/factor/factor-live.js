@@ -125,7 +125,18 @@
         ".fa-structure-map{padding:8px 10px 12px;overflow:auto;}",
         ".fa-structure-map svg{width:100%;height:auto;display:block;}",
         ".fa-structure-map .node{cursor:pointer;}",
-        ".fa-map-note{margin:0 12px 8px;color:rgba(255,255,255,.55);font-size:.75rem;}"
+        ".fa-map-note{margin:0 12px 8px;color:rgba(255,255,255,.55);font-size:.75rem;}",
+        ".fa-compare{margin-top:12px;}",
+        ".fa-compare-note{margin:0 0 8px;color:rgba(255,255,255,.62);font-size:.75rem;line-height:1.4;}",
+        ".fa-compare-row{display:flex;flex-wrap:wrap;gap:8px;}",
+        ".fa-compare-card{flex:1 1 240px;background:rgba(12,22,36,.72);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 10px;}",
+        ".fa-compare-card.active{border-color:rgb(255,165,120);}",
+        ".fa-compare-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}",
+        ".fa-compare-card header b{color:#fff;font-size:.9rem;}",
+        ".fa-compare-card button{background:transparent;color:#67e8f9;border:1px solid rgba(103,232,249,.45);border-radius:8px;padding:3px 8px;font-weight:700;cursor:pointer;}",
+        ".fa-compare-card button:disabled{color:#4ade80;border-color:rgba(74,222,128,.4);cursor:default;}",
+        ".fa-compare-metrics{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.74rem;color:rgba(255,255,255,.68);}",
+        ".fa-compare-metrics b{color:#fff;font-weight:700;text-align:right;}"
       ].join("");
       document.head.appendChild(style);
     }
@@ -221,6 +232,21 @@
         host.id = "faScaleCards";
         grid.parentNode.insertBefore(host, grid.nextSibling);
       }
+    }
+
+    var extraction = document.getElementById("tab-extraction");
+    if (extraction && !document.getElementById("faCompare")) {
+      var compare = document.createElement("section");
+      compare.id = "faCompare";
+      compare.className = "fa-compare";
+      var screeRow = extraction.querySelector(".extraction-main-row");
+      if (screeRow && screeRow.parentNode) screeRow.parentNode.insertBefore(compare, screeRow.nextSibling);
+      else extraction.appendChild(compare);
+      compare.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest("button[data-k]") : null;
+        if (!btn || btn.disabled) return;
+        setK(Number(btn.getAttribute("data-k")));
+      });
     }
 
     var methodEl = document.getElementById("extractMethod");
@@ -417,35 +443,45 @@
     };
   }
 
-  function recompute() {
-    if (!session) return;
+  function analysisInput(k) {
+    if (!session) return null;
     var cases = filteredCases();
-    var input;
-    var excel = null;
     if (cases && cases.rows.length >= 3 && cases.labels.length >= 2) {
-      input = {
-        labels: cases.labels,
-        rows: cases.rows,
-        nCases: cases.rows.length,
-        k: session.k,
-        rotation: session.rotation,
-        method: session.method,
-        scoreMethod: session.scoreMethod
+      return {
+        input: {
+          labels: cases.labels,
+          rows: cases.rows,
+          nCases: cases.rows.length,
+          k: k,
+          rotation: session.rotation,
+          method: session.method,
+          scoreMethod: session.scoreMethod
+        },
+        excel: cases.excel
       };
-      excel = cases.excel;
-    } else {
-      var sub = subsetR();
-      if (sub.labels.length < 2) return;
-      input = {
+    }
+    var sub = subsetR();
+    if (sub.labels.length < 2) return null;
+    return {
+      input: {
         labels: sub.labels,
         R: sub.R,
         nCases: session.nCases,
-        k: session.k,
+        k: k,
         rotation: session.rotation,
         method: session.method,
         scoreMethod: session.scoreMethod
-      };
-    }
+      },
+      excel: null
+    };
+  }
+
+  function recompute() {
+    if (!session) return;
+    var built = analysisInput(session.k);
+    if (!built) return;
+    var input = built.input;
+    var excel = built.excel;
     var sol = FactorSandbox.analyze(input);
     if (!sol) return;
     sol.excelRows = excel;
@@ -630,6 +666,7 @@
     paintThreshold();
     paintDisplayMode();
     paintStructureMap();
+    paintCompare();
     paintPhi();
     paintReliability();
     paintMsa();
@@ -906,6 +943,109 @@
       var el = document.getElementById(id);
       if (el) el.textContent = map[id];
     });
+  }
+
+  function compareCacheKey() {
+    var held = Object.keys(session.droppedCases).filter(function (id) { return session.droppedCases[id]; }).sort();
+    return [session.method, session.rotation, session.scoreMethod, activeLabels().join("|"), session.nCases, held.join(",")].join("~");
+  }
+
+  function comparisonSolutions() {
+    var key = compareCacheKey();
+    if (session.compareCache && session.compareCache.key === key) return session.compareCache.list;
+    var list = [];
+    [2, 3, 4].forEach(function (k) {
+      var built = analysisInput(k);
+      if (!built || built.input.labels.length < k) return;
+      var sol = FactorSandbox.analyze(built.input);
+      if (!sol || sol.k !== k) return;
+      list.push(sol);
+    });
+    session.compareCache = { key: key, list: list };
+    return list;
+  }
+
+  function summarizeSolution(sol) {
+    var threshold = sessionThreshold();
+    var defining = [];
+    var cross = 0;
+    var none = 0;
+    for (var f = 0; f < sol.k; f++) defining.push(0);
+    sol.loadings.forEach(function (row) {
+      var salient = 0;
+      var primary = 0;
+      var primaryAbs = -1;
+      row.forEach(function (value, index) {
+        var abs = Math.abs(value);
+        if (abs > primaryAbs) { primaryAbs = abs; primary = index; }
+        if (abs >= threshold) salient++;
+      });
+      if (salient === 0) none++;
+      else if (salient > 1) cross++;
+      if (primaryAbs >= threshold) defining[primary]++;
+    });
+    var alphas = (sol.reliability || []).map(function (item) { return item.alpha; }).filter(function (value) { return isFinite(value); });
+    var structure = (cross === 0 && none === 0) ? "Clean" : ((cross + none) <= 2 ? "Usable" : "Mixed");
+    return {
+      variance: sol.varianceRetained,
+      cross: cross,
+      none: none,
+      defining: defining.join(" · "),
+      communality: sol.meanCommunality,
+      rmsr: sol.diagnostics ? sol.diagnostics.rmsr : NaN,
+      alphaMin: alphas.length ? Math.min.apply(null, alphas) : NaN,
+      alphaMax: alphas.length ? Math.max.apply(null, alphas) : NaN,
+      structure: structure
+    };
+  }
+
+  function reliabilityText(summary) {
+    if (!isFinite(summary.alphaMin)) return "—";
+    if (Math.abs(summary.alphaMin - summary.alphaMax) < 0.005) return "α " + fmt(summary.alphaMin);
+    return "α " + fmt(summary.alphaMin) + "–" + fmt(summary.alphaMax);
+  }
+
+  function retentionGuide(sol) {
+    var kaiser = 0;
+    (sol.eigenvalues || []).forEach(function (value) { if (value > 1) kaiser++; });
+    var parallel = (session.solution && session.solution.parallel) || session.parallel || [];
+    var horn = null;
+    if (parallel.length) {
+      horn = 0;
+      for (var i = 0; i < sol.eigenvalues.length; i++) {
+        if (sol.eigenvalues[i] > (parallel[i] || 0)) horn++;
+        else break;
+      }
+    }
+    var text = "Guides only. Kaiser (eigenvalue > 1) suggests " + kaiser + (kaiser === 1 ? " factor" : " factors") + ".";
+    if (horn != null) text += " Horn parallel analysis suggests " + horn + (horn === 1 ? " factor" : " factors") + ".";
+    text += " Neither guide decides the solution. Use a card to activate one.";
+    return text;
+  }
+
+  function paintCompare() {
+    var host = document.getElementById("faCompare");
+    if (!host || !session || !session.solution) return;
+    var list = comparisonSolutions();
+    if (!list.length) { host.innerHTML = ""; return; }
+    var cards = list.map(function (sol) {
+      var summary = summarizeSolution(sol);
+      var active = sol.k === session.k;
+      return "<article class='fa-compare-card" + (active ? " active" : "") + "'>"
+        + "<header><b>" + sol.k + " factors</b><button type='button' data-k='" + sol.k + "'" + (active ? " disabled" : "") + ">" + (active ? "Active" : "Use") + "</button></header>"
+        + "<div class='fa-compare-metrics'>"
+        + "<span>Variance</span><b>" + fmt(summary.variance) + "%</b>"
+        + "<span>Cross-loadings</span><b>" + summary.cross + "</b>"
+        + "<span>Unassigned</span><b>" + summary.none + "</b>"
+        + "<span>Mean communality</span><b>" + fmt(summary.communality) + "</b>"
+        + "<span>Defining per factor</span><b>" + escapeHtml(summary.defining || "—") + "</b>"
+        + "<span>RMSR</span><b>" + fmt(summary.rmsr) + "</b>"
+        + "<span>Reliability</span><b>" + escapeHtml(reliabilityText(summary)) + "</b>"
+        + "<span>Structure</span><b>" + summary.structure + "</b>"
+        + "</div></article>";
+    }).join("");
+    host.innerHTML = "<p class='fa-compare-note'>" + escapeHtml(retentionGuide(session.solution)) + " Counts use the current loading cutoff (" + sessionThreshold().toFixed(2) + ") and do not refit when the cutoff moves.</p>"
+      + "<div class='fa-compare-row'>" + cards + "</div>";
   }
 
   function paintPhi() {
@@ -1564,6 +1704,7 @@
     if (origSlider) origSlider(val);
     paintThreshold();
     paintStructureMap();
+    paintCompare();
   };
 
   window.populateFactorBundle = function (data) {

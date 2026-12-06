@@ -6,9 +6,9 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Phase 1 (2026-12-06). Structure and Rotation opens on the structure map. Extraction, Structure Overview, Fit Diagnostics, Solution Integrity, and Score Summary use the same one-row metric cards as Data Summary. Live script token: `factor-live.js?v=20261206map`.
+**Last completed:** Phase 2 comparison (2026-12-06). Extraction shows two-, three-, and four-factor cards. Use activates that solution. Live script token: `factor-live.js?v=20261206cmp`.
 
-**Next task:** Phase 2.1 — alternative factor-count comparison (two, three, and four factors side by side, with the ability to activate one solution).
+**Next task:** Phase 2.2 — one rotation control, then optional side-by-side rotation comparison. Align factor order and sign before comparing loadings.
 
 ## Audit summary
 
@@ -27,7 +27,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 | Active Solution Bar on every tab, with reset | Done in Phase 1 |
 | Threshold counters and category filter | Done in Phase 1 |
 | Factor Structure Map (matrix or map) | Done in Phase 1 |
-| Side-by-side factor-count comparison | Not started |
+| Side-by-side factor-count comparison | Done. Two, three, and four factors, with Use to activate |
 | Side-by-side rotation comparison; one rotation control | Not started |
 | Variable-impact before/after card | Not started |
 | Compact interpretation cards and collapsed AI prompt tools | Not started |
@@ -50,7 +50,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Phase 2 — Analytical exploration
 
-- [ ] Compare two-, three-, and four-factor solutions and activate one of them
+- [x] Compare two-, three-, and four-factor solutions and activate one of them
 - [ ] Align factor order and sign before comparing loadings
 - [ ] One rotation control (remove the duplicate dropdown or button row)
 - [ ] Optional side-by-side rotation comparison, including rotation-sensitive variables

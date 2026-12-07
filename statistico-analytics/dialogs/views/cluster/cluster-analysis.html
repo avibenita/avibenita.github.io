@@ -125,6 +125,80 @@
       font-size:.9rem;
       font-variant-numeric:tabular-nums;
     }
+    /* Overview and diagnostics metrics are one wrapping row of short cards.
+       The report underneath stays in the page scroller. */
+    body.sb-page #tab-overview .stats-container,
+    body.sb-page #tab-km-diagnostics .stats-container{
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(196px, 1fr));
+      gap:8px;
+      margin:0 0 8px;
+    }
+    body.sb-page #tab-overview .stats-container > .stat-panel,
+    body.sb-page #tab-km-diagnostics .stats-container > .stat-panel,
+    body.sb-page #tab-overview .stats-container .stat-panel-body,
+    body.sb-page #tab-km-diagnostics .stats-container .stat-panel-body{
+      display:contents;
+    }
+    body.sb-page #tab-overview .stats-container > .stat-panel > .stat-panel-heading,
+    body.sb-page #tab-km-diagnostics .stats-container > .stat-panel > .stat-panel-heading{
+      display:none;
+    }
+    body.sb-page #tab-overview .stats-container .stat-field,
+    body.sb-page #tab-km-diagnostics .stats-container .stat-field{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      min-height:36px;
+      margin:0;
+      padding:6px 10px;
+      border:1px solid var(--border);
+      border-radius:10px;
+      background:rgba(255,255,255,.05);
+      box-sizing:border-box;
+    }
+    body.sb-page #tab-overview .stats-container .stat-label,
+    body.sb-page #tab-km-diagnostics .stats-container .stat-label{
+      flex:1 1 auto;
+      min-width:0;
+      font-size:12px;
+      line-height:1.25;
+    }
+    body.sb-page #tab-overview .stats-container .stat-value,
+    body.sb-page #tab-km-diagnostics .stats-container .stat-value{
+      flex:0 0 auto;
+      min-width:52px;
+      padding:2px 8px;
+      font-size:13px;
+    }
+    html[data-theme="light"] body.sb-page #tab-overview .stats-container .stat-field,
+    html[data-theme="light"] body.sb-page #tab-km-diagnostics .stats-container .stat-field{
+      background:#fff;
+      border-color:rgba(13,33,55,.14);
+    }
+    /* One scroller: the card body. Active sections stack at their own height
+       so a wheel over a chart or metric card keeps moving the report. */
+    body.sb-page .view-container{
+      flex:1 1 auto;
+      min-height:0;
+      height:auto;
+      overflow:hidden;
+    }
+    body.sb-page .card-body{
+      flex:1 1 auto;
+      min-height:0;
+      overflow-x:hidden;
+      overflow-y:auto;
+    }
+    body.sb-page .card-body > .tab-panel.active{
+      display:block;
+      flex:none;
+      height:auto;
+      max-height:none;
+      min-height:0;
+      overflow:visible;
+    }
     .table-container{
       width:100%; margin:12px auto 0; overflow:auto; max-height:430px; border-radius:8px;
     }
@@ -1203,86 +1277,42 @@
       }
     }
 
-    /* Highcharts keeps the height it measured at creation. A flex pane then
-       clips the baseline, the axis title, and the category labels. Size the
-       plot to the room that is actually on screen. */
-    function fitClusterCharts() {
-      if (typeof Highcharts === "undefined" || !Highcharts.charts) return;
-      var resized = false;
-      var viewBottom = window.innerHeight;
-      document.querySelectorAll(".tab-panel.active").forEach(function(pane) {
-        if (pane.clientHeight < 80) return;
-        var wraps = [].slice.call(pane.querySelectorAll(".chart-wrap")).filter(function(wrap) {
-          var box = wrap.getBoundingClientRect();
-          return box.width > 40 && box.height > 20 && wrap.querySelector(".chart-container");
-        });
-        if (!wraps.length) return;
-        var paneBox = pane.getBoundingClientRect();
-        var visibleBottom = Math.min(paneBox.bottom, viewBottom) - 6;
-        var budget = visibleBottom - wraps[0].getBoundingClientRect().top;
-        if (!(budget > 160)) {
-          pane.style.setProperty("overflow-y", "auto", "important");
-          return;
-        }
-        var share = Math.floor(budget / wraps.length);
-        wraps.forEach(function(wrap) {
-          var inner = wrap.querySelector(".chart-container");
-          var card = wrap.closest(".viz-card");
-          var after = 0;
-          var nxt = wrap.nextElementSibling;
-          while (nxt && card && card.contains(nxt)) {
-            after += nxt.getBoundingClientRect().height;
-            nxt = nxt.nextElementSibling;
-          }
-          var cs = getComputedStyle(wrap);
-          var chrome = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-            + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
-          var room = Math.max(160, share - after);
-          var innerH = Math.max(140, Math.floor(room - chrome));
-          var chart = null;
-          Highcharts.charts.forEach(function(ch) {
-            if (ch && ch.renderTo === inner) chart = ch;
+    /* The shared results fitter pins section height and hides overflow.
+       That traps the wheel inside a panel that cannot move. The card body
+       is the only scroller; charts keep a stable box so axes stay inside it. */
+    function releaseClusterScroll() {
+      [".view-container", ".card-body", ".tab-panel", ".viz-card", ".chart-wrap", ".chart-container"].forEach(function(sel) {
+        document.querySelectorAll(sel).forEach(function(el) {
+          ["height", "max-height", "min-height", "overflow", "overflow-x", "overflow-y", "flex"].forEach(function(prop) {
+            el.style.removeProperty(prop);
           });
-          if (!chart) return;
-          var svg = inner.querySelector(".highcharts-container");
-          var svgBox = svg ? svg.getBoundingClientRect() : null;
-          if (card) {
-            card.style.setProperty("width", "100%", "important");
-            card.style.setProperty("max-width", "100%", "important");
-            card.style.setProperty("align-self", "stretch", "important");
-            card.style.setProperty("overflow", "visible", "important");
-            card.style.removeProperty("height");
-            card.style.removeProperty("max-height");
-          }
-          wrap.style.setProperty("width", "100%", "important");
-          wrap.style.setProperty("max-width", "100%", "important");
-          wrap.style.setProperty("box-sizing", "border-box", "important");
-          inner.style.setProperty("width", "100%", "important");
-          inner.style.setProperty("max-width", "100%", "important");
-          var targetW = Math.max(40, inner.clientWidth || pane.clientWidth);
-          var past = (svgBox && (svgBox.bottom > visibleBottom + 1 || svgBox.right > pane.getBoundingClientRect().right + 1))
-            || wrap.getBoundingClientRect().bottom > visibleBottom + 1
-            || Math.abs((chart.chartWidth || 0) - targetW) > 4;
-          if (!past && Math.abs(chart.chartHeight - innerH) < 8) return;
-          wrap.style.setProperty("height", Math.floor(room) + "px", "important");
-          wrap.style.setProperty("max-height", Math.floor(room) + "px", "important");
-          wrap.style.setProperty("overflow", "hidden", "important");
-          wrap.style.setProperty("flex", "0 0 auto", "important");
-          inner.style.setProperty("height", innerH + "px", "important");
-          inner.style.setProperty("max-height", innerH + "px", "important");
-          chart.setSize(targetW, innerH, false);
-          resized = true;
+          el.classList.remove("results-fit-scroll");
         });
-        pane.style.setProperty("overflow-x", "hidden", "important");
-        pane.style.setProperty("overflow-y", "auto", "important");
       });
-      if (resized && !fitClusterCharts._again) {
-        fitClusterCharts._again = true;
-        requestAnimationFrame(function() {
-          fitClusterCharts._again = false;
-          fitClusterCharts();
+    }
+
+    function fitClusterCharts() {
+      releaseClusterScroll();
+      if (typeof Highcharts === "undefined" || !Highcharts.charts) return;
+      document.querySelectorAll(".tab-panel.active .chart-container").forEach(function(inner) {
+        if (inner.clientWidth < 40) return;
+        var chart = null;
+        Highcharts.charts.forEach(function(ch) {
+          if (ch && ch.renderTo === inner) chart = ch;
         });
-      }
+        if (!chart) return;
+        var h = inner.classList.contains("chart-map") ? 360
+          : inner.classList.contains("chart-profile") ? 300
+          : inner.classList.contains("chart-dendrogram") ? 300
+          : inner.classList.contains("chart-convergence") ? 240
+          : 260;
+        inner.style.width = "100%";
+        inner.style.height = h + "px";
+        var targetW = Math.max(40, inner.clientWidth);
+        if (Math.abs((chart.chartWidth || 0) - targetW) > 4 || Math.abs((chart.chartHeight || 0) - h) > 4) {
+          chart.setSize(targetW, h, false);
+        }
+      });
     }
 
     function switchClusterView(navKey, silent) {
@@ -1831,7 +1861,7 @@
         });
       }
       _mapCharts[target] = Highcharts.chart(chartId, {
-        chart: { type: "scatter", backgroundColor: "transparent", animation: false, zooming: { type: "xy" } },
+        chart: { type: "scatter", backgroundColor: "transparent", animation: false, zooming: { type: "xy", mouseWheel: false } },
         title: { text: null },
         credits: { enabled: false },
         xAxis: {

@@ -103,9 +103,9 @@ describe("family home markup", () => {
     expect(html).toContain("Specialized applications");
     expect(html).not.toContain("Planning, quality");
     expect(html).toContain("Explore &amp; summarize");
-    expect(html).toContain("Descriptive &amp; relationship analysis");
+    expect(html).not.toContain("Descriptive &amp; relationship analysis");
     expect(html).toContain("Multivariate exploration");
-    expect(html).toContain("Structure, dimensions &amp; patterns");
+    expect(html).not.toContain("Structure, dimensions &amp; patterns");
     expect(html).toContain('onclick="launchHubFamilyModule(\'univariate\')"');
     expect(html).toContain('onclick="launchHubFamilyModule(\'survey-text\')"');
     expect(html).toContain(">Survey Text Explorer<");

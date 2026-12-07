@@ -18,7 +18,6 @@
     {
       id: "explore",
       label: "Explore & summarize",
-      subtitle: "Descriptive & relationship analysis",
       tagline: "See what’s in your data.",
       help: "Start with Univariate for one variable or Correlations for associations.",
       icon: "fa-chart-bar",
@@ -31,7 +30,6 @@
     {
       id: "multivariate",
       label: "Multivariate exploration",
-      subtitle: "Structure, dimensions & patterns",
       tagline: "Find dimensions and groups across many variables.",
       help: "Use PCA or Factor Analysis to study patterns across variables, and clustering to group similar observations.",
       icon: "fa-circle-nodes",
@@ -306,9 +304,7 @@
       html += '<div class="hub-family-card-head">';
       html += '<button type="button" class="hub-family-toggle" aria-expanded="false" aria-controls="' + bodyId + '" onclick="toggleHubFamilyCard(\'' + id + '\')">';
       html += '<span class="hub-family-icon">' + iconHtml(family.icon) + "</span>";
-      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span>";
-      if (family.subtitle) html += '<span class="hub-family-subtitle">' + escapeHtml(family.subtitle) + "</span>";
-      html += "</span>";
+      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span></span>";
       html += '<i class="fa-solid fa-chevron-down hub-family-caret" aria-hidden="true"></i>';
       html += "</button>";
       html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';

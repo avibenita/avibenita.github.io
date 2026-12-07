@@ -6,7 +6,7 @@ Do not add a seventh main tab. Reuse `factor-live.js` and the six existing views
 
 ## Resume here
 
-**Last completed:** Four-view layout (2026-12-06). Residual cells, the pair count, and RMSR share the engine reproduced matrix. Variance, score scaling, omega, Heywood, and the fit index are labeled as what the engine already computes. Interpretation, diagnostics, and factor scores use the card and two-panel layouts. Live script token: `factor-live.js?v=20261206four`.
+**Last completed:** Four-view layout (2026-12-06). Residual cells, the pair count, and RMSR share the engine reproduced matrix. Variance, score scaling, omega, Heywood, and the fit index are labeled as what the engine already computes. Interpretation, diagnostics, and factor scores use the card and two-panel layouts. Live script token: `factor-live.js?v=20261207hdr`.
 
 **Next task:** Phase 2.3 — variable exclusion impact. Pattern versus structure matrices stay unchanged until that split is validated.
 

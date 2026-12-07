@@ -188,6 +188,7 @@
         ".fa-interp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;}",
         ".fa-interp-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.14));border-top:3px solid var(--fc,#38a8da);border-radius:10px;padding:8px 10px;cursor:pointer;text-align:left;}",
         ".fa-interp-card .fa-frow{width:100%;}",
+        ".fa-interp-card .fa-fmeta{display:block;margin:0 0 10px;}",
         ".fa-interp-card.is-dim{opacity:.45;}",
         ".fa-interp-detail{margin-top:8px;}",
         ".fa-interp-detail input{background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.2));border-radius:8px;padding:4px 8px;}",
@@ -1357,16 +1358,15 @@
     var names = factorNames();
     var counts = assignmentCounts();
     var focus = session.interpFocus;
-    host.innerHTML = "<div class='fa-interp-grid'>" + names.map(function (name, index) {
+    host.innerHTML = "<div class='fa-interp-grid'>" + names.map(function (_, index) {
       var items = definingItems(index);
       var defined = counts.defining[index];
-      var shown = defined ? name : ("Factor " + (index + 1));
       var rows = items.slice(0, 4).map(function (item) {
         return "<div class='fa-frow' style='--fc:" + factorColor(index) + "'><span class='fa-fname'>" + escapeHtml(item.name) + "</span><b class='fa-fval'>" + fmt(item.value) + "</b></div>";
       }).join("");
       var empty = defined ? "" : "<div class='fa-fempty'><b>No defining items</b><span>Not given a construct name.</span></div>";
       return "<button type='button' class='fa-interp-card" + (focus != null && focus !== String(index) ? " is-dim" : "") + "' style='--fc:" + factorColor(index) + "' data-interp='" + index + "'>"
-        + "<span class='fa-fmeta'>Factor " + (index + 1) + " · " + defined + " defining</span><b>" + escapeHtml(shown) + "</b>"
+        + "<span class='fa-fmeta'>Factor " + (index + 1) + " · " + defined + " defining</span>"
         + empty + rows + "</button>";
     }).join("") + "</div>";
     var detail = document.getElementById("faInterpDetail");

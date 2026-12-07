@@ -2340,18 +2340,20 @@
       ),
       'mixed-model-advanced': guide(
         'Estimation details',
-        'Shows how the model was estimated: REML or ML, the covariance pieces, and the information criteria.',
+        'Three tabs: variance and covariance, model fit, and a comparison that runs only when you ask for it.',
         [
-          'REML is the default. ML is available. The page names which one produced these estimates.',
-          'Read AIC and BIC as comparisons between models fitted the same way. Do not compare an REML AIC with an ML AIC.'
+          'Variance and covariance shows the random-intercept variance, the residual variance, and the ICC. The ICC is τ² divided by τ² + σ².',
+          'Model fit shows marginal and conditional R². Those shares use the fixed-predictor variance as well, so they are not the ICC.',
+          'Model comparison refits the displayed specification and an intercept-only specification by maximum likelihood. It does not replace the displayed fit.'
         ],
         [
-          'The variance components split leftover variation into the cluster piece and the observation piece. The ICC is their ratio.',
-          'A variance component sitting on zero means the data are not supporting that random term.'
+          'A blank standard error means this fit does not report an information-matrix Wald test for that variance.',
+          'The comparison probability is a chi-square tail. Both refits keep the random intercept, so the test is about the fixed effects.',
+          'Information criteria compare models fitted the same way. They do not test a coefficient.'
         ],
         [
-          'Information criteria do not test a coefficient. The tests are on Effects and tests.',
-          'REML and ML change the variance estimates. Quote the method with the numbers.'
+          'Do not read the fixed-effect bars on Effects and tests as a variance decomposition. The bar length is the absolute t statistic.',
+          'A random-slope comparison is not offered. This engine fits a random intercept.'
         ]
       ),
       'mixed-model-power': guide(

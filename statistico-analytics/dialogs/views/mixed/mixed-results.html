@@ -1442,8 +1442,11 @@
 
                   <!-- EMM profile plot -->
                   <div class="mm-section chart-solo">
-                    <div class="mm-section-header"><span><i class="fa-solid fa-chart-line"></i> Profile Plot — Estimated Marginal Means (± 95% CI)</span></div>
-                    <div class="mm-section-body padded">
+                    <div class="mm-section-header">
+                      <span><i class="fa-solid fa-chart-line"></i> Profile Plot — Estimated Marginal Means (± 95% CI)</span>
+                      <button class="collapse-toggle" onclick="toggleSection('emmChartBody','emmChartToggle')" id="emmChartToggle"><i class="fa-solid fa-chevron-down"></i> Expand</button>
+                    </div>
+                    <div class="mm-section-body padded collapsible-content is-collapsed" id="emmChartBody">
                       <div id="emmChart" style="height:300px;width:100%;"></div>
                     </div>
                   </div>
@@ -7085,6 +7088,15 @@ ${typeof StatisticoHeader._overallAiReplyFormat === 'function' ? StatisticoHeade
     btn.innerHTML = col
       ? '<i class="fa-solid fa-chevron-down"></i> Expand'
       : '<i class="fa-solid fa-chevron-up"></i> Collapse';
+    if (!col && typeof Highcharts !== 'undefined') {
+      setTimeout(function () {
+        (Highcharts.charts || []).forEach(function (chart) {
+          if (chart && body.contains(chart.renderTo)) {
+            try { chart.reflow(); } catch (e) { /* chart already gone */ }
+          }
+        });
+      }, 260);
+    }
   };
 
   /* ─────────────────────────────────────────────────────────────

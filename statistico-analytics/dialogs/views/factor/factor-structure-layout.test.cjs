@@ -495,8 +495,9 @@ assert.strictEqual(byId("faSolStatus").textContent, "Baseline");
 
 const html = fs.readFileSync(path.join(dir, "factor-analysis.html"), "utf8");
 const results = fs.readFileSync(path.join(dir, "factor-results-v3.html"), "utf8");
-assert.ok(html.indexOf("factor-live.js?v=20261207name") >= 0);
-assert.ok(results.indexOf("factor-live.js?v=20261207name") >= 0);
+assert.ok(html.indexOf("factor-live.js?v=20261207ai") >= 0);
+assert.ok(results.indexOf("factor-live.js?v=20261207ai") >= 0);
+assert.ok(html.indexOf("requestFactorNamingAI(true)") >= 0);
 assert.strictEqual((html.match(/AI-Suggested Dimension Names/g) || []).length, 2);
 assert.ok(html.indexOf("> AI Details") < 0);
 assert.ok(html.indexOf("no separate 0.20 highlight rule") >= 0);

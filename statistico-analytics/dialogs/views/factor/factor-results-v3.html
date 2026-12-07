@@ -4358,7 +4358,8 @@
           n_factors: nFactors,
           rotation: (factorPayloadForAI.rotation && factorPayloadForAI.rotation.rotationMethod) || "Unknown",
           factors: factors,
-          task: "For EACH factor: 1) Suggest the most appropriate AI-Suggested Dimension name. 2) Provide 2 alternative names. 3) Explain briefly why the variables represent this dimension. 4) Identify if any variable does not clearly belong. If name is not the default Factor N, treat it as the analyst's label and still propose alternatives. Loadings are already rounded to 2 decimals; quote them that way."
+          loading_cutoff: (factorPayloadForAI.rotation && factorPayloadForAI.rotation.loadingCutoff) || null,
+          task: "For EACH factor: 1) Suggest the most appropriate AI-Suggested Dimension name. 2) Provide 2 alternative names. 3) Explain briefly why the variables represent this dimension. 4) Identify if any variable does not clearly belong. If a factor has no loading at or above the cutoff, return an empty name. If name is not the default Factor N, treat it as the analyst's label and still propose alternatives. Also return structureSummary, varianceStory, modelQuality, and recommendations as one sentence each, using only the numbers supplied. Loadings are already rounded to 2 decimals; quote them that way."
         }
       };
     }
@@ -4406,8 +4407,18 @@
       });
       showAiNamingDisclaimer();
       Object.keys(named).forEach(function(key) {
+        if (!/^F\d+$/.test(key)) return;
         var d = named[key];
         var name = typeof d === "string" ? d : (d && d.name);
+        if (!name) {
+          ["interpName_", "aiName_"].forEach(function(prefix) {
+            var el = document.getElementById(prefix + key);
+            if (el) el.textContent = "No construct name";
+          });
+          var emptyResult = document.getElementById("aiResult_" + key);
+          if (emptyResult) emptyResult.textContent = "This factor has no defining items, so it is not given a construct name.";
+          return;
+        }
         setAiNameBadge(document.getElementById("interpName_" + key), name);
         setAiNameBadge(document.getElementById("aiName_" + key), name);
         var result = document.getElementById("aiResult_" + key);
@@ -4425,28 +4436,57 @@
       if (_faNamingState.inFlight || (_faNamingState.done && !force)) return;
       var built = buildFactorNamingPrompt();
       if (!built) return;
-      if (typeof StatisticoHeader === "undefined" || typeof StatisticoHeader._callAiForSidebar !== "function") return;
-      _faNamingState.inFlight = true;
-      setNamingBadgesLoading();
+      if (typeof StatisticoHeader === "undefined" || typeof StatisticoHeader._callAiForSidebar !== "function") {
+        failNamingBadges();
+        return;
+      }
       var keys = built.payload.factors.map(function(_, i) { return "F" + i; });
       var prompt = built.system + "\n\n"
         + "Factors (top loadings per factor):\n" + JSON.stringify(built.payload.factors) + "\n"
         + "Rotation: " + built.payload.rotation + "\n\n"
         + "Reply with STRICT JSON only \u2014 no markdown fences, no commentary. Exactly this shape, with keys "
         + keys.join(", ") + " in the order given:\n"
-        + '{"F0":{"name":"2-4 word dimension name","alternatives":["alt 1","alt 2"],"explanation":"one short sentence"}}';
+        + '{"structureSummary":"...","varianceStory":"...","modelQuality":"...","recommendations":"...","F0":{"name":"2-4 word dimension name","alternatives":["alt 1","alt 2"],"explanation":"one short sentence"}}';
+      _faNamingState.inFlight = true;
+      setSendAiBusy(true);
+      setNamingBadgesLoading();
       StatisticoHeader._callAiForSidebar(prompt).then(function(raw) {
         var named = extractAiJson(raw);
-        if (named && Object.keys(named).length) {
+        var hasFactor = named && Object.keys(named).some(function(key) { return /^F\d+$/.test(key); });
+        if (hasFactor) {
           applyFactorNames(named);
+          if (typeof window.populateFactorSummary === "function") {
+            window.populateFactorSummary({
+              structureSummary: named.structureSummary,
+              varianceStory: named.varianceStory,
+              modelQuality: named.modelQuality,
+              recommendations: named.recommendations,
+              namedFactors: named
+            });
+          }
           _faNamingState.done = true;
         } else {
           failNamingBadges();
         }
         _faNamingState.inFlight = false;
+        setSendAiBusy(false);
       }).catch(function() {
         failNamingBadges();
         _faNamingState.inFlight = false;
+        setSendAiBusy(false);
+      });
+    }
+
+    function setSendAiBusy(on) {
+      document.querySelectorAll(".ai-btn-send").forEach(function(btn) {
+        if (on) {
+          if (!btn.dataset.faLabel) btn.dataset.faLabel = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending';
+        } else if (btn.dataset.faLabel) {
+          btn.disabled = false;
+          btn.innerHTML = btn.dataset.faLabel;
+        }
       });
     }
 
@@ -4570,21 +4610,14 @@
     }
 
     function requestFactorAI() {
-      var prompt = buildFactorNamingPrompt();
-      if (!prompt) {
+      var rot = factorPayloadForAI && factorPayloadForAI.rotation;
+      var host = document.getElementById("aiFactorCards");
+      if (rot && host && host.querySelector(".hint-empty") && typeof renderAiFactorCards === "function") renderAiFactorCards(rot);
+      if (!buildFactorNamingPrompt()) {
         alert("Run a factor analysis first.");
         return;
       }
-      var btn = document.getElementById("aiInterpretBtn");
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
-        setTimeout(function() {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-robot"></i> AI Interpret';
-        }, 2200);
-      }
-      sendToHost("analyzeFactorWithAI", { prompt: prompt, raw: factorPayloadForAI });
+      requestFactorNamingAI(true);
     }
 
     /* ── Sidebar AI pill: full factor analysis interpretation ── */
@@ -4950,7 +4983,7 @@
     });
   </script>
   <script src="factor-sandbox.js?v=20261206four"></script>
-  <script src="factor-live.js?v=20261207name"></script>
+  <script src="factor-live.js?v=20261207ai"></script>
   </div><!-- /right-col -->
 
   <!-- ── Score Distribution Help Modal ───────────────────────────────── -->

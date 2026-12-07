@@ -1575,8 +1575,18 @@
     });
   }
 
+  function paintAiCards() {
+    if (typeof renderAiFactorCards !== "function" || typeof factorPayloadForAI === "undefined" || !factorPayloadForAI || !factorPayloadForAI.rotation || !session) return;
+    var sig = [session.method, session.rotation, session.k, (session.solution.labels || []).join("|")].join("~");
+    if (session.aiCardSig === sig) return;
+    session.aiCardSig = sig;
+    if (typeof _faNamingState !== "undefined" && _faNamingState) _faNamingState.done = false;
+    renderAiFactorCards(factorPayloadForAI.rotation);
+  }
+
   function paintFourViews() {
     arrangeFourViews();
+    paintAiCards();
     paintInterpretation();
     paintResiduals();
     if (session && session.solution) paintCommunalities(session.solution.communalities);

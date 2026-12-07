@@ -48,6 +48,7 @@
       --panel-radius: 10px;
       --panel-shadow: 0 4px 20px rgba(0,0,0,.4);
       --header-color: var(--accent-1);
+      --mm-tab: #27c6ec;
     }
     :root[data-theme="light"] {
       --surface-0: #eef0f4;
@@ -63,6 +64,7 @@
       --success: #16a34a;
       --warning: #d97706;
       --danger:  #dc2626;
+      --mm-tab: #0e7490;
     }
 
     html,body { height:100%; margin:0; padding:0; overflow:hidden; }
@@ -942,21 +944,19 @@
     .msd-popup-btn:disabled { opacity: .35; cursor: not-allowed; }
     .msd-popup-btn i { font-size: 11px; }
     .msd-tab-bar {
-      display: flex; gap: 4px;
-      padding: 10px 14px 0;
+      display: flex; width: 100%; gap: 0; padding: 0;
       border-bottom: 1px solid var(--border);
     }
     .msd-tab {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 14px; border-radius: 8px 8px 0 0;
-      border: 1px solid transparent; border-bottom: none;
+      flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 12px 8px; border: 0; border-radius: 0; border-bottom: 3px solid transparent;
       background: transparent;
-      color: var(--text-muted); font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all .15s;
+      color: var(--text-secondary); font-size: .92rem; font-weight: 650;
+      cursor: pointer;
     }
-    .msd-tab:hover  { color: var(--text-primary); background: rgba(255,255,255,.04); }
-    .msd-tab.active { color: var(--accent-3); background: var(--surface-1);
-                      border-color: var(--border); border-bottom-color: var(--surface-1); }
+    .msd-tab:hover  { color: var(--text-primary); }
+    .msd-tab.active { color: var(--text-primary); background: transparent;
+                      border-bottom-color: var(--mm-tab); }
     .msd-view { padding: 14px 16px; }
     .msd-wrap {
       display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap;
@@ -1028,24 +1028,26 @@
     @media(max-width:900px) { .two-col-grid { grid-template-columns:1fr; } }
 
     /* ── Inner Diagnostic Tabs ────────────────────────────────── */
-    .diag-tabs-nav {
-      display: flex; gap: 2px; padding: 10px 14px 0;
-      border-bottom: 1px solid rgba(255,255,255,.08);
-      background: rgba(255,255,255,.015);
+    .mm-subtabs, .diag-tabs-nav {
+      display: flex; width: 100%; gap: 0; padding: 0;
+      border-bottom: 1px solid var(--border);
+      background: transparent; flex: 0 0 auto;
     }
-    .diag-tab-btn {
-      display: flex; align-items: center; gap: 6px;
-      padding: 7px 14px; border: none; border-radius: 6px 6px 0 0;
-      background: transparent; color: var(--text-muted);
-      font-size: .78rem; font-weight: 600; cursor: pointer;
-      border-bottom: 2px solid transparent; margin-bottom: -1px;
-      transition: color .15s, border-color .15s, background .15s;
+    .mm-subtab, .diag-tab-btn {
+      flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 12px 8px; border: 0; border-radius: 0; border-bottom: 3px solid transparent;
+      background: transparent; color: var(--text-secondary);
+      font-size: .92rem; font-weight: 650; cursor: pointer;
+      margin: 0;
     }
-    .diag-tab-btn:hover { color: var(--text-primary); background: rgba(255,255,255,.04); }
-    .diag-tab-btn.active {
-      color: var(--accent-1, #818cf8);
-      border-bottom-color: var(--accent-1, #818cf8);
-      background: rgba(129,140,248,.06);
+    .mm-subtab:hover, .diag-tab-btn:hover { color: var(--text-primary); }
+    .mm-subtab.is-on, .mm-subtab.active, .diag-tab-btn.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--mm-tab);
+      background: transparent;
+    }
+    .mm-subtab:focus-visible, .diag-tab-btn:focus-visible {
+      outline: 2px solid var(--mm-tab); outline-offset: -2px;
     }
     .diag-tab-btn .dtb-icon { font-size: .8rem; }
     .diag-tab-panel { display: none; }
@@ -1083,17 +1085,37 @@
     .dci-ok   { color: #4ade80; }
     .dci-warn { color: #fbbf24; }
     .dci-fail { color: #fb7185; }
-    .profile-toggles { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
-    .profile-toggle {
-      border:1px solid var(--border); background:transparent; color:var(--text-secondary);
-      border-radius:99px; padding:4px 10px; font-size:.72rem; font-weight:600;
-      letter-spacing:0; text-transform:none; cursor:pointer;
+    .series-toggles, #tab-random-effects .cluster-profile-note, #tab-random-effects .pool-controls { flex: 0 0 auto; }
+    .series-toggles { display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 8px; }
+    .series-toggle {
+      display:inline-flex; align-items:center; gap:7px;
+      font-size:.84rem; font-weight:600; color:var(--text-secondary); cursor:pointer;
     }
-    .profile-toggle.is-on {
-      background:rgba(124,58,237,.18); border-color:var(--accent-1); color:var(--text-primary);
+    .series-toggle::before {
+      border-color: var(--series) !important;
+      background-color: transparent !important;
     }
-    .cluster-profile-note { margin:8px 2px 0; font-size:.75rem; line-height:1.45; color:var(--text-muted); }
-    .re-tabs { display:flex; gap:6px; margin:0 0 8px; }
+    .series-toggle:has(input:checked)::before {
+      background-color: var(--series) !important;
+      border-color: var(--series) !important;
+    }
+    .series-mark { width:10px; height:10px; border-radius:50%; background:var(--series); flex:0 0 auto; }
+    .series-mark.diamond { width:9px; height:9px; border-radius:1px; transform:rotate(45deg); }
+    .series-obs { --series:#0284c7; }
+    .series-means { --series:#94a3b8; }
+    .series-blup { --series:#d97706; }
+    .series-toggle:focus-within { outline:2px solid var(--series); outline-offset:3px; border-radius:4px; }
+    .cluster-profile-note { margin:8px 2px 0; font-size:.78rem; line-height:1.45; color:var(--text-muted); }
+    #tab-random-effects.tab-content.active { padding:0; gap:0; overflow:hidden; }
+    #tab-random-effects .re-pane {
+      flex:1 1 auto; min-height:0; overflow:auto;
+      display:flex; flex-direction:column; padding:10px 14px 12px;
+    }
+    #clusterProfileSection, #rePane-pooling {
+      flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
+    }
+    #tab-random-effects .re-pane[hidden] { display:none !important; }
+    #clusterProfileChart, #rePoolChart { flex:1 1 auto; min-height:280px; width:100%; }
     .ov-r2 {
       font-size:.78rem; color:var(--text-secondary); line-height:1.4;
       padding: 2px 4px;
@@ -1466,40 +1488,39 @@
                 </div><!-- /tab-marginal-means -->
 
                 <div id="tab-random-effects" class="tab-content">
-                  <div class="re-tabs" role="tablist">
-                    <button type="button" class="profile-toggle is-on" data-re="profiles" onclick="switchRandomPane('profiles', this)">Profiles</button>
-                    <button type="button" class="profile-toggle" data-re="ranked" onclick="switchRandomPane('ranked', this)">Ranked effects</button>
-                    <button type="button" class="profile-toggle" data-re="pooling" onclick="switchRandomPane('pooling', this)">Partial pooling</button>
+                  <div class="mm-subtabs" role="tablist" aria-label="Random effects views">
+                    <button type="button" class="mm-subtab is-on" role="tab" aria-selected="true" data-re="profiles" onclick="switchRandomPane('profiles', this)">Cluster Profiles</button>
+                    <button type="button" class="mm-subtab" role="tab" aria-selected="false" data-re="ranked" onclick="switchRandomPane('ranked', this)">Random Effects</button>
+                    <button type="button" class="mm-subtab" role="tab" aria-selected="false" data-re="pooling" onclick="switchRandomPane('pooling', this)">Partial Pooling</button>
                   </div>
-                  <div id="rePane-profiles">
-                  <div class="mm-section chart-solo" id="clusterProfileSection">
-                    <div class="mm-section-header">
-                      <span><i class="fa-solid fa-people-group"></i> Cluster profiles</span>
-                    </div>
-                    <div class="mm-section-body padded">
-                      <div class="profile-toggles" id="clusterProfileToggles">
-                        <button type="button" class="profile-toggle is-on" data-profile="raw" onclick="toggleClusterProfile('raw', this)">Observations</button>
-                        <button type="button" class="profile-toggle is-on" data-profile="means" onclick="toggleClusterProfile('means', this)">Cluster means</button>
-                        <button type="button" class="profile-toggle is-on" data-profile="blup" onclick="toggleClusterProfile('blup', this)">BLUP-adjusted</button>
+                  <div id="rePane-profiles" class="re-pane">
+                  <div id="clusterProfileSection">
+                      <div class="series-toggles" id="clusterProfileToggles">
+                        <label class="series-toggle series-obs">
+                          <input type="checkbox" checked data-profile="raw" onchange="toggleClusterProfile('raw', this)">
+                          <span class="series-mark" aria-hidden="true"></span>
+                          Observations
+                        </label>
+                        <label class="series-toggle series-means">
+                          <input type="checkbox" checked data-profile="means" onchange="toggleClusterProfile('means', this)">
+                          <span class="series-mark" aria-hidden="true"></span>
+                          Cluster means
+                        </label>
+                        <label class="series-toggle series-blup">
+                          <input type="checkbox" checked data-profile="blup" onchange="toggleClusterProfile('blup', this)">
+                          <span class="series-mark diamond" aria-hidden="true"></span>
+                          BLUP-adjusted
+                        </label>
                       </div>
-                      <div id="clusterProfileChart" style="height:460px;width:100%;"></div>
+                      <div id="clusterProfileChart"></div>
                       <p id="clusterProfileNote" class="cluster-profile-note">Cluster profiles appear after the model is fit.</p>
-                    </div>
                   </div>
                   </div>
-                  <div id="rePane-ranked" hidden>
-                    <div class="mm-section chart-solo">
-                      <div class="mm-section-header"><span><i class="fa-solid fa-ranking-star"></i> Random intercepts, ranked</span></div>
-                      <div class="mm-section-body padded">
+                  <div id="rePane-ranked" class="re-pane" hidden>
                         <div id="reRankChart" style="width:100%;"></div>
                         <p id="reRankNote" class="cluster-profile-note"></p>
-                      </div>
-                    </div>
                   </div>
-                  <div id="rePane-pooling" hidden>
-                    <div class="mm-section chart-solo">
-                      <div class="mm-section-header"><span><i class="fa-solid fa-compress"></i> Partial pooling</span></div>
-                      <div class="mm-section-body padded">
+                  <div id="rePane-pooling" class="re-pane" hidden>
                         <div class="pool-controls">
                           <label>Between-cluster variance share (ICC)
                             <input id="poolIcc" type="range" min="0" max="80" step="1" value="0" oninput="updatePartialPooling()">
@@ -1514,10 +1535,8 @@
                             Use each cluster’s own sample size
                           </label>
                         </div>
-                        <div id="rePoolChart" style="height:420px;width:100%;"></div>
+                        <div id="rePoolChart"></div>
                         <p id="rePoolNote" class="cluster-profile-note"></p>
-                      </div>
-                    </div>
                   </div>
                 </div>
 
@@ -1528,17 +1547,17 @@
                 <div id="tab-diagnostics" class="tab-content">
 
                   <!-- Inner diagnostic tab nav -->
-                  <div class="diag-tabs-nav">
-                    <button class="diag-tab-btn active" onclick="switchDiagTab('overview',this)">
+                  <div class="mm-subtabs diag-tabs-nav" role="tablist" aria-label="Diagnostics">
+                    <button class="mm-subtab diag-tab-btn active" role="tab" aria-selected="true" onclick="switchDiagTab('overview',this)">
                       <i class="fa-solid fa-gauge dtb-icon"></i> Overview
                     </button>
-                    <button class="diag-tab-btn" onclick="switchDiagTab('residuals',this)">
+                    <button class="mm-subtab diag-tab-btn" role="tab" aria-selected="false" onclick="switchDiagTab('residuals',this)">
                       <i class="fa-solid fa-chart-scatter dtb-icon"></i> Residuals
                     </button>
-                    <button class="diag-tab-btn" onclick="switchDiagTab('normality',this)">
+                    <button class="mm-subtab diag-tab-btn" role="tab" aria-selected="false" onclick="switchDiagTab('normality',this)">
                       <i class="fa-solid fa-chart-line dtb-icon"></i> Normality
                     </button>
-                    <button class="diag-tab-btn" onclick="switchDiagTab('influence',this)">
+                    <button class="mm-subtab diag-tab-btn" role="tab" aria-selected="false" onclick="switchDiagTab('influence',this)">
                       <i class="fa-solid fa-triangle-exclamation dtb-icon"></i> Influence
                     </button>
                   </div>
@@ -1902,15 +1921,11 @@
                   <div style="display:flex;flex-direction:column;align-items:stretch;padding:20px 28px;gap:20px;width:100%;height:100%;overflow-y:auto;">
 
                     <!-- Tab bar -->
-                    <div style="display:flex;align-items:center;gap:0;border-bottom:1px solid var(--border);flex-shrink:0;">
-                      <button id="msdTabInline_reg" onclick="msdInlineTab('regression')"
-                              style="padding:9px 22px;background:none;border:none;border-bottom:3px solid #a78bfa;
-                                     color:#a78bfa;font-size:.92rem;font-weight:600;cursor:pointer;">
+                    <div class="mm-subtabs" role="tablist" aria-label="Model structure" style="flex-shrink:0;">
+                      <button type="button" class="mm-subtab is-on" id="msdTabInline_reg" role="tab" aria-selected="true" onclick="msdInlineTab('regression')">
                         <i class="fa-solid fa-arrow-right-to-bracket"></i> Regression
                       </button>
-                      <button id="msdTabInline_hier" onclick="msdInlineTab('hierarchy')"
-                              style="padding:9px 22px;background:none;border:none;border-bottom:3px solid transparent;
-                                     color:var(--text-muted);font-size:.92rem;font-weight:600;cursor:pointer;">
+                      <button type="button" class="mm-subtab" id="msdTabInline_hier" role="tab" aria-selected="false" onclick="msdInlineTab('hierarchy')">
                         <i class="fa-solid fa-sitemap"></i> Hierarchy
                       </button>
                     </div>
@@ -3156,15 +3171,15 @@ ${sectionsHtml}
     header i { color: #a78bfa; font-size: 1.3rem; }
     header h1 { font-size: 1.1rem; font-weight: 700; color: #e2e8f0; }
     .tab-bar {
-      display: flex; gap: 0; padding: 0 28px;
+      display: flex; width: 100%; gap: 0; padding: 0;
       background: #161b27; border-bottom: 1px solid #2d3a52;
     }
     .tab-btn {
-      padding: 10px 22px; background: none; border: none; cursor: pointer;
-      color: #94a3b8; font-size: .9rem; font-weight: 600;
-      border-bottom: 3px solid transparent; transition: all .15s;
+      flex: 1; padding: 12px 8px; background: none; border: none; cursor: pointer;
+      color: #94a3b8; font-size: .92rem; font-weight: 650;
+      border-bottom: 3px solid transparent;
     }
-    .tab-btn.active { color: #a78bfa; border-bottom-color: #ffffff; }
+    .tab-btn.active { color: #e2e8f0; border-bottom-color: #27c6ec; }
     .tab-btn:hover:not(.active) { color: #e2e8f0; }
     .view { display: none; flex: 1; padding: 36px 28px; }
     .view.active { display: flex; }
@@ -4388,16 +4403,33 @@ ${sectionsHtml}
   let _reRankChart = null;
   let _rePoolChart = null;
 
-  function _reflowClusterProfile() {
-    if (_clusterProfileChart && typeof _clusterProfileChart.reflow === 'function') {
-      _clusterProfileChart.reflow();
+  function _rePaneChartHeight(id, fallback) {
+    const el = document.getElementById(id);
+    const pane = el && el.closest('.re-pane');
+    if (!pane || pane.hidden || pane.clientHeight < 200) return fallback;
+    let used = 0;
+    const block = el.parentElement;
+    if (block) {
+      Array.prototype.forEach.call(block.children, (node) => {
+        if (node !== el) used += node.offsetHeight + 8;
+      });
     }
+    return Math.max(260, pane.clientHeight - used - 20);
   }
 
-  window.toggleClusterProfile = function(key, btn) {
+  function _fitReChart(chart, id) {
+    if (!chart || typeof chart.setSize !== 'function') return;
+    const h = _rePaneChartHeight(id, 0);
+    if (h > 180) chart.setSize(null, h, false);
+  }
+
+  function _reflowClusterProfile() {
+    _fitReChart(_clusterProfileChart, 'clusterProfileChart');
+  }
+
+  window.toggleClusterProfile = function(key, input) {
     if (!_profileLayers || !(key in _profileLayers)) return;
-    _profileLayers[key] = !_profileLayers[key];
-    if (btn) btn.classList.toggle('is-on', !!_profileLayers[key]);
+    _profileLayers[key] = input ? !!input.checked : !_profileLayers[key];
     renderClusterProfiles(_results);
   };
 
@@ -4549,9 +4581,13 @@ ${sectionsHtml}
     }
 
     const axisLabel = { style: { color: labelColor, fontSize: '11px' } };
+    const chartHeight = _rePaneChartHeight('clusterProfileChart', 420);
     _clusterProfileChart = Highcharts.chart('clusterProfileChart', {
-      chart: { backgroundColor: 'transparent', height: 460, spacingTop: 8 },
-      title: { text: '' },
+      chart: { backgroundColor: 'transparent', height: chartHeight, spacingTop: 8 },
+      title: {
+        text: longitudinal ? 'Observed trajectories and adjusted fits' : 'Observed vs. adjusted cluster values',
+        style: { color: labelColor, fontSize: '16px', fontWeight: '650' }
+      },
       xAxis: longitudinal ? {
         title: { text: profiles.time, style: { color: labelColor } },
         labels: axisLabel,
@@ -4574,7 +4610,7 @@ ${sectionsHtml}
         labels: axisLabel,
         gridLineColor: gridColor
       },
-      legend: { itemStyle: { color: labelColor, fontWeight: '500' } },
+      legend: { enabled: false },
       tooltip: {
         formatter() {
           const p = this.point || {};
@@ -4641,13 +4677,15 @@ ${sectionsHtml}
       const pane = document.getElementById('rePane-' + key);
       if (pane) pane.hidden = key !== name;
     });
-    document.querySelectorAll('.re-tabs .profile-toggle').forEach((el) => {
-      el.classList.toggle('is-on', el === btn);
+    document.querySelectorAll('#tab-random-effects .mm-subtab[data-re]').forEach((el) => {
+      const on = el.dataset.re === name;
+      el.classList.toggle('is-on', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     setTimeout(function() {
       if (name === 'profiles') _reflowClusterProfile();
       if (name === 'ranked' && _reRankChart && _reRankChart.reflow) _reRankChart.reflow();
-      if (name === 'pooling' && _rePoolChart && _rePoolChart.reflow) _rePoolChart.reflow();
+      if (name === 'pooling') _fitReChart(_rePoolChart, 'rePoolChart');
     }, 40);
   };
 
@@ -4696,7 +4734,7 @@ ${sectionsHtml}
     });
     _reRankChart = Highcharts.chart(el, {
       chart: { inverted: true, backgroundColor: 'transparent', height: Math.min(640, Math.max(280, 70 + sorted.length * 28)), spacingLeft: 8 },
-      title: { text: '' },
+      title: { text: 'Ranked random intercepts', style: { color: ink.label, fontSize: '16px', fontWeight: '650' } },
       xAxis: { categories: cats, labels: { style: { color: ink.label, fontSize: '12px' } }, lineColor: ink.grid },
       yAxis: {
         title: { text: 'Random intercept', style: { color: ink.label } },
@@ -4776,8 +4814,8 @@ ${sectionsHtml}
     });
     if (_rePoolChart) { try { _rePoolChart.destroy(); } catch (e) {} _rePoolChart = null; }
     _rePoolChart = Highcharts.chart(el, {
-      chart: { backgroundColor: 'transparent', height: 420 },
-      title: { text: '' },
+      chart: { backgroundColor: 'transparent', height: _rePaneChartHeight('rePoolChart', 420) },
+      title: { text: 'Cluster means and shrinkage toward the overall mean', style: { color: ink.label, fontSize: '16px', fontWeight: '650' } },
       xAxis: {
         categories: cats,
         labels: { style: { color: ink.label, fontSize: '12px' } },
@@ -6382,10 +6420,16 @@ ${sectionsHtml}
 
   function switchDiagTab(name, btn) {
     document.querySelectorAll('.diag-tab-panel').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.diag-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.diag-tab-btn').forEach(b => {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    });
     const panel = document.getElementById('diag-panel-' + name);
     if (panel) panel.classList.add('active');
-    if (btn) btn.classList.add('active');
+    if (btn) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+    }
     // After the panel is visible, reflow all charts so they fill the correct width
     setTimeout(() => {
       if (typeof Highcharts !== 'undefined') {
@@ -6808,9 +6852,11 @@ ${sectionsHtml}
     if (name === 'diagnostics' && !window._influentialLoaded) { loadInfluentialTab();  window._influentialLoaded = true; }
     if (name === 'advanced'    && _results) { updateCovStructure(); renderCovCompChart(); }
     if (name === 'random-effects') {
-      _reflowClusterProfile();
-      if (_reRankChart && _reRankChart.reflow) _reRankChart.reflow();
-      if (_rePoolChart && _rePoolChart.reflow) _rePoolChart.reflow();
+      setTimeout(function() {
+        _reflowClusterProfile();
+        if (_reRankChart && _reRankChart.reflow) _reRankChart.reflow();
+        _fitReChart(_rePoolChart, 'rePoolChart');
+      }, 50);
     }
     if (name === 'model-structure' && _results) { _renderInlineMsd(); }
     if (name === 'descriptives') { _loadMixedDescriptivesTab(); }
@@ -6881,14 +6927,12 @@ ${sectionsHtml}
     const btnHier = document.getElementById('msdTabInline_hier');
     if (regEl)  regEl.style.display  = name === 'regression' ? 'flex'  : 'none';
     if (hierEl) hierEl.style.display = name === 'hierarchy'  ? 'block' : 'none';
-    if (btnReg) {
-      btnReg.style.color       = name === 'regression' ? '#a78bfa' : 'var(--text-muted)';
-      btnReg.style.borderBottomColor = name === 'regression' ? '#a78bfa' : 'transparent';
-    }
-    if (btnHier) {
-      btnHier.style.color      = name === 'hierarchy' ? '#a78bfa' : 'var(--text-muted)';
-      btnHier.style.borderBottomColor = name === 'hierarchy' ? '#a78bfa' : 'transparent';
-    }
+    [btnReg, btnHier].forEach((btn, i) => {
+      if (!btn) return;
+      const on = (i === 0 && name === 'regression') || (i === 1 && name === 'hierarchy');
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
   };
 
   /* ─────────────────────────────────────────────────────────────

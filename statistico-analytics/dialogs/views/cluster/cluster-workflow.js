@@ -23,24 +23,48 @@
     return block ? { method: method, block: block, bundle: b } : null;
   }
 
+  var workspaceTimer = null;
+  var workspacePending = null;
+
+  function kmeansNav() {
+    return typeof _activeClusterMethod === "undefined" || _activeClusterMethod === "kmeans";
+  }
+
+  function shownK() {
+    if (!kmeansNav()) return currentK();
+    var preview = Number(window.__kmPreviewK);
+    if (isFinite(preview) && preview >= 2) return preview;
+    return currentK();
+  }
+
   function sendWorkspace(extra) {
+    workspacePending = Object.assign(workspacePending || {}, extra || {});
+    clearTimeout(workspaceTimer);
+    workspaceTimer = setTimeout(flushWorkspace, 90);
+    return true;
+  }
+
+  function flushWorkspace() {
+    var extra = workspacePending || {};
+    workspacePending = null;
     var b = bundle() || {};
     var a = b.analyst || {};
     var s = b.summary || {};
     var msg = {
       action: "clusterApplyWorkspace",
-      k: extra && extra.k != null ? extra.k : s.k,
-      scaling: extra && extra.scaling ? extra.scaling : a.scaling,
-      selectedVariableIndices: extra && extra.selectedVariableIndices ? extra.selectedVariableIndices : (a.includedSourceIndices || []),
-      variablePoolIndices: extra && extra.variablePoolIndices ? extra.variablePoolIndices : (a.poolSourceIndices || []),
-      excludeExcelRows: extra && extra.excludeExcelRows ? extra.excludeExcelRows : excludedRows.slice()
+      k: extra.k != null ? extra.k : s.k,
+      scaling: extra.scaling ? extra.scaling : a.scaling,
+      selectedVariableIndices: extra.selectedVariableIndices ? extra.selectedVariableIndices : (a.includedSourceIndices || []),
+      variablePoolIndices: extra.variablePoolIndices ? extra.variablePoolIndices : (a.poolSourceIndices || []),
+      excludeExcelRows: Array.isArray(extra.excludeExcelRows) ? extra.excludeExcelRows : excludedRows.slice()
     };
-    if (extra && Array.isArray(extra.excludeExcelRows)) msg.excludeExcelRows = extra.excludeExcelRows;
+    if (extra.init) msg.init = extra.init;
+    if (extra.seed != null) msg.seed = extra.seed;
     var status = document.getElementById("wfKStatus");
     try {
       if (typeof Office !== "undefined" && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === "function") {
         Office.context.ui.messageParent(JSON.stringify(msg));
-        if (status && extra && extra.k) status.textContent = "Re-partitioning at k = " + extra.k + "…";
+        if (status && extra.k) status.textContent = "Re-partitioning at k = " + extra.k + "…";
         return true;
       }
     } catch (e) {}
@@ -87,6 +111,19 @@
     modes.forEach(function (pair) {
       html += '<button type="button" class="wf-scale-btn' + (a.scaling === pair[0] ? " active" : "") + '" data-scale="' + pair[0] + '">' + pair[1] + "</button>";
     });
+    if (kmeansNav()) {
+      var kNow = currentK();
+      var maxK = Math.max(kNow, Math.min(10, Math.max(2, (b.summary && b.summary.caseCount || 11) - 1)));
+      var initNow = (b.summary && b.summary.init) || "default";
+      var seedNow = b.summary && b.summary.seed != null ? b.summary.seed : 20261207;
+      html += '<label class="wf-k-inline">k <input id="wfStripK" type="number" min="2" max="' + maxK + '" value="' + kNow + '"></label>';
+      html += '<label class="wf-k-inline">Start <select id="wfInit">' +
+        '<option value="default"' + (initNow === "default" ? " selected" : "") + ">Default</option>" +
+        '<option value="kpp"' + (initNow === "kpp" ? " selected" : "") + ">K-means++</option>" +
+        '<option value="random"' + (initNow === "random" ? " selected" : "") + ">Random</option></select></label>";
+      html += '<details class="wf-advanced"><summary>Advanced</summary><label class="wf-k-inline">Seed <input id="wfSeed" type="number" min="1" step="1" value="' + seedNow + '"></label></details>';
+      html += '<button type="button" id="wfResetModel">Reset</button>';
+    }
     if (warn) {
       html += '<span class="wf-warn" title="Largest raw variance divided by the smallest.">Scale gap ' + ratio.toFixed(1) + "×" +
         (a.scaling === "raw" ? " — raw mode lets large-scale variables dominate" : " — raw variances differ; scaling is on") + "</span>";
@@ -106,6 +143,28 @@
       btn.addEventListener("click", function () {
         sendWorkspace({ scaling: btn.getAttribute("data-scale") });
       });
+    });
+    var kInput = document.getElementById("wfStripK");
+    if (kInput) kInput.addEventListener("change", function () {
+      var next = Math.max(2, Math.min(Number(kInput.max) || 10, Math.round(Number(kInput.value))));
+      if (!isFinite(next)) return;
+      sendWorkspace({ k: next });
+    });
+    var initSel = document.getElementById("wfInit");
+    var seedInput = document.getElementById("wfSeed");
+    if (initSel) initSel.addEventListener("change", function () {
+      var mode = initSel.value;
+      if (mode === "default") sendWorkspace({ init: "default" });
+      else sendWorkspace({ init: mode, seed: seedInput ? Number(seedInput.value) || 20261207 : 20261207 });
+    });
+    if (seedInput) seedInput.addEventListener("change", function () {
+      if (!initSel || initSel.value === "default") return;
+      sendWorkspace({ init: initSel.value, seed: Number(seedInput.value) || 20261207 });
+    });
+    var resetBtn = document.getElementById("wfResetModel");
+    if (resetBtn) resetBtn.addEventListener("click", function () {
+      excludedRows = [];
+      sendWorkspace({ k: 3, scaling: "zscore", init: "default", excludeExcelRows: [] });
     });
     strip.querySelectorAll("input[data-source]").forEach(function (box) {
       box.addEventListener("change", function () {
@@ -137,15 +196,21 @@
     return isFinite(k) ? k : 3;
   }
 
-  function kPlotLine() {
-    return {
-      id: "kline",
-      color: "#f97316",
-      width: 2,
-      value: currentK(),
-      zIndex: 5,
-      label: { text: "k = " + currentK(), style: { color: "#fdba74", fontWeight: "700" } }
-    };
+  function kPlotLines() {
+    var applied = currentK();
+    var shown = shownK();
+    var lines = [];
+    if (kmeansNav() && shown !== applied) {
+      lines.push({
+        id: "kapplied", color: "rgba(255,255,255,.45)", dashStyle: "Dash", width: 1, value: applied, zIndex: 4,
+        label: { text: "Applied " + applied, style: { color: "rgba(255,255,255,.6)", fontSize: "10px" } }
+      });
+    }
+    lines.push({
+      id: "kline", color: "#f97316", width: 2, value: shown, zIndex: 5,
+      label: { text: "k = " + shown, style: { color: "#fdba74", fontWeight: "700" } }
+    });
+    return lines;
   }
 
   function baseChart(title, yTitle, series) {
@@ -158,7 +223,7 @@
         min: 2, max: 10, tickInterval: 1, allowDecimals: false,
         title: { text: "k", style: { color: "rgba(255,255,255,.7)" } },
         labels: axisStyle(),
-        plotLines: [kPlotLine()]
+        plotLines: kPlotLines()
       },
       yAxis: { title: { text: yTitle, style: { color: "rgba(255,255,255,.75)" } }, gridLineColor: "rgba(255,255,255,.08)", labels: axisStyle() },
       tooltip: { shared: false, valueDecimals: 3 },
@@ -191,21 +256,36 @@
     chart.container.addEventListener("pointerleave", stop);
   }
 
-  function queueK(k, fromDrag) {
-    var handle = document.getElementById("wfKHandle");
-    var label = document.getElementById("wfKValue");
-    if (handle) handle.value = String(k);
-    if (label) label.textContent = String(k);
+  function paintKLines() {
+    var lines = kPlotLines();
     ["wfElbowChart", "wfSilChart", "wfIndexChart"].forEach(function (id) {
       var el = document.getElementById(id);
       var chart = (Highcharts.charts || []).filter(function (c) { return c && c.renderTo === el; })[0];
       if (!chart) return;
       chart.xAxis[0].removePlotLine("kline");
-      chart.xAxis[0].addPlotLine({
-        id: "kline", color: "#f97316", width: 2, value: k, zIndex: 5,
-        label: { text: "k = " + k, style: { color: "#fdba74", fontWeight: "700" } }
-      });
+      chart.xAxis[0].removePlotLine("kapplied");
+      lines.forEach(function (line) { chart.xAxis[0].addPlotLine(line); });
     });
+  }
+
+  function queueK(k, fromDrag) {
+    k = Math.max(2, Math.min(10, Math.round(Number(k))));
+    if (!isFinite(k)) return;
+    var handle = document.getElementById("wfKHandle");
+    var label = document.getElementById("wfKValue");
+    if (kmeansNav()) {
+      window.__kmPreviewK = k;
+      if (handle) handle.value = String(k);
+      if (label) label.textContent = String(k);
+      paintKLines();
+      if (typeof window.renderKmCandidates === "function") window.renderKmCandidates();
+      var previewStatus = document.getElementById("wfKStatus");
+      if (previewStatus) previewStatus.textContent = "Preview k = " + k + ". Applied k = " + currentK() + ". Apply selected k refits this solution.";
+      return;
+    }
+    if (handle) handle.value = String(k);
+    if (label) label.textContent = String(k);
+    paintKLines();
     if (k === currentK()) return;
     clearTimeout(kDragTimer);
     kDragTimer = setTimeout(function () { sendWorkspace({ k: k }); }, fromDrag ? 280 : 40);
@@ -228,15 +308,27 @@
       handle.dataset.bound = "1";
       handle.addEventListener("input", function () { queueK(Number(handle.value), true); });
     }
-    if (handle) handle.value = String(currentK());
+    var displayK = kmeansNav() ? shownK() : currentK();
+    if (handle) handle.value = String(displayK);
     var label = document.getElementById("wfKValue");
-    if (label) label.textContent = String(currentK());
+    if (label) label.textContent = String(displayK);
     var rows = (bundle().analyst && bundle().analyst.selection) || [];
     var silCount = rows.filter(function (r) { return r.silhouette != null; }).length;
     var status = document.getElementById("wfKStatus");
-    if (status && silCount && silCount < rows.length) {
+    if (status && kmeansNav()) {
+      status.textContent = "Preview k = " + displayK + ". Applied k = " + currentK() + ". Apply selected k refits this solution.";
+    } else if (status && silCount && silCount < rows.length) {
       status.textContent = "Silhouette is drawn for every k up to 400 cases, and always for the selected k. Drag the orange line or the slider to re-partition.";
     }
+    var apply = document.getElementById("kmApplyK");
+    if (apply && !apply.dataset.bound) {
+      apply.dataset.bound = "1";
+      apply.addEventListener("click", function () {
+        var k = shownK();
+        if (k !== currentK()) sendWorkspace({ k: k });
+      });
+    }
+    if (typeof window.renderKmCandidates === "function") window.renderKmCandidates();
     var act = active();
     var card = document.getElementById("wfDendroCard");
     if (!card) return;
@@ -249,7 +341,11 @@
   }
 
   function renderPersonas() {
-    var host = document.getElementById("wfPersonaList");
+    window.renderClusterPersonasInto(document.getElementById("wfPersonaList"));
+    window.renderClusterPersonasInto(document.getElementById("kmPersonaHost"));
+  }
+
+  window.renderClusterPersonasInto = function (host) {
     var act = active();
     if (!host || !act || !act.block.sizes) return;
     host.innerHTML = "";
@@ -261,7 +357,7 @@
       btn.addEventListener("click", function () { editPersona(i, btn); });
       host.appendChild(btn);
     });
-  }
+  };
 
   function editPersona(i, btn) {
     var input = document.createElement("input");
@@ -562,7 +658,11 @@
   }
 
   function renderSilhouette() {
-    var host = document.getElementById("wfSilhouettePlot");
+    paintSilhouette(document.getElementById("wfSilhouettePlot"));
+    paintSilhouette(document.getElementById("kmSilhouettePlot"));
+  }
+
+  function paintSilhouette(host) {
     var act = active();
     if (!host || !act) return;
     var audit = (bundle().analyst && bundle().analyst.caseAudit) || null;
@@ -709,16 +809,18 @@
         if (!(hi > lo)) { lo = col.mean - 1; hi = col.mean + 1; }
         row.innerHTML = "<span>" + col.name + "</span>" +
           '<input type="range" min="' + lo + '" max="' + hi + '" step="' + ((hi - lo) / 100) + '" value="' + scenario[j] + '" data-j="' + j + '">' +
-          '<b data-val="' + j + '">' + Number(scenario[j]).toFixed(2) + "</b>";
+          '<input type="number" step="any" data-num="' + j + '" value="' + Number(scenario[j]) + '">';
         host.appendChild(row);
       });
       host.dataset.built = "1";
       host.querySelectorAll("input").forEach(function (input) {
         input.addEventListener("input", function () {
-          var j = Number(input.getAttribute("data-j"));
+          var j = Number(input.getAttribute("data-j") || input.getAttribute("data-num"));
           scenario[j] = Number(input.value);
-          var label = host.querySelector('[data-val="' + j + '"]');
-          if (label) label.textContent = scenario[j].toFixed(2);
+          var range = host.querySelector('input[type="range"][data-j="' + j + '"]');
+          var num = host.querySelector('input[type="number"][data-num="' + j + '"]');
+          if (range && input !== range && isFinite(scenario[j])) range.value = String(scenario[j]);
+          if (num && input !== num && isFinite(scenario[j])) num.value = String(scenario[j]);
           scoreScenario();
         });
       });
@@ -736,32 +838,23 @@
       var d = distance(work, center, a.covarianceInv);
       return { i: i, euclid: d.euclid, maha: d.maha };
     }).sort(function (p, q) { return p.euclid - q.euclid; });
-    var temp = scored[0] ? Math.max(scored[0].euclid, 1e-6) : 1;
-    var weights = scored.map(function (row) { return Math.exp(-row.euclid / temp); });
-    var sumW = weights.reduce(function (p, q) { return p + q; }, 0) || 1;
     var best = scored[0];
     var alt = scored[1];
-    var shift = "";
-    if (alt) {
-      var bestGap = -1;
-      var bestJ = 0;
-      var altCenter = a.centroidsWork[alt.i];
-      for (var j = 0; j < work.length; j++) {
-        var gap = Math.pow(work[j] - altCenter[j], 2);
-        if (gap > bestGap) { bestGap = gap; bestJ = j; }
-      }
-      var rawAlt = fromWork(altCenter[bestJ], bestJ, a.scale);
-      var stat = a.columnStats[bestJ];
-      var dir = rawAlt > scenario[bestJ] ? "up" : "down";
-      shift = "Closest alternative is " + personaName(alt.i) + ". Moving " + (stat ? stat.name : "a variable") +
-        " " + dir + " from " + scenario[bestJ].toFixed(2) + " toward " + rawAlt.toFixed(2) +
-        " (that segment's centroid) closes the most distance.";
-    }
-    out.innerHTML = "<strong>Assigned to " + personaName(best.i) + "</strong>. " + shift;
-    var html = '<table class="analysis-table"><thead><tr><th>Cluster</th><th>Euclidean</th><th>Mahalanobis</th><th>Weight</th></tr></thead><tbody>';
-    scored.forEach(function (row, idx) {
+    var margin = alt ? (alt.euclid - best.euclid) : null;
+    var warnings = [];
+    scenario.forEach(function (v, j) {
+      var col = a.columnStats[j];
+      if (!col || !isFinite(v)) return;
+      if (v < col.min || v > col.max) warnings.push(col.name + " is outside the observed range");
+    });
+    out.innerHTML = "<strong>Assigned to " + personaName(best.i) + "</strong>" +
+      (alt ? (". Second nearest: " + personaName(alt.i) + ". Distance margin " + margin.toFixed(3) + ".") : ".") +
+      " Distances are not membership probabilities." +
+      (warnings.length ? ("<br>" + warnings.join(". ") + ".") : "");
+    var html = '<table class="analysis-table"><thead><tr><th>Cluster</th><th>Distance</th><th>Mahalanobis</th></tr></thead><tbody>';
+    scored.forEach(function (row) {
       html += "<tr><td>" + personaName(row.i) + "</td><td>" + row.euclid.toFixed(3) + "</td><td>" +
-        (row.maha == null ? "—" : row.maha.toFixed(3)) + "</td><td>" + Math.round((weights[idx] / sumW) * 100) + "%</td></tr>";
+        (row.maha == null ? "—" : row.maha.toFixed(3)) + "</td></tr>";
     });
     if (table) table.innerHTML = html + "</tbody></table>";
   }
@@ -769,6 +862,23 @@
   window.resetWorkflowScenario = function () {
     var a = bundle() && bundle().analyst;
     scenario = a && a.columnStats ? a.columnStats.map(function (col) { return col.mean; }) : [];
+    var host = document.getElementById("wfScenarioInputs");
+    if (host) host.dataset.built = "";
+    renderScenario();
+  };
+
+  window.resetWorkflowToAssignedCentroid = function () {
+    var a = bundle() && bundle().analyst;
+    if (!a || !a.centroidsWork || !a.centroidsWork.length || !a.columnStats) return;
+    if (scenario.length !== a.columnStats.length) scenario = a.columnStats.map(function (col) { return col.mean; });
+    var work = scenario.map(function (v, j) { return toWork(v, j, a.scale); });
+    var best = 0;
+    var bestD = Infinity;
+    a.centroidsWork.forEach(function (center, i) {
+      var d = distance(work, center, null).euclid;
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    scenario = a.centroidsWork[best].map(function (z, j) { return fromWork(z, j, a.scale); });
     var host = document.getElementById("wfScenarioInputs");
     if (host) host.dataset.built = "";
     renderScenario();
@@ -825,13 +935,19 @@
     return true;
   }
 
+  window.clusterPreviewK = queueK;
+  window.clusterSendWorkspace = sendWorkspace;
+  window.clusterConvexHull = hull;
+
   window.renderClusterWorkflow = function () {
     renderFeatureStrip();
     var key = typeof _currentNavKey === "string" ? _currentNavKey : "";
-    if (key === "wf-selection") renderSelection();
-    if (key === "wf-profiles") renderProfiles();
+    if (key === "wf-selection" || key === "km-select") renderSelection();
+    if (key === "wf-profiles" || key === "km-profiles") renderProfiles();
     if (key === "wf-map") { renderMap(); renderSilhouette(); }
-    if (key === "wf-assign") renderScenario();
+    if (key === "km-map") renderSilhouette();
+    if (key === "km-diagnostics") renderSilhouette();
+    if (key === "wf-assign" || key === "km-assign") renderScenario();
     wireAuditButtons();
   };
 

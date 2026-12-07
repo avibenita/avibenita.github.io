@@ -19,7 +19,7 @@
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/highcharts-3d.js"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
-  <link rel="stylesheet" href="../shared-header.css?v=20261203full"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
+  <link rel="stylesheet" href="../shared-header.css?v=20261122glass"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261130guides1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
@@ -173,12 +173,41 @@
       border:1px solid rgba(45,212,191,.2);
       border-radius:8px;
       padding:8px;
+      box-sizing:border-box;
     }
     .chart-container{ width:100%; height:280px; }
     .chart-container.chart-profile{ height:340px; }
     .chart-container.chart-dendrogram{ height:320px; min-height:200px; }
-    .chart-container.chart-map{ height:560px; }
     .chart-container.chart-convergence{ height:260px; }
+    /* The card fills the pane and the plot fills the card, so axis titles
+       stay inside the visible box instead of being clipped under the footer. */
+    body.sb-page .tab-panel.active > .viz-card{
+      flex:1 1 auto;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+      overflow:visible;
+    }
+    body.sb-page .viz-card > .chart-wrap{
+      flex:1 1 auto;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+    }
+    body.sb-page .tab-panel.active > .viz-card,
+    body.sb-page .viz-card > .chart-wrap,
+    body.sb-page .chart-wrap > .chart-container,
+    body.sb-page .chart-wrap > .chart-container.chart-map,
+    body.sb-page .chart-wrap > .chart-container.chart-profile,
+    body.sb-page .chart-wrap > .chart-container.chart-dendrogram,
+    body.sb-page .chart-wrap > .chart-container.chart-convergence{
+      flex:1 1 auto;
+      width:100%;
+      max-width:100%;
+      height:auto;
+      min-height:0;
+      box-sizing:border-box;
+    }
     .map-controls{ display:inline-flex; gap:6px; align-items:center; }
     .map-select{
       background:rgba(0,0,0,.25);
@@ -460,8 +489,34 @@
     .wf-audit{ position:sticky; bottom:8px; display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; padding:8px; border-radius:10px; background:rgba(15,23,42,.94); border:1px solid rgba(249,115,22,.45); }
     .wf-audit button{ border:1px solid rgba(255,255,255,.2); background:rgba(249,115,22,.16); color:#ffedd5; border-radius:8px; padding:6px 10px; font-weight:700; cursor:pointer; }
     .wf-sliders{ display:flex; flex-direction:column; gap:8px; }
-    .wf-slider{ display:grid; grid-template-columns:140px 1fr 64px; gap:8px; align-items:center; font-size:12px; }
-    .wf-slider input{ accent-color:#38bdf8; }
+    .wf-slider{ display:grid; grid-template-columns:140px 1fr 88px; gap:8px; align-items:center; font-size:12px; }
+    .wf-slider input{ accent-color:#38bdf8; width:100%; }
+    .wf-k-inline{ display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; }
+    .wf-k-inline input,.wf-k-inline select{ background:#1c3044; color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:7px; padding:4px 8px; font:inherit; }
+    .wf-advanced{ font-size:12px; }
+    .wf-advanced summary{ cursor:pointer; }
+    #wfResetModel{ border:1px solid rgba(255,255,255,.2); background:transparent; color:inherit; border-radius:999px; padding:4px 10px; font-weight:700; cursor:pointer; }
+    .km-cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); gap:8px; margin:8px 0; }
+    .km-card{ display:flex; flex-direction:column; gap:2px; text-align:left; border:1px solid rgba(255,255,255,.14); border-radius:10px; padding:8px 10px; background:transparent; color:inherit; cursor:pointer; }
+    .km-card.selected{ box-shadow:inset 0 0 0 1.5px rgba(45,212,191,.85); }
+    .km-card strong{ font-size:1.35rem; line-height:1.2; }
+    .km-card small,.km-quiet{ color:var(--text-secondary, rgba(255,255,255,.72)); font-size:12px; }
+    .km-block-title{ font-weight:700; margin:10px 0 6px; }
+    .km-metric{ display:grid; grid-template-columns:120px 1fr 72px; gap:8px; align-items:center; margin:4px 0; font-size:12px; }
+    .km-bar{ height:8px; border-radius:4px; background:rgba(255,255,255,.08); overflow:hidden; }
+    .km-bar i{ display:block; height:100%; background:#2dd4bf; }
+    .km-inline{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+    .km-inline button,.km-inline select,.km-search{ background:#1c3044; color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:7px; padding:5px 8px; font:inherit; }
+    .km-inline button{ cursor:pointer; }
+    .km-kpis{ display:flex; gap:16px; margin:6px 0; }
+    .km-kpis strong{ display:block; font-size:1.5rem; }
+    .km-flow{ width:100%; height:auto; }
+    .km-scroll{ overflow:auto; }
+    .km-split{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+    .km-focus-row{ box-shadow:inset 3px 0 0 #2dd4bf; }
+    html[data-theme="light"] .km-card{ background:#fff; border-color:rgba(13,33,55,.16); }
+    html[data-theme="light"] .km-bar{ background:rgba(13,33,55,.08); }
+    html[data-theme="light"] .wf-k-inline input,html[data-theme="light"] .wf-k-inline select,html[data-theme="light"] .km-inline button,html[data-theme="light"] .km-inline select,html[data-theme="light"] .km-search{ background:#fff; color:#0D2137; border-color:rgba(13,33,55,.2); }
     .wf-assign{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
     @media (max-width: 980px){ .wf-k-grid,.wf-assign{ grid-template-columns:1fr; } }
   </style>
@@ -484,23 +539,27 @@
         <div class="sb-items-rail">
           <button type="button" class="sb-item sb-cluster-nav active" data-cluster-method="kmeans" data-nav-key="km-overview" onclick="switchClusterView('km-overview')">
             <i class="fa-solid fa-clipboard-check sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Overview</span><span class="sb-item-description">Data, options, quality, and cluster summary.</span></span>
-          </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-sizes" onclick="switchClusterView('km-sizes')">
-            <i class="fa-solid fa-chart-column sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Sizes</span><span class="sb-item-description">Cluster sizes with percentages and case assignments.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Cluster Overview</span><span class="sb-item-description">Quality, composition, and cluster cards.</span></span>
           </button>
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-profiles" onclick="switchClusterView('km-profiles')">
             <i class="fa-solid fa-chart-line sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Profiles &amp; Centers</span><span class="sb-item-description">Mean profiles with the centers table, standardised or raw.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Interactive Cluster Profiles</span><span class="sb-item-description">Profiles, heatmap, and variable discrimination.</span></span>
           </button>
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-map" onclick="switchClusterView('km-map')">
             <i class="fa-solid fa-braille sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Separation &amp; Map</span><span class="sb-item-description">Cases mapped by cluster, plus distances between centers.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Cluster Separation</span><span class="sb-item-description">Map, hulls, and one-case distances.</span></span>
+          </button>
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-select" onclick="switchClusterView('km-select')">
+            <i class="fa-solid fa-chart-line sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Optimal Cluster Selection</span><span class="sb-item-description">Compare k, then apply one solution.</span></span>
           </button>
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-diagnostics" onclick="switchClusterView('km-diagnostics')">
             <i class="fa-solid fa-stethoscope sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Diagnostics</span><span class="sb-item-description">Convergence, variance, and silhouette.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Model Diagnostics</span><span class="sb-item-description">Convergence, silhouette, and stability.</span></span>
+          </button>
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="kmeans" data-nav-key="km-assign" onclick="switchClusterView('km-assign')">
+            <i class="fa-solid fa-sliders sb-item-icon"></i>
+            <span class="sb-item-copy"><span class="sb-item-label">Prediction &amp; Assignment</span><span class="sb-item-description">Score a new case without refitting.</span></span>
           </button>
         </div>
       </div>
@@ -566,6 +625,7 @@
                   <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
                   Overview
                 </div>
+                <div id="kmClusterCards" class="km-cards"></div>
                 <div class="stats-container">
                   <div class="stat-panel">
                     <div class="stat-panel-heading"><i class="fa-solid fa-database"></i> Data</div>
@@ -619,8 +679,8 @@
                 <div class="chart-wrap"><div id="kmSizesChart" class="chart-container"></div></div>
               </div>
               <div class="section-note">Counts per cluster from the final K-means assignment.</div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-list"></i> Assignments (first rows) <span class="info-icon">i<span class="tip">Which cluster each case (data row) was assigned to — the case-level detail behind the counts above. Only the first rows are shown here; use the case numbers to match back to your worksheet.</span></span></div>
+              <details class="stat-panel" style="margin-top:12px;">
+                <summary class="stat-panel-heading"><i class="fa-solid fa-list"></i> Case assignments <span class="info-icon">i<span class="tip">Which cluster each case was assigned to. Only the first rows are listed. Row numbers match the worksheet.</span></span></summary>
                 <div class="stat-panel-body" style="padding:0;">
                   <div class="table-container" style="margin:0;">
                     <table class="analysis-table">
@@ -629,7 +689,7 @@
                     </table>
                   </div>
                 </div>
-              </div>
+              </details>
             </section>
 
             <section id="tab-km-profiles" class="tab-panel">
@@ -648,6 +708,13 @@
                 <div class="chart-wrap"><div id="kmProfileChart" class="chart-container chart-profile"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="kmProfileNote">Each line is the <strong>mean z-score</strong> by variable within that cluster (pooled SDs on the full sample).</div>
               </div>
+              <div id="kmPersonaHost" class="wf-persona"></div>
+              <div id="kmCentroidHeat"></div>
+              <div class="km-split">
+                <div id="kmDisc"></div>
+                <div id="kmPair"></div>
+              </div>
+              <div id="kmDrill"></div>
               <div class="stat-panel" style="margin-top:12px;">
                 <div class="stat-panel-heading"><i class="fa-solid fa-crosshairs"></i> Cluster centers <span class="info-icon">i<span class="tip">The same values as the lines above, tabulated: each row is a cluster, each column a variable mean. In raw mode this matches SPSS &ldquo;Final Cluster Centers&rdquo; on unstandardised data.</span></span></div>
                 <div class="stat-panel-body" style="padding:0;">
@@ -674,6 +741,8 @@
                     <select id="kmMapX" class="map-select" onchange="onMapControlChange('km')" disabled title="X axis variable"></select>
                     <select id="kmMapY" class="map-select" onchange="onMapControlChange('km')" disabled title="Y axis variable"></select>
                     <label class="map-radio" title="Trace how each center moved from its random start to its final position (PCA view only)"><input type="checkbox" id="kmMapTrails" onchange="onMapControlChange('km')"><span>Center trails</span></label>
+                    <label class="map-radio" title="Draw the convex hull of each cluster in this 2-D view"><input type="checkbox" id="kmMapHulls" onchange="onMapControlChange('km')"><span>Hulls</span></label>
+                    <input id="kmMapSearch" class="km-search" type="search" placeholder="Row" aria-label="Find worksheet row">
                     <button type="button" class="map-help-btn" onclick="toggleMapHelp('km')" title="About this chart"><i class="fa-solid fa-circle-question"></i></button>
                   </span>
                 </div>
@@ -692,6 +761,7 @@
                 </div>
                 <div class="chart-wrap"><div id="kmMapChart" class="chart-container chart-map"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="kmMapNote">Each point is a case, coloured by its K-means cluster. Larger semi-transparent markers are the cluster centers.</div>
+                <div id="kmCaseInspect" class="section-note">Select a point, or search a worksheet row, to see original values and distances to every center.</div>
               </div>
               <div class="stat-panel" style="margin-top:12px;">
                 <div class="stat-panel-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i> Distances between cluster centers <span class="info-icon">i<span class="tip">The numeric companion to the map above: pairwise distances between the final centers, in your setup metric on the analysis matrix. Close pairs on the map should also show small distances here.</span></span></div>
@@ -738,6 +808,11 @@
                 </div>
               </div>
               <div class="section-note">Silhouette ranges from −1 to +1; values above 0.5 indicate a solid structure, below 0.25 a weak one. It is computed on samples up to 1,500 cases. Distances follow your setup (Euclidean or Manhattan) on the analysis matrix.</div>
+              <div class="viz-card" style="margin-top:12px;">
+                <div class="viz-title"><i class="fa-solid fa-chart-simple"></i> Silhouette by case</div>
+                <div id="kmSilhouettePlot" style="overflow:auto;max-height:420px;"></div>
+              </div>
+              <div id="kmStability"></div>
             </section>
 
             <section id="tab-hi-dendrogram" class="tab-panel">
@@ -904,6 +979,11 @@
                   <strong id="wfKValue">3</strong>
                 </div>
                 <div class="section-note" id="wfKStatus">Click a point or drag the orange line. The dataset is re-partitioned at that k without reopening the setup dialog.</div>
+                <div id="kmSelectTools" style="display:none">
+                  <div class="table-container"><table class="analysis-table" id="kmCandidates"></table></div>
+                  <p id="kmCandidateNote" class="km-quiet"></p>
+                  <button type="button" id="kmApplyK" class="cut-apply-btn">Apply selected k</button>
+                </div>
               </div>
               <div class="viz-card" id="wfDendroCard">
                 <div class="viz-title"><i class="fa-solid fa-diagram-project"></i> Dendrogram cut</div>
@@ -961,7 +1041,7 @@
               <div class="wf-assign">
                 <div class="viz-card">
                   <div class="viz-title"><i class="fa-solid fa-sliders"></i> New-case classifier</div>
-                  <div style="margin-bottom:8px;"><button type="button" class="profile-mode-btn" onclick="resetWorkflowScenario()">Reset to means</button></div>
+                  <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="profile-mode-btn" onclick="resetWorkflowScenario()">Reset to means</button><button type="button" class="profile-mode-btn" onclick="resetWorkflowToAssignedCentroid()">Reset to assigned centroid</button></div>
                   <div class="wf-sliders" id="wfScenarioInputs"></div>
                 </div>
                 <div class="viz-card">
@@ -1008,11 +1088,13 @@
     var _currentNavKey = "km-overview";
 
     var CLUSTER_VIEW_MAP = {
-      "km-overview": { panelId: "tab-overview", title: "K-means · Overview" },
-      "km-sizes": { panelId: "tab-km-sizes", title: "K-means · Sizes" },
-      "km-profiles": { panelId: "tab-km-profiles", title: "K-means · Profiles & Centers" },
-      "km-map": { panelId: "tab-km-map", title: "K-means · Separation & Map" },
-      "km-diagnostics": { panelId: "tab-km-diagnostics", title: "K-means · Diagnostics" },
+      "km-overview": { panelId: "tab-overview", panelIds: ["tab-overview", "tab-km-sizes"], title: "Cluster Overview" },
+      "km-sizes": { panelId: "tab-overview", panelIds: ["tab-overview", "tab-km-sizes"], title: "Cluster Overview" },
+      "km-profiles": { panelId: "tab-km-profiles", title: "Interactive Cluster Profiles" },
+      "km-map": { panelId: "tab-km-map", title: "Cluster Separation" },
+      "km-select": { panelId: "tab-wf-selection", title: "Optimal Cluster Selection" },
+      "km-diagnostics": { panelId: "tab-km-diagnostics", title: "Model Diagnostics" },
+      "km-assign": { panelId: "tab-wf-assign", title: "Prediction & Assignment" },
       "hi-overview": { panelId: "tab-overview", title: "Hierarchical · Overview" },
       "hi-dendrogram": { panelId: "tab-hi-dendrogram", title: "Hierarchical · Dendrogram" },
       "hi-clusters": { panelId: "tab-hi-clusters", title: "Hierarchical · Clusters" },
@@ -1100,10 +1182,14 @@
         btn.setAttribute("aria-disabled", dis ? "true" : "false");
       });
       applyLockedMethodUI();
+      document.querySelectorAll(".sb-group[data-cluster-workflow]").forEach(function(group) {
+        group.style.display = _activeClusterMethod === "kmeans" ? "none" : "";
+      });
       ensureNavKeyAllowed();
     }
 
     function navKeyAllowed(key) {
+      if (_activeClusterMethod === "kmeans" && String(key).indexOf("wf-") === 0) return false;
       if (String(key).indexOf("wf-") === 0) return true;
       var btn = document.querySelector('button.sb-cluster-nav[data-nav-key="' + key + '"]');
       if (!btn) return false;
@@ -1114,6 +1200,88 @@
       if (!navKeyAllowed(_currentNavKey)) {
         var fallback = _activeClusterMethod === "hierarchical" ? "hi-overview" : "km-overview";
         switchClusterView(fallback, true);
+      }
+    }
+
+    /* Highcharts keeps the height it measured at creation. A flex pane then
+       clips the baseline, the axis title, and the category labels. Size the
+       plot to the room that is actually on screen. */
+    function fitClusterCharts() {
+      if (typeof Highcharts === "undefined" || !Highcharts.charts) return;
+      var resized = false;
+      var viewBottom = window.innerHeight;
+      document.querySelectorAll(".tab-panel.active").forEach(function(pane) {
+        if (pane.clientHeight < 80) return;
+        var wraps = [].slice.call(pane.querySelectorAll(".chart-wrap")).filter(function(wrap) {
+          var box = wrap.getBoundingClientRect();
+          return box.width > 40 && box.height > 20 && wrap.querySelector(".chart-container");
+        });
+        if (!wraps.length) return;
+        var paneBox = pane.getBoundingClientRect();
+        var visibleBottom = Math.min(paneBox.bottom, viewBottom) - 6;
+        var budget = visibleBottom - wraps[0].getBoundingClientRect().top;
+        if (!(budget > 160)) {
+          pane.style.setProperty("overflow-y", "auto", "important");
+          return;
+        }
+        var share = Math.floor(budget / wraps.length);
+        wraps.forEach(function(wrap) {
+          var inner = wrap.querySelector(".chart-container");
+          var card = wrap.closest(".viz-card");
+          var after = 0;
+          var nxt = wrap.nextElementSibling;
+          while (nxt && card && card.contains(nxt)) {
+            after += nxt.getBoundingClientRect().height;
+            nxt = nxt.nextElementSibling;
+          }
+          var cs = getComputedStyle(wrap);
+          var chrome = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+            + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+          var room = Math.max(160, share - after);
+          var innerH = Math.max(140, Math.floor(room - chrome));
+          var chart = null;
+          Highcharts.charts.forEach(function(ch) {
+            if (ch && ch.renderTo === inner) chart = ch;
+          });
+          if (!chart) return;
+          var svg = inner.querySelector(".highcharts-container");
+          var svgBox = svg ? svg.getBoundingClientRect() : null;
+          if (card) {
+            card.style.setProperty("width", "100%", "important");
+            card.style.setProperty("max-width", "100%", "important");
+            card.style.setProperty("align-self", "stretch", "important");
+            card.style.setProperty("overflow", "visible", "important");
+            card.style.removeProperty("height");
+            card.style.removeProperty("max-height");
+          }
+          wrap.style.setProperty("width", "100%", "important");
+          wrap.style.setProperty("max-width", "100%", "important");
+          wrap.style.setProperty("box-sizing", "border-box", "important");
+          inner.style.setProperty("width", "100%", "important");
+          inner.style.setProperty("max-width", "100%", "important");
+          var targetW = Math.max(40, inner.clientWidth || pane.clientWidth);
+          var past = (svgBox && (svgBox.bottom > visibleBottom + 1 || svgBox.right > pane.getBoundingClientRect().right + 1))
+            || wrap.getBoundingClientRect().bottom > visibleBottom + 1
+            || Math.abs((chart.chartWidth || 0) - targetW) > 4;
+          if (!past && Math.abs(chart.chartHeight - innerH) < 8) return;
+          wrap.style.setProperty("height", Math.floor(room) + "px", "important");
+          wrap.style.setProperty("max-height", Math.floor(room) + "px", "important");
+          wrap.style.setProperty("overflow", "hidden", "important");
+          wrap.style.setProperty("flex", "0 0 auto", "important");
+          inner.style.setProperty("height", innerH + "px", "important");
+          inner.style.setProperty("max-height", innerH + "px", "important");
+          chart.setSize(targetW, innerH, false);
+          resized = true;
+        });
+        pane.style.setProperty("overflow-x", "hidden", "important");
+        pane.style.setProperty("overflow-y", "auto", "important");
+      });
+      if (resized && !fitClusterCharts._again) {
+        fitClusterCharts._again = true;
+        requestAnimationFrame(function() {
+          fitClusterCharts._again = false;
+          fitClusterCharts();
+        });
       }
     }
 
@@ -1128,18 +1296,13 @@
       document.querySelectorAll("button.sb-cluster-nav").forEach(function(btn) {
         btn.classList.toggle("active", btn.getAttribute("data-nav-key") === navKey);
       });
-      var pid = spec.panelId;
+      var ids = spec.panelIds || [spec.panelId];
       document.querySelectorAll(".tab-panel").forEach(function(panel) {
-        panel.classList.toggle("active", panel.id === pid);
+        panel.classList.toggle("active", ids.indexOf(panel.id) >= 0);
       });
-      if (String(navKey).indexOf("wf-") === 0 && typeof window.renderClusterWorkflow === "function") {
-        window.renderClusterWorkflow();
-      }
-      if (typeof Highcharts !== "undefined") {
-        setTimeout(function() {
-          Highcharts.charts.forEach(function(c) { if (c) c.reflow(); });
-        }, 50);
-      }
+      if (typeof window.renderClusterWorkflow === "function") window.renderClusterWorkflow();
+      if (typeof window.renderKmeansExplore === "function") window.renderKmeansExplore();
+      setTimeout(fitClusterCharts, 60);
     }
 
     /* Info-icon tooltips: fixed positioning clamped to the viewport, delegated
@@ -1564,10 +1727,11 @@
           byCluster[c].push({
             x: pt[0],
             y: pt[1],
-            custom: { excelRow: sc.excelRows ? sc.excelRows[i] : null, cluster: c + 1 }
+            custom: { excelRow: sc.excelRows ? sc.excelRows[i] : null, cluster: c + 1, pointIndex: i }
           });
         }
       }
+      var focusCluster = target === "km" && typeof window.__kmFocusCluster === "number" ? window.__kmFocusCluster : null;
       var series = [];
       byCluster.forEach(function(pts, c) {
         series.push({
@@ -1575,17 +1739,39 @@
           type: "scatter",
           color: CLUSTER_PALETTE[c % CLUSTER_PALETTE.length],
           data: pts,
+          opacity: focusCluster == null || focusCluster === c ? 0.95 : 0.28,
           marker: { radius: 3.5, symbol: "circle" },
           zIndex: 1
         });
       });
+      if (target === "km") {
+        var hullOn = document.getElementById("kmMapHulls");
+        if (hullOn && hullOn.checked && typeof window.clusterConvexHull === "function") {
+          byCluster.forEach(function(pts, c) {
+            var ring = window.clusterConvexHull(pts.map(function(p) { return [p.x, p.y]; }));
+            if (ring.length < 3) return;
+            ring = ring.concat([ring[0]]);
+            series.push({
+              name: personaName(c) + " hull",
+              type: "line",
+              data: ring,
+              color: CLUSTER_PALETTE[c % CLUSTER_PALETTE.length],
+              lineWidth: 1.2,
+              marker: { enabled: false },
+              enableMouseTracking: false,
+              showInLegend: false,
+              zIndex: 0
+            });
+          });
+        }
+      }
       // Cluster centers as larger, semi-transparent markers (mean of the plotted points).
       var centerPts = [];
       byCluster.forEach(function(pts, c) {
         if (!pts.length) return;
         var sx = 0;
         var sy = 0;
-        pts.forEach(function(p2) { sx += p2[0]; sy += p2[1]; });
+        pts.forEach(function(p2) { sx += p2.x; sy += p2.y; });
         centerPts.push({
           x: sx / pts.length,
           y: sy / pts.length,
@@ -1680,6 +1866,9 @@
             point: {
               events: {
                 click: function() {
+                  if (this.custom && this.custom.pointIndex != null && typeof window.kmInspectPoint === "function") {
+                    window.kmInspectPoint(this.custom.pointIndex);
+                  }
                   if (this.custom && this.custom.excelRow && typeof window.clusterFocusExcelRows === "function") {
                     window.clusterFocusExcelRows([this.custom.excelRow], "map");
                   }
@@ -1698,7 +1887,7 @@
         var axisText = usePca
           ? "Axes are the first two principal components of the analysis matrix — the flattest 2-D view of the full variable space."
           : "Axes are the selected variables in original units.";
-        note.innerHTML = "Each point is a case, coloured by its cluster. Larger semi-transparent markers are the cluster centers. " + axisText + capText + " Drag to zoom.";
+        note.innerHTML = "Each point is a case, coloured by its cluster. Larger semi-transparent markers are the cluster centers. " + axisText + capText + " Drag to zoom. A 2-D view does not show overlap in the full feature space.";
       }
     }
 
@@ -1992,12 +2181,15 @@
         return;
       }
       var colors = ["#2dd4bf", "#60a5fa", "#fbbf24", "#fb7185", "#a78bfa", "#4ade80", "#f97316", "#38bdf8", "#e879f9", "#94a3b8"];
+      var focusLine = id === "kmProfileChart" && typeof window.__kmFocusCluster === "number" ? window.__kmFocusCluster : null;
       var hcSeries = series.map(function(s, idx) {
         return {
           name: personaName(idx),
           data: s.data || [],
           color: colors[idx % colors.length],
-          marker: { enabled: true, radius: 3 }
+          lineWidth: focusLine == null || focusLine === idx ? 2.6 : 1.15,
+          opacity: focusLine == null || focusLine === idx ? 1 : 0.35,
+          marker: { enabled: true, radius: focusLine == null || focusLine === idx ? 3.5 : 2 }
         };
       });
       var rot = categories.length > 10 ? -40 : (categories.length > 6 ? -25 : 0);
@@ -2493,11 +2685,8 @@
       applyClusterMethodNav(s.clusterMethod);
       ensureNavKeyAllowed();
 
-      setTimeout(function() {
-        if (typeof Highcharts !== "undefined") {
-          Highcharts.charts.forEach(function(c) { if (c) c.reflow(); });
-        }
-      }, 120);
+      setTimeout(fitClusterCharts, 60);
+      setTimeout(fitClusterCharts, 280);
     }
 
     function populateClusterRawData(d) {
@@ -2829,6 +3018,19 @@
 
     document.addEventListener("DOMContentLoaded", function() {
       try { console.log("[Statistico cluster results] UI=shared-sidebar-v3 (icon + label + description items)"); } catch (e) {}
+      if (typeof StatisticoHeader !== "undefined" && StatisticoHeader._fitResultsToOneView && !StatisticoHeader._fitResultsToOneView.__clusterFit) {
+        var origFit = StatisticoHeader._fitResultsToOneView;
+        StatisticoHeader._fitResultsToOneView = function() {
+          var out = origFit.apply(this, arguments);
+          try { fitClusterCharts(); } catch (e) {}
+          return out;
+        };
+        StatisticoHeader._fitResultsToOneView.__clusterFit = true;
+      }
+      window.addEventListener("resize", function() {
+        clearTimeout(window.__kmChartFitT);
+        window.__kmChartFitT = setTimeout(fitClusterCharts, 80);
+      });
       if (typeof StatisticoHeader !== "undefined") {
         StatisticoHeader.init("cluster-analysis", "", 0, "cluster");
         StatisticoHeader.registerActions({
@@ -2898,6 +3100,8 @@
     })();
   </script>
 
-  <script src="cluster-workflow.js?v=20261130a"></script>
+  <script src="cluster-stability.js?v=20261207a"></script>
+  <script src="cluster-workflow.js?v=20261207a"></script>
+  <script src="cluster-explore.js?v=20261207a"></script>
 </body>
 </html>

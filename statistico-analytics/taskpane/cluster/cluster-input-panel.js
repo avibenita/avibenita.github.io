@@ -134,6 +134,8 @@ function persistClusterSpec(spec) {
   const distance = spec.distance === "manhattan" ? "manhattan" : (spec.distance || an2.distance || "euclidean");
   const scaling = normalizeScaling(spec, standardize);
   const obj = { k, standardize: scaling !== "raw", linkage, clusterMethod, distance, scaling };
+  if (spec.init === "kpp" || spec.init === "random") obj.init = spec.init;
+  if (spec.seed != null && isFinite(Number(spec.seed))) obj.seed = Math.round(Number(spec.seed));
   if (Array.isArray(spec.variables) && spec.variables.length) obj.variables = spec.variables.slice();
   if (Array.isArray(spec.selectedVariableIndices) && spec.selectedVariableIndices.length > 0) {
     obj.selectedVariableIndices = spec.selectedVariableIndices
@@ -728,16 +730,18 @@ function labelsFromTree(merges, n, k) {
   return labels;
 }
 
-function kmeans(Z, k, maxIter, metric, randomFn) {
+function kmeans(Z, k, maxIter, metric, randomFn, initMode) {
   const n = Z.length;
   const p = Z[0].length;
   const manhattan = metric === "manhattan";
   const random = typeof randomFn === "function" ? randomFn : Math.random;
   const kEff = Math.min(Math.max(2, k), n);
-  // Seeded runs (the k = 2…10 curves) use k-means++ so the elbow is stable.
-  // The reported solution keeps the original random-seed start when no rng is passed.
+  // "kpp" forces k-means++. "random" forces distinct random seeds.
+  // Omitted: a supplied rng still uses k-means++ (the k = 2…10 curve).
+  // The reported solution keeps the historical unseeded random start when no rng and no init are passed.
+  const plus = initMode === "kpp" || (initMode !== "random" && typeof randomFn === "function");
   const centroids = [];
-  if (randomFn) {
+  if (plus) {
     centroids.push(Z[Math.floor(random() * n)].slice());
     while (centroids.length < kEff) {
       const weights = Z.map((row) => {
@@ -1341,7 +1345,7 @@ function seededRandom(seed) {
   };
 }
 
-async function selectionCurve(workX, metric, method, merges) {
+async function selectionCurve(workX, metric, method, merges, initMode) {
   const n = workX.length;
   const kMax = Math.min(10, n - 1);
   if (n < 3 || kMax < 2) return [];
@@ -1353,11 +1357,18 @@ async function selectionCurve(workX, metric, method, merges) {
       labels = labelsFromTree(merges, n, k);
       dec = varianceDecomposition(workX, labels, k);
     } else if (n <= 8000) {
-      const fit = kmeans(workX, k, 30, metric, seededRandom(1000 + k * 17));
+      const fit = kmeans(workX, k, 30, metric, seededRandom(1000 + k * 17), initMode || undefined);
       labels = fit.labels;
       dec = varianceDecomposition(workX, labels, fit.kUsed);
     }
     const usedK = labels ? labels.reduce((m, c) => Math.max(m, c + 1), 0) : k;
+    let sizes = null;
+    let minSize = null;
+    if (labels) {
+      sizes = Array(usedK).fill(0);
+      labels.forEach((c) => { if (c >= 0 && c < usedK) sizes[c]++; });
+      minSize = sizes.length ? Math.min.apply(null, sizes) : null;
+    }
     let sil = null;
     if (n <= 400 && labels) {
       const s = computeSilhouette(workX, labels, usedK, metric, 400);
@@ -1368,7 +1379,9 @@ async function selectionCurve(workX, metric, method, merges) {
       wcss: dec ? dec.withinSS : null,
       silhouette: sil,
       calinskiHarabasz: calinskiHarabasz(dec, n, k),
-      daviesBouldin: labels && dec ? daviesBouldin(workX, labels, dec, metric) : null
+      daviesBouldin: labels && dec ? daviesBouldin(workX, labels, dec, metric) : null,
+      sizes,
+      minSize
     });
     if ((k % 2) === 0) await new Promise((resolve) => setTimeout(resolve, 0));
   }
@@ -1381,6 +1394,9 @@ async function buildClusterBundle(headers, rows, spec) {
   const kReq = spec && isFinite(spec.k) ? Number(spec.k) : 3;
   const scaling = normalizeScaling(spec, spec.standardize !== false);
   const standardize = scaling !== "raw";
+  const init = spec && (spec.init === "kpp" || spec.init === "random") ? spec.init : null;
+  const seedNum = Number(spec && spec.seed);
+  const seed = init ? (isFinite(seedNum) ? Math.round(seedNum) : 20261207) : null;
   const linkage = (spec && spec.linkage) || "average";
   const cm = spec && spec.clusterMethod;
   const lockedMethod = clusterLockedMethod();
@@ -1443,7 +1459,7 @@ async function buildClusterBundle(headers, rows, spec) {
   // Locked single-method modules only compute their own method.
   const runKm = !lockedMethod || lockedMethod === "kmeans";
   const runHi = !lockedMethod || lockedMethod === "hierarchical";
-  const km = runKm ? kmeans(workX, kReq, maxKmIter, metric) : null;
+  const km = runKm ? kmeans(workX, kReq, maxKmIter, metric, seed == null ? null : seededRandom(seed), init) : null;
   const hiRaw = runHi ? await hierarchicalCluster(workX, linkage, kReq, metric) : null;
   const hiNote = hiRaw && hiRaw.tooLarge ? hiRaw.message : null;
   const hi = hiRaw && !hiRaw.tooLarge ? hiRaw : null;
@@ -1547,7 +1563,7 @@ async function buildClusterBundle(headers, rows, spec) {
   const activeK = activeLabels && activeLabels.length ? activeLabels.reduce((m, c) => Math.max(m, c + 1), 0) : 0;
   const activeDecomp = activeLabels ? varianceDecomposition(workX, activeLabels, activeK) : null;
   const activeSil = clusterMethod === "hierarchical" ? hiSil : kmSil;
-  const selection = await selectionCurve(workX, metric, clusterMethod === "hierarchical" && hi ? "hierarchical" : "kmeans", hi ? hi.merges : null);
+  const selection = await selectionCurve(workX, metric, clusterMethod === "hierarchical" && hi ? "hierarchical" : "kmeans", hi ? hi.merges : null, init);
   if (activeDecomp && activeK >= 2) {
     const slot = selection.find((row) => row.k === activeK);
     const stamped = {
@@ -1582,8 +1598,11 @@ async function buildClusterBundle(headers, rows, spec) {
   if (p >= 2 && p <= 16 && n > p) {
     try { covInv = invertMatrix(covarianceMatrix(workX)); } catch (e) { covInv = null; }
   }
+  const memberCap = 20000;
   const analyst = {
     scaling,
+    init: init || "default",
+    seed,
     varianceRatio: varInfo.ratio,
     excludedOutliers: excludedRows,
     poolSourceIndices: pool.indices.slice(),
@@ -1598,6 +1617,11 @@ async function buildClusterBundle(headers, rows, spec) {
     })),
     selection,
     caseAudit,
+    membership: activeLabels ? {
+      excelRows: excelRows.slice(0, memberCap),
+      labels: activeLabels.slice(0, memberCap),
+      truncated: n > memberCap
+    } : null,
     columnStats: names.map((name, j) => ({
       name,
       sourceIndex: include[j],
@@ -1657,7 +1681,9 @@ async function buildClusterBundle(headers, rows, spec) {
 
   return {
     summary: {
-      engineBuild: "20261130a",
+      engineBuild: "20261207a",
+      init: init || "default",
+      seed,
       variableCount: p,
       caseCount: n,
       missingRows,
@@ -1746,6 +1772,15 @@ function applyClusterWorkspaceMessage(message) {
     }
     if (message && Array.isArray(message.excludeExcelRows)) {
       spec.excludeExcelRows = message.excludeExcelRows.map((x) => Number(x)).filter((i) => i > 0);
+    }
+    if (message && (message.init === "kpp" || message.init === "random")) spec.init = message.init;
+    if (message && message.init === "default") {
+      delete spec.init;
+      delete spec.seed;
+    }
+    if (message && message.seed != null && message.init !== "default") {
+      const nextSeed = Number(message.seed);
+      if (isFinite(nextSeed)) spec.seed = Math.round(nextSeed);
     }
     persistClusterSpec(spec);
   } catch (e) {
@@ -1864,18 +1899,31 @@ function writeClusterAssignments(names) {
   }).catch(function (err) { console.error("cluster write:", err); });
 }
 
+function clusterResultsDialogOptions(dlg) {
+  const hPct = dlg.heightPercent != null ? Number(dlg.heightPercent) : (typeof DIALOG_SIZES !== "undefined" ? DIALOG_SIZES.RESULTS.height : 90);
+  let wPct = dlg.widthPercent != null ? Number(dlg.widthPercent) : (typeof DIALOG_SIZES !== "undefined" ? DIALOG_SIZES.RESULTS.width : 70);
+  let screenW = 0;
+  let screenH = 0;
+  try {
+    screenW = window.screen.availWidth || window.screen.width || 0;
+    screenH = window.screen.availHeight || window.screen.height || 0;
+  } catch (e) {}
+  /* Lenovo and other laptop screens. An ultrawide (about 21:9 or wider) keeps the configured width. */
+  const ultrawide = screenH > 0 && screenW / screenH >= 2;
+  if (screenW > 0 && !ultrawide) wPct = 100;
+  return { height: hPct, width: wPct, displayInIframe: false };
+}
+
 function openClusterResultsDialogOnly() {
   if (!clusterRangeData || clusterRangeData.length < 2) return;
   const dlg = clusterCfg().dialog || {};
   const resultsFile = dlg.resultsFilename || "cluster/cluster-analysis.html";
   const lockParam = clusterLockedMethod();
   const dialogUrl = `${getDialogsBaseUrl()}${resultsFile}?v=${Date.now()}${lockParam ? `&lockedMethod=${lockParam}` : ""}`;
-  const hPct = dlg.heightPercent != null ? Number(dlg.heightPercent) : DIALOG_SIZES.RESULTS.height;
-  const wPct = dlg.widthPercent != null ? Number(dlg.widthPercent) : DIALOG_SIZES.RESULTS.width;
 
   Office.context.ui.displayDialogAsync(
     dialogUrl,
-    { height: hPct, width: wPct, displayInIframe: false },
+    clusterResultsDialogOptions(dlg),
     (asyncResult) => {
       if (asyncResult.status === Office.AsyncResultStatus.Failed) {
         console.error("Failed to open cluster dialog:", asyncResult.error);

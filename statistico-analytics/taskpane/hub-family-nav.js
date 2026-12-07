@@ -18,14 +18,25 @@
     {
       id: "explore",
       label: "Explore & summarize",
+      subtitle: "Descriptive & relationship analysis",
       tagline: "See what’s in your data.",
-      help: "Start with Univariate for one variable or Correlations for associations. Use PCA or Factor Analysis to study patterns across variables, and clustering to group similar observations.",
+      help: "Start with Univariate for one variable or Correlations for associations.",
       icon: "fa-chart-bar",
       accent: "explore",
       modules: [
-        { divider: "Summaries & relationships" },
         { id: "univariate", label: "Univariate" },
-        { id: "correlations", label: "Correlations" },
+        { id: "correlations", label: "Correlations" }
+      ]
+    },
+    {
+      id: "multivariate",
+      label: "Multivariate exploration",
+      subtitle: "Structure, dimensions & patterns",
+      tagline: "Find dimensions and groups across many variables.",
+      help: "Use PCA or Factor Analysis to study patterns across variables, and clustering to group similar observations.",
+      icon: "fa-circle-nodes",
+      accent: "multivariate",
+      modules: [
         { divider: "Components & factors" },
         { id: "pca", label: "PCA" },
         { id: "factor", label: "Factor Analysis" },
@@ -138,7 +149,7 @@
   ];
 
   var LAUNCHER_SECTIONS = [
-    { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "compare", "model"] },
+    { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "multivariate", "compare", "model"] },
     { id: "planning", label: "Calculators & study planning", familyIds: ["planning"] },
     { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "utilities"] }
   ];
@@ -207,6 +218,7 @@
       id: spec.id,
       label: spec.label,
       description: spec.tagline || "",
+      subtitle: spec.subtitle || "",
       tagline: spec.tagline || "",
       help: spec.help || "",
       icon: spec.icon,
@@ -294,7 +306,9 @@
       html += '<div class="hub-family-card-head">';
       html += '<button type="button" class="hub-family-toggle" aria-expanded="false" aria-controls="' + bodyId + '" onclick="toggleHubFamilyCard(\'' + id + '\')">';
       html += '<span class="hub-family-icon">' + iconHtml(family.icon) + "</span>";
-      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span></span>";
+      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span>";
+      if (family.subtitle) html += '<span class="hub-family-subtitle">' + escapeHtml(family.subtitle) + "</span>";
+      html += "</span>";
       html += '<i class="fa-solid fa-chevron-down hub-family-caret" aria-hidden="true"></i>';
       html += "</button>";
       html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';

@@ -29,7 +29,7 @@ describe("family home catalog", () => {
       "Specialized applications"
     ]);
     expect(model.sections[0].families.map(function (row) { return row.id; })).toEqual([
-      "explore", "compare", "model"
+      "explore", "multivariate", "compare", "model"
     ]);
     expect(model.sections[1].families.map(function (row) { return row.id; })).toEqual(["planning"]);
     expect(model.sections[1].families[0].moduleIds).toEqual([
@@ -43,12 +43,15 @@ describe("family home catalog", () => {
       "prepare-data", "publication-tables", "taylor", "multivariable", "ezpaste-open"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
-      "univariate", "correlations", "pca", "factor", "hierarchical", "kmeans"
+      "univariate", "correlations"
     ]);
     expect(model.sections[0].families[1].moduleIds).toEqual([
+      "pca", "factor", "hierarchical", "kmeans"
+    ]);
+    expect(model.sections[0].families[2].moduleIds).toEqual([
       "independent", "dependent", "anova", "contingency", "meta-analysis"
     ]);
-    expect(model.sections[0].families[2].moduleIds).toEqual(["regression", "logistic", "mixed"]);
+    expect(model.sections[0].families[3].moduleIds).toEqual(["regression", "logistic", "mixed"]);
     expect(model.sections[2].families[0].moduleIds).toEqual([
       "pareto2080", "process-settings", "gage-rr", "capability-range"
     ]);
@@ -100,6 +103,9 @@ describe("family home markup", () => {
     expect(html).toContain("Specialized applications");
     expect(html).not.toContain("Planning, quality");
     expect(html).toContain("Explore &amp; summarize");
+    expect(html).toContain("Descriptive &amp; relationship analysis");
+    expect(html).toContain("Multivariate exploration");
+    expect(html).toContain("Structure, dimensions &amp; patterns");
     expect(html).toContain('onclick="launchHubFamilyModule(\'univariate\')"');
     expect(html).toContain('onclick="launchHubFamilyModule(\'survey-text\')"');
     expect(html).toContain(">Survey Text Explorer<");
@@ -121,11 +127,12 @@ describe("family home markup", () => {
     expect(html).toContain("Combine effect estimates across studies.");
     expect(html.indexOf(">Contingency Tables<")).toBeLessThan(html.indexOf(">Across studies<"));
     expect(html.indexOf(">Across studies<")).toBeLessThan(html.indexOf(">Meta-analysis<"));
-    expect(html.indexOf('class="hub-family-group"')).toBeLessThan(html.indexOf("Summaries &amp; relationships"));
-    expect(html).toContain('class="hub-family-divider"><span>Summaries &amp; relationships</span>');
+    expect(html).not.toContain("Summaries &amp; relationships");
     expect(html).toContain('class="hub-family-divider"><span>Components &amp; factors</span>');
     expect(html).toContain('class="hub-family-divider"><span>Clustering</span>');
-    expect(html.indexOf(">Correlations<")).toBeLessThan(html.indexOf("Components &amp; factors"));
+    expect(html.indexOf(">Univariate<")).toBeLessThan(html.indexOf(">Correlations<"));
+    expect(html.indexOf(">Correlations<")).toBeLessThan(html.indexOf("Multivariate exploration"));
+    expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Components &amp; factors"));
     expect(html.indexOf("Components &amp; factors")).toBeLessThan(html.indexOf(">PCA<"));
     expect(html.indexOf(">Factor Analysis<")).toBeLessThan(html.indexOf(">Clustering<"));
     expect(html.indexOf(">Clustering<")).toBeLessThan(html.indexOf(">Hierarchical Clustering<"));
@@ -134,7 +141,10 @@ describe("family home markup", () => {
     expect(html.indexOf(">Paired / Repeated Measures<")).toBeLessThan(html.indexOf(">ANOVA<"));
     expect(html).toContain('aria-expanded="false" aria-controls="hub-family-body-explore"');
     expect(html).toContain('class="hub-family-body" id="hub-family-body-explore" hidden');
-    expect(html.indexOf("Explore &amp; summarize")).toBeLessThan(html.indexOf("Compare groups"));
+    expect(html).toContain('aria-expanded="false" aria-controls="hub-family-body-multivariate"');
+    expect(html).toContain('class="hub-family-body" id="hub-family-body-multivariate" hidden');
+    expect(html.indexOf("Explore &amp; summarize")).toBeLessThan(html.indexOf("Multivariate exploration"));
+    expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Compare groups"));
     expect(html.indexOf("Model outcomes")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
     expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf(">Power &amp; Sample Size<"));
     expect(html.indexOf(">Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">CPk Calculator<"));

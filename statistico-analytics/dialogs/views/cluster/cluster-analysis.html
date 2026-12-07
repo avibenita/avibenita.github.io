@@ -199,6 +199,51 @@
       min-height:0;
       overflow:visible;
     }
+    body.sb-page .wrap > .card{
+      width:100%;
+      max-width:none;
+    }
+    .dx-switch{ display:flex; gap:8px; margin:0 0 10px; }
+    .dx-tab{
+      background:transparent;
+      color:var(--text-secondary);
+      border:1px solid rgba(255,255,255,.18);
+      border-radius:8px;
+      padding:6px 12px;
+      font-size:12px;
+      font-weight:700;
+      cursor:pointer;
+    }
+    .dx-tab.active{ background:rgba(45,212,191,.16); color:var(--text-primary); border-color:rgba(45,212,191,.55); }
+    .dx-kpis{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:8px; margin:0 0 10px; }
+    .dx-kpi{
+      min-width:0;
+      padding:8px 10px;
+      border:1px solid var(--border);
+      border-radius:10px;
+      background:rgba(255,255,255,.05);
+    }
+    .dx-kpi small{ display:block; color:var(--text-secondary); font-size:11px; font-weight:650; }
+    .dx-kpi strong{ display:block; margin-top:2px; color:var(--accent-2); font-size:1.15rem; font-variant-numeric:tabular-nums; }
+    .dx-grid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start; }
+    .dx-wide{ display:grid; grid-template-columns:minmax(0,1.85fr) minmax(260px,1fr); gap:12px; align-items:start; }
+    .dx-bar{ display:grid; grid-template-columns:36px minmax(0,1fr) 52px; gap:8px; align-items:center; margin:6px 0; font-size:12px; }
+    .dx-track{ position:relative; height:10px; border-radius:4px; background:rgba(255,255,255,.08); }
+    .dx-track i{ position:absolute; top:0; height:100%; border-radius:4px; }
+    .dx-track .dx-zero{ position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:rgba(255,255,255,.45); }
+    .dx-sil-tools{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 8px; }
+    .dx-cards{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin:0 0 10px; }
+    .dx-table{ width:100%; border-collapse:collapse; font-size:12px; }
+    .dx-table th,.dx-table td{ padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.12); text-align:right; }
+    .dx-table th:first-child,.dx-table td:first-child{ text-align:left; }
+    html[data-theme="light"] .dx-kpi,
+    html[data-theme="light"] .dx-tab{ background:#fff; color:#0D2137; border-color:rgba(13,33,55,.16); }
+    html[data-theme="light"] .dx-tab.active{ background:rgba(13,148,136,.12); }
+    html[data-theme="light"] .dx-track{ background:rgba(13,33,55,.08); }
+    @media (max-width: 980px){
+      .dx-grid,.dx-wide,.dx-cards{ grid-template-columns:minmax(0,1fr); }
+      .dx-kpis{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+    }
     .table-container{
       width:100%; margin:12px auto 0; overflow:auto; max-height:430px; border-radius:8px;
     }
@@ -847,46 +892,42 @@
             </section>
 
             <section id="tab-km-diagnostics" class="tab-panel">
-              <div class="stats-container">
-                <div class="stat-panel">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-bullseye"></i> Convergence</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">Converged: <span class="info-icon">i<span class="tip">Whether assignments stopped changing before the iteration cap. A non-converged run may still be improving — increase the iteration limit or reduce k.</span></span></span><span class="stat-value" id="kmConverged">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Iterations: <span class="info-icon">i<span class="tip">Number of assign-and-update rounds K-means needed. Few iterations with convergence indicates a stable solution.</span></span></span><span class="stat-value" id="kmIter">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Within-cluster SS (WCSS): <span class="info-icon">i<span class="tip">The objective K-means minimises: total squared distance of each case to its cluster center. Lower is tighter, but WCSS always drops as k grows — compare it across k rather than reading it in isolation.</span></span></span><span class="stat-value" id="kmWcss">…</span></div>
+              <div class="dx-switch" role="tablist" aria-label="Diagnostics sections">
+                <button type="button" class="dx-tab active" data-dx="quality">Model Quality</button>
+                <button type="button" class="dx-tab" data-dx="stability">Stability Explorer</button>
+              </div>
+              <div id="dx-quality">
+                <div class="dx-kpis">
+                  <div class="dx-kpi"><small>Converged <span class="info-icon">i<span class="tip">Assignments stopped changing before the iteration cap. Convergence alone does not establish cluster quality.</span></span></small><strong id="kmConverged">…</strong></div>
+                  <div class="dx-kpi"><small>Iterations <span class="info-icon">i<span class="tip">Assign-and-update rounds until the centers settled or the cap was hit.</span></span></small><strong id="kmIter">…</strong></div>
+                  <div class="dx-kpi"><small>Within SS <span class="info-icon">i<span class="tip">Total squared distance of cases to their own center. It always falls as k grows.</span></span></small><strong id="kmWcss">…</strong></div>
+                  <div class="dx-kpi"><small>Between SS <span class="info-icon">i<span class="tip">Spread of the centers around the overall mean. Total SS = between SS + within SS.</span></span></small><strong id="kmBss">…</strong></div>
+                  <div class="dx-kpi"><small>Explained <span class="info-icon">i<span class="tip">Between SS as a share of total SS. At least 50% usually marks a meaningful partition.</span></span></small><strong id="kmExplVar">…</strong></div>
+                  <div class="dx-kpi"><small>Silhouette <span class="info-icon">i<span class="tip">Mean silhouette from −1 to +1. At least 0.5 is reasonable, at least 0.7 is strong, below 0.25 is weak.</span></span></small><strong id="kmSilhouette">…</strong></div>
+                </div>
+                <div class="dx-grid">
+                  <div class="viz-card">
+                    <div class="viz-title"><i class="fa-solid fa-wave-square"></i> Convergence history <span class="info-icon">i<span class="tip">The line is within-cluster SS after each update. The columns are cases that switched cluster that round. Separate scales. A flat line with columns at zero means the run settled.</span></span></div>
+                    <div class="chart-wrap"><div id="kmConvChart" class="chart-container chart-convergence"></div></div>
+                    <div class="viz-title" style="margin-top:12px;"><i class="fa-solid fa-chart-simple"></i> Average silhouette by cluster</div>
+                    <div id="kmSilBars"><div class="hint-empty">Awaiting K-means output…</div></div>
+                    <p id="kmSilRead" class="km-quiet"></p>
+                  </div>
+                  <div class="viz-card">
+                    <div class="viz-title"><i class="fa-solid fa-chart-simple"></i> Observation silhouette <span class="info-icon">i<span class="tip">Each bar is one case on a shared −1 to +1 axis, sorted within its cluster. The dashed line is the average. Computed for up to 1,500 cases on the fitted distance.</span></span></div>
+                    <div class="dx-sil-tools">
+                      <select id="kmSilCluster" class="map-select" aria-label="Silhouette cluster filter"><option value="">All clusters</option></select>
+                      <label class="map-radio"><input type="checkbox" id="kmSilNeg"><span>Negative only</span></label>
+                      <button type="button" id="kmSilAll" class="profile-mode-btn">Show every case</button>
+                    </div>
+                    <div id="kmSilhouettePlot"></div>
+                    <div id="kmSilDetail" class="km-quiet">Select a bar to inspect that case.</div>
                   </div>
                 </div>
-                <div class="stat-panel">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-scale-balanced"></i> Variance decomposition</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">Between-cluster SS: <span class="info-icon">i<span class="tip">Spread of the cluster centers around the overall mean — the part of total variability the clustering captures. Total SS = between SS + within SS.</span></span></span><span class="stat-value" id="kmBss">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Explained variance: <span class="info-icon">i<span class="tip">Between SS as a share of total SS (like R² for clustering). <b>&ge; 50%</b> is usually a meaningful partition; near 0% means the clusters barely differ from random splits.</span></span></span><span class="stat-value" id="kmExplVar">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Average silhouette: <span class="info-icon">i<span class="tip">Mean silhouette over all cases, from −1 to +1: how much closer each case is to its own cluster than the nearest other cluster. <b>&ge; 0.5</b> reasonable, <b>&ge; 0.7</b> strong, <b>&lt; 0.25</b> little real structure.</span></span></span><span class="stat-value" id="kmSilhouette">…</span></div>
-                  </div>
-                </div>
               </div>
-              <div class="viz-card" style="margin-top:12px;">
-                <div class="viz-title"><i class="fa-solid fa-wave-square"></i> Convergence process <span class="info-icon">i<span class="tip">How the run settled, iteration by iteration. The line is <b>WCSS</b> (the objective K-means minimises) after each update; the columns are how many cases <b>switched cluster</b> that round. A steep-then-flat line with columns hitting zero means a clean, stable solution; columns still non-zero at the last iteration mean the run hit its cap before converging.</span></span></div>
-                <div class="chart-wrap"><div id="kmConvChart" class="chart-container chart-convergence"></div></div>
-                <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="kmConvNote">The line tracks WCSS falling as centers settle; the columns count cases reassigned each iteration, reaching zero at convergence. A long tail of small reassignments suggests points oscillating on a weak boundary between two clusters.</div>
+              <div id="dx-stability" hidden>
+                <div id="kmStability"></div>
               </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-chart-simple"></i> Silhouette by cluster</div>
-                <div class="stat-panel-body" style="padding:0;">
-                  <div class="table-container" style="margin:0;">
-                    <table class="analysis-table">
-                      <thead><tr><th>Cluster</th><th>Average silhouette</th><th>Reading</th></tr></thead>
-                      <tbody id="kmSilBody"><tr><td colspan="3" class="hint-empty">Awaiting K-means output…</td></tr></tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-              <div class="section-note">Silhouette ranges from −1 to +1; values above 0.5 indicate a solid structure, below 0.25 a weak one. It is computed on samples up to 1,500 cases. Distances follow your setup (Euclidean or Manhattan) on the analysis matrix.</div>
-              <div class="viz-card" style="margin-top:12px;">
-                <div class="viz-title"><i class="fa-solid fa-chart-simple"></i> Silhouette by case</div>
-                <div id="kmSilhouettePlot" style="overflow:auto;max-height:420px;"></div>
-              </div>
-              <div id="kmStability"></div>
             </section>
 
             <section id="tab-hi-dendrogram" class="tab-panel">
@@ -1572,6 +1613,30 @@
         var val = (v == null || !isFinite(v)) ? "—" : formatNumber(v);
         return "<tr><td>" + (i + 1) + "</td><td>" + val + "</td><td>" + silhouetteReading(v) + "</td></tr>";
       }).join("");
+    }
+
+    function renderSilhouetteBars(perCluster) {
+      var host = document.getElementById("kmSilBars");
+      var read = document.getElementById("kmSilRead");
+      if (!host) return;
+      if (!perCluster || !perCluster.length) {
+        host.innerHTML = '<div class="hint-empty">Silhouette unavailable (sample too large or too few clusters)</div>';
+        if (read) read.textContent = "";
+        return;
+      }
+      host.innerHTML = perCluster.map(function(v, i) {
+        var n = Number(v);
+        var known = isFinite(n);
+        var mag = known ? Math.min(1, Math.abs(n)) * 50 : 0;
+        var left = known && n < 0 ? (50 - mag) : 50;
+        var color = known && n < 0 ? "#fb7185" : CLUSTER_PALETTE[i % CLUSTER_PALETTE.length];
+        return '<div class="dx-bar"><span>C' + (i + 1) + '</span><div class="dx-track"><span class="dx-zero"></span><i style="left:' + left.toFixed(1) + '%;width:' + mag.toFixed(1) + '%;background:' + color + '"></i></div><b>' + (known ? n.toFixed(3) : "—") + "</b></div>";
+      }).join("");
+      if (read) {
+        var vals = perCluster.map(Number).filter(function(v) { return isFinite(v); });
+        var avg = vals.length ? vals.reduce(function(a, b) { return a + b; }, 0) / vals.length : null;
+        read.textContent = avg == null ? "" : (avg < 0.25 ? "Weak overall separation." : (avg < 0.5 ? "Moderate overall separation." : "Solid overall separation."));
+      }
     }
 
     var CLUSTER_PALETTE = ["#2dd4bf", "#60a5fa", "#fbbf24", "#fb7185", "#a78bfa", "#4ade80", "#f97316", "#38bdf8", "#e879f9", "#94a3b8"];
@@ -2602,7 +2667,7 @@
         setText("kmBss", kq.betweenSS != null ? formatNumber(kq.betweenSS) : "—");
         setText("kmExplVar", formatPercent(kq.explainedVariance));
         setText("kmSilhouette", kq.silhouette != null ? formatNumber(kq.silhouette) : "—");
-        renderSilhouetteTable("kmSilBody", kq.silhouettePerCluster);
+        renderSilhouetteBars(kq.silhouettePerCluster);
         renderSeparation("kmSeparationHeatmap", km.centroidDistances);
         renderConvergenceChart(km.convergence);
         var kb = document.getElementById("kmAssignBody");
@@ -2626,7 +2691,7 @@
         setText("kmBss", "—");
         setText("kmExplVar", "—");
         setText("kmSilhouette", "—");
-        renderSilhouetteTable("kmSilBody", null);
+        renderSilhouetteBars(null);
         renderSeparation("kmSeparationHeatmap", null);
         renderConvergenceChart(null);
         var kb0 = document.getElementById("kmAssignBody");
@@ -2794,8 +2859,8 @@
       var cutA = document.getElementById("hiCutApply");
       if (cutA) { cutA.disabled = true; cutA.textContent = "Apply cut"; }
       _dendroCutK = null;
-      var ks = document.getElementById("kmSilBody");
-      if (ks) ks.innerHTML = '<tr><td colspan="3" class="hint-empty">Awaiting K-means output…</td></tr>';
+      var ks = document.getElementById("kmSilBars");
+      if (ks) ks.innerHTML = '<div class="hint-empty">Awaiting K-means output…</div>';
       var hs = document.getElementById("hiSilBody");
       if (hs) hs.innerHTML = '<tr><td colspan="3" class="hint-empty">Awaiting hierarchical output…</td></tr>';
       if (_hiMergeChart) {
@@ -3130,8 +3195,8 @@
     })();
   </script>
 
-  <script src="cluster-stability.js?v=20261207a"></script>
-  <script src="cluster-workflow.js?v=20261207a"></script>
-  <script src="cluster-explore.js?v=20261207a"></script>
+  <script src="cluster-stability.js?v=20261207dx"></script>
+  <script src="cluster-workflow.js?v=20261207dx"></script>
+  <script src="cluster-explore.js?v=20261207dx"></script>
 </body>
 </html>

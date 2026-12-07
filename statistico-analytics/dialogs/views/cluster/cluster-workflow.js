@@ -662,7 +662,132 @@
     paintSilhouette(document.getElementById("kmSilhouettePlot"));
   }
 
+  function paintDiagnosticSilhouette(host) {
+    var act = active();
+    var audit = (bundle() && bundle().analyst && bundle().analyst.caseAudit) || null;
+    var detail = document.getElementById("kmSilDetail");
+    var clusterSel = document.getElementById("kmSilCluster");
+    var negOnly = document.getElementById("kmSilNeg");
+    var allBtn = document.getElementById("kmSilAll");
+    if (!host || !act || !audit || !audit.length) {
+      if (host) {
+        var per = (act && act.block && act.block.quality && act.block.quality.silhouettePerCluster) || [];
+        host.innerHTML = per.length
+          ? "<div class='km-quiet'>Case bars are available up to 1,500 cases. Cluster averages are on the left.</div>"
+          : "<div class='km-quiet'>No silhouette values for this solution.</div>";
+      }
+      return;
+    }
+    var groups = {};
+    audit.forEach(function (row) {
+      var key = Number(row.cluster);
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(row);
+    });
+    var keys = Object.keys(groups).map(Number).sort(function (a, b) { return a - b; });
+    if (clusterSel) {
+      var chosen = clusterSel.value;
+      var opts = '<option value="">All clusters</option>' + keys.map(function (key) {
+        return '<option value="' + key + '">' + personaName(key - 1) + "</option>";
+      }).join("");
+      if (clusterSel.dataset.options !== opts) {
+        clusterSel.innerHTML = opts;
+        clusterSel.dataset.options = opts;
+        if (chosen) clusterSel.value = chosen;
+      }
+      if (!clusterSel.dataset.bound) {
+        clusterSel.dataset.bound = "1";
+        clusterSel.addEventListener("change", function () { paintDiagnosticSilhouette(host); });
+      }
+    }
+    if (negOnly && !negOnly.dataset.bound) {
+      negOnly.dataset.bound = "1";
+      negOnly.addEventListener("change", function () { paintDiagnosticSilhouette(host); });
+    }
+    if (allBtn && !allBtn.dataset.bound) {
+      allBtn.dataset.bound = "1";
+      allBtn.addEventListener("click", function () {
+        host.dataset.showAll = host.dataset.showAll === "1" ? "0" : "1";
+        paintDiagnosticSilhouette(host);
+      });
+    }
+    var filterCluster = clusterSel && clusterSel.value ? Number(clusterSel.value) : 0;
+    var onlyNeg = !!(negOnly && negOnly.checked);
+    var rows = [];
+    keys.forEach(function (key) {
+      if (filterCluster && key !== filterCluster) return;
+      groups[key].sort(function (a, b2) { return Number(b2.silhouette) - Number(a.silhouette); });
+      groups[key].forEach(function (row) { rows.push(row); });
+    });
+    var negatives = rows.filter(function (row) { return Number(row.silhouette) < 0; });
+    var shown = rows.filter(function (row) { return !onlyNeg || Number(row.silhouette) < 0; });
+    var omitted = 0;
+    if (shown.length > 160 && host.dataset.showAll !== "1") {
+      var kept = [];
+      var byCluster = {};
+      shown.forEach(function (row) {
+        if (Number(row.silhouette) < 0) kept.push(row);
+        else {
+          var key = row.cluster;
+          byCluster[key] = byCluster[key] || [];
+          byCluster[key].push(row);
+        }
+      });
+      Object.keys(byCluster).forEach(function (key) {
+        kept = kept.concat(byCluster[key].slice(0, 24));
+      });
+      omitted = shown.length - kept.length;
+      shown = kept;
+    }
+    if (allBtn) allBtn.textContent = host.dataset.showAll === "1" ? "Show compact" : "Show every case";
+    var width = Math.max(320, host.clientWidth || 480);
+    var rowH = shown.length > 80 ? Math.max(1.4, Math.min(6, 300 / Math.max(1, shown.length))) : 6;
+    var height = Math.max(80, 28 + shown.length * rowH);
+    var left = 28;
+    var right = width - 8;
+    var span = right - left;
+    function xOf(v) { return left + ((Number(v) + 1) / 2) * span; }
+    var avg = act.block && act.block.quality ? Number(act.block.quality.silhouette) : NaN;
+    var svg = ['<svg width="100%" viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Observation silhouette">'];
+    [-1, -0.5, 0, 0.5, 1].forEach(function (tick) {
+      var x = xOf(tick);
+      svg.push('<line x1="' + x.toFixed(1) + '" y1="16" x2="' + x.toFixed(1) + '" y2="' + (height - 6) + '" stroke="rgba(255,255,255,.18)"/>');
+      svg.push('<text x="' + x.toFixed(1) + '" y="12" text-anchor="middle" fill="currentColor" font-size="10">' + tick + "</text>");
+    });
+    if (isFinite(avg)) {
+      var ax = xOf(avg);
+      svg.push('<line x1="' + ax.toFixed(1) + '" y1="16" x2="' + ax.toFixed(1) + '" y2="' + (height - 6) + '" stroke="#f0bb70" stroke-dasharray="4 3"/>');
+    }
+    shown.forEach(function (row, i) {
+      var s = Number(row.silhouette);
+      if (!isFinite(s)) s = 0;
+      var y = 18 + i * rowH;
+      var x1 = xOf(Math.min(0, s));
+      var x2 = xOf(Math.max(0, s));
+      var color = s < 0 ? "#fb7185" : PALETTE[(Number(row.cluster) - 1) % PALETTE.length];
+      svg.push('<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + Math.max(1, rowH - 0.6).toFixed(1) + '" fill="' + color + '" data-excel-row="' + row.excelRow + '" data-sil="' + s.toFixed(3) + '" data-cluster="' + row.cluster + '" style="cursor:pointer;"><title>Row ' + row.excelRow + " · " + s.toFixed(3) + "</title></rect>");
+    });
+    svg.push("</svg>");
+    var note = negatives.length + " negative case" + (negatives.length === 1 ? "" : "s") + ".";
+    if (onlyNeg) note += " Showing negative cases only.";
+    if (omitted > 0) note += " " + omitted + " positive cases are collapsed. All negative cases stay in the plot.";
+    host.innerHTML = svg.join("") + '<p class="km-quiet">' + note + "</p>";
+    host.querySelectorAll("[data-excel-row]").forEach(function (node) {
+      node.addEventListener("click", function () {
+        var row = Number(node.getAttribute("data-excel-row"));
+        var s = node.getAttribute("data-sil");
+        var cluster = node.getAttribute("data-cluster");
+        if (detail) detail.textContent = "Row " + row + " · Cluster " + cluster + " · silhouette " + s;
+        window.clusterFocusExcelRows([row], "case");
+      });
+    });
+  }
+
   function paintSilhouette(host) {
+    if (host && host.id === "kmSilhouettePlot") {
+      paintDiagnosticSilhouette(host);
+      return;
+    }
     var act = active();
     if (!host || !act) return;
     var audit = (bundle().analyst && bundle().analyst.caseAudit) || null;

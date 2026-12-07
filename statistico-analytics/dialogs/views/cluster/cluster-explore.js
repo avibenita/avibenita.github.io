@@ -67,6 +67,7 @@
     var member = a && a.membership;
     if (!b || !member || !member.excelRows || !member.labels) return null;
     var summary = b.summary || {};
+    var quality = b.kmeans && b.kmeans.quality;
     return {
       ids: member.excelRows.slice(),
       labels: member.labels.slice(),
@@ -75,6 +76,9 @@
       init: summary.init || "default",
       seed: summary.seed,
       variables: (a.includedSourceIndices || []).slice().sort(function (x, y) { return x - y; }).join(","),
+      names: ((a.variables || []).filter(function (v) { return v.included; }).map(function (v) { return v.name; })),
+      silhouette: quality && quality.silhouette,
+      explained: quality && quality.explainedVariance,
       truncated: !!member.truncated
     };
   }
@@ -362,13 +366,14 @@
     var usedL = left.slice();
     var usedR = right.slice();
     var paths = "";
-    flows.forEach(function (f) {
+    flows.forEach(function (f, flowIndex) {
       var h = f.n * scale;
       var y1 = usedL[f.from] || 28;
       var y2 = usedR[f.to] || 28;
-      paths += '<path d="M92 ' + y1.toFixed(1) + " C240 " + y1.toFixed(1) + ", 360 " + y2.toFixed(1) + ", 508 " + y2.toFixed(1) +
+      paths += '<path data-flow="' + flowIndex + '" d="M92 ' + y1.toFixed(1) + " C240 " + y1.toFixed(1) + ", 360 " + y2.toFixed(1) + ", 508 " + y2.toFixed(1) +
         " L508 " + (y2 + h).toFixed(1) + " C360 " + (y2 + h).toFixed(1) + ", 240 " + (y1 + h).toFixed(1) + ", 92 " + (y1 + h).toFixed(1) +
-        ' Z" fill="' + PALETTE[f.from % PALETTE.length] + '" opacity="0.45"><title>' + f.n + " cases</title></path>";
+        ' Z" fill="' + PALETTE[f.from % PALETTE.length] + '" opacity="0.45" style="cursor:pointer"><title>' + f.n + " cases, " +
+        (100 * f.n / n).toFixed(1) + '% of common observations</title></path>';
       usedL[f.from] = y1 + h;
       usedR[f.to] = y2 + h;
     });
@@ -388,69 +393,241 @@
       paths + bars + "</svg>";
   }
 
+  function scaleName(mode) {
+    return { zscore: "Z-score", minmax: "Min–max", robust: "Robust", raw: "Raw" }[mode] || (mode || "—");
+  }
+
+  function fmtSil(v) {
+    if (v == null || v === "") return "—";
+    var n = Number(v);
+    return isFinite(n) ? n.toFixed(3) : "—";
+  }
+
+  function dxState() {
+    window.__kmDx = window.__kmDx || { kind: "subsample", pct: 20, seed: 20261207, k: 4, scale: "raw", variable: "", rows: "" };
+    return window.__kmDx;
+  }
+
+  function readDxForm() {
+    var st = dxState();
+    var kind = document.getElementById("kmDxKind");
+    var pct = document.getElementById("kmDxPct");
+    var seed = document.getElementById("kmDxSeed");
+    var k = document.getElementById("kmDxK");
+    var scale = document.getElementById("kmDxScale");
+    var variable = document.getElementById("kmDxVar");
+    var rows = document.getElementById("kmDxRows");
+    if (kind) st.kind = kind.value;
+    if (pct) st.pct = Number(pct.value) || 20;
+    if (seed) st.seed = Number(seed.value) || 20261207;
+    if (k) st.k = Number(k.value) || st.k;
+    if (scale) st.scale = scale.value;
+    if (variable) st.variable = variable.value;
+    if (rows) st.rows = rows.value;
+    return st;
+  }
+
+  function solutionCard(title, snap, other) {
+    if (!snap) return '<div class="viz-card"><div class="viz-title">' + title + '</div><p class="km-quiet">Not set.</p></div>';
+    var bits = ["K = " + snap.k, scaleName(snap.scaling), "start " + (snap.init || "default")];
+    if (snap.init && snap.init !== "default" && snap.seed != null) bits.push("seed " + snap.seed);
+    var diff = "";
+    if (other) {
+      var changed = [];
+      if (String(snap.k) !== String(other.k)) changed.push("k");
+      if (snap.scaling !== other.scaling) changed.push("scaling");
+      if (String(snap.init) !== String(other.init) || String(snap.seed || "") !== String(other.seed || "")) changed.push("start");
+      if (snap.variables !== other.variables) changed.push("variables");
+      diff = changed.length ? " Differs in " + changed.join(", ") + "." : " Same settings as the other card.";
+    }
+    return '<div class="viz-card"><div class="viz-title">' + title + "</div><strong>" + esc(bits.join(" · ")) + "</strong>" +
+      '<p class="km-quiet">Silhouette ' + fmtSil(snap.silhouette) + " · explained " +
+      (snap.explained == null || !isFinite(Number(snap.explained)) ? "—" : Math.round(Number(snap.explained) * 100) + "%") +
+      ". " + esc((snap.names || []).join(", ") || "Variables stored as indices.") + esc(diff) + "</p></div>";
+  }
+
+  function transitionTable(flows) {
+    var rows = [];
+    var cols = [];
+    flows.forEach(function (f) {
+      if (rows.indexOf(f.from) < 0) rows.push(f.from);
+      if (cols.indexOf(f.to) < 0) cols.push(f.to);
+    });
+    rows.sort(function (a, b) { return a - b; });
+    cols.sort(function (a, b) { return a - b; });
+    var html = '<table class="dx-table"><thead><tr><th>Reference</th>' + cols.map(function (c) {
+      return "<th>C" + (c + 1) + "</th>";
+    }).join("") + "</tr></thead><tbody>";
+    rows.forEach(function (r) {
+      html += "<tr><th>C" + (r + 1) + "</th>";
+      cols.forEach(function (c) {
+        var hit = flows.filter(function (f) { return f.from === r && f.to === c; })[0];
+        html += "<td>" + (hit ? hit.n : 0) + "</td>";
+      });
+      html += "</tr>";
+    });
+    return html + "</tbody></table>";
+  }
+
   function paintStability() {
     var host = document.getElementById("kmStability");
     if (!host || !kmeansActive()) {
       if (host) host.innerHTML = "";
       return;
     }
+    var st = readDxForm();
     var api = window.StatisticoClusterStability;
     var current = currentSnapshot();
     var ref = readReference();
     var cmp = api && current && ref ? api.compareSolutions(ref, current) : null;
     var ari = cmp && cmp.ari != null && isFinite(cmp.ari) ? cmp.ari.toFixed(3) : "—";
-    var common = cmp ? String(cmp.nCommon) : "—";
-    var move = "Set the current solution as the reference, then change k, scaling, the start, the variables, or a subsample.";
-    if (!current) move = "Re-run K-means from the task pane to compare solutions. This result has no row-level membership.";
+    var absent = 0;
+    if (ref && current) {
+      var curIds = {};
+      current.ids.forEach(function (id) { curIds[id] = true; });
+      ref.ids.forEach(function (id) { if (!curIds[id]) absent++; });
+    }
+    var move = "Set the current solution as the reference, then run one experiment. The reference stays until you replace it.";
+    if (!current) move = "Re-run K-means from the task pane. This result has no row-level membership.";
     else if (cmp && cmp.nCommon < 2) move = "Fewer than two rows are in both solutions, so adjusted Rand is undefined.";
-    else if (cmp && cmp.ari == null) move = "Adjusted Rand is undefined for this pair. A single cluster on both sides has no agreement to score.";
+    else if (cmp && cmp.ari == null) move = "Adjusted Rand is undefined for this pair. A single cluster on both sides has no pairs to score.";
     else if (cmp && !cmp.sameK) {
-      move = "k differs, so there is no one-to-one reassignment rate. ";
+      move = "k differs, so there is no one-to-one reassignment rate. Flows keep the original labels.";
       if (cmp.splits.length) {
-        move += "Splits: " + cmp.splits.map(function (s) {
+        move += " Splits: " + cmp.splits.map(function (s) {
           return "C" + (s.from + 1) + " → " + s.to.map(function (p) { return "C" + (p.label + 1); }).join(", ");
-        }).join("; ") + ". ";
+        }).join("; ") + ".";
       }
       if (cmp.merges.length) {
-        move += "Merges: " + cmp.merges.map(function (m) {
+        move += " Merges: " + cmp.merges.map(function (m) {
           return m.from.map(function (id) { return "C" + (id + 1); }).join(" + ") + " → C" + (m.into + 1);
         }).join("; ") + ".";
       }
     } else if (cmp) {
       move = cmp.unchanged + " matched rows stayed. " + cmp.reassigned + " moved after label matching. Adjusted Rand ignores label order.";
-      if (ref.scaling !== current.scaling || ref.variables !== current.variables) move += " Scaling or the variable set also changed, so this is not initialization stability alone.";
-      else if (String(ref.init) !== String(current.init) || String(ref.seed || "") !== String(current.seed || "")) move += " The start changed and the rows did not, so this is initialization stability.";
+      if (ref.scaling !== current.scaling || ref.variables !== current.variables) move += " Scaling or the variables changed, so this is not initialization stability.";
+      else if (String(ref.init) !== String(current.init) || String(ref.seed || "") !== String(current.seed || "")) move += " The start changed on the same rows, so this is initialization stability.";
+      else if (absent) move += " This is sampling sensitivity, not a bootstrap.";
+    }
+    if (absent) move += " " + absent + " reference rows are absent from the alternative. Those are excluded, not reassigned.";
+    if (current && current.truncated) move += " Membership was capped, so the index uses the stored rows only.";
+    move += " One experiment does not establish general robustness.";
+    var vars = (bundle() && bundle().analyst && bundle().analyst.variables) || [];
+    var included = vars.filter(function (v) { return v.included; });
+    var param = "";
+    if (st.kind === "subsample") {
+      param = '<label class="wf-k-inline">Exclude % <input id="kmDxPct" type="number" min="5" max="40" value="' + st.pct + '"></label>' +
+        '<label class="wf-k-inline">Seed <input id="kmDxSeed" type="number" min="1" step="1" value="' + st.seed + '"></label>';
+    } else if (st.kind === "seed") {
+      param = '<label class="wf-k-inline">Seed <input id="kmDxSeed" type="number" min="1" step="1" value="' + st.seed + '"></label>';
+    } else if (st.kind === "k") {
+      param = '<label class="wf-k-inline">K <input id="kmDxK" type="number" min="2" max="10" value="' + st.k + '"></label>';
+    } else if (st.kind === "scale") {
+      param = '<label class="wf-k-inline">Scaling <select id="kmDxScale">' +
+        ["raw", "robust", "minmax", "zscore"].map(function (mode) {
+          return '<option value="' + mode + '"' + (st.scale === mode ? " selected" : "") + ">" + scaleName(mode) + "</option>";
+        }).join("") + "</select></label>";
+    } else if (st.kind === "variable") {
+      param = '<label class="wf-k-inline">Drop <select id="kmDxVar">' + included.map(function (v) {
+        return '<option value="' + v.sourceIndex + '"' + (String(st.variable) === String(v.sourceIndex) ? " selected" : "") + ">" + esc(v.name) + "</option>";
+      }).join("") + "</select></label>";
+    } else {
+      param = '<label class="wf-k-inline">Rows <input id="kmDxRows" type="text" value="' + esc(st.rows) + '" placeholder="4, 18, 22"></label>';
     }
     var flow = cmp && ref && current ? flowSvg(cmp.flows, ref.k, current.k) : "";
-    var matched = cmp && cmp.labelMatched ? " Flows use label-matched clusters." : (cmp && cmp.flows.length ? " Flows keep the original labels because k differs." : "");
-    host.innerHTML = '<div class="km-block-title">Stability explorer</div><div class="km-kpis"><div><small>Adjusted Rand</small><strong>' + ari +
-      '</strong></div><div><small>Common rows</small><strong>' + common + "</strong></div></div>" + flow +
-      '<p class="km-quiet">' + esc(move + matched) + (current && current.truncated ? " Membership was capped, so the index uses the stored rows only." : "") + "</p>" +
-      '<div class="km-inline"><button type="button" id="kmSetRef">Set current as reference</button><button type="button" id="kmClearRef">Clear reference</button>' +
-      '<button type="button" id="kmSubsample">Refit without a seeded 20%</button><button type="button" id="kmRestoreRows">Restore excluded rows</button></div>' +
-      '<p class="km-quiet">The reference stays until you replace or clear it. The subsample changes the current fit only. Initialization stability is a new start on the same rows.</p>';
+    var matrix = cmp && cmp.flows.length ? transitionTable(cmp.flows) : '<p class="km-quiet">No transition matrix until both solutions share rows.</p>';
+    host.innerHTML = '<div class="dx-cards">' + solutionCard("Reference solution", ref, current) + solutionCard("Alternative solution", current, ref) + "</div>" +
+      '<div class="viz-card"><div class="viz-title">Experiment</div><div class="km-inline"><label class="wf-k-inline">Kind <select id="kmDxKind">' +
+      '<option value="subsample"' + (st.kind === "subsample" ? " selected" : "") + ">Random subsampling</option>" +
+      '<option value="seed"' + (st.kind === "seed" ? " selected" : "") + ">Change seed</option>" +
+      '<option value="k"' + (st.kind === "k" ? " selected" : "") + ">Change K</option>" +
+      '<option value="scale"' + (st.kind === "scale" ? " selected" : "") + ">Change scaling</option>" +
+      '<option value="variable"' + (st.kind === "variable" ? " selected" : "") + ">Exclude variable</option>" +
+      '<option value="rows"' + (st.kind === "rows" ? " selected" : "") + ">Exclude observations</option>" +
+      "</select></label>" + param +
+      '<button type="button" id="kmDxRun" class="cut-apply-btn">Run experiment</button></div>' +
+      '<p class="km-quiet" id="kmDxHint">A seeded subsample checks sampling sensitivity. A new seed on the same rows checks initialization. Neither is a bootstrap.</p></div>' +
+      '<div class="dx-wide"><div class="viz-card"><div class="viz-title">Cluster migration</div>' + (flow || '<p class="km-quiet">Set a reference to draw the flows.</p>') +
+      '<p class="km-quiet" id="kmDxFlow">Select a flow to see its count and highlight those rows.</p></div>' +
+      '<div class="viz-card"><div class="viz-title">Agreement</div><div class="dx-kpis" style="grid-template-columns:1fr 1fr;">' +
+      '<div class="dx-kpi"><small>Adjusted Rand</small><strong>' + ari + "</strong></div>" +
+      '<div class="dx-kpi"><small>Common rows</small><strong>' + (cmp ? cmp.nCommon : "—") + "</strong></div>" +
+      '<div class="dx-kpi"><small>Retained</small><strong>' + (cmp && cmp.unchanged != null ? cmp.unchanged : "—") + "</strong></div>" +
+      '<div class="dx-kpi"><small>Reassigned</small><strong>' + (cmp && cmp.reassigned != null ? cmp.reassigned : "—") + "</strong></div></div>" +
+      '<p class="km-quiet">Reference silhouette ' + fmtSil(ref && ref.silhouette) + " · alternative " + fmtSil(current && current.silhouette) + ".</p>" +
+      '<p class="km-quiet">' + esc(move) + "</p>" +
+      '<div class="viz-title">Transition matrix</div>' + matrix + "</div></div>" +
+      '<div class="km-inline"><button type="button" id="kmSetRef">Set reference</button><button type="button" id="kmRestoreRef">Restore reference</button><button type="button" id="kmClearRef">Clear comparison</button></div>';
+    var kindSel = document.getElementById("kmDxKind");
+    if (kindSel) kindSel.addEventListener("change", function () { readDxForm(); paintStability(); });
+    ["kmDxPct", "kmDxSeed", "kmDxK", "kmDxScale", "kmDxVar", "kmDxRows"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener("change", readDxForm);
+    });
+    host.querySelectorAll("[data-flow]").forEach(function (path) {
+      path.addEventListener("click", function () {
+        var flowRow = cmp.flows[Number(path.getAttribute("data-flow"))];
+        var note = document.getElementById("kmDxFlow");
+        if (!flowRow) return;
+        var pct = cmp.nCommon ? (100 * flowRow.n / cmp.nCommon).toFixed(1) : "0.0";
+        if (note) note.textContent = "C" + (flowRow.from + 1) + " → C" + (flowRow.to + 1) + ": " + flowRow.n + " cases (" + pct + "% of common observations).";
+        if (flowRow.ids && typeof window.clusterFocusExcelRows === "function") window.clusterFocusExcelRows(flowRow.ids, "flow");
+      });
+    });
+    var run = document.getElementById("kmDxRun");
+    if (run) run.addEventListener("click", function () {
+      var form = readDxForm();
+      var snap = currentSnapshot();
+      var hint = document.getElementById("kmDxHint");
+      if (!snap || typeof window.clusterSendWorkspace !== "function") return;
+      if (form.kind === "subsample") {
+        if (!api) return;
+        var drop = api.sampleIds(snap.ids, 1 - Math.min(40, Math.max(5, form.pct)) / 100, form.seed).drop;
+        window.clusterSendWorkspace({ excludeExcelRows: drop });
+        if (hint) hint.textContent = "Running a seeded " + form.pct + "% exclusion. This is sampling sensitivity, not a bootstrap. Excluded rows are not reassigned.";
+      } else if (form.kind === "seed") {
+        var init = snap.init === "default" ? "kpp" : snap.init;
+        window.clusterSendWorkspace({ init: init, seed: form.seed });
+        if (hint) hint.textContent = "Running a reproducible " + init + " start with seed " + form.seed + " on the same rows. This is initialization stability.";
+      } else if (form.kind === "k") {
+        window.clusterSendWorkspace({ k: Math.max(2, Math.min(10, Math.round(form.k))) });
+      } else if (form.kind === "scale") {
+        window.clusterSendWorkspace({ scaling: form.scale });
+      } else if (form.kind === "variable") {
+        var keep = included.map(function (v) { return v.sourceIndex; }).filter(function (id) { return String(id) !== String(form.variable); });
+        if (keep.length < 1) {
+          if (hint) hint.textContent = "At least one variable has to stay in the fit.";
+          return;
+        }
+        var pool = (bundle().analyst.poolSourceIndices || []).slice();
+        window.clusterSendWorkspace({ selectedVariableIndices: keep, variablePoolIndices: pool });
+      } else {
+        var rows = String(form.rows || "").split(/[^0-9]+/).map(Number).filter(function (n) { return n > 0; });
+        window.clusterSendWorkspace({ excludeExcelRows: rows });
+        if (hint) hint.textContent = rows.length + " listed rows will be excluded from the fit. They are not reassigned.";
+      }
+    });
     var setBtn = document.getElementById("kmSetRef");
-    var clearBtn = document.getElementById("kmClearRef");
-    var subBtn = document.getElementById("kmSubsample");
-    var restoreBtn = document.getElementById("kmRestoreRows");
     if (setBtn) setBtn.addEventListener("click", function () {
       var snap = currentSnapshot();
       if (!snap) return;
       try { sessionStorage.setItem(REF_KEY, JSON.stringify(snap)); } catch (e) {}
       paintStability();
     });
+    var restoreBtn = document.getElementById("kmRestoreRef");
+    if (restoreBtn) restoreBtn.addEventListener("click", function () {
+      var saved = readReference();
+      if (!saved || typeof window.clusterSendWorkspace !== "function") return;
+      var indices = String(saved.variables || "").split(",").map(Number).filter(function (n) { return isFinite(n); });
+      var msg = { k: saved.k, scaling: saved.scaling || "zscore", init: saved.init || "default", excludeExcelRows: [] };
+      if (indices.length) msg.selectedVariableIndices = indices;
+      if (saved.init && saved.init !== "default" && saved.seed != null) msg.seed = saved.seed;
+      window.clusterSendWorkspace(msg);
+    });
+    var clearBtn = document.getElementById("kmClearRef");
     if (clearBtn) clearBtn.addEventListener("click", function () {
       try { sessionStorage.removeItem(REF_KEY); } catch (e) {}
       paintStability();
-    });
-    if (subBtn) subBtn.addEventListener("click", function () {
-      var snap = currentSnapshot();
-      if (!snap || !api) return;
-      var drop = api.sampleIds(snap.ids, 0.8, 20261207).drop;
-      if (typeof window.clusterSendWorkspace === "function") window.clusterSendWorkspace({ excludeExcelRows: drop });
-    });
-    if (restoreBtn) restoreBtn.addEventListener("click", function () {
-      if (typeof window.clusterSendWorkspace === "function") window.clusterSendWorkspace({ excludeExcelRows: [] });
     });
   }
 
@@ -503,7 +680,27 @@
     if (personas && typeof window.renderClusterPersonasInto === "function") window.renderClusterPersonasInto(personas);
   };
 
+  function bindDiagnosticsTabs() {
+    var root = document.getElementById("tab-km-diagnostics");
+    if (!root || root.dataset.dxBound) return;
+    root.dataset.dxBound = "1";
+    root.querySelectorAll(".dx-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var which = btn.getAttribute("data-dx");
+        root.querySelectorAll(".dx-tab").forEach(function (other) {
+          other.classList.toggle("active", other === btn);
+        });
+        var quality = document.getElementById("dx-quality");
+        var stability = document.getElementById("dx-stability");
+        if (quality) quality.hidden = which !== "quality";
+        if (stability) stability.hidden = which !== "stability";
+        if (which === "quality" && typeof fitClusterCharts === "function") setTimeout(fitClusterCharts, 60);
+      });
+    });
+  }
+
   function boot() {
+    bindDiagnosticsTabs();
     var prev = window.clusterFocusFromExcel;
     if (!window.clusterFocusFromExcel || !window.clusterFocusFromExcel._kmExplore) {
       var wrapped = function (excelRow) {

@@ -158,12 +158,14 @@ var StatisticoClusterStability = (function () {
     }
     var a = [];
     var b = [];
+    var sharedIds = [];
     var refIds = (ref && ref.ids) || [];
     var refLabels = (ref && ref.labels) || [];
     for (var r = 0; r < refIds.length; r++) {
       if (refIds[r] == null || refLabels[r] == null || !curMap.has(refIds[r])) continue;
       a.push(refLabels[r]);
       b.push(curMap.get(refIds[r]));
+      sharedIds.push(refIds[r]);
     }
     var empty = {
       nCommon: a.length,
@@ -184,23 +186,28 @@ var StatisticoClusterStability = (function () {
     if (matched) {
       var inverse = {};
       Object.keys(matched.map).forEach(function (from) { inverse[matched.map[from]] = Number(from); });
-      var counts = {};
+      var buckets = {};
       for (var p = 0; p < a.length; p++) {
         var dest = inverse[b[p]];
         var key = a[p] + ">" + dest;
-        counts[key] = (counts[key] || 0) + 1;
+        if (!buckets[key]) buckets[key] = [];
+        buckets[key].push(sharedIds[p]);
       }
-      Object.keys(counts).forEach(function (key) {
+      Object.keys(buckets).forEach(function (key) {
         var bits = key.split(">");
-        flows.push({ from: Number(bits[0]), to: Number(bits[1]), n: counts[key] });
+        flows.push({ from: Number(bits[0]), to: Number(bits[1]), n: buckets[key].length, ids: buckets[key] });
       });
     } else {
-      for (var ri = 0; ri < ct.rowKeys.length; ri++) {
-        for (var ci = 0; ci < ct.colKeys.length; ci++) {
-          var n = (ct.table[ri] && ct.table[ri][ci]) || 0;
-          if (n) flows.push({ from: ct.rowKeys[ri], to: ct.colKeys[ci], n: n });
-        }
+      var raw = {};
+      for (var p2 = 0; p2 < a.length; p2++) {
+        var rawKey = a[p2] + ">" + b[p2];
+        if (!raw[rawKey]) raw[rawKey] = [];
+        raw[rawKey].push(sharedIds[p2]);
       }
+      Object.keys(raw).forEach(function (key) {
+        var bits = key.split(">");
+        flows.push({ from: Number(bits[0]), to: Number(bits[1]), n: raw[key].length, ids: raw[key] });
+      });
     }
     var movement = splitsAndMerges(ct.table, ct.rowKeys, ct.colKeys);
     return {

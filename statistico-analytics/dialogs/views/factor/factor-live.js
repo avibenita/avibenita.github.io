@@ -188,7 +188,8 @@
         ".fa-interp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;}",
         ".fa-interp-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.14));border-top:3px solid var(--fc,#38a8da);border-radius:10px;padding:8px 10px;cursor:pointer;text-align:left;}",
         ".fa-interp-card .fa-frow{width:100%;}",
-        ".fa-interp-card .fa-fmeta{display:block;margin:0 0 10px;}",
+        ".fa-interp-card .fa-fmeta,.fa-focus>.fa-fmeta,.fa-focus-name{display:block;margin:0 0 10px;}",
+        ".fa-focus-name{font-size:.95rem;font-weight:700;text-transform:none;letter-spacing:0;opacity:1;}",
         ".fa-interp-card.is-dim{opacity:.45;}",
         ".fa-interp-detail{margin-top:8px;}",
         ".fa-interp-detail input{background:var(--surface-1,#242C37);color:var(--text-primary,#eef6ff);border:1px solid var(--border,rgba(255,255,255,.2));border-radius:8px;padding:4px 8px;}",
@@ -1352,6 +1353,13 @@
     return items;
   }
 
+  function factorHeading(index, defined, withCount) {
+    var fallback = "Factor " + (index + 1);
+    var custom = session.names[index] && String(session.names[index]).trim();
+    if (defined && custom && custom !== fallback) return "<b class='fa-focus-name'>" + escapeHtml(custom) + "</b>";
+    return "<span class='fa-fmeta'>" + fallback + (withCount ? " · " + defined + " defining" : "") + "</span>";
+  }
+
   function paintInterpretation() {
     var host = document.getElementById("interpFactorCards");
     if (!host || !session || !session.solution) return;
@@ -1366,7 +1374,7 @@
       }).join("");
       var empty = defined ? "" : "<div class='fa-fempty'><b>No defining items</b><span>Not given a construct name.</span></div>";
       return "<button type='button' class='fa-interp-card" + (focus != null && focus !== String(index) ? " is-dim" : "") + "' style='--fc:" + factorColor(index) + "' data-interp='" + index + "'>"
-        + "<span class='fa-fmeta'>Factor " + (index + 1) + " · " + defined + " defining</span>"
+        + factorHeading(index, defined, true)
         + empty + rows + "</button>";
     }).join("") + "</div>";
     var detail = document.getElementById("faInterpDetail");
@@ -1398,8 +1406,8 @@
     } else {
       reliability += "<span>ω <b>not used for PCA</b></span>";
     }
-    detail.innerHTML = "<div class='fa-focus'><span class='fa-fmeta'>Factor " + (index + 1) + "</span>"
-      + (defined ? "<label class='fa-tool-field'>Label <input id='faInterpName' value='" + escapeAttr(names[index]) + "'> <button type='button' id='faInterpSave' data-factor='" + index + "'>Apply name</button></label>" : "<b>Factor " + (index + 1) + "</b><p>No defining items at the loading cutoff. This factor stays in the solution and is not given a construct name.</p>")
+    detail.innerHTML = "<div class='fa-focus'>" + factorHeading(index, defined, false)
+      + (defined ? "<label class='fa-tool-field'>Label <input id='faInterpName' value='" + escapeAttr(names[index]) + "'> <button type='button' id='faInterpSave' data-factor='" + index + "'>Apply name</button></label>" : "<p>No defining items at the loading cutoff. This factor stays in the solution and is not given a construct name.</p>")
       + "<p class='fa-score-note'>Unrotated variance retained for the solution is " + fmt(session.solution.varianceRetained) + "%. That figure is the PCA eigenvalue share through k factors. It is not variance explained by this rotated factor. α uses items whose primary |loading| is at least 0.30."
       + (session.solution.sharedVariance ? " ω uses absolute pattern loadings and ignores Φ." : "")
       + "</p><div class='fa-focus-stats'><span>Defining items <b>" + items.length + "</b></span>"

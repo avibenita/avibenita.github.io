@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261208dx1"></script>
-  <script src="../shared/descriptives-explorer.js?v=20261208dx2"></script>
+  <script src="../shared/descriptives-explorer.js?v=20261208dx4"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524o" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524o" data-filter-api="1"></script>
@@ -1255,26 +1255,7 @@
           tr.appendChild(td);
         });
         
-        tr.addEventListener('click', () => { 
-          // Clear previous selection and set new one
-          selectedRow = row; 
-          VarNameSelected = currentVarName;
-          renderTable(); // Re-render to update selection styling
-          
-          // Show histogram without calling renderTable again
-          const titleEl = document.getElementById('histogram-title');
-          if (titleEl) titleEl.textContent = `${VarNameSelected}`;
-          const panel = document.getElementById('histogram-panel');
-          panel.style.display = 'flex';
-          panel.classList.add('active');
-          document.getElementById('descriptivesWrap')?.classList.add('histogram-visible');
-          updateSummaryTable();
-          // Let the browser compute the panel's dimensions before rendering
-          requestAnimationFrame(() => renderHistogram());
-          if (document.getElementById('normality-modal').style.display === 'block') {
-            refreshNormalityFromSelection();
-          }
-        });
+        tr.addEventListener('click', () => handleRowClick(row, selectedRow === row));
         tbody.appendChild(tr);
       });
       
@@ -1283,19 +1264,22 @@
     }
 
     // Handle row click - select row and show histogram (used for auto-selection)
-    function handleRowClick(rowData) {
+    function handleRowClick(rowData, openAnalysis) {
       selectedRow = rowData;
       VarNameSelected = rowData.Variable || rowData.name || '';
-      renderTable(); // Re-render to show selection
+      renderTable();
       
       const titleEl = document.getElementById('histogram-title');
       if (titleEl) titleEl.textContent = `${VarNameSelected}`;
-      
-      const panel = document.getElementById('histogram-panel');
-      panel.style.display = 'flex';
-      panel.classList.add('active');
-      document.getElementById('descriptivesWrap')?.classList.add('histogram-visible');
+      const workspaceOn = window.DescriptivesExplorer && DescriptivesExplorer.workspaceActive();
+      if (!workspaceOn) {
+        const panel = document.getElementById('histogram-panel');
+        panel.style.display = 'flex';
+        panel.classList.add('active');
+        document.getElementById('descriptivesWrap')?.classList.add('histogram-visible');
+      }
       updateSummaryTable();
+      renderHistogram.openNext = !!openAnalysis;
       requestAnimationFrame(() => renderHistogram());
       if (document.getElementById('normality-modal').style.display === 'block') {
         refreshNormalityFromSelection();
@@ -1390,10 +1374,17 @@
 
     // Render histogram using Highcharts
     function renderHistogram() {
-      if (!selectedRow || !selectedRow.vector || !window.DescriptivesExplorer) return;
+      if (!selectedRow || !window.DescriptivesExplorer) return;
+      var openNext = !!renderHistogram.openNext;
+      renderHistogram.openNext = false;
       DescriptivesExplorer.show(document.getElementById('histogram-container'), {
         name: selectedRow.Variable || selectedRow.name || 'Variable',
-        values: selectedRow.vector
+        values: selectedRow.vector || [],
+        n: selectedRow.N,
+        mean: selectedRow.Mean,
+        sd: selectedRow.StdDev,
+        median: selectedRow.Median,
+        open: openNext
       });
       return;
       if (!selectedRow || !selectedRow.vector) return;
@@ -2293,6 +2284,31 @@
         console.warn('⚠️ renderDescriptives function not found');
       }
     };
+
+    if (window.DescriptivesExplorer) {
+      DescriptivesExplorer.workspace({
+        wrap: document.getElementById('descriptivesWrap'),
+        table: document.getElementById('stats-card'),
+        stage: document.getElementById('histogram-container'),
+        getRows: function () {
+          return (data || []).map(function (row) {
+            return {
+              name: row.Variable || row.name || 'Variable',
+              n: row.N,
+              mean: row.Mean,
+              sd: row.StdDev,
+              median: row.Median
+            };
+          });
+        },
+        onSelect: function (name) {
+          var row = (data || []).find(function (item) {
+            return (item.Variable || item.name) === name;
+          });
+          if (row) handleRowClick(row, false);
+        }
+      });
+    }
   </script>
   </div><!-- end right-col -->
 </body>

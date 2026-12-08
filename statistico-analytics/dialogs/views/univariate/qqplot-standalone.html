@@ -676,6 +676,15 @@
     // Try to render charts if everything is ready
     function tryRenderCharts() {
       if (librariesLoaded && dataReady && originalData.length > 0) {
+        var requestedPlot = '';
+        try { requestedPlot = new URLSearchParams(location.search).get('plot') || ''; } catch (_dxPlot) {}
+        if (requestedPlot === 'pp' || requestedPlot === 'qq') currentPlotType = requestedPlot;
+        var qqRadio = document.getElementById('radioQQ');
+        var ppRadio = document.getElementById('radioPP');
+        if (qqRadio && ppRadio) {
+          qqRadio.classList.toggle('active', currentPlotType === 'qq');
+          ppRadio.classList.toggle('active', currentPlotType === 'pp');
+        }
         console.log('All ready - creating charts...');
         createQQPPPlots();
       } else {

@@ -12,7 +12,8 @@
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261123notab"></script>
+  <script src="../shared-header.js?v=20261208dx1"></script>
+  <script src="../shared/descriptives-explorer.js?v=20261208dx2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <script src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
@@ -808,25 +809,9 @@
             </div>
           </div>
 
-          <!-- Panel 3: Histogram (grows to fill remaining height) -->
+          <!-- Panel 3: shared univariate distribution path -->
           <div class="xp xp--grow" id="desc-histogram-panel" style="display:none;">
-            <div class="xp-hdr">
-              <span style="color:var(--accent-1);font-weight:800;">
-                Histogram: <span id="desc-histogram-title">-</span>
-              </span>
-              <button class="normality-button" onclick="openNormalityModal()"
-                style="background:linear-gradient(to right,rgb(255,192,192),rgb(255,160,160));color:#000;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700;font-size:11px;">
-                Normality Tests
-              </button>
-            </div>
-            <div class="xp-body--grow" id="xp-hist-body">
-              <div class="hist-grid">
-                <div id="histogram-container-kplus"></div>
-                <div style="overflow-y:auto;padding:8px 10px;">
-                  <div id="desc-summary-table" class="desc-summary-stats"></div>
-                </div>
-              </div>
-            </div>
+            <div id="histogram-container-kplus" class="dx-mount"></div>
           </div>
 
         </section>
@@ -4905,7 +4890,8 @@
     function selectDescRow(row) {
       descSelectedRow = row;
       renderDescriptiveTable();
-      document.getElementById('desc-histogram-title').textContent = row.Variable;
+      const descTitle = document.getElementById('desc-histogram-title');
+      if (descTitle) descTitle.textContent = row.Variable;
       document.getElementById('desc-histogram-panel').style.display = 'flex';
       // rAF: browser does one layout pass so BCR is accurate, then we size + render
       requestAnimationFrame(() => {
@@ -4939,6 +4925,13 @@
       if (!descSelectedRow || !descSelectedRow.vector) return;
       const container = document.getElementById('histogram-container-kplus');
       if (!container) return;
+      if (window.DescriptivesExplorer) {
+        DescriptivesExplorer.show(container, {
+          name: descSelectedRow.Variable || 'Variable',
+          values: descSelectedRow.vector
+        });
+        return;
+      }
 
       const values  = descSelectedRow.vector;
       const mean    = descSelectedRow.Mean;

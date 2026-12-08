@@ -44,7 +44,7 @@
   <!-- build: 20260519u -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261208bin1"></script>
+  <script src="../shared-header.js?v=20261208dx1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1875,8 +1875,15 @@
 
       if (runtime.mode === SR.MODE.HUB_EMBED) {
         document.documentElement.setAttribute('data-hub-embed', '1');
-        SR.logRuntime(runtime, 'hub-embed bootstrap (sample data only)');
-        loadSampleData();
+        var descriptivesHost = false;
+        try { descriptivesHost = new URLSearchParams(location.search).get('parent') === 'descriptives'; } catch (_dx) {}
+        if (descriptivesHost) {
+          SR.logRuntime(runtime, 'descriptives embed');
+          if (!loadStoredResultsIfAvailable()) hideDialogLoading();
+        } else {
+          SR.logRuntime(runtime, 'hub-embed bootstrap (sample data only)');
+          loadSampleData();
+        }
         setTimeout(fitLayout, 150);
         return;
       }

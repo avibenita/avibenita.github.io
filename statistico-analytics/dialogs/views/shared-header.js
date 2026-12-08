@@ -36,6 +36,52 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   Storage.prototype.__statisticoOptionalWrite = true;
 })();
 
+/* Descriptives embeds the univariate views. Those pages keep reading
+   univariateResults; inside this embed that read is the selected row,
+   and it must not overwrite a real univariate session. */
+(function () {
+  if (typeof window === 'undefined' || typeof Storage === 'undefined') return;
+  var parent = '';
+  try { parent = new URLSearchParams(window.location.search || '').get('parent') || ''; } catch (_e) { return; }
+  function embeddedPayload() {
+    try { return sessionStorage.getItem('statistico.descriptivesExplorer'); } catch (_e) { return null; }
+  }
+  var active = parent === 'descriptives' || (parent === 'boxplot' && !!embeddedPayload());
+  if (!active) return;
+  if (parent === 'descriptives') document.documentElement.classList.add('embed-descriptives');
+  var nativeGet = Storage.prototype.getItem;
+  var nativeSet = Storage.prototype.setItem;
+  Storage.prototype.getItem = function (key) {
+    if (key === 'univariateResults' && (this === localStorage || this === sessionStorage)) {
+      var embedded = null;
+      try { embedded = nativeGet.call(sessionStorage, 'statistico.descriptivesExplorer'); } catch (_e) {}
+      if (embedded) return embedded;
+    }
+    return nativeGet.call(this, key);
+  };
+  Storage.prototype.setItem = function (key, value) {
+    if (key === 'univariateResults' && (this === localStorage || this === sessionStorage)) return;
+    return nativeSet.call(this, key, value);
+  };
+  var embedCss = [
+    'html.embed-descriptives, html.embed-descriptives body { height: 100% !important; margin: 0 !important; overflow: hidden !important; background: var(--surface-0, #0E141B) !important; }',
+    'html.embed-descriptives body { display: flex !important; flex-direction: row !important; }',
+    'html.embed-descriptives .sb-nav, html.embed-descriptives #header-container, html.embed-descriptives .statistico-header, html.embed-descriptives .statistico-footer, html.embed-descriptives #uniResultsViewTabs, html.embed-descriptives .dialog-loading-overlay, html.embed-descriptives .stats-cards-panel, html.embed-descriptives #statistics-panel, html.embed-descriptives .fa-times { display: none !important; }',
+    'html.embed-descriptives .right-col { flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; overflow: auto !important; }',
+    'html.embed-descriptives #results-container, html.embed-descriptives #results-container.show { display: flex !important; flex: 1 1 auto !important; width: 100% !important; min-height: 0 !important; height: auto !important; padding: 0 !important; overflow: auto !important; }',
+    'html.embed-descriptives #histogram-panel, html.embed-descriptives #results-container.show #histogram-panel { width: 100% !important; max-width: none !important; margin: 0 !important; align-self: stretch !important; flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; border: 0 !important; box-shadow: none !important; }'
+  ].join('\n');
+  function installEmbedSheet() {
+    if (document.getElementById('dx-embed-css')) return;
+    var style = document.createElement('style');
+    style.id = 'dx-embed-css';
+    style.textContent = embedCss;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installEmbedSheet);
+  else installEmbedSheet();
+})();
+
 /* Judgments that used to be printed on result views. Interpret results reads them. */
 (function (root) {
   var store = {};
@@ -4916,6 +4962,13 @@ const StatisticoHeader = {
   },
 
   _navigateToNow(filename) {
+    try {
+      const parent = new URLSearchParams(window.location.search || '').get('parent');
+      if (parent === 'descriptives' && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'statistico-descriptives-nav', file: filename }, window.location.origin);
+        return;
+      }
+    } catch (_dxNav) {}
     const targetUrlRaw = this.resolveDialogUrl(filename);
     let targetUrl = targetUrlRaw;
     try {

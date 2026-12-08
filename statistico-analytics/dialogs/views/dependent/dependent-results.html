@@ -19,7 +19,8 @@
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261123notab"></script>
+  <script src="../shared-header.js?v=20261208dx1"></script>
+  <script src="../shared/descriptives-explorer.js?v=20261208dx2"></script>
 
   <script src="../../../src/shared/js/ai-config.js?v=20260429a"></script>
   <style>
@@ -481,25 +482,9 @@
             </div>
           </div>
 
-          <!-- Distribution Histogram (grows to fill remaining height) -->
+          <!-- Distribution: shared univariate path -->
           <div class="xp xp--grow" id="desc-histogram-panel" style="display:none;">
-            <div class="xp-hdr">
-              <span style="color:var(--accent-1);font-weight:800;">
-                Distribution: <span id="desc-histogram-title">-</span>
-              </span>
-            </div>
-            <div class="xp-body--grow" id="xp-hist-body">
-              <div class="hist-grid">
-                <div id="histogram-container-two"></div>
-                <div style="overflow-y:auto;padding:8px 10px;">
-                  <div id="desc-summary-table" class="desc-summary-stats"></div>
-                  <div style="margin-top:12px;padding:8px;background:rgba(255,165,120,.08);border:1px solid rgba(255,165,120,.3);border-radius:6px;">
-                    <div style="font-size:13px;font-weight:700;color:var(--accent-1);margin-bottom:6px;">Normality Assessment</div>
-                    <div id="normalityInfo" style="font-size:13px;color:var(--text-secondary);line-height:1.6;"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <div id="histogram-container-two" class="dx-mount"></div>
           </div>
 
         </section>
@@ -1276,6 +1261,13 @@
       if (!grp) return;
       const container = document.getElementById('histogram-container-two');
       if (!container) return;
+      if (window.DescriptivesExplorer) {
+        DescriptivesExplorer.show(container, {
+          name: grp.name || grp.Variable || 'Variable',
+          values: Array.isArray(grp.vector) ? grp.vector : []
+        });
+        return;
+      }
 
       // Prefer real vector
       const values = Array.isArray(grp.vector) && grp.vector.length > 1 ? grp.vector : null;

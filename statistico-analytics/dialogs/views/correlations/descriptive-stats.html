@@ -11,7 +11,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261204taylor"></script>
+  <script src="../shared-header.js?v=20261208dx1"></script>
+  <script src="../shared/descriptives-explorer.js?v=20261208dx2"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524o" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524o" data-filter-api="1"></script>
@@ -123,12 +124,12 @@
     .wrap.histogram-visible #stats-card{flex:0 1 42%;min-height:160px;}
     #histogram-panel{flex:1 1 0;min-height:360px;display:none;}
     .wrap.histogram-visible #histogram-panel{
-      min-height:360px;
-      width:75%;
-      max-width:75%;
-      align-self:center;
-      margin-left:auto;
-      margin-right:auto;
+      min-height:420px;
+      width:100%;
+      max-width:100%;
+      align-self:stretch;
+      margin-left:0;
+      margin-right:0;
     }
     html.embed-mode.embed-mixed #histogram-panel,
     html.embed-mode.embed-mixed .wrap.histogram-visible #histogram-panel{
@@ -539,29 +540,9 @@
       </div>
     </section>
 
-    <!-- Panel 2: Histogram (separate card, initially hidden) -->
+    <!-- Panel 2: shared univariate distribution path -->
     <section class="card chart-solo" id="histogram-panel">
-      <div class="card-head">
-        <span id="histogram-title" style="font-size:14px;">Histogram</span>
-        <div class="control-group">
-          <label for="num-bins">Bins:</label>
-          <input type="range" id="num-bins" min="1" max="15" value="5" style="width: 100px;">
-          <span id="bins-value">5</span>
-          <label for="show-normal" style="margin-left: 15px;">Show Normal:</label>
-          <input type="checkbox" id="show-normal" checked>
-        </div>
-      </div>
-      <div class="card-body hist-body">
-        <div class="flex-container">
-          <div class="chart-wrapper">
-            <div class="chart-container" id="histogram-container"></div>
-          </div>
-          <div class="summary-container">
-            <table class="summary-table" id="summary-table"></table>
-            <button class="normality-button" onclick="openNormalityModal()">Normality Tests</button>
-          </div>
-        </div>
-      </div>
+      <div id="histogram-container" class="dx-mount"></div>
     </section>
   </div>
 
@@ -1281,7 +1262,8 @@
           renderTable(); // Re-render to update selection styling
           
           // Show histogram without calling renderTable again
-          document.getElementById('histogram-title').textContent = `${VarNameSelected}`;
+          const titleEl = document.getElementById('histogram-title');
+          if (titleEl) titleEl.textContent = `${VarNameSelected}`;
           const panel = document.getElementById('histogram-panel');
           panel.style.display = 'flex';
           panel.classList.add('active');
@@ -1306,7 +1288,8 @@
       VarNameSelected = rowData.Variable || rowData.name || '';
       renderTable(); // Re-render to show selection
       
-      document.getElementById('histogram-title').textContent = `${VarNameSelected}`;
+      const titleEl = document.getElementById('histogram-title');
+      if (titleEl) titleEl.textContent = `${VarNameSelected}`;
       
       const panel = document.getElementById('histogram-panel');
       panel.style.display = 'flex';
@@ -1324,6 +1307,7 @@
       if (!selectedRow) return;
       
       const summaryTable = document.getElementById('summary-table');
+      if (!summaryTable) return;
       summaryTable.innerHTML = '';
       
       const summaryFields = [
@@ -1406,6 +1390,12 @@
 
     // Render histogram using Highcharts
     function renderHistogram() {
+      if (!selectedRow || !selectedRow.vector || !window.DescriptivesExplorer) return;
+      DescriptivesExplorer.show(document.getElementById('histogram-container'), {
+        name: selectedRow.Variable || selectedRow.name || 'Variable',
+        values: selectedRow.vector
+      });
+      return;
       if (!selectedRow || !selectedRow.vector) return;
 
       const histData = generateHistogramData(selectedRow.vector, numBins);

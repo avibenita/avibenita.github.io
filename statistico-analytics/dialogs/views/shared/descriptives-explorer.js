@@ -224,7 +224,7 @@
       var link = document.createElement('link');
       link.id = 'dx-explorer-css';
       link.rel = 'stylesheet';
-      link.href = new URL('shared/descriptives-explorer.css?v=20261208dx4', viewsBase()).href;
+      link.href = new URL('shared/descriptives-explorer.css?v=20261208dx6', viewsBase()).href;
       document.head.appendChild(link);
     }
     if (state.listening) return;
@@ -338,13 +338,13 @@
       + '<button type="button" class="dx-navbtn" data-dx-move="-1" aria-label="Previous variable"' + (index <= 0 ? ' disabled' : '') + '>&#9664;</button>'
       + '<span class="dx-pos">' + esc(position) + '</span>'
       + '<button type="button" class="dx-navbtn" data-dx-move="1" aria-label="Next variable"' + (index < 0 || index >= rows.length - 1 ? ' disabled' : '') + '>&#9654;</button>'
-      + '<button type="button" class="dx-summary" data-dx-summary>Summary</button>'
-      + '</div>'
       + '<div class="dx-kpis">'
       + '<div>N<b>' + esc(fmtStat(state.stats.n, 0)) + '</b></div>'
       + '<div>Mean<b>' + esc(fmtStat(state.stats.mean, 2)) + '</b></div>'
       + '<div>SD<b>' + esc(fmtStat(state.stats.sd, 2)) + '</b></div>'
       + '<div>Median<b>' + esc(fmtStat(state.stats.median, 2)) + '</b></div>'
+      + '</div>'
+      + '<button type="button" class="dx-summary" data-dx-summary>Summary</button>'
       + '</div>'
       + subHtml;
   }

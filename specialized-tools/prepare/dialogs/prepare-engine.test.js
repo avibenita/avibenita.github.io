@@ -400,6 +400,149 @@ describe('Statistico Prepare Data engine', () => {
     expect(onlyCompute.rows[0][2]).toBe(3);
   });
 
+  test('empty columns are one finding and are not also missing or constant', () => {
+    const headers = ['ID', 'Item_9', 'Item_10', 'Column 12'];
+    const data = [];
+    for (let i = 0; i < 180; i++) {
+      data.push(['F' + String(i + 1).padStart(3, '0'), i === 0 ? '' : 1, i === 0 ? 1 : '', '']);
+    }
+    const scan = Prep.scanQuality(headers, data);
+    const empty = scan.issues.filter((i) => i.kind === 'empty_cols');
+    expect(empty).toHaveLength(1);
+    expect(empty[0].affected).toBe(1);
+    expect(scan.issues.some((i) => i.variable === 'Column 12' && i.kind === 'missing')).toBe(false);
+    const item10 = scan.issues.find((i) => i.variable === 'Item_10' && i.kind === 'missing');
+    const item9 = scan.issues.find((i) => i.variable === 'Item_9' && i.kind === 'missing');
+    expect(item10.affected).toBe(179);
+    expect(item10.missingPercent).toBe(99.4);
+    expect(item9.affected).toBe(1);
+    expect(item9.missingPercent).toBe(0.6);
+    expect(scan.issues.some((i) => i.variable === 'Item_10' && i.kind === 'constant')).toBe(false);
+    expect(scan.issues.some((i) => i.variable === 'Item_10' && i.kind === 'insufficient_observed')).toBe(true);
+  });
+
+  test('a blank filter condition is incomplete and cannot exclude every row', () => {
+    const step = {
+      type: 'filter',
+      logic: 'and',
+      conditions: [{ variable: 'ID', op: 'equals', value: '' }]
+    };
+    const check = Prep.validateStep(step, ['ID', 'Score']);
+    expect(check.ok).toBe(false);
+    expect(check.error).toMatch(/Complete the condition/);
+  });
+
+  test('wide-to-long keeps only the columns named in the step', () => {
+    const headers = ['ID', 'Item_1', 'Empty'];
+    const data = [['F001', 3, ''], ['F002', 5, '']];
+    const out = Prep.applyRecipe(headers, data, [{
+      type: 'wideToLong',
+      idVar: 'ID',
+      measureVars: ['Item_1'],
+      timeName: 'Item',
+      valueName: 'Value',
+      enabled: true
+    }]);
+    expect(out.nRows).toBe(2);
+    expect(out.rows.map((row) => row[row.length - 2])).toEqual(['Item_1', 'Item_1']);
+    expect(out.headers).toContain('Empty');
+  });
+
+  test('possible missing codes are reported and not applied', () => {
+    const scan = Prep.scanQuality(['Score'], [[1], [99], [0], ['NA']]);
+    const cand = scan.issues.find((i) => i.kind === 'missing_code_candidate');
+    expect(cand).toBeTruthy();
+    expect(cand.candidates.map((c) => c.label)).toEqual(expect.arrayContaining(['99', 'NA']));
+    expect(scan.summary.readiness).toBe('unassessed');
+    const out = Prep.applyRecipe(['Score'], [[1], [99]], []);
+    expect(out.rows[1][0]).toBe(99);
+  });
+
+  test('duplicate headers are one finding', () => {
+    const scan = Prep.scanQuality(['Age', 'age'], [[1, 2]]);
+    expect(scan.issues.some((i) => i.kind === 'duplicate_headers')).toBe(true);
+  });
+
+  test('overlapping recode ranges are rejected and a taken name is rejected', () => {
+    const overlap = Prep.validateStep({
+      type: 'recode', source: 'Q', outputName: 'Q2', ranges: [{ min: 1, max: 5, to: 'A' }, { min: 5, max: 9, to: 'B' }]
+    }, ['Q']);
+    expect(overlap.ok).toBe(false);
+    const taken = Prep.validateStep({
+      type: 'recode', source: 'Q', outputName: 'Q', mapping: { '1': 'A' }
+    }, ['Q']);
+    expect(taken.ok).toBe(false);
+  });
+
+  test('a zero-match filter stays blocked until an explicit empty export', () => {
+    const step = { type: 'filter', logic: 'and', conditions: [{ variable: 'Y', op: 'gt', value: 9 }], enabled: true };
+    const blocked = Prep.previewRecipe(['Y'], [[1], [2]], [step]);
+    expect(blocked.emptyResult).toBe(true);
+    expect(blocked.emptyBlocked).toBe(true);
+    const allowed = Prep.previewRecipe(['Y'], [[1], [2]], [step], { allowEmptyExport: true });
+    expect(allowed.emptyBlocked).toBe(false);
+  });
+
+  test('wide-to-long counts selected measures and can drop blanks', () => {
+    const headers = ['ID'].concat(Array.from({ length: 8 }, (_, i) => 'Item_' + (i + 1)));
+    const data = [];
+    for (let r = 0; r < 180; r++) data.push([r].concat(Array.from({ length: 8 }, () => 1)));
+    const measures = headers.slice(1);
+    const plan = Prep.widePlan(headers, data, { idVar: 'ID', measureVars: measures });
+    expect(plan.outputRows).toBe(1440);
+    const twenty = ['ID'].concat(Array.from({ length: 20 }, (_, i) => 'M' + i));
+    const wide = [];
+    for (let r = 0; r < 180; r++) wide.push([r].concat(Array.from({ length: 20 }, () => (r === 0 ? '' : 1))));
+    const kept = Prep.widePlan(twenty, wide, { idVar: 'ID', measureVars: twenty.slice(1) });
+    expect(kept.outputRows).toBe(3600);
+    const dropped = Prep.applyRecipe(['ID', 'A'], [['F', ''], ['G', 2]], [{
+      type: 'wideToLong', idVar: 'ID', measureVars: ['A'], timeName: 'Item', valueName: 'Value', dropMissing: true, enabled: true
+    }]);
+    expect(dropped.nRows).toBe(1);
+    expect(dropped.rows[0][0]).toBe('G');
+  });
+
+  test('long-to-wide reports collisions and does not aggregate unless asked', () => {
+    const headers = ['ID', 'Time', 'Score'];
+    const data = [[1, 'T1', 3], [1, 'T1', 9]];
+    const blocked = Prep.applyRecipe(headers, data, [{
+      type: 'longToWide', idVar: 'ID', timeVar: 'Time', valueVar: 'Score', enabled: true
+    }]);
+    expect(blocked.steps[0].status).toBe('error');
+    expect(blocked.nRows).toBe(2);
+    const mean = Prep.applyRecipe(headers, data, [{
+      type: 'longToWide', idVar: 'ID', timeVar: 'Time', valueVar: 'Score', aggregate: 'mean', enabled: true
+    }]);
+    expect(mean.rows[0][1]).toBe(6);
+  });
+
+  test('divide by zero stays missing and is counted', () => {
+    const out = Prep.applyRecipe(['A', 'B'], [[4, 0]], [{
+      type: 'compute', outputName: 'Q', formula: 'A / B', enabled: true
+    }]);
+    expect(out.rows[0][2]).toBe(null);
+    expect(out.warnings.some((w) => /divisor was zero/.test(w))).toBe(true);
+  });
+
+  test('a changed source stamp rejects the preview', () => {
+    const stamp = Prep.sourceStamp(['A'], [[1]]);
+    const preview = Prep.previewRecipe(['A'], [[2]], [], { expectedStamp: stamp });
+    expect(preview.stale).toBe(true);
+    expect(preview.values).toBe(null);
+  });
+
+  test('drop empty columns then stack uses the reduced table', () => {
+    const headers = ['ID', 'Item', 'Empty'];
+    const data = [['F1', 3, ''], ['F2', 4, '']];
+    const out = Prep.applyRecipe(headers, data, [
+      { type: 'dropVariables', variables: ['Empty'], enabled: true },
+      { type: 'wideToLong', idVar: 'ID', measureVars: ['Item'], timeName: 'ItemName', valueName: 'Value', enabled: true }
+    ]);
+    expect(out.steps.every((s) => s.status === 'applied')).toBe(true);
+    expect(out.nRows).toBe(2);
+    expect(out.headers).toEqual(['ID', 'ItemName', 'Value']);
+  });
+
   test('compute supports mean, if, and arithmetic', () => {
     const out = Prep.applyRecipe(['Q1', 'Q2'], [[2, 4], [10, 0]], [{
       type: 'compute',

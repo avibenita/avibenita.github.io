@@ -361,9 +361,33 @@
     #pane-work { overflow:auto; }
     .recipe-block { margin:4px 10px 14px; padding-top:8px; border-top:1px solid var(--cfg-border); }
     .recipe-h { font-size:12px; font-weight:800; margin:0 0 6px; color:var(--cfg-text); }
-    .op-table.one-family { display:block; }
+    .op-table.one-family {
+      display:block; background:transparent; border:none; box-shadow:none;
+      overflow:visible; border-radius:0;
+    }
     .op-table.one-family .op-col { display:block; width:auto; border-left:none; }
     .op-table.one-family .op-cat { display:none; }
+    .op-table.one-family .op-ops {
+      display:flex; flex-direction:row; flex-wrap:wrap; gap:6px;
+    }
+    .op-table.one-family .op-ops button {
+      appearance:none; border:1px solid rgba(15,118,110,.35); border-radius:8px;
+      background:#eef6f4; color:#334155; font:inherit; font-size:12px; font-weight:650;
+      line-height:1.2; padding:6px 10px; cursor:pointer; white-space:nowrap;
+    }
+    .op-table.one-family .op-ops button:hover { background:rgba(15,118,110,.12); }
+    .op-table.one-family .op-ops button.on {
+      background:#0f766e; color:#fff; border-color:#0f766e; font-weight:700;
+    }
+    html:not([data-theme="light"]) .op-table.one-family .op-ops button {
+      background:#0f1c22; color:var(--cfg-text2); border-color:#134e4a;
+    }
+    html:not([data-theme="light"]) .op-table.one-family .op-ops button:hover {
+      background:rgba(45,212,191,.1);
+    }
+    html:not([data-theme="light"]) .op-table.one-family .op-ops button.on {
+      background:rgba(45,212,191,.18); color:#5eead4; border-color:#2dd4bf;
+    }
     html, body { height: 100%; margin: 0; overflow: hidden; }
     body { display: flex; flex-direction: column; background: var(--surface-0, var(--cfg-bg)); }
     .sb-layout { flex: 1; min-height: 0; }
@@ -1014,9 +1038,7 @@
       var j, op;
       for (j = 0; j < ops.length; j++) {
         op = ops[j];
-        html += '<label class="' + (op.id === cur ? 'on' : '') + '">' +
-          '<input type="radio" name="prepOp" value="' + op.id + '"' + (op.id === cur ? ' checked' : '') + '/>' +
-          '<span>' + esc(op.label) + '</span></label>';
+        html += '<button type="button" data-op="' + op.id + '" class="' + (op.id === cur ? 'on' : '') + '" aria-pressed="' + (op.id === cur ? 'true' : 'false') + '">' + esc(op.label) + '</button>';
       }
       html += '</div></div>';
       box.className = 'op-table one-family';
@@ -1934,10 +1956,10 @@
       renderOpTable();
     })();
 
-    qs('opTable').addEventListener('change', function (e) {
-      var r = e.target.closest('input[name="prepOp"]');
+    qs('opTable').addEventListener('click', function (e) {
+      var r = e.target.closest('button[data-op]');
       if (!r) return;
-      qs('opSelect').value = r.value;
+      qs('opSelect').value = r.getAttribute('data-op');
       STATE.selected = {};
       STATE.mapping = null;
       showOp();

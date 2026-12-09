@@ -17,18 +17,20 @@
   var HOME_FAMILIES = [
     {
       id: "explore",
+      code: 100,
       label: "Explore & summarize",
       tagline: "See what’s in your data.",
       help: "Start with Univariate for one variable or Correlations for associations.",
       icon: "fa-chart-bar",
       accent: "explore",
       modules: [
-        { id: "univariate", label: "Univariate" },
-        { id: "correlations", label: "Correlations" }
+        { id: "univariate", label: "Univariate", code: 101 },
+        { id: "correlations", label: "Correlations", code: 102 }
       ]
     },
     {
       id: "multivariate",
+      code: 200,
       label: "Multivariate exploration",
       tagline: "Find dimensions and groups across many variables.",
       help: "Use PCA or Factor Analysis to study patterns across variables, and clustering to group similar observations.",
@@ -36,40 +38,42 @@
       accent: "multivariate",
       modules: [
         { divider: "Components & factors" },
-        { id: "pca", label: "PCA" },
-        { id: "factor", label: "Factor Analysis" },
+        { id: "pca", label: "PCA", code: 201 },
+        { id: "factor", label: "Factor Analysis", code: 202 },
         { divider: "Clustering" },
-        { id: "hierarchical", label: "Hierarchical Clustering" },
-        { id: "kmeans", label: "K-means" }
+        { id: "hierarchical", label: "Hierarchical Clustering", code: 203 },
+        { id: "kmeans", label: "K-means", code: 204 }
       ]
     },
     {
       id: "compare",
+      code: 300,
       label: "Compare groups & conditions",
       tagline: "Check whether groups or measurements differ.",
       help: "Use independent groups for different people or units, and paired or repeated measures for the same subjects. Use contingency tables for categorical counts. Those compare groups or conditions within a study. Meta-analysis combines effect estimates across studies.",
       icon: "fa-scale-balanced",
       accent: "compare",
       modules: [
-        { id: "independent", label: "Independent Groups" },
-        { id: "dependent", label: "Paired / Repeated Measures" },
-        { id: "anova", label: "ANOVA" },
-        { id: "contingency", label: "Contingency Tables" },
+        { id: "independent", label: "Independent Groups", code: 301 },
+        { id: "dependent", label: "Paired / Repeated Measures", code: 302 },
+        { id: "anova", label: "ANOVA", code: 303 },
+        { id: "contingency", label: "Contingency Tables", code: 304 },
         { divider: "Across studies" },
-        { id: "meta-analysis", label: "Meta-analysis", description: "Combine effect estimates across studies." }
+        { id: "meta-analysis", label: "Meta-analysis", code: 305, description: "Combine effect estimates across studies." }
       ]
     },
     {
       id: "model",
+      code: 400,
       label: "Model outcomes",
       tagline: "Estimate effects and make predictions.",
       help: "Choose linear regression for a numeric outcome and logistic regression for a binary outcome. Choose a mixed model when numeric observations are grouped or repeated.",
       icon: "fa-chart-line",
       accent: "model",
       modules: [
-        { id: "regression", label: "Linear Regression" },
-        { id: "logistic", label: "Logistic Regression" },
-        { id: "mixed", label: "Mixed Models" }
+        { id: "regression", label: "Linear Regression", code: 401 },
+        { id: "logistic", label: "Logistic Regression", code: 402 },
+        { id: "mixed", label: "Mixed Models", code: 403 }
       ]
     }
   ];
@@ -77,71 +81,76 @@
   var MORE_TOOLS = [
     {
       id: "planning",
+      code: 500,
       label: "Calculators & study planning",
       tagline: "Plan a study or calculate from assumptions.",
       help: "Power, precision, and probability calculators start from assumptions rather than a worksheet range. The CPk calculator estimates capability from specification limits, the mean, and the standard deviation.",
       icon: "fa-calculator",
       accent: "planning",
       modules: [
-        { id: "calc-power", label: "Power & Sample Size" },
-        { id: "calc-precision", label: "Precision Planning" },
-        { id: "calc-distribution-hub", label: "Probability Distributions" },
-        { id: "calc-cpk", label: "CPk Calculator", description: "Cp and Cpk from limits, mean, and standard deviation." }
+        { id: "calc-power", label: "Power & Sample Size", code: 501 },
+        { id: "calc-precision", label: "Precision Planning", code: 502 },
+        { id: "calc-distribution-hub", label: "Probability Distributions", code: 503 },
+        { id: "calc-cpk", label: "CPk Calculator", code: 504, description: "Cp and Cpk from limits, mean, and standard deviation." }
       ]
     },
     {
       id: "staffing",
+      code: 700,
       label: "Call center staffing",
       tagline: "Estimate how many agents a service level needs.",
       help: "Use the Erlang C model for a steady-state staffing estimate. Use Simulations when handle time or abandonment should be simulated.",
       icon: "fa-headset",
       accent: "staffing",
       modules: [
-        { id: "calc-erlang", label: "Erlang C model" },
-        { id: "calc-erlang-sim", label: "Simulations" }
+        { id: "calc-erlang", label: "Erlang C model", code: 701 },
+        { id: "calc-erlang-sim", label: "Simulations", code: 702 }
       ]
     },
     {
       id: "quality",
+      code: 600,
       label: "Quality & process improvement",
       tagline: "Prioritize problems and assess process performance.",
       help: "Start with Pareto to identify the largest contributors. Use Gage R&R to assess the measurement system, capability to compare a process with specifications, and optimization to compare candidate settings. Pareto is a proprietary innovation.",
       icon: "fa-sliders",
       accent: "quality",
       modules: [
-        { id: "pareto2080", label: "Pareto Analysis", mark: true },
-        { id: "process-settings", label: "Process Optimization" },
-        { id: "gage-rr", label: "Gage R&R" },
-        { id: "capability-range", label: "Process Capability" }
+        { id: "pareto2080", label: "Pareto Analysis", code: 601, mark: true },
+        { id: "process-settings", label: "Process Optimization", code: 602 },
+        { id: "gage-rr", label: "Gage R&R", code: 603 },
+        { id: "capability-range", label: "Process Capability", code: 604 }
       ]
     },
     {
       id: "survey",
+      code: 800,
       label: "Survey analysis",
       tagline: "Read open-ended comments, see what separates groups, and check multi-item scales.",
       help: "Use Survey Text Explorer for one open-ended question. Use Split Index to see which factors differentiate two respondent groups. Use scale reliability to assess consistency among items intended to measure the same construct. Split Index is a proprietary innovation.",
       icon: "fa-list-check",
       accent: "survey",
       modules: [
-        { id: "survey-text", label: "Survey Text Explorer" },
-        { id: "split-index", label: "Split Index", mark: true },
-        { id: "reliability", label: "Scale Reliability" }
+        { id: "survey-text", label: "Survey Text Explorer", code: 801 },
+        { id: "split-index", label: "Split Index", code: 802, mark: true },
+        { id: "reliability", label: "Scale Reliability", code: 803 }
       ]
     },
     {
       id: "utilities",
+      code: 900,
       label: "Data & reporting tools",
       tagline: "Prepare data and share results.",
       help: "Use Prepare Data before analysis. Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. Publication Tables and EzPaste share outputs. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
       icon: "fa-wrench",
       accent: "utilities",
       modules: [
-        { id: "prepare-data", label: "Prepare Data" },
-        { id: "publication-tables", label: "Publication Tables" },
-        { id: "taylor", label: "Taylor Diagram", description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
+        { id: "prepare-data", label: "Prepare Data", code: 901 },
+        { id: "publication-tables", label: "Publication Tables", code: 902 },
+        { id: "taylor", label: "Taylor Diagram", code: 903, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
         { divider: "Utilities" },
-        { id: "multivariable", label: "3D Charts" },
-        { id: "ezpaste-open", label: "EzPaste", mark: true }
+        { id: "multivariable", label: "3D Charts", code: 904 },
+        { id: "ezpaste-open", label: "EzPaste", code: 905, mark: true }
       ]
     }
   ];
@@ -151,6 +160,12 @@
     { id: "planning", label: "Calculators & study planning", familyIds: ["planning"] },
     { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "utilities"] }
   ];
+
+  function indexedName(code, label) {
+    var name = String(label == null ? "" : label);
+    if (code == null || code === "") return name;
+    return String(code) + "-" + name;
+  }
 
   function escapeHtml(value) {
     return String(value == null ? "" : value)
@@ -180,7 +195,7 @@
     return (spec.modules || []).map(function (entry) {
       if (entry && entry.divider) return { divider: entry.divider };
       if (typeof entry === "string") return { id: entry, label: entry };
-      return { id: entry.id, label: entry.label || entry.id, description: entry.description || "", mark: !!entry.mark };
+      return { id: entry.id, label: entry.label || entry.id, code: entry.code, description: entry.description || "", mark: !!entry.mark };
     });
   }
 
@@ -201,6 +216,7 @@
       modules.push({
         id: entry.id,
         label: entry.label,
+        code: entry.code,
         description: entry.description || row.description || "",
         mark: !!entry.mark,
         locked: !!row.locked,
@@ -214,6 +230,7 @@
     var modules = visibleModules(spec, catalog);
     return {
       id: spec.id,
+      code: spec.code,
       label: spec.label,
       description: spec.tagline || "",
       subtitle: spec.subtitle || "",
@@ -304,7 +321,7 @@
       html += '<div class="hub-family-card-head">';
       html += '<button type="button" class="hub-family-toggle" aria-expanded="false" aria-controls="' + bodyId + '" onclick="toggleHubFamilyCard(\'' + id + '\')">';
       html += '<span class="hub-family-icon">' + iconHtml(family.icon) + "</span>";
-      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span></span>";
+      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(indexedName(family.code, family.label)) + "</span></span>";
       html += '<i class="fa-solid fa-chevron-down hub-family-caret" aria-hidden="true"></i>';
       html += "</button>";
       html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';
@@ -348,7 +365,7 @@
       var detail = mod.description && mod.description !== mod.label ? mod.description : "";
       var purposeAttr = detail ? ' data-purpose="' + escapeHtml(detail) + '"' : "";
       html += '<button type="button" class="hub-family-module' + (mod.locked ? " hub-family-module--locked" : "") + '" data-module-id="' + escapeHtml(mod.id) + '"' + purposeAttr + ' onclick="launchHubFamilyModule(\'' + jsId(mod.id) + '\')">';
-      html += "<span>" + escapeHtml(mod.label) + (mod.mark ? "<sup>TM</sup>" : "") + badges + "</span>";
+      html += "<span>" + escapeHtml(indexedName(mod.code, mod.label)) + (mod.mark ? "<sup>TM</sup>" : "") + badges + "</span>";
       html += '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>';
       html += "</button>";
     });
@@ -376,18 +393,22 @@
     var list = modules || [];
     var html =
       '<button type="button" class="hub-family-back" id="hubFamilyBack" onclick="closeHubFamily()">← All families</button>' +
-      '<h2 class="hub-family-heading" id="hubFamilyHeading">' + escapeHtml(meta.label) + "</h2>" +
+      '<h2 class="hub-family-heading" id="hubFamilyHeading">' + escapeHtml(indexedName(meta.code, meta.label)) + "</h2>" +
       ((meta.tagline || meta.description) ? '<p class="hub-family-lead">' + escapeHtml(meta.tagline || meta.description) + "</p>" : "") +
       errorHtml(error);
     if (!list.length) {
       html += '<p class="hub-family-empty">No modules are available in this family</p>';
       return html;
     }
+    var codes = {};
+    (meta.modules || []).forEach(function (entry) {
+      if (entry && entry.id && entry.code != null) codes[entry.id] = entry.code;
+    });
     html += '<div class="hub-family-list">';
     list.forEach(function (mod) {
       html += rowHtml({
         moduleId: mod.id,
-        label: mod.label || mod.id,
+        label: indexedName(mod.code != null ? mod.code : codes[mod.id], mod.label || mod.id),
         description: mod.description || "",
         icon: mod.icon,
         iconSvg: mod.iconSvg,

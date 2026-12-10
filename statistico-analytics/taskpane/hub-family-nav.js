@@ -321,7 +321,7 @@
       html += '<div class="hub-family-card-head">';
       html += '<button type="button" class="hub-family-toggle" aria-expanded="false" aria-controls="' + bodyId + '" onclick="toggleHubFamilyCard(\'' + id + '\')">';
       html += '<span class="hub-family-icon">' + iconHtml(family.icon) + "</span>";
-      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(indexedName(family.code, family.label)) + "</span></span>";
+      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span></span>";
       html += '<i class="fa-solid fa-chevron-down hub-family-caret" aria-hidden="true"></i>';
       html += "</button>";
       html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';
@@ -393,7 +393,7 @@
     var list = modules || [];
     var html =
       '<button type="button" class="hub-family-back" id="hubFamilyBack" onclick="closeHubFamily()">← All families</button>' +
-      '<h2 class="hub-family-heading" id="hubFamilyHeading">' + escapeHtml(indexedName(meta.code, meta.label)) + "</h2>" +
+      '<h2 class="hub-family-heading" id="hubFamilyHeading">' + escapeHtml(meta.label) + "</h2>" +
       ((meta.tagline || meta.description) ? '<p class="hub-family-lead">' + escapeHtml(meta.tagline || meta.description) + "</p>" : "") +
       errorHtml(error);
     if (!list.length) {

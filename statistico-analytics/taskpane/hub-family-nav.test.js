@@ -130,9 +130,11 @@ describe("family home markup", () => {
     expect(html).not.toContain("Summaries &amp; relationships");
     expect(html).toContain('class="hub-family-divider"><span>Components &amp; factors</span>');
     expect(html).toContain('class="hub-family-divider"><span>Clustering</span>');
-    expect(html).toContain(">100-Explore &amp; summarize<");
+    expect(html).toContain(">Explore &amp; summarize<");
+    expect(html).not.toContain("100-Explore");
+    expect(html).not.toContain("200-Multivariate");
     expect(html.indexOf(">101-Univariate<")).toBeLessThan(html.indexOf(">102-Correlations<"));
-    expect(html.indexOf(">102-Correlations<")).toBeLessThan(html.indexOf("200-Multivariate exploration"));
+    expect(html.indexOf(">102-Correlations<")).toBeLessThan(html.indexOf("Multivariate exploration"));
     expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Components &amp; factors"));
     expect(html.indexOf("Components &amp; factors")).toBeLessThan(html.indexOf(">201-PCA<"));
     expect(html.indexOf(">202-Factor Analysis<")).toBeLessThan(html.indexOf(">Clustering<"));
@@ -147,7 +149,8 @@ describe("family home markup", () => {
     expect(html.indexOf("Explore &amp; summarize")).toBeLessThan(html.indexOf("Multivariate exploration"));
     expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Compare groups"));
     expect(html.indexOf("Model outcomes")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
-    expect(html.indexOf("500-Calculators &amp; study planning")).toBeLessThan(html.indexOf(">501-Power &amp; Sample Size<"));
+    expect(html).not.toContain("500-Calculators");
+    expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf(">501-Power &amp; Sample Size<"));
     expect(html.indexOf(">501-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">504-CPk Calculator<"));
     expect(html.indexOf(">CPk Calculator<")).toBeLessThan(html.indexOf("Specialized applications"));
     expect(html).not.toContain("data-family-static");

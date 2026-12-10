@@ -160,8 +160,10 @@
     .recipe-top { display:flex; gap:6px; align-items:center; font-size:11px; }
     .recipe-desc { font-size:11px; color:var(--cfg-text2); margin-top:3px; }
     .icon-btn { background:none; border:none; color:var(--cfg-text3); cursor:pointer; padding:2px 4px; }
-    .preview-table { width:100%; border-collapse:collapse; font-size:10.5px; }
-    .preview-table th,.preview-table td { padding:4px 6px; border-bottom:1px solid var(--cfg-border); text-align:left; }
+    #previewBody { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
+    .preview-scroll { flex:1; min-height:120px; min-width:0; overflow:auto; }
+    .preview-table { width:max-content; min-width:100%; border-collapse:collapse; font-size:10.5px; }
+    .preview-table th,.preview-table td { padding:4px 6px; border-bottom:1px solid var(--cfg-border); text-align:left; white-space:nowrap; }
     .preview-table .chg, .preview-table .chg { color:#d97706; font-weight:700; }
     .preview-table .new, .preview-table td.new-col {
       color:#0f766e; font-weight:800;
@@ -366,9 +368,19 @@
     .prep-work-row { display:flex; flex:1; min-height:0; position:relative; }
     .prep-work-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
     #sideCheck, #sideOps { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
-    .recipe-drawer { width:260px; flex:0 0 260px; overflow:auto; padding:8px 10px; border-left:1px solid var(--cfg-border); background:var(--cfg-surface); }
+    .recipe-drawer { display:none; width:260px; flex:0 0 260px; overflow:auto; padding:8px 10px; border-left:1px solid var(--cfg-border); background:var(--cfg-surface); }
+    .recipe-drawer.open { display:block; }
     .recipe-drawer .recipe-h { font-size:12px; font-weight:800; margin-bottom:6px; }
-    .dash-cards, .preview-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+    .dash-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    .preview-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+    .check-top, .check-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .check-foot { margin-top:8px; padding-top:8px; border-top:1px solid var(--cfg-border); }
+    .check-more { margin-top:8px; color:var(--cfg-text2); }
+    .check-more summary { cursor:pointer; color:var(--prep-acc); font-weight:700; }
+    .review-title { margin:12px 0 6px; font-size:13px; }
+    .review-action { margin:0; }
+    .review-action summary { cursor:pointer; color:var(--prep-acc); }
+    .review-action p { margin:8px 0; }
     .dash-card { border:1px solid var(--cfg-border); border-radius:8px; padding:8px; background:var(--cfg-surface); }
     .dash-card b { display:block; font-size:18px; line-height:1.15; color:var(--cfg-text); }
     .dash-card span, .dash-card small { display:block; font-size:10px; color:var(--cfg-text3); }
@@ -385,50 +397,17 @@
     .shape-split th, .shape-split td { text-align:left; padding:3px 4px; border-bottom:1px solid var(--cfg-border); }
     .shape-split h4 { margin:0 0 4px; font-size:11px; }
     button:focus-visible, .fld:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--prep-acc); outline-offset:1px; }
-    #btnRecipeToggle { display:none; }
+    #btnRecipeToggle { display:inline-flex; }
     @media (max-width: 1180px) {
-      #btnRecipeToggle { display:inline-flex; }
-      .recipe-drawer { display:none; position:absolute; top:0; right:0; bottom:0; z-index:30; box-shadow:-8px 0 24px rgba(0,0,0,.35); }
-      .recipe-drawer.open { display:block; }
+      .recipe-drawer.open { position:absolute; top:0; right:0; bottom:0; z-index:30; box-shadow:-8px 0 24px rgba(0,0,0,.35); }
       .dash-cards, .preview-cards { grid-template-columns:1fr 1fr; }
       .shape-split { grid-template-columns:1fr; }
     }
-    .prep-frame .cfg-footer { padding:8px 12px; gap:8px; flex-wrap:wrap; align-items:center; }
-    .prep-frame .cfg-footer .cfg-btn {
-      min-height:42px; padding:8px 16px; font-size:13px; font-weight:700;
-    }
-    .prep-frame .cfg-footer .cfg-btn.cancel {
-      border-color:rgba(255,255,255,.38); color:#E8EEF4; background:rgba(255,255,255,.07);
-    }
-    .prep-frame .cfg-footer #btnPreview:not(:disabled) {
-      background:rgba(120,200,255,.14); border-color:rgb(120,200,255); color:rgb(120,200,255);
-    }
-    .prep-frame .cfg-footer #btnAddStep:not(:disabled) {
-      background:#0f766e; border-color:#5eead4; color:#fff; font-weight:800;
-      box-shadow:0 3px 12px rgba(20,184,166,.35);
-    }
-    .prep-frame .cfg-footer #btnAddStep:disabled {
-      border-width:1.5px; color:#5eead4; font-weight:800;
-    }
-    .prep-frame .cfg-footer .cfg-btn.run {
-      flex:1 1 220px; max-width:420px; min-height:42px; font-size:14px;
-    }
-    .prep-frame .cfg-footer .cfg-btn.run:disabled {
-      background:rgba(242,113,28,.2); border:1.5px solid rgba(242,113,28,.8);
-      color:#ffe3d1; font-weight:800; opacity:1;
-    }
-    html[data-theme="light"] .prep-frame .cfg-footer .cfg-btn.cancel {
-      border-color:#94a3b8; color:#0D2137; background:#fff;
-    }
-    html[data-theme="light"] .prep-frame .cfg-footer #btnPreview:not(:disabled) {
-      background:#E8EEF4; border-color:#0E8A8A; color:#0D2137;
-    }
-    html[data-theme="light"] .prep-frame .cfg-footer #btnAddStep:not(:disabled) {
-      background:#0f766e; border-color:#0f766e; color:#fff;
-    }
-    html[data-theme="light"] .prep-frame .cfg-footer .cfg-btn.run:disabled {
-      background:#fff4ec; border-color:#E8590C; color:#9a3412;
-    }
+    .prep-frame .cfg-footer { display:flex; align-items:center; gap:8px; padding:8px 12px; flex-wrap:wrap; }
+    .prep-frame .cfg-footer.is-check { display:none; }
+    .prep-frame .cfg-footer .act-quiet,
+    .prep-frame .cfg-footer .act-primary,
+    .prep-frame .cfg-footer .act-final { flex:0 0 auto; min-height:34px; box-shadow:none; }
     .recipe-h { font-size:12px; font-weight:800; margin:0 0 6px; color:var(--cfg-text); }
     .op-table.one-family {
       display:block; background:transparent; border:none; box-shadow:none;
@@ -446,25 +425,33 @@
       display:flex; flex-direction:row; flex-wrap:wrap; gap:6px;
     }
     .op-table.one-family .op-ops button {
-      appearance:none; border:1.5px solid rgba(15,118,110,.55); border-radius:8px;
-      background:#eef6f4; color:#0f172a; font:inherit; font-size:13px; font-weight:700;
-      line-height:1.2; padding:8px 12px; cursor:pointer; white-space:nowrap;
+      appearance:none; border:0; border-radius:5px; background:transparent;
+      color:var(--cfg-text2); font:inherit; font-size:13px; font-weight:600;
+      line-height:1.2; padding:5px 9px; cursor:pointer; white-space:nowrap;
     }
-    .op-table.one-family .op-ops button:hover { background:rgba(15,118,110,.14); }
+    .op-table.one-family .op-ops button:hover { background:rgba(255,255,255,.06); color:var(--cfg-text); }
     .op-table.one-family .op-ops button.on {
-      background:#0f766e; color:#fff; border-color:#0f766e; font-weight:800;
-      box-shadow:0 2px 8px rgba(15,118,110,.35);
+      background:rgba(20,184,166,.18); color:#5eead4; font-weight:700; box-shadow:none;
     }
-    html:not([data-theme="light"]) .op-table.one-family .op-ops button {
-      background:#13262c; color:#E8EEF4; border-color:#2dd4bf;
+    html[data-theme="light"] .op-table.one-family .op-ops button:hover { background:rgba(15,118,110,.08); }
+    html[data-theme="light"] .op-table.one-family .op-ops button.on { background:#d5f5f0; color:#0f766e; }
+    .prep-toolbar { display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:0 10px 4px; }
+    .act-quiet, .act-primary, .act-final {
+      appearance:none; border-radius:6px; font:inherit; font-size:13px; font-weight:650;
+      min-height:34px; padding:0 14px; cursor:pointer; white-space:nowrap;
     }
-    html:not([data-theme="light"]) .op-table.one-family .op-ops button:hover {
-      background:rgba(45,212,191,.16);
-    }
-    html:not([data-theme="light"]) .op-table.one-family .op-ops button.on {
-      background:#0f766e; color:#fff; border-color:#5eead4;
-      box-shadow:0 2px 10px rgba(20,184,166,.4);
-    }
+    .act-quiet { background:transparent; border:0; color:var(--cfg-text2); }
+    .act-quiet:hover { color:var(--cfg-text); }
+    .act-primary { background:#0f766e; border:1px solid #0f766e; color:#fff; }
+    .act-primary:disabled, .act-final:disabled { background:#2a3c40; border-color:#2a3c40; color:#91aaa8; cursor:default; }
+    .act-final { background:#c2410c; border:1px solid #c2410c; color:#fff; }
+    html[data-theme="light"] .act-primary:disabled, html[data-theme="light"] .act-final:disabled { background:#e2e8f0; border-color:#e2e8f0; color:#64748b; }
+    .action-status { flex:1; min-width:160px; font-size:13px; color:var(--cfg-text); }
+    .action-status small, .action-status .sub { display:block; color:var(--cfg-text2); font-size:12px; font-weight:500; }
+    .prep-frame .cfg-footer { display:flex; align-items:center; gap:8px; }
+    .prep-frame .cfg-footer.is-check { display:none; }
+    .module-close { background:transparent; border:0; color:var(--cfg-text); font-size:20px; line-height:1; min-height:34px; min-width:34px; cursor:pointer; }
+    .plan-chip { background:transparent; border:1px solid var(--cfg-border); color:var(--cfg-text2); border-radius:6px; min-height:34px; padding:0 10px; font:inherit; font-size:12px; cursor:pointer; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
     body { display: flex; flex-direction: column; background: var(--surface-0, var(--cfg-bg)); }
     .sb-layout { flex: 1; min-height: 0; }
@@ -484,29 +471,29 @@
       <div id="loadingSpinner" class="cfg-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;</div>
       <div class="prep-frame" id="prepShell" style="display:none;">
         <div class="flow-note" id="flowNote">A new worksheet will be created. The source data will remain unchanged.</div>
+        <div class="prep-toolbar">
+          <button type="button" class="plan-chip" id="btnPlan">Preparation plan</button>
+          <button type="button" class="module-close" id="btnCloseModule" title="Close module" aria-label="Close module">×</button>
+        </div>
         <div id="mainContent" class="prep-scroll">
           <div class="prep-pane active" id="pane-work">
             <div class="prep-work-row">
             <div class="prep-work-main">
             <div id="sideCheck">
         <div class="check-body">
-          <p class="help" style="margin:0;">This scan does not change Excel. Use <strong>Fix</strong> to open the matching Prepare operation, already set to that variable.</p>
-          <div class="prep-codes">
-            <label for="scanMissingCodes">Codes to treat as missing during this scan</label>
-            <input class="fld" id="scanMissingCodes" placeholder="e.g. 99, -1, NA" />
-            <button type="button" class="cfg-btn save-config" id="btnScan" style="padding:5px 10px;font-size:11px;">Scan</button>
-          </div>
-          <div id="kpiWrap" style="display:none;">
-            <div class="prep-status" id="overallStatus"></div>
-            <div class="prep-kpis">
-              <div class="prep-kpi err"><span>Blocking issues</span><b id="kpiErr">0</b></div>
-              <div class="prep-kpi warn"><span>Review items</span><b id="kpiWarn">0</b></div>
-              <div class="prep-kpi"><span>Informational</span><b id="kpiInfo">0</b></div>
+          <div class="check-top">
+            <div>
+              <div class="prep-status" id="overallStatus"></div>
+              <div class="quality-note" id="checkDims"></div>
             </div>
+            <button type="button" class="cfg-btn cancel" id="btnRecipeChecks">Preparation plan</button>
           </div>
           <div id="qualityDash" style="display:none;"></div>
           <div id="emptyScanMsg" class="empty-state">The scan runs on the columns chosen in the input.</div>
-          <div class="prep-table-wrap" id="tableWrap" style="display:none;">
+          <details class="check-more" id="moreDiagnostics">
+            <summary>Additional diagnostics and full missingness profile</summary>
+            <div id="missProfile"></div>
+            <div class="prep-table-wrap" id="tableWrap" style="display:none;">
             <table class="prep-table">
               <thead>
                 <tr>
@@ -520,6 +507,20 @@
               </thead>
               <tbody id="issueBody"></tbody>
             </table>
+            </div>
+          </details>
+          <details class="check-more" id="scanSettings">
+            <summary>Scan settings</summary>
+            <p class="help">This scan does not change Excel. Codes here are optional and apply only after you scan again. Nothing is treated as missing until you add that operation.</p>
+            <div class="prep-codes">
+              <label for="scanMissingCodes">Codes to treat as missing during this scan</label>
+              <input class="fld" id="scanMissingCodes" placeholder="e.g. 99, -1, NA" />
+              <button type="button" class="cfg-btn save-config" id="btnScan" style="padding:5px 10px;font-size:11px;">Scan</button>
+            </div>
+          </details>
+          <div class="check-foot">
+            <small>Choose a finding to review, or open a preparation section.</small>
+            <button type="button" class="cfg-btn cancel" id="btnReviewPrepared" disabled>Review prepared data</button>
           </div>
         </div>
             </div>
@@ -720,7 +721,7 @@
               <div class="rc-card">
                 <div class="rc-card-h"><span class="rc-n">2</span> Detect label variants</div>
                 <button type="button" class="cfg-btn save-config" id="btnDetectHarm" style="padding:5px 10px;font-size:11px;">Detect safe label variants</button>
-                <div id="harmList" class="help" style="margin-top:8px;">Select one categorical column, then detect capitalization and spacing variants such as Male / male. Nothing is merged until you add the step to the recipe.</div>
+                <div id="harmList" class="help" style="margin-top:8px;">Select one categorical column, then detect capitalization and spacing variants such as Male / male. Nothing is merged until you add the step.</div>
               </div>
             </div>
             <div class="op-sec" id="sec-filter">
@@ -783,52 +784,60 @@
             <div class="count" id="affectedLine"></div>
             <div class="draft-err" id="draftError"></div>
           </div>
-          <div class="help">Need several operations? Preview this step, add it to the recipe, then pick the next one from the left list.</div>
+          <div class="help">Need several operations? Add this step, then pick the next one above.</div>
         </div>
             </div>
             </div>
-            <aside class="recipe-drawer" id="recipeBlock" aria-label="Recipe">
-              <div class="recipe-h">Recipe<span class="tab-badge" id="recipeBadge"></span></div>
+            <aside class="recipe-drawer" id="recipeBlock" aria-label="Preparation plan">
+              <div class="recipe-h">Preparation plan<span class="tab-badge" id="recipeBadge"></span></div>
               <div id="recipePending" class="quality-note"></div>
-              <div id="recipeEmpty" class="empty-state">No steps yet. Preview a valid operation, then add it to the recipe.</div>
+              <div id="recipeEmpty" class="empty-state">No steps yet. A step is added only when you choose Add step.</div>
               <div id="recipeList"></div>
               <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
                 <button type="button" class="cfg-btn cancel" id="btnUndoRecipe">Undo</button>
                 <button type="button" class="cfg-btn cancel" id="btnRedoRecipe">Redo</button>
-                <button type="button" class="cfg-btn cancel" id="btnClearRecipe">Clear recipe</button>
+                <button type="button" class="cfg-btn cancel" id="btnClearRecipe">Clear plan</button>
               </div>
             </aside>
             </div>
           </div>
-      <div class="prep-pane" id="pane-preview" style="padding:8px 10px;overflow:auto;flex-direction:column;gap:8px;">
-        <div id="previewEmpty" class="empty-state">Finish the required choices on Prepare, then click Preview step.</div>
+      <div class="prep-pane" id="pane-preview" style="padding:8px 10px;flex-direction:column;gap:8px;">
+        <div id="previewEmpty" class="empty-state">Add a step from Variables, Cases, or Structure. The preparation plan is empty.</div>
         <div id="previewBody" style="display:none;">
-          <div class="help" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-            <label><input type="radio" name="prevScope" id="prevAll" checked /> Entire result (recipe + this step)</label>
-            <label><input type="radio" name="prevScope" id="prevThis" /> This step only</label>
-          </div>
+          <div class="help">Enabled steps, in order. An unfinished step is not included until you add it.</div>
           <label style="font-size:11px;color:var(--cfg-text2);" id="changedOnlyWrap"><input type="checkbox" id="changedOnly" checked /> <span id="changedOnlyLabel">Changed cells only</span></label>
           <div class="preview-cards" id="previewCards"></div>
           <div class="help" id="previewSummary"></div>
           <div class="warn" id="previewWarn"></div>
-          <div style="overflow:auto;"><table class="preview-table" id="previewTable"></table></div>
+          <div class="preview-scroll"><table class="preview-table" id="previewTable"></table></div>
         </div>
       </div>
         </div>
-        <div class="cfg-footer">
-      <button class="cfg-btn cancel" type="button" id="btnRecipeToggle">Recipe</button>
-      <button class="cfg-btn cancel" onclick="cancel()"><i class="fa-solid fa-times"></i> Cancel</button>
-      <button class="cfg-btn cancel" id="btnPreview" onclick="showPreview()" disabled title="See the new table before you add the step or create a sheet">Preview step</button>
-      <button class="cfg-btn save-config" id="btnAddStep" onclick="addDraftToRecipe()" disabled title="Save this operation after you preview it, then configure another">Add to recipe</button>
-      <button class="cfg-btn run" id="btnCreate" onclick="createSheet()" disabled title="Write a new worksheet after you preview">Create prepared worksheet</button>
+        <div class="cfg-footer" id="actionFooter">
+      <div class="action-status" id="actionStatus"></div>
+      <button type="button" class="act-quiet" id="btnResetDraft">Reset</button>
+      <button type="button" class="act-primary" id="btnAddStep" disabled>Add step</button>
+      <button type="button" class="act-quiet" id="btnBackEdit" hidden>Back to edit</button>
+      <button type="button" class="act-final" id="btnCreate" hidden disabled>Create worksheet</button>
         </div>
       </div>
     </div>
   </div>
+    <div class="how-ov" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="how-card">
+        <h3 id="confirmTitle">Close module?</h3>
+        <p id="confirmBody"></p>
+        <div class="how-foot" style="gap:12px;">
+          <button type="button" class="act-quiet" id="confirmDiscard">Discard &amp; close</button>
+          <button type="button" class="act-primary" id="confirmStay">Stay</button>
+          <button type="button" class="act-primary" id="confirmAdd" hidden>Add step</button>
+        </div>
+      </div>
+    </div>
     <div class="how-ov" id="howOverlay" role="dialog" aria-modal="true" aria-labelledby="howTitle">
       <div class="how-card">
         <h3 id="howTitle">How this screen works</h3>
-        <p>The <strong>sidebar</strong> chooses the view: Data checks, Variables, Cases, Structure, or Preview. The recipe stays with the prepare views. <strong>Preview</strong> shows the new table before a worksheet is created.</p>
+        <p>The <strong>sidebar</strong> chooses the view: Data checks, Variables, Cases, Structure, or Preview. The preparation plan stays with those views. <strong>Preview</strong> shows the new table before a worksheet is created.</p>
         <div class="how-ex">
           <strong>Example</strong>
           <div class="how-box">
@@ -838,7 +847,7 @@
           <div class="how-arrow">↓ then fill in the setup below</div>
           <div class="how-box">
             <div class="how-box-lbl">2. Lower panel — setup for that job</div>
-            Heading becomes <strong>Define missing-value codes</strong>. Tick column <strong>N</strong>, keep codes <strong>99, -1, NA</strong>, then click <strong>Preview step</strong>.
+            Heading becomes <strong>Define missing-value codes</strong>. Tick column <strong>N</strong>, keep codes <strong>99, -1, NA</strong>, then click <strong>Add step</strong>.
           </div>
           <table class="how-mini">
             <thead><tr><th>ID</th><th>N (original)</th><th>N (prepared sheet)</th></tr></thead>
@@ -860,7 +869,8 @@
       recipe: [], selected: {}, mapping: null, conditions: [], preview: null, tab: 'work', side: 'check',
       unnamed: {}, previewedKey: null, recodeExtra: false, scan: null,
       lastRecodeAutoName: '', lastRecodeSource: '',
-      undo: [], redo: [], issueFilter: '', varQuery: '', sourceStamp: ''
+      undo: [], redo: [], issueFilter: '', varQuery: '', sourceStamp: '', recipeCollapsed: true,
+      editingIndex: null, draftDirty: false, suppressDirty: false, creating: false, actionNote: ''
     };
     var OP_META = {
       defineMissing: {
@@ -968,11 +978,10 @@
       return s === 'required' ? 'Blocks numeric analysis' : (s === 'recommended' ? 'Review recommended' : 'Information');
     }
     function statusLabel(scan) {
-      var note = ' Not a claim that the data are ready for every analysis.';
-      if (!scan || scan.status === 'ok') return 'No blocking issues.' + note;
-      if (scan.status === 'review') return 'Review recommended items before analysis.' + note;
+      if (!scan || scan.status === 'ok') return 'No blocking issues.';
+      if (scan.status === 'review') return 'Review recommended items before analysis.';
       var n = scan.errors || 0;
-      return n + ' blocking issue' + (n === 1 ? '' : 's') + '.' + note;
+      return n + ' blocking issue' + (n === 1 ? '' : 's') + '.';
     }
     function findingText(iss, nRows) {
       var n = iss.affected;
@@ -1012,56 +1021,99 @@
     function dashCard(label, value, detail) {
       return '<div class="dash-card"><span>' + esc(label) + '</span><b>' + esc(value) + '</b><small>' + esc(detail) + '</small></div>';
     }
+    function reviewFinding(iss, nRows) {
+      if (iss.kind === 'empty_cols') return '100% missing each';
+      if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') {
+        var missing = iss.missing != null ? iss.missing : Math.max(0, nRows - (iss.valid || 0));
+        var pct = iss.missingPercent == null ? '' : ' (' + iss.missingPercent + '%)';
+        return missing + ' / ' + nRows + ' missing' + pct;
+      }
+      return findingText(iss, nRows);
+    }
+    function primaryReview(scan) {
+      var chosen = {};
+      var rows = [];
+      function take(iss, idx, rank) {
+        var key = iss.kind === 'empty_cols' ? '__empty__' : iss.variable;
+        var prev = chosen[key];
+        if (prev && prev.rank <= rank) return;
+        chosen[key] = { iss: iss, idx: idx, rank: rank };
+      }
+      scan.issues.forEach(function (iss, idx) {
+        if (iss.kind === 'empty_cols') take(iss, idx, 0);
+        else if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') take(iss, idx, iss.kind === 'missing' ? 1 : 2);
+        else if (iss.severity === 'required') take(iss, idx, 3);
+      });
+      Object.keys(chosen).forEach(function (key) { rows.push(chosen[key]); });
+      rows.sort(function (a, b) { return a.rank - b.rank || String(a.iss.variable).localeCompare(String(b.iss.variable)); });
+      return rows;
+    }
     function renderQualityDash(scan) {
       var box = qs('qualityDash');
       if (!box) return;
       var sum = scan.summary || {};
-      var cards = dashCard('Empty columns', sum.emptyColumns == null ? '—' : sum.emptyColumns, 'Review removal') +
-        dashCard('Severe missingness', sum.severeMissing == null ? '—' : sum.severeMissing, 'At least half the values missing') +
-        dashCard('ID candidates', sum.idCandidates == null ? '—' : sum.idCandidates, 'Suggestions only') +
-        dashCard('Reported blockers', sum.blockers == null ? '—' : sum.blockers, 'Not analysis readiness');
+      var incomplete = {};
+      var severe = 0;
+      scan.issues.forEach(function (iss) {
+        if (iss.kind !== 'missing' && iss.kind !== 'insufficient_observed') return;
+        var worse = !incomplete[iss.variable] || iss.kind === 'missing';
+        if (worse) incomplete[iss.variable] = iss;
+      });
+      Object.keys(incomplete).forEach(function (name) {
+        var iss = incomplete[name];
+        if (iss.severe || iss.nearEmpty || iss.kind === 'insufficient_observed' || (iss.missingPercent != null && iss.missingPercent >= 50)) severe++;
+      });
+      var incompleteCount = Object.keys(incomplete).length;
+      var cards = dashCard('Empty columns', sum.emptyColumns == null ? '0' : sum.emptyColumns, 'Review removal') +
+        dashCard('Incomplete variables', incompleteCount, severe ? (severe + ' severely incomplete') : 'None severely incomplete') +
+        dashCard('Blocking issues', sum.blockers == null ? scan.errors : sum.blockers, 'Not a readiness guarantee');
+      var reviewRows = primaryReview(scan).map(function (row) {
+        var iss = row.iss;
+        var label = iss.kind === 'empty_cols' ? (iss.affected + (iss.affected === 1 ? ' empty column' : ' empty columns')) : iss.variable;
+        var action = iss.kind === 'empty_cols' ? 'Review removal' : 'Review';
+        var buttons = '<button type="button" class="linkish" data-inspect="' + row.idx + '">Inspect</button>';
+        if (fixOpForIssue(iss)) buttons += ' <button type="button" class="linkish" data-fix="' + row.idx + '">Fix</button>';
+        if (iss.recipeType) buttons += ' <button type="button" class="linkish" data-add="' + row.idx + '">Add to plan</button>';
+        return '<tr><td>' + esc(label) + '</td><td>' + esc(reviewFinding(iss, scan.rowsScanned)) + '</td><td><details class="review-action"><summary>' + esc(action) + '</summary><p>' + esc(iss.suggested) + '</p><div class="review-inspect" id="reviewInspect-' + row.idx + '"></div><div>' + buttons + '</div></details></td></tr>';
+      }).join('');
+      var table = reviewRows
+        ? '<h3 class="review-title">Recommended review</h3><div class="prep-table-wrap"><table class="prep-table"><thead><tr><th>Variable</th><th>Finding</th><th>Action</th></tr></thead><tbody>' + reviewRows + '</tbody></table></div>'
+        : '<p class="quality-note">No empty columns or incomplete variables in this range.</p>';
+      box.style.display = '';
+      box.innerHTML = '<div class="dash-cards">' + cards + '</div>' + table;
       var profile = scan.missingness || [];
-      var observed = profile.filter(function (m) { return !m.empty; }).slice(0, 12);
+      var observed = profile.filter(function (m) { return !m.empty; });
       var empties = profile.filter(function (m) { return m.empty; });
       var bars = observed.map(function (m) {
         return '<div class="miss-row"><button type="button" class="miss-name" data-miss="' + esc(m.name) + '">' + esc(m.name) + '</button><div class="miss-bar" aria-hidden="true"><div class="miss-fill" style="width:' + Math.max(0, Math.min(100, m.percent)) + '%"></div></div><span class="miss-pct">' + m.percent + '%</span></div>';
       }).join('');
       if (empties.length) {
-        var names = empties.map(function (m) { return m.name; }).join(', ');
         bars += '<div class="miss-row"><button type="button" class="miss-group" data-miss="__empty__">Empty columns (' + empties.length + ')</button><div class="miss-bar"><div class="miss-fill" style="width:100%"></div></div><span class="miss-pct">100%</span></div>';
-        bars += '<div class="quality-note">' + esc(names) + '. Counted once. Not repeated as separate missing-value findings.</div>';
+        bars += '<div class="quality-note">' + esc(empties.map(function (m) { return m.name; }).join(', ')) + '. Counted once, not again as separate missing-value findings.</div>';
       }
-      var fixes = (scan.issues || []).filter(function (iss) { return iss.recipeType; });
-      var review = '';
-      if (fixes.length) {
-        review = '<div class="rc-card"><div class="rc-card-h">Review suggested fixes</div><div class="quality-note">Nothing is applied until you add the ticked items.</div>' +
-          fixes.map(function (iss, i) {
-            var idx = scan.issues.indexOf(iss);
-            return '<label class="help" style="display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" data-fixpick="' + idx + '" /> ' + esc(iss.issue + ' · ' + iss.variable) + '</label>';
-          }).join('') +
-          '<button type="button" class="cfg-btn save-config" id="btnAddFixes" style="margin-top:6px;padding:5px 10px;font-size:11px;">Add ticked fixes to recipe</button></div>';
+      var idCount = sum.idCandidates || 0;
+      var complete = Math.max(0, scan.variablesScanned - (sum.emptyColumns || 0) - incompleteCount);
+      if (qs('missProfile')) {
+        qs('missProfile').innerHTML = '<p class="quality-note">' + idCount + ' ID candidate' + (idCount === 1 ? '' : 's') + '. ' + complete + ' complete variable' + (complete === 1 ? '' : 's') + '. Full findings stay in the table below.</p>' + bars;
       }
-      box.style.display = '';
-      box.innerHTML = '<div class="dash-cards">' + cards + '</div><div class="quality-note">' + scan.rowsScanned + ' cases · ' + scan.variablesScanned + ' variables. Severity counts: ' + scan.errors + ' blocking, ' + scan.warnings + ' review, ' + scan.information + ' information.</div><h3 style="margin:8px 0 4px;font-size:12px;">Missingness profile</h3>' + bars + review;
     }
     function renderScan(scan) {
       STATE.scan = scan;
-      if (!qs('kpiWrap')) return;
+      if (!qs('overallStatus')) return;
       if (!scan) {
-        qs('kpiWrap').style.display = 'none';
         qs('tableWrap').style.display = 'none';
         qs('emptyScanMsg').style.display = '';
+        qs('overallStatus').textContent = '';
+        if (qs('checkDims')) qs('checkDims').textContent = '';
         if (qs('qualityDash')) qs('qualityDash').style.display = 'none';
+        if (qs('missProfile')) qs('missProfile').innerHTML = '';
         return;
       }
       qs('emptyScanMsg').style.display = 'none';
-      qs('kpiWrap').style.display = '';
       qs('tableWrap').style.display = '';
       qs('overallStatus').className = 'prep-status ' + scan.status;
       qs('overallStatus').textContent = statusLabel(scan);
-      qs('kpiErr').textContent = scan.errors;
-      qs('kpiWarn').textContent = scan.warnings;
-      qs('kpiInfo').textContent = scan.information;
+      if (qs('checkDims')) qs('checkDims').textContent = scan.rowsScanned + ' cases · ' + scan.variablesScanned + ' variables · original data unchanged';
       renderQualityDash(scan);
       var body = qs('issueBody');
       var shown = scan.issues.filter(function (iss) {
@@ -1080,7 +1132,7 @@
         var op = fixOpForIssue(iss);
         var actions = '<button type="button" class="linkish" data-inspect="' + idx + '">Inspect</button>';
         if (op) actions += ' <button type="button" class="linkish" data-fix="' + idx + '">Fix</button>';
-        if (iss.recipeType) actions += ' <button type="button" class="linkish" data-add="' + idx + '">Add to recipe</button>';
+        if (iss.recipeType) actions += ' <button type="button" class="linkish" data-add="' + idx + '">Add to plan</button>';
         tr.innerHTML =
           '<td>' + esc(iss.variable) + '</td>' +
           '<td>' + esc(iss.issue) + '</td>' +
@@ -1132,6 +1184,7 @@
       }
       if (step.type === 'defineMissing' && !(step.codes || []).length) step.codes = parseScanCodes();
       rememberRecipe();
+      STATE.recipeCollapsed = false;
       STATE.recipe.push(step);
       persistRecipe();
       renderRecipe();
@@ -1163,6 +1216,10 @@
     function draftKey() {
       try { return JSON.stringify({ recipe: STATE.recipe, draft: currentDraft() }); }
       catch (e) { return String(Date.now()); }
+    }
+    function draftOnlyKey() {
+      try { return JSON.stringify(currentDraft()); }
+      catch (e) { return ''; }
     }
     function send(action, payload) {
       var s = JSON.stringify({ action: action, payload: payload || {} });
@@ -1234,13 +1291,11 @@
       } catch (e) {}
     }
     window.switchTab = function (tab) {
-      if (tab === 'preview') {
-        if (qs('btnPreview') && !qs('btnPreview').disabled) showPreview();
-        else setTab('preview');
-        return;
-      }
-      setSide(tab, { show: true });
-      setTab('work');
+      resolveDirty(function () {
+        if (tab === 'preview') { showPreview(); return; }
+        setSide(tab, { show: true });
+        setTab('work');
+      });
     };
     function setSide(side, opts) {
       opts = opts || {};
@@ -1612,17 +1667,56 @@
       return applied.headers;
     }
 
+    function planLabel() {
+      var n = STATE.recipe.length;
+      return n ? ('Preparation plan · ' + n + (n === 1 ? ' step' : ' steps')) : 'Preparation plan';
+    }
     function updateButtons() {
-      var info = effectiveSteps();
-      var hasRecipe = STATE.recipe.some(function (s) { return s.enabled !== false; });
-      var canPreview = info.draftValid.ok || hasRecipe;
-      var previewed = !!(STATE.preview && STATE.previewedKey === draftKey());
-      qs('btnPreview').disabled = !canPreview;
-      qs('btnAddStep').disabled = !(info.draftValid.ok && previewed);
+      var committed = STATE.recipe.filter(function (s) { return s.enabled !== false; });
+      var draftValid = { ok: false };
+      try { draftValid = StatisticoPrepare.validateStep(currentDraft(), liveHeaders()); } catch (e) { draftValid = { ok: false, error: '' }; }
+      var onPreview = STATE.tab === 'preview';
+      var onCheck = !onPreview && STATE.side === 'check';
+      var footer = qs('actionFooter');
+      if (footer) footer.classList.toggle('is-check', onCheck);
+      if (qs('btnResetDraft')) qs('btnResetDraft').hidden = onPreview;
+      if (qs('btnAddStep')) {
+        qs('btnAddStep').hidden = onPreview;
+        var unchanged = STATE.editingIndex == null && STATE.committedDraftKey && STATE.committedDraftKey === draftOnlyKey();
+        qs('btnAddStep').disabled = !draftValid.ok || !!unchanged;
+        qs('btnAddStep').textContent = STATE.editingIndex == null ? 'Add step' : 'Update step';
+      }
+      if (qs('btnBackEdit')) qs('btnBackEdit').hidden = !onPreview;
       var emptyOk = STATE.allowEmptyExport && STATE.preview && STATE.preview.emptyResult;
-      qs('btnCreate').disabled = !(STATE.preview && previewed && STATE.preview.values && (!STATE.preview.emptyResult || emptyOk) && !STATE.preview.stale);
-      var n = STATE.recipe.filter(function (s) { return s.enabled !== false; }).length;
-      qs('recipeBadge').textContent = n ? (' · ' + n + (n === 1 ? ' step' : ' steps')) : '';
+      var createOk = !!(STATE.preview && STATE.preview.values && !STATE.preview.stale && (!STATE.preview.emptyResult || emptyOk) && !STATE.creating && !STATE.draftDirty);
+      if (qs('btnCreate')) {
+        qs('btnCreate').hidden = !onPreview;
+        qs('btnCreate').disabled = !createOk;
+      }
+      var n = committed.length;
+      if (qs('recipeBadge')) qs('recipeBadge').textContent = n ? (' · ' + n + (n === 1 ? ' step' : ' steps')) : '';
+      var label = planLabel();
+      if (qs('btnPlan')) qs('btnPlan').textContent = label;
+      if (qs('btnRecipeChecks')) qs('btnRecipeChecks').textContent = label;
+      if (qs('btnReviewPrepared')) qs('btnReviewPrepared').disabled = !n;
+      var drawer = qs('recipeBlock');
+      if (drawer) drawer.classList.toggle('open', !STATE.recipeCollapsed);
+      if (qs('actionStatus')) qs('actionStatus').innerHTML = actionStatusHtml(draftValid, onPreview, n);
+    }
+    function actionStatusHtml(draftValid, onPreview, n) {
+      if (STATE.actionNote) return '<b>' + esc(STATE.actionNote) + '</b>';
+      if (onPreview) {
+        if (!STATE.preview) return '<b>Original worksheet preserved</b><span class="sub">Add a step before creating a worksheet.</span>';
+        var name = StatisticoPrepare.uniqueSheetName(STATE.sheetNames || [], 'Prepared_Data');
+        return '<b>Original worksheet preserved</b><span class="sub">' + STATE.preview.totalRows + ' rows · ' + STATE.preview.totalVars + ' variables · ' + esc(name) + '</span>';
+      }
+      if (!draftValid.ok) {
+        var msg = draftValid.error || 'Complete this step.';
+        if (currentOp() === 'recode' && /recode rule/.test(msg)) msg = 'Complete the recoding rules.';
+        return esc(msg) + (n ? '<span class="sub">' + n + ' step' + (n === 1 ? '' : 's') + ' already in the preparation plan</span>' : '');
+      }
+      var line = qs('affectedLine') && qs('affectedLine').textContent;
+      return '<b>Operation ready</b>' + (line ? '<span class="sub">' + esc(line) + '</span>' : '');
     }
 
     function columnRole(type, name, idVar) {
@@ -1929,6 +2023,7 @@
     }
 
     function showOp() {
+      STATE.suppressDirty = true;
       var type = currentOp();
       var meta = OP_META[type] || { usesVars: 'none' };
       document.querySelectorAll('.op-sec').forEach(function (el) { el.classList.remove('on'); });
@@ -1970,6 +2065,8 @@
       numberCards();
       updateAffected();
       renderOpTable();
+      STATE.suppressDirty = false;
+      STATE.draftDirty = false;
     }
 
     function addCondition() {
@@ -2035,19 +2132,172 @@
     function addDraftToRecipe() {
       var draft = currentDraft();
       var valid = StatisticoPrepare.validateStep(draft, liveHeaders());
-      if (!valid.ok) { alert(valid.error); return; }
-      if (!(STATE.preview && STATE.previewedKey === draftKey())) {
-        alert('Preview this step first, then add it to the recipe.');
-        return;
-      }
+      if (!valid.ok) return false;
       rememberRecipe();
-      STATE.recipe.push(JSON.parse(JSON.stringify(draft)));
+      var copy = JSON.parse(JSON.stringify(draft));
+      if (STATE.editingIndex != null && STATE.recipe[STATE.editingIndex]) {
+        STATE.recipe[STATE.editingIndex] = copy;
+        STATE.actionNote = 'Step updated.';
+      } else {
+        STATE.recipe.push(copy);
+        STATE.actionNote = 'Step added.';
+      }
+      STATE.editingIndex = null;
+      STATE.draftDirty = false;
+      STATE.committedDraftKey = draftOnlyKey();
+      STATE.recipeCollapsed = false;
       STATE.preview = null;
       STATE.previewedKey = null;
       persistRecipe();
       renderRecipe();
       updateButtons();
-      setTab('recipe');
+      return true;
+    }
+    function fillDraftFields(step) {
+      if (!step) return;
+      STATE.suppressDirty = true;
+      if (step.type === 'defineMissing' && qs('missCodes')) qs('missCodes').value = (step.codes || []).join(', ');
+      if (step.type === 'recode') {
+        if (qs('recodeSource')) qs('recodeSource').value = step.source || '';
+        if (qs('recodeName')) qs('recodeName').value = step.outputName || '';
+        var useRanges = step.ranges && step.ranges.length;
+        var radio = document.querySelector('input[name="recodeMethod"][value="' + (useRanges ? 'ranges' : 'values') + '"]');
+        if (radio) radio.checked = true;
+        syncRecodeMethod();
+        if (qs('recodeOtherwise')) {
+          var ow = step.otherwise;
+          qs('recodeOtherwise').value = (ow === 'keep' || ow === 'missing') ? ow : (ow ? 'value' : 'keep');
+          if (qs('recodeOtherVal') && ow && ow !== 'keep' && ow !== 'missing') qs('recodeOtherVal').value = ow;
+          syncRecodeMethod();
+        }
+        if (!useRanges && qs('recodeMapGrid')) {
+          qs('recodeMapGrid').querySelectorAll('[data-map], [data-del-map]').forEach(function (el) { el.remove(); });
+          var keys = Object.keys(step.mapping || {});
+          if (!keys.length) addMapRow('', '');
+          keys.forEach(function (key) { addMapRow(key, step.mapping[key]); });
+        }
+        if (useRanges && qs('recodeRangeGrid')) {
+          qs('recodeRangeGrid').querySelectorAll('[data-range], [data-del-range]').forEach(function (el) { el.remove(); });
+          step.ranges.forEach(function (range) { addRangeRow(range.min, range.max, range.to); });
+        }
+      }
+      if (step.type === 'compute') {
+        if (qs('computeName')) qs('computeName').value = step.outputName || '';
+        if (qs('computeFormula')) qs('computeFormula').value = step.formula || '';
+      }
+      if (step.type === 'reverseScore') {
+        if (qs('revMin')) qs('revMin').value = step.min;
+        if (qs('revMax')) qs('revMax').value = step.max;
+        if (qs('revPattern')) qs('revPattern').value = step.pattern || '{name}_r';
+      }
+      if (step.type === 'composite') {
+        if (qs('compName')) qs('compName').value = step.outputName || '';
+        if (qs('compMethod')) qs('compMethod').value = step.method || 'mean';
+        if (qs('compMin')) qs('compMin').value = step.minValid == null ? 1 : step.minValid;
+      }
+      if (step.type === 'filter' && qs('filtLogic')) qs('filtLogic').value = step.logic || 'and';
+      if (step.type === 'flagDuplicates' && qs('dupName')) qs('dupName').value = step.flagName || 'duplicate_flag';
+      if (step.type === 'wideToLong') {
+        if (qs('wideId')) qs('wideId').value = step.idVar || '';
+        if (qs('wideTime')) qs('wideTime').value = step.timeName || 'Item';
+        if (qs('wideValue')) qs('wideValue').value = step.valueName || 'Value';
+        if (qs('wideDropMissing')) qs('wideDropMissing').checked = !!step.dropMissing;
+        renderVars();
+      }
+      if (step.type === 'longToWide') {
+        if (qs('longId')) qs('longId').value = step.idVar || '';
+        if (qs('longTime')) qs('longTime').value = step.timeVar || '';
+        if (qs('longValue')) qs('longValue').value = step.valueVar || '';
+        if (qs('longAggregate')) qs('longAggregate').value = step.aggregate || '';
+      }
+      if (step.type === 'splitByGroup') {
+        if (qs('splitGroup')) qs('splitGroup').value = step.groupVar || '';
+        if (qs('splitValue')) qs('splitValue').value = step.valueVar || '';
+      }
+      STATE.suppressDirty = false;
+      updateAffected();
+    }
+    function beginEdit(index) {
+      var step = STATE.recipe[index];
+      if (!step) return;
+      STATE.editingIndex = index;
+      STATE.suppressDirty = true;
+      qs('opSelect').value = step.type;
+      STATE.selected = {};
+      (step.variables || []).forEach(function (name) { if (name) STATE.selected[name] = true; });
+      STATE.mapping = step.mapping ? JSON.parse(JSON.stringify(step.mapping)) : null;
+      STATE.conditions = (step.conditions || []).map(function (c) { return JSON.parse(JSON.stringify(c)); });
+      showOp();
+      fillDraftFields(step);
+      STATE.editingIndex = index;
+      STATE.draftDirty = false;
+      STATE.actionNote = '';
+      setSide(categoryOf(step.type), { show: false, keepSelection: true });
+      setTab('work');
+      updateButtons();
+    }
+    function openConfirm(opts) {
+      STATE.confirm = opts || {};
+      qs('confirmTitle').textContent = opts.title || '';
+      qs('confirmBody').textContent = opts.body || '';
+      qs('confirmDiscard').textContent = opts.discardLabel || 'Discard';
+      qs('confirmStay').textContent = opts.stayLabel || 'Stay';
+      qs('confirmAdd').hidden = !opts.addLabel;
+      if (opts.addLabel) qs('confirmAdd').textContent = opts.addLabel;
+      qs('confirmOverlay').classList.add('on');
+      qs('confirmStay').focus();
+    }
+    function closeConfirm() {
+      if (qs('confirmOverlay')) qs('confirmOverlay').classList.remove('on');
+      STATE.confirm = null;
+    }
+    function resolveDirty(proceed) {
+      if (!STATE.draftDirty || STATE.side === 'check' || STATE.tab === 'preview') { proceed(); return; }
+      var valid = StatisticoPrepare.validateStep(currentDraft(), liveHeaders());
+      openConfirm({
+        title: valid.ok ? 'Save this step first?' : 'Discard this unfinished step?',
+        body: valid.ok
+          ? 'This step is ready. Add it to the preparation plan, discard it, or stay here.'
+          : 'This step is incomplete. Discard it, or stay and finish it. Nothing is added automatically.',
+        discardLabel: 'Discard draft',
+        stayLabel: 'Stay',
+        addLabel: valid.ok ? (STATE.editingIndex == null ? 'Add step' : 'Update step') : '',
+        onAdd: function () { if (addDraftToRecipe()) proceed(); },
+        onDiscard: function () { STATE.draftDirty = false; STATE.editingIndex = null; proceed(); },
+        onStay: function () {}
+      });
+    }
+    function requestClose() {
+      var pending = STATE.draftDirty || STATE.recipe.some(function (s) { return s.enabled !== false; });
+      if (!pending) { cancel(); return; }
+      openConfirm({
+        title: 'Close module?',
+        body: 'You have preparation changes that have not been written to a worksheet. Closing leaves the original worksheet unchanged. A plan already saved in this add-in session stays until you clear it.',
+        discardLabel: 'Discard & close',
+        stayLabel: 'Stay',
+        onDiscard: function () { cancel(); },
+        onStay: function () {}
+      });
+    }
+    function resetDraft() {
+      function go() {
+        STATE.draftDirty = false;
+        STATE.editingIndex = null;
+        STATE.actionNote = '';
+        STATE.mapping = null;
+        STATE.selected = {};
+        STATE.conditions = [];
+        showOp();
+      }
+      if (!STATE.draftDirty) { go(); return; }
+      openConfirm({
+        title: 'Reset this step?',
+        body: 'The unfinished step is cleared. Steps already in the preparation plan stay. The module stays open.',
+        discardLabel: 'Reset step',
+        stayLabel: 'Stay',
+        onDiscard: go,
+        onStay: function () {}
+      });
     }
 
     function persistRecipe() {
@@ -2063,17 +2313,17 @@
     function renderRecipe() {
       var empty = !STATE.recipe.length;
       qs('recipeEmpty').style.display = empty ? '' : 'none';
-      var pending = StatisticoPrepare.validateStep(currentDraft(), liveHeaders());
-      if (qs('recipePending')) qs('recipePending').textContent = pending.ok ? 'Pending step is included when you preview, and saved only when you add it.' : '';
+      if (qs('recipePending')) qs('recipePending').textContent = '';
       qs('recipeList').innerHTML = STATE.recipe.map(function (step, i) {
         var rec = StatisticoPrepare.describeStep(step);
         return '<div class="recipe-item' + (step.enabled === false ? ' off' : '') + '">' +
           '<div class="recipe-top"><strong>' + (i + 1) + '.</strong> <span>' + esc(opLabel(step.type)) + '</span>' +
           '<span style="margin-left:auto;"></span>' +
+          '<button class="icon-btn" data-edit="' + i + '">Edit</button>' +
           '<button class="icon-btn" data-up="' + i + '" title="Move up">↑</button>' +
           '<button class="icon-btn" data-down="' + i + '" title="Move down">↓</button>' +
           '<button class="icon-btn" data-toggle="' + i + '">' + (step.enabled === false ? 'Enable' : 'Disable') + '</button>' +
-          '<button class="icon-btn" data-del="' + i + '">Delete</button></div>' +
+          '<button class="icon-btn" data-del="' + i + '">Remove</button></div>' +
           '<div class="recipe-desc">' + esc(rec) + '</div></div>';
       }).join('');
     }
@@ -2099,27 +2349,29 @@
     }
 
     function showPreview() {
-      var info = effectiveSteps();
-      var thisOnly = qs('prevThis') && qs('prevThis').checked;
-      var steps = thisOnly && info.draftValid.ok
-        ? [info.draft]
-        : info.steps;
+      if (STATE.draftDirty) {
+        resolveDirty(function () { showPreview(); });
+        return;
+      }
+      var steps = STATE.recipe.filter(function (s) { return s.enabled !== false; });
       if (!steps.length) {
         setTab('preview');
         qs('previewEmpty').style.display = '';
         qs('previewBody').style.display = 'none';
-          qs('previewEmpty').textContent = 'Finish the required choices on Prepare, then click Preview step.';
+        qs('previewEmpty').textContent = 'Add a step from Variables, Cases, or Structure. The preparation plan is empty.';
+        STATE.preview = null;
+        updateButtons();
         return;
       }
       var preview = StatisticoPrepare.previewRecipe(STATE.headers, STATE.rows, steps, {
-        changedOnly: qs('changedOnly').checked && !['wideToLong', 'longToWide', 'splitByGroup', 'transpose'].some(function (id) {
+        changedOnly: !!(qs('changedOnly') && qs('changedOnly').checked) && !['wideToLong', 'longToWide', 'splitByGroup', 'transpose'].some(function (id) {
           return steps.some(function (s) { return s.type === id; });
         }),
         allowEmptyExport: !!STATE.allowEmptyExport,
         expectedStamp: STATE.sourceStamp || undefined
       });
       STATE.preview = preview;
-      STATE.previewedKey = draftKey();
+      STATE.previewedKey = 'plan:' + steps.map(function (s, i) { return i + ':' + s.type + ':' + (s.enabled !== false); }).join('|');
       qs('previewEmpty').style.display = 'none';
       qs('previewBody').style.display = '';
       if (qs('changedOnlyLabel')) qs('changedOnlyLabel').textContent = preview.structural ? 'All output rows' : 'Changed cells only';
@@ -2127,7 +2379,7 @@
       var nNew = (preview.newVariables || []).length;
       if (qs('previewCards')) {
         qs('previewCards').innerHTML = dashCard('Source rows', STATE.rows.length, 'Original range') +
-          dashCard('Output rows', preview.totalRows, preview.structural ? 'Generated rows' : 'After the recipe') +
+          dashCard('Output rows', preview.totalRows, 'Enabled steps, in order') +
           dashCard('Source rows excluded', preview.excludedCases || 0, 'Filters only') +
           dashCard('New columns', nNew, (preview.newVariables || []).slice(0, 3).join(', ') || 'None');
       }
@@ -2166,12 +2418,15 @@
     }
 
     function createSheet() {
+      if (STATE.creating || STATE.draftDirty) return;
       if (!STATE.preview || !STATE.preview.values || STATE.preview.stale) return;
       if (STATE.preview.emptyResult && !STATE.allowEmptyExport) return;
       if (STATE.sourceStamp && StatisticoPrepare.sourceStamp(STATE.headers, STATE.rows) !== STATE.sourceStamp) {
-        alert('The source changed. Review the recipe before creating a worksheet.');
+        alert('The source changed. Review the preparation plan before creating a worksheet.');
         return;
       }
+      STATE.creating = true;
+      updateButtons();
       var appliedSteps = STATE.preview.steps || [];
       send('createPreparedSheet', {
         values: STATE.preview.values,
@@ -2243,10 +2498,16 @@
     qs('opTable').addEventListener('click', function (e) {
       var r = e.target.closest('button[data-op]');
       if (!r) return;
-      qs('opSelect').value = r.getAttribute('data-op');
-      STATE.selected = {};
-      STATE.mapping = null;
-      showOp();
+      var next = r.getAttribute('data-op');
+      if (next === currentOp() && STATE.editingIndex == null) return;
+      resolveDirty(function () {
+        STATE.editingIndex = null;
+        STATE.actionNote = '';
+        qs('opSelect').value = next;
+        STATE.selected = {};
+        STATE.mapping = null;
+        showOp();
+      });
     });
     qs('btnOpExample').addEventListener('click', function () {
       if (window.StatisticoPrepareExamples) StatisticoPrepareExamples.show(currentOp(), { auto: false });
@@ -2270,6 +2531,10 @@
       if (e.target === qs('howOverlay')) hideHowScreen();
     });
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && qs('confirmOverlay') && qs('confirmOverlay').classList.contains('on')) {
+        closeConfirm();
+        return;
+      }
       if (e.key === 'Escape' && qs('howOverlay').classList.contains('on')) hideHowScreen();
     });
     qs('prepVars').addEventListener('click', function (e) {
@@ -2400,35 +2665,82 @@
       STATE.varQuery = this.value || '';
       renderVars();
     });
-    if (qs('btnRecipeToggle')) qs('btnRecipeToggle').addEventListener('click', function () {
-      qs('recipeBlock').classList.toggle('open');
-    });
-    if (qs('qualityDash')) qs('qualityDash').addEventListener('click', function (e) {
-      var miss = e.target.closest('[data-miss]');
-      if (miss && STATE.scan) {
-        var key = miss.getAttribute('data-miss');
-        STATE.issueFilter = STATE.issueFilter === key ? '' : key;
-        renderScan(STATE.scan);
-        return;
-      }
-      if (e.target.id === 'btnAddFixes' && STATE.scan) {
-        var picks = qs('qualityDash').querySelectorAll('[data-fixpick]:checked');
-        if (!picks.length) { alert('Tick the fixes to add. Nothing is applied automatically.'); return; }
-        rememberRecipe();
-        var skipped = false;
-        picks.forEach(function (box) {
-          var iss = STATE.scan.issues[Number(box.getAttribute('data-fixpick'))];
-          var step = StatisticoPrepare.issueToRecipeStep(iss);
-          if (!step) return;
-          if (step.type === 'defineMissing' && !(step.codes || []).length) step.codes = parseScanCodes();
-          if (step.type === 'defineMissing' && !(step.codes || []).length) { skipped = true; return; }
-          STATE.recipe.push(step);
-        });
-        if (skipped) alert('Enter the missing-value codes in the scan box before adding that fix.');
-        persistRecipe();
-        renderRecipe();
+    function toggleRecipeDrawer() {
+      var drawer = qs('recipeBlock');
+      if (!drawer) return;
+      drawer.classList.toggle('open');
+      STATE.recipeCollapsed = !drawer.classList.contains('open');
+    }
+    if (qs('sideOps')) {
+      function markDraft() {
+        if (STATE.suppressDirty) return;
+        STATE.draftDirty = true;
+        STATE.actionNote = '';
         updateButtons();
       }
+      qs('sideOps').addEventListener('input', markDraft);
+      qs('sideOps').addEventListener('change', markDraft);
+    }
+    if (qs('btnPlan')) qs('btnPlan').addEventListener('click', toggleRecipeDrawer);
+    if (qs('btnRecipeChecks')) qs('btnRecipeChecks').addEventListener('click', toggleRecipeDrawer);
+    if (qs('btnCloseModule')) qs('btnCloseModule').addEventListener('click', requestClose);
+    if (qs('btnResetDraft')) qs('btnResetDraft').addEventListener('click', resetDraft);
+    if (qs('btnAddStep')) qs('btnAddStep').addEventListener('click', function () { addDraftToRecipe(); });
+    if (qs('btnBackEdit')) qs('btnBackEdit').addEventListener('click', function () {
+      setSide(categoryOf(currentOp()), { show: true, keepSelection: true });
+      setTab('work');
+    });
+    if (qs('btnCreate')) qs('btnCreate').addEventListener('click', createSheet);
+    if (qs('confirmStay')) qs('confirmStay').addEventListener('click', function () {
+      var fn = STATE.confirm && STATE.confirm.onStay;
+      closeConfirm();
+      if (fn) fn();
+    });
+    if (qs('confirmDiscard')) qs('confirmDiscard').addEventListener('click', function () {
+      var fn = STATE.confirm && STATE.confirm.onDiscard;
+      closeConfirm();
+      if (fn) fn();
+    });
+    if (qs('confirmAdd')) qs('confirmAdd').addEventListener('click', function () {
+      var fn = STATE.confirm && STATE.confirm.onAdd;
+      closeConfirm();
+      if (fn) fn();
+    });
+    if (qs('btnReviewPrepared')) qs('btnReviewPrepared').addEventListener('click', function () {
+      if (!this.disabled) window.switchTab('preview');
+    });
+    function reviewAction(e) {
+      if (!STATE.scan || e.target.closest('summary')) return;
+      var inspectBtn = e.target.closest('[data-inspect]');
+      var fixBtn = e.target.closest('[data-fix]');
+      var addBtn = e.target.closest('[data-add]');
+      if (inspectBtn) {
+        var idx = Number(inspectBtn.getAttribute('data-inspect'));
+        var slot = document.getElementById('reviewInspect-' + idx);
+        if (!slot) return;
+        if (slot.textContent) { slot.textContent = ''; return; }
+        var iss = STATE.scan.issues[idx];
+        var bits = (iss.inspect || []).map(function (x) {
+          return (x.row ? ('Row ' + x.row + ': ') : '') + (x.value == null ? '' : x.value);
+        });
+        var col = STATE.headers.indexOf(iss.variable);
+        if (col >= 0) {
+          var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
+          bits.unshift(profile.valid + ' valid, ' + profile.missing + ' missing, ' + profile.unique + ' distinct');
+        }
+        slot.textContent = bits.length ? bits.join(' · ') : 'No sample values.';
+        return;
+      }
+      if (fixBtn) applyFix(STATE.scan.issues[Number(fixBtn.getAttribute('data-fix'))]);
+      if (addBtn) addIssueToRecipe(STATE.scan.issues[Number(addBtn.getAttribute('data-add'))]);
+    }
+    if (qs('qualityDash')) qs('qualityDash').addEventListener('click', reviewAction);
+    if (qs('missProfile')) qs('missProfile').addEventListener('click', function (e) {
+      var miss = e.target.closest('[data-miss]');
+      if (!miss || !STATE.scan) return;
+      var key = miss.getAttribute('data-miss');
+      STATE.issueFilter = STATE.issueFilter === key ? '' : key;
+      renderScan(STATE.scan);
     });
     qs('btnDetectHarm').addEventListener('click', function () {
       var v = selectedVars()[0];
@@ -2441,30 +2753,23 @@
       }).join('<br/>');
       updateAffected();
     });
-    qs('changedOnly').addEventListener('change', function () { if (STATE.preview) showPreview(); });
-    qs('prevAll').addEventListener('change', function () { if (STATE.preview) showPreview(); });
-    qs('prevThis').addEventListener('change', function () { if (STATE.preview) showPreview(); });
+    if (qs('changedOnly')) qs('changedOnly').addEventListener('change', function () { if (STATE.preview) showPreview(); });
     if (qs('prepSide')) {
       qs('prepSide').addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('[data-side]') : null;
         if (!b) return;
-        setSide(b.getAttribute('data-side'), { show: true });
-        setTab('work');
+        var side = b.getAttribute('data-side');
+        resolveDirty(function () {
+          setSide(side, { show: true });
+          setTab('work');
+        });
       });
     }
     if (qs('tabBar')) qs('tabBar').addEventListener('click', function (e) {
       var t = e.target.getAttribute('data-tab') || (e.target.closest && e.target.closest('[data-tab]') && e.target.closest('[data-tab]').getAttribute('data-tab'));
-      if (t === 'preview') {
-        if (!qs('btnPreview').disabled) showPreview();
-        else {
-          setTab('preview');
-          qs('previewEmpty').style.display = '';
-          qs('previewBody').style.display = 'none';
-          qs('previewEmpty').textContent = 'Finish the required choices on Prepare, then click Preview step.';
-        }
-        return;
-      }
-      if (t) setTab(t);
+      if (!t) return;
+      if (t === 'preview') window.switchTab('preview');
+      else resolveDirty(function () { setTab(t); });
     });
     if (qs('issueBody')) {
       qs('issueBody').addEventListener('click', function (e) {
@@ -2505,12 +2810,23 @@
     if (qs('btnScan')) qs('btnScan').addEventListener('click', runScan);
     if (qs('scanMissingCodes')) qs('scanMissingCodes').addEventListener('change', runScan);
     qs('recipeList').addEventListener('click', function (e) {
+      var edit = e.target.closest('[data-edit]');
+      if (edit) {
+        beginEdit(Number(edit.getAttribute('data-edit')));
+        return;
+      }
       var del = e.target.closest('[data-del]');
       var tog = e.target.closest('[data-toggle]');
       var up = e.target.closest('[data-up]');
       var down = e.target.closest('[data-down]');
-      if (del || tog || up || down) rememberRecipe();
-      if (del) STATE.recipe.splice(Number(del.getAttribute('data-del')), 1);
+      if (!(del || tog || up || down)) return;
+      rememberRecipe();
+      if (del) {
+        var removed = Number(del.getAttribute('data-del'));
+        STATE.recipe.splice(removed, 1);
+        if (STATE.editingIndex === removed) STATE.editingIndex = null;
+        else if (STATE.editingIndex != null && STATE.editingIndex > removed) STATE.editingIndex -= 1;
+      }
       if (tog) {
         var i = Number(tog.getAttribute('data-toggle'));
         STATE.recipe[i].enabled = STATE.recipe[i].enabled === false;
@@ -2530,13 +2846,23 @@
     });
     qs('btnClearRecipe').addEventListener('click', function () {
       if (!STATE.recipe.length) return;
-      if (!confirm('Clear the entire preparation recipe?')) return;
-      rememberRecipe();
-      STATE.recipe = [];
-      STATE.preview = null;
-      persistRecipe();
-      renderRecipe();
-      updateButtons();
+      openConfirm({
+        title: 'Clear the preparation plan?',
+        body: 'Every step is removed. The original worksheet is unchanged.',
+        discardLabel: 'Clear plan',
+        stayLabel: 'Stay',
+        onDiscard: function () {
+          rememberRecipe();
+          STATE.recipeCollapsed = true;
+          STATE.recipe = [];
+          STATE.editingIndex = null;
+          STATE.preview = null;
+          persistRecipe();
+          renderRecipe();
+          updateButtons();
+        },
+        onStay: function () {}
+      });
     });
     function restoreRecipe(from, to) {
       if (!from.length) return;

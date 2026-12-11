@@ -342,6 +342,45 @@
     html[data-theme="light"] .sev-recommended { background:#fef3c7; color:#713f12; border-color:#ca8a04; }
     html[data-theme="light"] .sev-information { background:#e2e8f0; color:#1e293b; border-color:#64748b; }
     .linkish { background:none; border:none; color:var(--prep-acc); cursor:pointer; font-size:11px; padding:0; font-weight:600; }
+    .finding-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .act-secondary, .act-disclosure, .plan-edit {
+      appearance:none; border-radius:6px; font:inherit; font-size:12px; font-weight:650;
+      min-height:32px; padding:0 10px; cursor:pointer; color:var(--cfg-text);
+    }
+    .act-secondary, .plan-edit { background:transparent; border:1px solid var(--cfg-border); }
+    .act-disclosure { background:rgba(255,255,255,.05); border:1px solid transparent; }
+    .act-secondary:hover, .plan-edit:hover, .act-disclosure:hover { border-color:#5a6b80; }
+    .finding-detail, .review-inspect { margin-top:6px; color:var(--cfg-text2); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+    .plan-card { display:flex; gap:8px; align-items:flex-start; }
+    .plan-copy { flex:1; min-width:0; }
+    .plan-copy strong { font-size:12px; }
+    .plan-state { display:inline-block; margin-left:4px; font-size:10px; font-weight:700; border-radius:999px; padding:1px 6px; border:1px solid var(--cfg-border); }
+    .plan-actions { display:flex; gap:4px; flex:0 0 auto; }
+    .plan-menu { position:relative; }
+    .plan-menu > summary {
+      list-style:none; cursor:pointer; border:1px solid var(--cfg-border); border-radius:6px;
+      min-height:32px; min-width:32px; display:flex; align-items:center; justify-content:center; color:var(--cfg-text);
+    }
+    .plan-menu > summary::-webkit-details-marker { display:none; }
+    .plan-pop {
+      position:absolute; right:0; top:36px; z-index:40; display:flex; flex-direction:column; min-width:148px;
+      background:var(--cfg-surface); border:1px solid var(--cfg-border); border-radius:8px; padding:4px;
+      box-shadow:0 8px 20px rgba(0,0,0,.28);
+    }
+    .plan-pop button { appearance:none; border:0; background:transparent; color:var(--cfg-text); text-align:left; padding:6px 8px; font:inherit; font-size:12px; cursor:pointer; border-radius:4px; width:100%; }
+    .plan-pop button:disabled { color:#91aaa8; cursor:default; }
+    .plan-pop button:hover:not(:disabled) { background:rgba(255,255,255,.06); }
+    html[data-theme="light"] .act-disclosure { background:#eef3f7; }
+    html[data-theme="light"] .act-quiet,
+    html[data-theme="light"] .act-secondary,
+    html[data-theme="light"] .plan-edit,
+    html[data-theme="light"] .plan-menu > summary,
+    html[data-theme="light"] .plan-chip { border-color:#5a6b80; }
+    html[data-theme="light"] .plan-pop button:hover:not(:disabled) { background:#eef3f7; }
+    .act-quiet:focus-visible, .act-primary:focus-visible, .act-final:focus-visible,
+    .act-secondary:focus-visible, .act-disclosure:focus-visible, .plan-edit:focus-visible, .plan-chip:focus-visible {
+      outline:2px solid #5eead4; outline-offset:2px;
+    }
     .prep-codes { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
     .prep-codes label { font-size:10.5px; color:var(--cfg-text3); }
     .prep-codes input.fld { flex:1; min-width:140px; }
@@ -425,7 +464,7 @@
       display:flex; flex-direction:row; flex-wrap:wrap; gap:6px;
     }
     .op-table.one-family .op-ops button {
-      appearance:none; border:0; border-radius:5px; background:transparent;
+      appearance:none; border:1px solid var(--cfg-border); border-radius:5px; background:rgba(255,255,255,.03);
       color:var(--cfg-text2); font:inherit; font-size:13px; font-weight:600;
       line-height:1.2; padding:5px 9px; cursor:pointer; white-space:nowrap;
     }
@@ -438,10 +477,10 @@
     .prep-toolbar { display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:0 10px 4px; }
     .act-quiet, .act-primary, .act-final {
       appearance:none; border-radius:6px; font:inherit; font-size:13px; font-weight:650;
-      min-height:34px; padding:0 14px; cursor:pointer; white-space:nowrap;
+      min-height:36px; padding:0 12px; cursor:pointer; white-space:nowrap;
     }
-    .act-quiet { background:transparent; border:0; color:var(--cfg-text2); }
-    .act-quiet:hover { color:var(--cfg-text); }
+    .act-quiet { background:transparent; border:1px solid var(--cfg-border); color:var(--cfg-text); }
+    .act-quiet:hover { color:var(--cfg-text); border-color:#5a6b80; }
     .act-primary { background:#0f766e; border:1px solid #0f766e; color:#fff; }
     .act-primary:disabled, .act-final:disabled { background:#2a3c40; border-color:#2a3c40; color:#91aaa8; cursor:default; }
     .act-final { background:#c2410c; border:1px solid #c2410c; color:#fff; }
@@ -472,7 +511,7 @@
       <div class="prep-frame" id="prepShell" style="display:none;">
         <div class="flow-note" id="flowNote">A new worksheet will be created. The source data will remain unchanged.</div>
         <div class="prep-toolbar">
-          <button type="button" class="plan-chip" id="btnPlan">Preparation plan</button>
+          <button type="button" class="plan-chip" id="btnPlan" aria-controls="recipeBlock" aria-expanded="false">Preparation plan</button>
           <button type="button" class="module-close" id="btnCloseModule" title="Close module" aria-label="Close module">×</button>
         </div>
         <div id="mainContent" class="prep-scroll">
@@ -486,7 +525,6 @@
               <div class="prep-status" id="overallStatus"></div>
               <div class="quality-note" id="checkDims"></div>
             </div>
-            <button type="button" class="cfg-btn cancel" id="btnRecipeChecks">Preparation plan</button>
           </div>
           <div id="qualityDash" style="display:none;"></div>
           <div id="emptyScanMsg" class="empty-state">The scan runs on the columns chosen in the input.</div>
@@ -520,7 +558,7 @@
           </details>
           <div class="check-foot">
             <small>Choose a finding to review, or open a preparation section.</small>
-            <button type="button" class="cfg-btn cancel" id="btnReviewPrepared" disabled>Review prepared data</button>
+            <button type="button" class="cfg-btn cancel" id="btnReviewPrepared" disabled>Review &amp; export</button>
           </div>
         </div>
             </div>
@@ -784,14 +822,14 @@
             <div class="count" id="affectedLine"></div>
             <div class="draft-err" id="draftError"></div>
           </div>
-          <div class="help">Need several operations? Add this step, then pick the next one above.</div>
+          <div class="help">Need several operations? Apply this step, then pick the next one above.</div>
         </div>
             </div>
             </div>
             <aside class="recipe-drawer" id="recipeBlock" aria-label="Preparation plan">
               <div class="recipe-h">Preparation plan<span class="tab-badge" id="recipeBadge"></span></div>
               <div id="recipePending" class="quality-note"></div>
-              <div id="recipeEmpty" class="empty-state">No steps yet. A step is added only when you choose Add step.</div>
+              <div id="recipeEmpty" class="empty-state">No steps yet. A step is added only when you choose Apply to preview.</div>
               <div id="recipeList"></div>
               <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
                 <button type="button" class="cfg-btn cancel" id="btnUndoRecipe">Undo</button>
@@ -804,7 +842,7 @@
       <div class="prep-pane" id="pane-preview" style="padding:8px 10px;flex-direction:column;gap:8px;">
         <div id="previewEmpty" class="empty-state">Add a step from Variables, Cases, or Structure. The preparation plan is empty.</div>
         <div id="previewBody" style="display:none;">
-          <div class="help">Enabled steps, in order. An unfinished step is not included until you add it.</div>
+          <div class="help">Enabled steps, in order. An unfinished step is not included until you apply it.</div>
           <label style="font-size:11px;color:var(--cfg-text2);" id="changedOnlyWrap"><input type="checkbox" id="changedOnly" checked /> <span id="changedOnlyLabel">Changed cells only</span></label>
           <div class="preview-cards" id="previewCards"></div>
           <div class="help" id="previewSummary"></div>
@@ -814,9 +852,9 @@
       </div>
         </div>
         <div class="cfg-footer" id="actionFooter">
-      <div class="action-status" id="actionStatus"></div>
-      <button type="button" class="act-quiet" id="btnResetDraft">Reset</button>
-      <button type="button" class="act-primary" id="btnAddStep" disabled>Add step</button>
+      <div class="action-status" id="actionStatus" aria-live="polite"></div>
+      <button type="button" class="act-quiet" id="btnResetDraft">Reset current step</button>
+      <button type="button" class="act-primary" id="btnAddStep" disabled>Apply to preview</button>
       <button type="button" class="act-quiet" id="btnBackEdit" hidden>Back to edit</button>
       <button type="button" class="act-final" id="btnCreate" hidden disabled>Create worksheet</button>
         </div>
@@ -837,7 +875,7 @@
     <div class="how-ov" id="howOverlay" role="dialog" aria-modal="true" aria-labelledby="howTitle">
       <div class="how-card">
         <h3 id="howTitle">How this screen works</h3>
-        <p>The <strong>sidebar</strong> chooses the view: Data checks, Variables, Cases, Structure, or Preview. The preparation plan stays with those views. <strong>Preview</strong> shows the new table before a worksheet is created.</p>
+        <p>The <strong>sidebar</strong> chooses the view: Data checks, Variables, Cases, Structure, or Review &amp; export. The preparation plan stays with those views. <strong>Review &amp; export</strong> shows the new table before a worksheet is created.</p>
         <div class="how-ex">
           <strong>Example</strong>
           <div class="how-box">
@@ -847,7 +885,7 @@
           <div class="how-arrow">↓ then fill in the setup below</div>
           <div class="how-box">
             <div class="how-box-lbl">2. Lower panel — setup for that job</div>
-            Heading becomes <strong>Define missing-value codes</strong>. Tick column <strong>N</strong>, keep codes <strong>99, -1, NA</strong>, then click <strong>Add step</strong>.
+            Heading becomes <strong>Define missing-value codes</strong>. Tick column <strong>N</strong>, keep codes <strong>99, -1, NA</strong>, then click <strong>Apply to preview</strong>.
           </div>
           <table class="how-mini">
             <thead><tr><th>ID</th><th>N (original)</th><th>N (prepared sheet)</th></tr></thead>
@@ -961,7 +999,7 @@
         usesVars: 'none',
         title: 'Transpose',
         blurb: 'The first column becomes the new headers. Current headers become the first column.',
-        how: 'Preview the flipped table, then create the new worksheet.'
+        how: 'Review the flipped table, then create the new worksheet.'
       }
     };
     var FNS = ['+', '-', '*', '/', 'mean()', 'sum()', 'min()', 'max()', 'abs()', 'round()', 'if(,,)'];
@@ -1030,6 +1068,34 @@
       }
       return findingText(iss, nRows);
     }
+    function findingDetail(iss, nRows) {
+      if (!iss) return 'Nothing is changed from this list.';
+      if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') {
+        var missing = iss.missing != null ? iss.missing : Math.max(0, nRows - (iss.valid || 0));
+        return missing + ' of ' + nRows + ' cells in ' + iss.variable + ' are already blank. Review the source, or exclude the variable if that is appropriate. Treating a code such as 99 as missing does not fill these blanks. Cases and variables are not dropped from here.';
+      }
+      if (iss.kind === 'missing_code_candidate') {
+        var hits = (iss.candidates || []).map(function (hit) { return hit.n + ' cells contain ' + hit.label; }).join('; ');
+        return (hits ? hits + '. ' : '') + 'These codes are separate from existing blanks. Confirm them before treating them as missing. Nothing is applied from this list.';
+      }
+      if (iss.kind === 'empty_cols') {
+        return (iss.variable || 'These columns') + ' have no observed values. You can remove them from the prepared worksheet later. They are not removed from here, and the original worksheet stays unchanged.';
+      }
+      return (iss.suggested || 'Nothing is changed from this list.') + ' Nothing is applied from this list.';
+    }
+    function findingActions(idx, iss, scope) {
+      var structural = !iss || iss.kind === 'empty_cols' || iss.kind === 'empty_rows' || iss.kind === 'duplicate_rows' || iss.kind === 'blank_headers' || iss.kind === 'duplicate_headers';
+      var html = '<div class="finding-actions">';
+      html += '<button type="button" class="act-disclosure" data-details="1" data-issue="' + idx + '" data-scope="' + scope + '" aria-expanded="false">Show details</button>';
+      if (!structural && iss.variable && String(iss.variable).charAt(0) !== '(') {
+        html += '<button type="button" class="act-secondary" data-inspect="' + idx + '" data-scope="' + scope + '">Inspect variable</button>';
+      }
+      if (fixOpForIssue(iss)) html += '<button type="button" class="act-secondary" data-fix="' + idx + '">Configure fix</button>';
+      html += '</div>';
+      html += '<div class="finding-detail" id="findingDetail-' + scope + '-' + idx + '" hidden></div>';
+      html += '<div class="review-inspect" id="reviewInspect-' + scope + '-' + idx + '"></div>';
+      return html;
+    }
     function primaryReview(scan) {
       var chosen = {};
       var rows = [];
@@ -1070,11 +1136,7 @@
       var reviewRows = primaryReview(scan).map(function (row) {
         var iss = row.iss;
         var label = iss.kind === 'empty_cols' ? (iss.affected + (iss.affected === 1 ? ' empty column' : ' empty columns')) : iss.variable;
-        var action = iss.kind === 'empty_cols' ? 'Review removal' : 'Review';
-        var buttons = '<button type="button" class="linkish" data-inspect="' + row.idx + '">Inspect</button>';
-        if (fixOpForIssue(iss)) buttons += ' <button type="button" class="linkish" data-fix="' + row.idx + '">Fix</button>';
-        if (iss.recipeType) buttons += ' <button type="button" class="linkish" data-add="' + row.idx + '">Add to plan</button>';
-        return '<tr><td>' + esc(label) + '</td><td>' + esc(reviewFinding(iss, scan.rowsScanned)) + '</td><td><details class="review-action"><summary>' + esc(action) + '</summary><p>' + esc(iss.suggested) + '</p><div class="review-inspect" id="reviewInspect-' + row.idx + '"></div><div>' + buttons + '</div></details></td></tr>';
+        return '<tr><td>' + esc(label) + '</td><td>' + esc(reviewFinding(iss, scan.rowsScanned)) + '</td><td>' + findingActions(row.idx, iss, 'dash') + '</td></tr>';
       }).join('');
       var table = reviewRows
         ? '<h3 class="review-title">Recommended review</h3><div class="prep-table-wrap"><table class="prep-table"><thead><tr><th>Variable</th><th>Finding</th><th>Action</th></tr></thead><tbody>' + reviewRows + '</tbody></table></div>'
@@ -1129,17 +1191,13 @@
       shown.forEach(function (iss) {
         var idx = scan.issues.indexOf(iss);
         var tr = document.createElement('tr');
-        var op = fixOpForIssue(iss);
-        var actions = '<button type="button" class="linkish" data-inspect="' + idx + '">Inspect</button>';
-        if (op) actions += ' <button type="button" class="linkish" data-fix="' + idx + '">Fix</button>';
-        if (iss.recipeType) actions += ' <button type="button" class="linkish" data-add="' + idx + '">Add to plan</button>';
         tr.innerHTML =
           '<td>' + esc(iss.variable) + '</td>' +
           '<td>' + esc(iss.issue) + '</td>' +
           '<td class="finding">' + esc(findingText(iss, scan.rowsScanned)) + '</td>' +
           '<td><span class="sev sev-' + iss.severity + '">' + sevLabel(iss.severity) + '</span></td>' +
           '<td>' + esc(iss.suggested) + '</td>' +
-          '<td class="check-actions">' + actions + '</td>';
+          '<td class="check-actions">' + findingActions(idx, iss, 'row') + '</td>';
         body.appendChild(tr);
       });
     }
@@ -1184,7 +1242,6 @@
       }
       if (step.type === 'defineMissing' && !(step.codes || []).length) step.codes = parseScanCodes();
       rememberRecipe();
-      STATE.recipeCollapsed = false;
       STATE.recipe.push(step);
       persistRecipe();
       renderRecipe();
@@ -1279,7 +1336,7 @@
       variables: 'Variables',
       cases: 'Cases',
       structure: 'Structure',
-      preview: 'Preview'
+      preview: 'Review & export'
     };
     function syncPrepareNav() {
       var key = STATE.tab === 'preview' ? 'preview' : (STATE.side || 'check');
@@ -1667,9 +1724,20 @@
       return applied.headers;
     }
 
+    function planCounts() {
+      var total = STATE.recipe.length;
+      var active = STATE.recipe.filter(function (s) { return s.enabled !== false; }).length;
+      return { active: active, total: total };
+    }
     function planLabel() {
-      var n = STATE.recipe.length;
-      return n ? ('Preparation plan · ' + n + (n === 1 ? ' step' : ' steps')) : 'Preparation plan';
+      var c = planCounts();
+      if (!c.total) return 'Preparation plan';
+      if (c.active !== c.total) return 'Preparation plan · ' + c.active + ' active / ' + c.total + ' total';
+      return 'Preparation plan · ' + c.total + (c.total === 1 ? ' step' : ' steps');
+    }
+    function planSuffix() {
+      var label = planLabel();
+      return label === 'Preparation plan' ? '' : label.replace('Preparation plan', '');
     }
     function updateButtons() {
       var committed = STATE.recipe.filter(function (s) { return s.enabled !== false; });
@@ -1682,9 +1750,12 @@
       if (qs('btnResetDraft')) qs('btnResetDraft').hidden = onPreview;
       if (qs('btnAddStep')) {
         qs('btnAddStep').hidden = onPreview;
-        var unchanged = STATE.editingIndex == null && STATE.committedDraftKey && STATE.committedDraftKey === draftOnlyKey();
-        qs('btnAddStep').disabled = !draftValid.ok || !!unchanged;
-        qs('btnAddStep').textContent = STATE.editingIndex == null ? 'Add step' : 'Update step';
+        var sameDraft = draftOnlyKey();
+        var unchanged = (STATE.editingIndex == null && STATE.committedDraftKey && STATE.committedDraftKey === sameDraft)
+          || (STATE.editingIndex != null && STATE.editingBaseline && STATE.editingBaseline === sameDraft);
+        var noEffect = currentOp() === 'defineMissing' && STATE.defineMissingHits === 0;
+        qs('btnAddStep').disabled = !draftValid.ok || !!unchanged || noEffect;
+        qs('btnAddStep').textContent = STATE.editingIndex == null ? 'Apply to preview' : 'Update step';
       }
       if (qs('btnBackEdit')) qs('btnBackEdit').hidden = !onPreview;
       var emptyOk = STATE.allowEmptyExport && STATE.preview && STATE.preview.emptyResult;
@@ -1694,10 +1765,12 @@
         qs('btnCreate').disabled = !createOk;
       }
       var n = committed.length;
-      if (qs('recipeBadge')) qs('recipeBadge').textContent = n ? (' · ' + n + (n === 1 ? ' step' : ' steps')) : '';
+      if (qs('recipeBadge')) qs('recipeBadge').textContent = planSuffix();
       var label = planLabel();
-      if (qs('btnPlan')) qs('btnPlan').textContent = label;
-      if (qs('btnRecipeChecks')) qs('btnRecipeChecks').textContent = label;
+      if (qs('btnPlan')) {
+        qs('btnPlan').textContent = label;
+        qs('btnPlan').setAttribute('aria-expanded', STATE.recipeCollapsed ? 'false' : 'true');
+      }
       if (qs('btnReviewPrepared')) qs('btnReviewPrepared').disabled = !n;
       var drawer = qs('recipeBlock');
       if (drawer) drawer.classList.toggle('open', !STATE.recipeCollapsed);
@@ -1716,7 +1789,11 @@
         return esc(msg) + (n ? '<span class="sub">' + n + ' step' + (n === 1 ? '' : 's') + ' already in the preparation plan</span>' : '');
       }
       var line = qs('affectedLine') && qs('affectedLine').textContent;
-      return '<b>Operation ready</b>' + (line ? '<span class="sub">' + esc(line) + '</span>' : '');
+      if (currentOp() === 'defineMissing' && STATE.defineMissingHits === 0) {
+        return '<b>' + esc(line || 'No values will change.') + '</b><span class="sub">Apply to preview stays off because the current data would not change.</span>';
+      }
+      var fresh = STATE.draftDirty && STATE.committedDraftKey && STATE.editingIndex == null;
+      return '<b>' + (fresh ? 'New draft' : 'Ready') + '</b>' + (line ? '<span class="sub">' + esc(line) + '</span>' : '');
     }
 
     function columnRole(type, name, idVar) {
@@ -1794,12 +1871,15 @@
       if (!valid.ok) {
         var need = valid.error;
         if (type === 'recode' && /recode rule/.test(need)) need = 'Add at least one complete recoding rule.';
+        STATE.defineMissingHits = null;
         qs('impactBody').innerHTML = '<div class="impact-need">' + esc(need) + '</div>';
+        qs('affectedLine').textContent = '';
         qs('draftError').textContent = '';
         return;
       }
       var html = '';
       var msg = '';
+      STATE.defineMissingHits = null;
       if (type === 'wideToLong') {
         var id = qs('wideId').value;
         var stack = vars.filter(function (v) { return v !== id; });
@@ -1861,8 +1941,18 @@
         html += impactRow('Treat as missing', codes.join(', '), false);
         html += impactRow('In variables', joinNames(vars), false);
         html += impactRow('Leave unchanged', joinNames(headers.filter(function (h) { return !STATE.selected[h]; })), false);
-        var n = StatisticoPrepare.countAffectedCells(headers, STATE.rows, vars, codes);
+        var prior = STATE.recipe.filter(function (s, i) {
+          return s.enabled !== false && i !== STATE.editingIndex;
+        });
+        var seen = StatisticoPrepare.applyRecipe(STATE.headers, STATE.rows, prior);
+        var n = StatisticoPrepare.countAffectedCells(seen.headers, seen.rows, vars, codes);
+        STATE.defineMissingHits = n;
+        var codeLabel = codes.length ? codes.join(', ') : 'the listed codes';
+        var where = vars.length === 1 ? vars[0] : (vars.join(', ') || 'the selected variables');
         html += impactRow('Affected cells', String(n), false);
+        msg = n
+          ? (n + (n === 1 ? ' cell matches ' : ' cells match ') + codeLabel + ' in ' + where + '.')
+          : ('No cells match ' + codeLabel + ' in ' + where + '. No values will change.');
       } else if (type === 'recode') {
         var method = recodeMethod();
         var nMap = method === 'values' ? Object.keys(collectMap()).length : 0;
@@ -2129,23 +2219,32 @@
       if (STATE.undo.length > 30) STATE.undo.shift();
       STATE.redo = [];
     }
+    function stepEffectNote(step, prior, updated) {
+      var verb = updated ? 'updated' : 'added';
+      if (step.type === 'defineMissing') {
+        var seen = StatisticoPrepare.applyRecipe(STATE.headers, STATE.rows, prior);
+        var n = StatisticoPrepare.countAffectedCells(seen.headers, seen.rows, step.variables || [], step.codes || []);
+        return 'Missing-value rule ' + verb + ' · ' + n + (n === 1 ? ' cell converted' : ' cells converted') + ' · Original worksheet unchanged';
+      }
+      return opLabel(step.type) + ' ' + verb + ' · Original worksheet unchanged';
+    }
     function addDraftToRecipe() {
       var draft = currentDraft();
       var valid = StatisticoPrepare.validateStep(draft, liveHeaders());
       if (!valid.ok) return false;
+      if (draft.type === 'defineMissing' && STATE.defineMissingHits === 0) return false;
+      var prior = STATE.recipe.filter(function (s, i) {
+        return s.enabled !== false && i !== STATE.editingIndex;
+      });
+      var updated = STATE.editingIndex != null && !!STATE.recipe[STATE.editingIndex];
       rememberRecipe();
       var copy = JSON.parse(JSON.stringify(draft));
-      if (STATE.editingIndex != null && STATE.recipe[STATE.editingIndex]) {
-        STATE.recipe[STATE.editingIndex] = copy;
-        STATE.actionNote = 'Step updated.';
-      } else {
-        STATE.recipe.push(copy);
-        STATE.actionNote = 'Step added.';
-      }
+      if (updated) STATE.recipe[STATE.editingIndex] = copy;
+      else STATE.recipe.push(copy);
+      STATE.actionNote = stepEffectNote(copy, prior, updated);
       STATE.editingIndex = null;
       STATE.draftDirty = false;
       STATE.committedDraftKey = draftOnlyKey();
-      STATE.recipeCollapsed = false;
       STATE.preview = null;
       STATE.previewedKey = null;
       persistRecipe();
@@ -2232,6 +2331,7 @@
       STATE.editingIndex = index;
       STATE.draftDirty = false;
       STATE.actionNote = '';
+      STATE.editingBaseline = draftOnlyKey();
       setSide(categoryOf(step.type), { show: false, keepSelection: true });
       setTab('work');
       updateButtons();
@@ -2261,7 +2361,7 @@
           : 'This step is incomplete. Discard it, or stay and finish it. Nothing is added automatically.',
         discardLabel: 'Discard draft',
         stayLabel: 'Stay',
-        addLabel: valid.ok ? (STATE.editingIndex == null ? 'Add step' : 'Update step') : '',
+        addLabel: valid.ok ? (STATE.editingIndex == null ? 'Apply to preview' : 'Update step') : '',
         onAdd: function () { if (addDraftToRecipe()) proceed(); },
         onDiscard: function () { STATE.draftDirty = false; STATE.editingIndex = null; proceed(); },
         onStay: function () {}
@@ -2291,9 +2391,9 @@
       }
       if (!STATE.draftDirty) { go(); return; }
       openConfirm({
-        title: 'Reset this step?',
-        body: 'The unfinished step is cleared. Steps already in the preparation plan stay. The module stays open.',
-        discardLabel: 'Reset step',
+        title: 'Reset current step?',
+        body: 'Only this unfinished step is cleared. The preparation plan and the original worksheet stay as they are.',
+        discardLabel: 'Reset current step',
         stayLabel: 'Stay',
         onDiscard: go,
         onStay: function () {}
@@ -2314,17 +2414,25 @@
       var empty = !STATE.recipe.length;
       qs('recipeEmpty').style.display = empty ? '' : 'none';
       if (qs('recipePending')) qs('recipePending').textContent = '';
+      var last = STATE.recipe.length - 1;
       qs('recipeList').innerHTML = STATE.recipe.map(function (step, i) {
         var rec = StatisticoPrepare.describeStep(step);
+        var target = (step.variables && step.variables.length) ? step.variables.join(', ') : '';
+        var state = step.enabled === false ? 'Disabled' : 'Active';
         return '<div class="recipe-item' + (step.enabled === false ? ' off' : '') + '">' +
-          '<div class="recipe-top"><strong>' + (i + 1) + '.</strong> <span>' + esc(opLabel(step.type)) + '</span>' +
-          '<span style="margin-left:auto;"></span>' +
-          '<button class="icon-btn" data-edit="' + i + '">Edit</button>' +
-          '<button class="icon-btn" data-up="' + i + '" title="Move up">↑</button>' +
-          '<button class="icon-btn" data-down="' + i + '" title="Move down">↓</button>' +
-          '<button class="icon-btn" data-toggle="' + i + '">' + (step.enabled === false ? 'Enable' : 'Disable') + '</button>' +
-          '<button class="icon-btn" data-del="' + i + '">Remove</button></div>' +
-          '<div class="recipe-desc">' + esc(rec) + '</div></div>';
+          '<div class="plan-card">' +
+          '<div class="plan-copy"><strong>' + (i + 1) + '. ' + esc(opLabel(step.type)) + '</strong>' +
+          '<span class="plan-state">' + state + '</span>' +
+          (target ? '<div class="recipe-desc">' + esc(target) + '</div>' : '') +
+          '<div class="recipe-desc">' + esc(rec) + '</div></div>' +
+          '<div class="plan-actions">' +
+          '<button type="button" class="plan-edit" data-edit="' + i + '" aria-label="Edit step ' + (i + 1) + '">Edit</button>' +
+          '<details class="plan-menu"><summary aria-label="More actions for step ' + (i + 1) + '">⋯</summary><div class="plan-pop">' +
+          '<button type="button" data-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>Move up</button>' +
+          '<button type="button" data-down="' + i + '"' + (i === last ? ' disabled' : '') + '>Move down</button>' +
+          '<button type="button" data-toggle="' + i + '">' + (step.enabled === false ? 'Enable' : 'Disable') + '</button>' +
+          '<button type="button" data-del="' + i + '">Remove</button>' +
+          '</div></details></div></div></div>';
       }).join('');
     }
 
@@ -2681,8 +2789,10 @@
       qs('sideOps').addEventListener('input', markDraft);
       qs('sideOps').addEventListener('change', markDraft);
     }
-    if (qs('btnPlan')) qs('btnPlan').addEventListener('click', toggleRecipeDrawer);
-    if (qs('btnRecipeChecks')) qs('btnRecipeChecks').addEventListener('click', toggleRecipeDrawer);
+    if (qs('btnPlan')) qs('btnPlan').addEventListener('click', function () {
+      toggleRecipeDrawer();
+      updateButtons();
+    });
     if (qs('btnCloseModule')) qs('btnCloseModule').addEventListener('click', requestClose);
     if (qs('btnResetDraft')) qs('btnResetDraft').addEventListener('click', resetDraft);
     if (qs('btnAddStep')) qs('btnAddStep').addEventListener('click', function () { addDraftToRecipe(); });
@@ -2709,30 +2819,51 @@
     if (qs('btnReviewPrepared')) qs('btnReviewPrepared').addEventListener('click', function () {
       if (!this.disabled) window.switchTab('preview');
     });
-    function reviewAction(e) {
-      if (!STATE.scan || e.target.closest('summary')) return;
-      var inspectBtn = e.target.closest('[data-inspect]');
-      var fixBtn = e.target.closest('[data-fix]');
-      var addBtn = e.target.closest('[data-add]');
-      if (inspectBtn) {
-        var idx = Number(inspectBtn.getAttribute('data-inspect'));
-        var slot = document.getElementById('reviewInspect-' + idx);
-        if (!slot) return;
-        if (slot.textContent) { slot.textContent = ''; return; }
-        var iss = STATE.scan.issues[idx];
-        var bits = (iss.inspect || []).map(function (x) {
-          return (x.row ? ('Row ' + x.row + ': ') : '') + (x.value == null ? '' : x.value);
-        });
-        var col = STATE.headers.indexOf(iss.variable);
-        if (col >= 0) {
-          var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
-          bits.unshift(profile.valid + ' valid, ' + profile.missing + ' missing, ' + profile.unique + ' distinct');
-        }
-        slot.textContent = bits.length ? bits.join(' · ') : 'No sample values.';
+    function toggleFindingDetail(btn) {
+      if (!btn || !STATE.scan) return;
+      var idx = Number(btn.getAttribute('data-issue'));
+      var scope = btn.getAttribute('data-scope') || 'dash';
+      var slot = document.getElementById('findingDetail-' + scope + '-' + idx);
+      if (!slot) return;
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      if (open) {
+        slot.hidden = true;
+        slot.textContent = '';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.textContent = 'Show details';
         return;
       }
+      slot.hidden = false;
+      slot.textContent = findingDetail(STATE.scan.issues[idx], STATE.scan.rowsScanned);
+      btn.setAttribute('aria-expanded', 'true');
+      btn.textContent = 'Hide details';
+    }
+    function showVariableProfile(btn) {
+      if (!btn || !STATE.scan) return;
+      var idx = Number(btn.getAttribute('data-inspect'));
+      var scope = btn.getAttribute('data-scope') || 'dash';
+      var slot = document.getElementById('reviewInspect-' + scope + '-' + idx);
+      if (!slot) return;
+      if (slot.textContent) { slot.textContent = ''; return; }
+      var iss = STATE.scan.issues[idx];
+      var bits = (iss.inspect || []).map(function (x) {
+        return (x.row ? ('Row ' + x.row + ': ') : '') + (x.value == null ? '' : x.value);
+      });
+      var col = STATE.headers.indexOf(iss.variable);
+      if (col >= 0) {
+        var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
+        bits.unshift(profile.valid + ' valid, ' + profile.missing + ' missing, ' + profile.unique + ' distinct');
+      }
+      slot.textContent = bits.length ? bits.join(' · ') : 'No sample values.';
+    }
+    function reviewAction(e) {
+      if (!STATE.scan) return;
+      var detailsBtn = e.target.closest('[data-details]');
+      var inspectBtn = e.target.closest('[data-inspect]');
+      var fixBtn = e.target.closest('[data-fix]');
+      if (detailsBtn) { toggleFindingDetail(detailsBtn); return; }
+      if (inspectBtn) { showVariableProfile(inspectBtn); return; }
       if (fixBtn) applyFix(STATE.scan.issues[Number(fixBtn.getAttribute('data-fix'))]);
-      if (addBtn) addIssueToRecipe(STATE.scan.issues[Number(addBtn.getAttribute('data-add'))]);
     }
     if (qs('qualityDash')) qs('qualityDash').addEventListener('click', reviewAction);
     if (qs('missProfile')) qs('missProfile').addEventListener('click', function (e) {
@@ -2771,44 +2902,26 @@
       if (t === 'preview') window.switchTab('preview');
       else resolveDirty(function () { setTab(t); });
     });
-    if (qs('issueBody')) {
-      qs('issueBody').addEventListener('click', function (e) {
-        var inspectBtn = e.target.closest('[data-inspect]');
-        var fixBtn = e.target.closest('[data-fix]');
-        var addBtn = e.target.closest('[data-add]');
-        if (!STATE.scan) return;
-        if (inspectBtn) {
-          var idx = Number(inspectBtn.getAttribute('data-inspect'));
-          var existing = document.getElementById('inspect-' + idx);
-          if (existing) { existing.remove(); return; }
-          var iss = STATE.scan.issues[idx];
-          var tr = document.createElement('tr');
-          tr.id = 'inspect-' + idx;
-          tr.className = 'inspect-row';
-          var bits = (iss.inspect || []).map(function (x) {
-            return (x.row ? ('Row ' + x.row + ': ') : '') + (x.value == null ? '' : x.value);
-          });
-          var col = STATE.headers.indexOf(iss.variable);
-          if (col >= 0) {
-            var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
-            bits.unshift(profile.valid + ' valid, ' + profile.missing + ' missing, ' + profile.unique + ' distinct');
-            Object.keys(profile.freq).slice(0, 6).forEach(function (key) {
-              bits.push((key === '' ? '(blank)' : key) + ' × ' + profile.freq[key]);
-            });
-          }
-          tr.innerHTML = '<td colspan="6">' + (bits.length ? esc(bits.join(' · ')) : 'No sample values.') + '</td>';
-          inspectBtn.closest('tr').after(tr);
-          return;
-        }
-        if (fixBtn) {
-          applyFix(STATE.scan.issues[Number(fixBtn.getAttribute('data-fix'))]);
-          return;
-        }
-        if (addBtn) addIssueToRecipe(STATE.scan.issues[Number(addBtn.getAttribute('data-add'))]);
-      });
-    }
+    if (qs('issueBody')) qs('issueBody').addEventListener('click', reviewAction);
     if (qs('btnScan')) qs('btnScan').addEventListener('click', runScan);
     if (qs('scanMissingCodes')) qs('scanMissingCodes').addEventListener('change', runScan);
+    qs('recipeList').addEventListener('toggle', function (e) {
+      var menu = e.target;
+      if (!menu.classList || !menu.classList.contains('plan-menu') || !menu.open) return;
+      var pop = menu.querySelector('.plan-pop');
+      var sum = menu.querySelector('summary');
+      if (!pop || !sum) return;
+      var rect = sum.getBoundingClientRect();
+      var width = 156;
+      var left = Math.max(8, rect.right - width);
+      if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - width);
+      var top = rect.bottom + 4;
+      if (top + 150 > window.innerHeight) top = Math.max(8, rect.top - 154);
+      pop.style.position = 'fixed';
+      pop.style.top = top + 'px';
+      pop.style.left = left + 'px';
+      pop.style.right = 'auto';
+    }, true);
     qs('recipeList').addEventListener('click', function (e) {
       var edit = e.target.closest('[data-edit]');
       if (edit) {

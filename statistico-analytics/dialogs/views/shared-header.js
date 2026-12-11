@@ -2725,7 +2725,7 @@ const StatisticoHeader = {
           {
             title: 'Review',
             items: [
-              item('preview', 'fa-eye', 'Preview', 'Review the new worksheet before you create it.')
+              item('preview', 'fa-eye', 'Review & export', 'Review the prepared table before you create the worksheet.')
             ]
           }
         ]

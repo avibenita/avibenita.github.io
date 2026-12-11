@@ -1172,7 +1172,8 @@ const StatisticoHeader = {
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
-      'prepare': 'Check & Prepare Data'
+      'prepare': 'Check & Prepare Data',
+      'sampling': 'Data Sampling'
     };
     return moduleNames[this.module] || this.module || 'Analytics';
   },
@@ -1197,7 +1198,8 @@ const StatisticoHeader = {
       contingency: 'contingency tables',
       multivariable: 'the multivariable explorer',
       capability: 'process capability',
-      'gage-rr': 'crossed Gage R&R'
+      'gage-rr': 'crossed Gage R&R',
+      sampling: 'data sampling'
     };
     const name = names[moduleName];
     return name ? ('About ' + name) : 'About this module';
@@ -1326,7 +1328,8 @@ const StatisticoHeader = {
       // Meta-analysis
       'meta-analysis': 'Meta-Analysis',
       'contingency': 'Contingency Tables',
-      'contingency-by-group': 'By-Group Analysis'
+      'contingency-by-group': 'By-Group Analysis',
+      'sampling': 'Data Sampling'
     };
 
     const moduleNames = {
@@ -1352,7 +1355,8 @@ const StatisticoHeader = {
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
-      'prepare': 'Check & Prepare Data'
+      'prepare': 'Check & Prepare Data',
+      'sampling': 'Data Sampling'
     };
     const moduleName = moduleNames[this.module] || this._getModuleDisplayName();
     
@@ -1361,7 +1365,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -9918,9 +9922,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-module-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261130views')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261211samp1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261130views');
+    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261211samp1');
     const release = () => {
       const waiters = this._moduleGuideWaiters || [];
       this._moduleGuideWaiters = null;

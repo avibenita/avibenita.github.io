@@ -1693,7 +1693,8 @@
         contingency: 'contingency tables',
         multivariable: 'the multivariable explorer',
         capability: 'process capability',
-        'gage-rr': 'crossed Gage R&R'
+        'gage-rr': 'crossed Gage R&R',
+        sampling: 'data sampling'
       };
       const name = names[moduleName];
       return name ? ('About ' + name) : 'About this module';

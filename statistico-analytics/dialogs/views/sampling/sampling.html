@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Data Sampling</title>
+  <script>
+    if (!/(?:^|[?&])demo=1(?:&|$)/.test(location.search)) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
+    }
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="../shared-header.css?v=20261211samp1"/>
+  <link rel="stylesheet" href="../shared-config.css?v=20261211samp1"/>
+  <link rel="stylesheet" href="sampling.css?v=20261211samp1"/>
+  <script src="../shared-brand-logo.js?v=20261211samp1"></script>
+  <script src="../shared-header.js?v=20261211samp1"></script>
+  <script src="sampling-engine.js?v=20261211samp1"></script>
+</head>
+<body class="sb-page">
+  <div class="sb-layout">
+    <nav class="sb-nav" id="sidebarNav" aria-label="Sampling methods">
+      <div class="sb-logo">
+        <div class="sb-logo-icon" data-statistico-brand-logo></div>
+      </div>
+      <div class="sb-body">
+        <div class="sb-group is-open">
+          <div class="sb-group-title">Sampling methods</div>
+          <div class="sb-items-rail">
+            <button type="button" class="sb-item active" data-view="random" id="nav-random">
+              <i class="fa-solid fa-shuffle sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Simple random</span><span class="sb-item-description">Randomly select distinct observations.</span></span>
+            </button>
+            <button type="button" class="sb-item" data-view="strat" id="nav-strat">
+              <i class="fa-solid fa-layer-group sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Stratified random</span><span class="sb-item-description">Sample within defined groups.</span></span>
+            </button>
+            <button type="button" class="sb-item" data-view="sys" id="nav-sys">
+              <i class="fa-solid fa-bars-staggered sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Systematic</span><span class="sb-item-description">Select at regular intervals.</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="sb-group is-open">
+          <div class="sb-group-title">Review</div>
+          <div class="sb-items-rail">
+            <button type="button" class="sb-item" data-view="review" id="nav-review">
+              <i class="fa-solid fa-file-export sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Review &amp; export</span><span class="sb-item-description">Inspect and save the selected sample.</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+    <div class="right-col">
+      <div id="header-container"></div>
+      <main class="samp-workspace" id="workspace">
+        <p class="samp-notice"><span id="sourceLine">No source loaded</span><span>Original source unchanged</span></p>
+        <div class="samp-grid">
+          <section class="samp-panel" id="configure" aria-labelledby="configureTitle">
+            <h2 id="configureTitle">Configure sample</h2>
+            <p class="samp-help" id="methodHint">Select distinct rows uniformly at random.</p>
+            <div class="samp-choice-row" role="radiogroup" aria-label="Sample size unit">
+              <label><input type="radio" name="sizeMode" value="count" checked /> Rows</label>
+              <label><input type="radio" name="sizeMode" value="percent" /> Percent</label>
+            </div>
+            <div class="samp-field" id="countField">
+              <label for="countInput">Sample size (rows)</label>
+              <input id="countInput" type="number" min="1" step="1" value="200" />
+            </div>
+            <div class="samp-field" id="percentField" hidden>
+              <label for="percentInput">Sample size (percent of rows)</label>
+              <input id="percentInput" type="number" min="0.1" max="100" step="0.1" value="20" />
+            </div>
+            <p class="samp-size-note" id="sizeNote"></p>
+            <div class="samp-field">
+              <label for="seedInput">Random seed</label>
+              <input id="seedInput" type="number" min="0" max="4294967295" step="1" value="42" />
+            </div>
+            <div class="samp-field" id="stratumField" hidden>
+              <label for="stratumInput">Stratification variable</label>
+              <select id="stratumInput"></select>
+              <span class="samp-note" id="stratumNote">Proportional allocation. A blank cell is its own group. A rare group may receive no rows.</span>
+            </div>
+            <p class="samp-note" id="systematicNote" hidden>Source order matters. Check for periodicity before treating the draw as a simple random sample.</p>
+            <p class="samp-status" id="status" role="status" aria-live="polite">Generate sample updates the preview only. Excel is not changed.</p>
+            <button type="button" class="cfg-btn" id="reviewNext">Review &amp; export</button>
+          </section>
+          <section class="samp-panel" id="reviewPanel" hidden aria-labelledby="reviewTitle">
+            <h2 id="reviewTitle">Review &amp; export</h2>
+            <div class="samp-review-note" id="reviewState">Generate a current sample first.</div>
+            <div class="samp-metrics">
+              <div class="samp-metric"><small>Selected rows</small><strong id="reviewCount">—</strong></div>
+              <div class="samp-metric"><small>Seed</small><strong id="reviewSeed">—</strong></div>
+              <div class="samp-metric"><small>Method</small><strong id="reviewMethod">—</strong></div>
+            </div>
+            <div class="samp-field">
+              <label for="sheetName">New worksheet name</label>
+              <input id="sheetName" type="text" value="Sample_Data" maxlength="31" />
+            </div>
+            <p class="samp-note" id="exportNote">Create sample worksheet writes the exact previewed rows. Save configuration does not write data.</p>
+            <button type="button" class="cfg-btn" id="backMethod">Back to method</button>
+          </section>
+          <section class="samp-panel" id="inspectPanel" aria-labelledby="inspectTitle">
+            <h2 id="inspectTitle">Inspect sample</h2>
+            <div class="samp-metrics">
+              <div class="samp-metric"><small>Source rows</small><strong id="sourceCount">—</strong></div>
+              <div class="samp-metric"><small>Sample rows</small><strong id="sampleCount">—</strong></div>
+              <div class="samp-metric"><small>Fraction</small><strong id="fraction">—</strong></div>
+            </div>
+            <div class="samp-field" id="diagnosticField">
+              <label for="diagnosticInput">Numeric comparison</label>
+              <select id="diagnosticInput"></select>
+            </div>
+            <div class="samp-field" id="groupField">
+              <label for="groupInput">Group composition</label>
+              <select id="groupInput"></select>
+            </div>
+            <h3>Group composition</h3>
+            <div class="samp-legend"><span><i class="samp-swatch source"></i>Source dataset</span><span><i class="samp-swatch sample"></i>Selected sample</span></div>
+            <div id="chart"></div>
+            <h3 id="compareTitle">Numeric comparison</h3>
+            <table class="samp-table">
+              <thead><tr><th id="compareCol">Value</th><th>Source</th><th>Sample</th></tr></thead>
+              <tbody>
+                <tr><td>Mean</td><td id="sourceMean">—</td><td id="sampleMean">—</td></tr>
+                <tr><td>SD</td><td id="sourceSD">—</td><td id="sampleSD">—</td></tr>
+              </tbody>
+            </table>
+            <p class="samp-note">Similarity does not establish representativeness. SD is the sample standard deviation.</p>
+            <div id="allocationWrap" hidden>
+              <h3>Allocation</h3>
+              <div class="samp-preview">
+                <table class="samp-table">
+                  <thead><tr><th>Group</th><th>Source</th><th>Allocated</th><th>Selected</th></tr></thead>
+                  <tbody id="allocationBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <details>
+              <summary>Preview selected rows (first 8)</summary>
+              <div class="samp-preview">
+                <table class="samp-table">
+                  <thead id="previewHead"></thead>
+                  <tbody id="previewBody"></tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        </div>
+      </main>
+      <footer class="cfg-footer samp-footer">
+        <span class="samp-footer-status" id="footerStatus">Generate updates the preview only.</span>
+        <button type="button" class="cfg-btn" id="btnClose">Close</button>
+        <span id="methodActions">
+          <button type="button" class="cfg-btn" id="btnDemo">Load demo data</button>
+          <button type="button" class="cfg-btn" id="btnRange" hidden>Use Active Range</button>
+          <button type="button" class="cfg-btn" id="btnResample" disabled>Resample</button>
+          <button type="button" class="cfg-btn run" id="btnGenerate">Generate sample</button>
+        </span>
+        <span id="reviewActions" hidden>
+          <button type="button" class="cfg-btn" id="btnSave">Save configuration</button>
+          <button type="button" class="cfg-btn run" id="btnExport" disabled>Create sample worksheet</button>
+        </span>
+      </footer>
+    </div>
+  </div>
+  <script src="sampling-app.js?v=20261211samp3"></script>
+</body>
+</html>

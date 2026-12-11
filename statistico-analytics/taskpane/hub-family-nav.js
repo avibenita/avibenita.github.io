@@ -141,11 +141,12 @@
       code: 900,
       label: "Data & reporting tools",
       tagline: "Prepare data and share results.",
-      help: "Use Prepare Data before analysis. Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. Publication Tables and EzPaste share outputs. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
+      help: "Use Prepare Data before analysis, and Data Sampling to draw a reproducible subset. Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. Publication Tables and EzPaste share outputs. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
       icon: "fa-wrench",
       accent: "utilities",
       modules: [
         { id: "prepare-data", label: "Prepare Data", code: 901 },
+        { id: "data-sampling", label: "Data Sampling", code: 906 },
         { id: "publication-tables", label: "Publication Tables", code: 902 },
         { id: "taylor", label: "Taylor Diagram", code: 903, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
         { divider: "Utilities" },

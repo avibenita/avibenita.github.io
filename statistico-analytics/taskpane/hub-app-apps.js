@@ -863,6 +863,27 @@ const PREPARE_CATEGORY_TILES = [
     modules: [
       { id: "prepare-data", label: "Check & Prepare Data", tip: "Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet." }
     ]
+  },
+  {
+    id: "data-sampling",
+    section: "Data Preparation",
+    sectionId: "prepare",
+    title: "Data Sampling",
+    icon: "fa-dice",
+    accent: "#14b8a6",
+    accentDark: "#0f766e",
+    color: "#14b8a6",
+    colorDark: "#0f766e",
+    subtitle: "Draw a reproducible sample into a new worksheet.",
+    desc: "Simple random, proportional stratified, or systematic sampling from the Active Range. The preview is the sample that gets written. The original range is not changed.",
+    info: [
+      "Same rows, options, and seed select the same rows",
+      "Generate sample does not write to Excel",
+      "Create sample worksheet writes that preview to a new sheet"
+    ],
+    modules: [
+      { id: "data-sampling", label: "Data Sampling", tip: "Draw a reproducible sample from the Active Range and write it to a new worksheet." }
+    ]
   }
 ];
 /* Three top-level clusters, mirroring the website: Analytics Suite /
@@ -4989,6 +5010,12 @@ function navigateToModuleCore(id, launchEpoch) {
   var gr = getGlobalRangePayload();
   if (id === "prepare-data" || id === "prepare-quality" || id === "prepare-dataset") {
     if (openPrepareDataFromHub(id)) return;
+  }
+  if (id === "data-sampling") {
+    if (window.HubResultsBridge && typeof HubResultsBridge.open === "function") {
+      HubResultsBridge.open("data-sampling", 80);
+      return;
+    }
   }
   if (id === "univariate") {
     if (openUnivariateConfigFromHub("univariate", null)) return;

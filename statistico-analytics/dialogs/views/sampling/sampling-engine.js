@@ -1,0 +1,385 @@
+/**
+ * Data Sampling engine (module 906), phase 1.
+ *
+ * Methods, all without replacement:
+ * - Simple random: partial Fisher-Yates on row indices.
+ * - Stratified: proportional allocation by the largest-remainder (Hamilton)
+ *   method, then a simple random draw inside each stratum.
+ * - Systematic: interval k = N / n, start uniform on [0, k), index floor(start + i*k).
+ *
+ * The generator is a deterministic 32-bit mix (Weyl increment 0x6D2B79F5).
+ * It is not a cryptographic RNG. The same ordered rows, options, and seed
+ * produce the same row indices. Selected rows are returned in source order.
+ * Draws are by row identity, not by cell value, so duplicate values stay
+ * distinct rows. Missing stratum cells are their own group, labeled "(Missing)".
+ * A stratum may receive zero rows. This engine does not force one row per group.
+ *
+ * Phase 2 (with replacement, cluster, train/test split) is not implemented.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.StatisticoSampling = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var SEED_MAX = 4294967295;
+  var SHEET_NAME_MAX = 31;
+  var MISSING = '(Missing)';
+
+  function createRng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function isIntegerSeed(seed) {
+    return typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= SEED_MAX;
+  }
+
+  function stratumKey(value) {
+    if (value == null) return MISSING;
+    if (typeof value === 'number' && !isFinite(value)) return MISSING;
+    var text = String(value).replace(/\s+/g, ' ').trim();
+    return text === '' ? MISSING : text;
+  }
+
+  function resolveSampleSize(spec) {
+    var N = spec && spec.rowCount;
+    if (!Number.isInteger(N) || N < 1) {
+      return { ok: false, message: 'The source has no data rows.' };
+    }
+    var mode = spec.sizeMode === 'percent' ? 'percent' : 'count';
+    var n;
+    var note = '';
+    if (mode === 'percent') {
+      var percent = spec.percent;
+      if (typeof percent !== 'number' || !isFinite(percent) || percent <= 0 || percent > 100) {
+        return { ok: false, message: 'Enter a percentage from just above 0 through 100.' };
+      }
+      n = Math.round((percent / 100) * N);
+      note = percent + '% of ' + N.toLocaleString() + ' rows rounds to ' + n + '.';
+      if (n < 1 || n > N) {
+        return { ok: false, message: note + ' That is outside 1 to ' + N.toLocaleString() + ' rows.' };
+      }
+    } else {
+      n = spec.count;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > N) {
+        return { ok: false, message: 'Enter a whole number of rows from 1 to ' + N.toLocaleString() + '.' };
+      }
+    }
+    if (!isIntegerSeed(spec.seed)) {
+      return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    }
+    var fraction = (100 * n) / N;
+    return {
+      ok: true,
+      n: n,
+      mode: mode,
+      note: note,
+      fractionText: fraction.toFixed(1) + '%'
+    };
+  }
+
+  function requestSignature(request) {
+    var strata = request && request.method === 'strat' ? String(request.stratumName || '') : '';
+    return [
+      request.method,
+      request.sizeMode || 'count',
+      request.n,
+      request.seed,
+      strata,
+      request.rowCount,
+      request.sourceKey || ''
+    ].join('|');
+  }
+
+  function allocateProportional(counts, n) {
+    var N = 0;
+    var i;
+    for (i = 0; i < counts.length; i++) N += counts[i];
+    if (!Number.isInteger(n) || n < 1 || n > N) {
+      return { ok: false, message: 'The sample size is outside the source.' };
+    }
+    var floors = [];
+    var rems = [];
+    var used = 0;
+    for (i = 0; i < counts.length; i++) {
+      var quota = n * counts[i];
+      var floor = Math.floor(quota / N);
+      floors.push(floor);
+      rems.push(quota % N);
+      used += floor;
+    }
+    var left = n - used;
+    var order = floors.map(function (_, index) { return index; });
+    order.sort(function (a, b) {
+      if (rems[b] !== rems[a]) return rems[b] - rems[a];
+      return a - b;
+    });
+    for (i = 0; i < left; i++) floors[order[i]] += 1;
+    for (i = 0; i < floors.length; i++) {
+      if (floors[i] > counts[i]) {
+        return { ok: false, message: 'Allocation exceeds a group size.' };
+      }
+    }
+    return { ok: true, counts: floors };
+  }
+
+  function drawFrom(pool, take, rng) {
+    var copy = pool.slice();
+    var i;
+    for (i = 0; i < take; i++) {
+      var j = i + Math.floor(rng() * (copy.length - i));
+      var swap = copy[i];
+      copy[i] = copy[j];
+      copy[j] = swap;
+    }
+    return copy.slice(0, take);
+  }
+
+  function sample(request) {
+    var N = request && request.rowCount;
+    if (!Number.isInteger(N) || N < 1) return { ok: false, message: 'The source has no data rows.' };
+    if (!Number.isInteger(request.n) || request.n < 1 || request.n > N) {
+      return { ok: false, message: 'Enter a whole number of rows from 1 to ' + N.toLocaleString() + '.' };
+    }
+    if (!isIntegerSeed(request.seed)) {
+      return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    }
+    var method = request.method;
+    if (method !== 'random' && method !== 'strat' && method !== 'sys') {
+      return { ok: false, message: 'Choose simple random, stratified random, or systematic sampling.' };
+    }
+    var rng = createRng(request.seed);
+    var indices;
+    var allocation = null;
+    var warnings = [];
+    var interval = null;
+    if (method === 'random') {
+      var all = [];
+      var r;
+      for (r = 0; r < N; r++) all.push(r);
+      indices = drawFrom(all, request.n, rng);
+    } else if (method === 'sys') {
+      interval = N / request.n;
+      var start = rng() * interval;
+      indices = [];
+      for (r = 0; r < request.n; r++) indices.push(Math.floor(start + r * interval));
+      var seen = {};
+      for (r = 0; r < indices.length; r++) {
+        if (indices[r] < 0 || indices[r] >= N || seen[indices[r]]) {
+          return { ok: false, message: 'Systematic sampling could not select ' + request.n + ' distinct rows.' };
+        }
+        seen[indices[r]] = true;
+      }
+    } else {
+      var strata = request.strata;
+      if (!strata || strata.length !== N) {
+        return { ok: false, message: 'Choose a stratification column.' };
+      }
+      var groups = {};
+      var order = [];
+      for (r = 0; r < N; r++) {
+        var key = stratumKey(strata[r]);
+        if (!groups[key]) {
+          groups[key] = [];
+          order.push(key);
+        }
+        groups[key].push(r);
+      }
+      var counts = order.map(function (key) { return groups[key].length; });
+      var alloc = allocateProportional(counts, request.n);
+      if (!alloc.ok) return alloc;
+      indices = [];
+      allocation = order.map(function (key, index) {
+        var take = alloc.counts[index];
+        if (take === 0) warnings.push('Group ' + key + ' received no sampled rows.');
+        else indices = indices.concat(drawFrom(groups[key], take, rng));
+        return { key: key, source: counts[index], allocated: take };
+      });
+    }
+    indices.sort(function (a, b) { return a - b; });
+    if (allocation) {
+      var selected = {};
+      indices.forEach(function (index) {
+        var key = stratumKey(request.strata[index]);
+        selected[key] = (selected[key] || 0) + 1;
+      });
+      allocation.forEach(function (row) { row.selected = selected[row.key] || 0; });
+    }
+    return {
+      ok: true,
+      method: method,
+      seed: request.seed,
+      n: request.n,
+      indices: indices,
+      warnings: warnings,
+      allocation: allocation,
+      interval: interval,
+      order: 'source',
+      signature: requestSignature(request)
+    };
+  }
+
+  function canExport(generated, request) {
+    if (!generated || !generated.indices || !generated.indices.length) {
+      return { ok: false, message: 'Generate a current sample first.' };
+    }
+    if (generated.signature !== requestSignature(request)) {
+      return { ok: false, message: 'Settings changed. Generate a new sample before exporting.' };
+    }
+    return { ok: true, indices: generated.indices.slice() };
+  }
+
+  function numericValues(rows, indices, column) {
+    var values = [];
+    var list = indices || rows.map(function (_, i) { return i; });
+    list.forEach(function (index) {
+      var cell = rows[index] ? rows[index][column] : null;
+      if (typeof cell === 'number' && isFinite(cell)) values.push(cell);
+      else if (typeof cell === 'string' && cell.trim() !== '') {
+        var parsed = Number(cell.replace(/,/g, ''));
+        if (isFinite(parsed) && String(parsed) !== '' && cell.trim() !== '') {
+          if (/^[-+]?\d/.test(cell.trim())) values.push(parsed);
+        }
+      }
+    });
+    return values;
+  }
+
+  function meanSd(values) {
+    if (!values.length) return { n: 0, mean: null, sd: null };
+    var sum = 0;
+    var i;
+    for (i = 0; i < values.length; i++) sum += values[i];
+    var mean = sum / values.length;
+    if (values.length < 2) return { n: values.length, mean: mean, sd: null };
+    var ss = 0;
+    for (i = 0; i < values.length; i++) {
+      var d = values[i] - mean;
+      ss += d * d;
+    }
+    return { n: values.length, mean: mean, sd: Math.sqrt(ss / (values.length - 1)) };
+  }
+
+  function groupShares(keys, indices) {
+    var source = {};
+    var order = [];
+    keys.forEach(function (key) {
+      var name = stratumKey(key);
+      if (!source[name]) {
+        source[name] = 0;
+        order.push(name);
+      }
+      source[name] += 1;
+    });
+    var sample = {};
+    (indices || []).forEach(function (index) {
+      var name = stratumKey(keys[index]);
+      sample[name] = (sample[name] || 0) + 1;
+    });
+    var N = keys.length;
+    var n = (indices || []).length;
+    return order.map(function (name) {
+      return {
+        key: name,
+        source: source[name],
+        sourcePct: N ? (100 * source[name]) / N : 0,
+        sample: sample[name] || 0,
+        samplePct: n ? (100 * (sample[name] || 0)) / n : 0
+      };
+    });
+  }
+
+  function sheetValues(headers, rows, indices) {
+    var body = indices.map(function (index) {
+      var row = rows[index] || [];
+      return headers.map(function (_, column) { return row[column] == null ? '' : row[column]; });
+    });
+    return [headers.slice()].concat(body);
+  }
+
+  function csvCell(value) {
+    if (value == null) return '';
+    if (typeof value === 'number' && isFinite(value)) return String(value);
+    var text = String(value);
+    if (/[",\n\r]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function toCsv(matrix) {
+    return matrix.map(function (row) { return row.map(csvCell).join(','); }).join('\n');
+  }
+
+  function worksheetNameProblem(name, existing) {
+    var raw = String(name == null ? '' : name).trim();
+    if (!raw) return 'Enter a worksheet name.';
+    if (/[:\\/?*\[\]]/.test(raw)) return 'A worksheet name cannot contain : \\ / ? * [ or ].';
+    if (raw.length > SHEET_NAME_MAX) return 'A worksheet name can be at most 31 characters.';
+    var taken = (existing || []).some(function (item) {
+      return String(item).toLowerCase() === raw.toLowerCase();
+    });
+    if (taken) return 'A worksheet named "' + raw + '" already exists. Choose another name. Nothing was written.';
+    return '';
+  }
+
+  function demoTable() {
+    var rng = createRng(321);
+    var headers = ['Row ID', 'Group', 'Score'];
+    var rows = [];
+    var i;
+    for (i = 0; i < 1000; i++) {
+      var group = i < 500 ? 'A' : (i < 800 ? 'B' : 'C');
+      var shift = i < 500 ? 0 : (i < 800 ? 10 : 20);
+      var score = Math.round((30 + shift + rng() * 30) * 10) / 10;
+      rows.push([i + 1, group, score]);
+    }
+    return { headers: headers, rows: rows, address: 'Demo data · 1,000 × 3' };
+  }
+
+  function columnProfile(rows, column) {
+    var numeric = 0;
+    var present = 0;
+    var seen = {};
+    var distinct = 0;
+    rows.forEach(function (row) {
+      var cell = row ? row[column] : null;
+      if (cell == null || String(cell).trim() === '') return;
+      present += 1;
+      var key = stratumKey(cell);
+      if (!seen[key]) {
+        seen[key] = true;
+        distinct += 1;
+      }
+      if (typeof cell === 'number' && isFinite(cell)) numeric += 1;
+      else if (typeof cell === 'string' && /^[-+]?\d/.test(cell.trim()) && isFinite(Number(cell.replace(/,/g, '')))) numeric += 1;
+    });
+    return { present: present, numeric: numeric, distinct: distinct };
+  }
+
+  return {
+    SEED_MAX: SEED_MAX,
+    MISSING: MISSING,
+    createRng: createRng,
+    stratumKey: stratumKey,
+    resolveSampleSize: resolveSampleSize,
+    requestSignature: requestSignature,
+    allocateProportional: allocateProportional,
+    sample: sample,
+    canExport: canExport,
+    numericValues: numericValues,
+    meanSd: meanSd,
+    groupShares: groupShares,
+    sheetValues: sheetValues,
+    toCsv: toCsv,
+    worksheetNameProblem: worksheetNameProblem,
+    demoTable: demoTable,
+    columnProfile: columnProfile
+  };
+});

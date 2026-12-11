@@ -16,7 +16,7 @@ const ALL = [
   "calc-erlang", "calc-erlang-sim",
   "pareto2080", "process-settings", "gage-rr", "capability-range",
   "survey-text", "split-index", "reliability",
-  "prepare-data", "multivariable", "publication-tables", "taylor", "ezpaste-open",
+  "prepare-data", "data-sampling", "multivariable", "publication-tables", "taylor", "ezpaste-open",
   "meta-analysis"
 ];
 
@@ -40,7 +40,7 @@ describe("family home catalog", () => {
     ]);
     expect(model.sections[2].families[1].moduleIds).toEqual(["calc-erlang", "calc-erlang-sim"]);
     expect(model.sections[2].families[3].moduleIds).toEqual([
-      "prepare-data", "publication-tables", "taylor", "multivariable", "ezpaste-open"
+      "prepare-data", "data-sampling", "publication-tables", "taylor", "multivariable", "ezpaste-open"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
       "univariate", "correlations"
@@ -161,7 +161,8 @@ describe("family home markup", () => {
     expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Call center staffing"));
     expect(html.indexOf("Call center staffing")).toBeLessThan(html.indexOf("Survey analysis"));
     expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf("Data &amp; reporting tools"));
-    expect(html.indexOf(">901-Prepare Data<")).toBeLessThan(html.indexOf(">902-Publication Tables<"));
+    expect(html.indexOf(">901-Prepare Data<")).toBeLessThan(html.indexOf(">906-Data Sampling<"));
+    expect(html.indexOf(">906-Data Sampling<")).toBeLessThan(html.indexOf(">902-Publication Tables<"));
     expect(html.indexOf(">902-Publication Tables<")).toBeLessThan(html.indexOf(">903-Taylor Diagram<"));
     expect(html.indexOf(">903-Taylor Diagram<")).toBeLessThan(html.indexOf(">Utilities<"));
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">904-3D Charts<"));

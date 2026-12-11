@@ -1,0 +1,173 @@
+const S = require('./sampling-engine.js');
+
+function strataOf(rows, column) {
+  return rows.map(function (row) { return row[column]; });
+}
+
+function distinct(indices) {
+  return new Set(indices).size === indices.length;
+}
+
+describe('data sampling engine', () => {
+  test('repeats the same indices for the same rows, options, and seed', () => {
+    var table = S.demoTable();
+    var request = { method: 'random', seed: 42, n: 200, rowCount: table.rows.length, sourceKey: 'demo' };
+    var a = S.sample(request);
+    var b = S.sample(request);
+    expect(a.ok).toBe(true);
+    expect(a.indices).toEqual(b.indices);
+    expect(a.indices.length).toBe(200);
+    expect(distinct(a.indices)).toBe(true);
+    expect(a.indices.slice().sort(function (x, y) { return x - y; })).toEqual(a.indices);
+  });
+
+  test('a different seed generally draws different rows', () => {
+    var table = S.demoTable();
+    var base = { method: 'random', n: 200, rowCount: table.rows.length, sourceKey: 'demo' };
+    var a = S.sample(Object.assign({ seed: 1 }, base));
+    var b = S.sample(Object.assign({ seed: 2 }, base));
+    expect(a.indices).not.toEqual(b.indices);
+  });
+
+  test('n = 1 and n = N stay inside the source, and n = N keeps every row', () => {
+    var rows = [[1], [2], [3], [4]];
+    var one = S.sample({ method: 'random', seed: 7, n: 1, rowCount: 4 });
+    var all = S.sample({ method: 'random', seed: 7, n: 4, rowCount: 4 });
+    expect(one.indices).toEqual([expect.any(Number)]);
+    expect(one.indices[0]).toBeGreaterThanOrEqual(0);
+    expect(one.indices[0]).toBeLessThan(4);
+    expect(all.indices).toEqual([0, 1, 2, 3]);
+    expect(S.sample({ method: 'sys', seed: 9, n: 4, rowCount: 4 }).indices).toEqual([0, 1, 2, 3]);
+    expect(rows.length).toBe(4);
+  });
+
+  test('rejects an empty source, a bad size, and a bad seed', () => {
+    expect(S.sample({ method: 'random', seed: 1, n: 1, rowCount: 0 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 0, seed: 1, rowCount: 10 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 11, seed: 1, rowCount: 10 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 1.5, seed: 1, rowCount: 10 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 2, seed: -1, rowCount: 10 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 2, seed: 1.2, rowCount: 10 }).ok).toBe(false);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 2, seed: 4294967296, rowCount: 10 }).ok).toBe(false);
+  });
+
+  test('samples by row identity when values are duplicated', () => {
+    var rows = [['A', 5], ['A', 5], ['B', 5]];
+    var draw = S.sample({ method: 'random', seed: 3, n: 2, rowCount: 3 });
+    expect(draw.indices.length).toBe(2);
+    expect(distinct(draw.indices)).toBe(true);
+    var sheet = S.sheetValues(['Group', 'Score'], rows, draw.indices);
+    expect(sheet.length).toBe(3);
+    expect(sheet[0]).toEqual(['Group', 'Score']);
+    expect(rows[0]).toEqual(['A', 5]);
+  });
+
+  test('keeps a missing stratum as its own group and can leave a rare group unsampled', () => {
+    var labels = [];
+    var i;
+    for (i = 0; i < 98; i++) labels.push('common');
+    labels.push('');
+    labels.push(null);
+    var draw = S.sample({ method: 'strat', seed: 4, n: 2, rowCount: 100, strata: labels, stratumName: 'Group' });
+    expect(draw.ok).toBe(true);
+    expect(draw.allocation.map(function (row) { return row.key; })).toEqual(['common', '(Missing)']);
+    var missing = draw.allocation.filter(function (row) { return row.key === '(Missing)'; })[0];
+    expect(missing.source).toBe(2);
+    var zeros = draw.allocation.filter(function (row) { return row.allocated === 0; });
+    expect(zeros.length === 0 || zeros.every(function (row) { return row.selected === 0; })).toBe(true);
+    expect(draw.warnings.join(' ')).not.toMatch(/at least one row/i);
+  });
+
+  test('uses largest remainders and breaks ties by first appearance', () => {
+    var alloc = S.allocateProportional([7, 2, 1], 4);
+    expect(alloc.ok).toBe(true);
+    expect(alloc.counts).toEqual([3, 1, 0]);
+    var many = [];
+    var labels = [];
+    var g;
+    for (g = 0; g < 5; g++) {
+      var k;
+      for (k = 0; k < 10; k++) {
+        labels.push('G' + g);
+        many.push([g]);
+      }
+    }
+    var draw = S.sample({ method: 'strat', seed: 11, n: 2, rowCount: 50, strata: labels, stratumName: 'G' });
+    expect(draw.allocation.reduce(function (sum, row) { return sum + row.allocated; }, 0)).toBe(2);
+    expect(draw.allocation.filter(function (row) { return row.allocated === 0; }).length).toBe(3);
+    expect(draw.warnings.length).toBe(3);
+    expect(many.length).toBe(50);
+  });
+
+  test('rounds a percentage explicitly and rejects a rounded size of zero', () => {
+    var rounded = S.resolveSampleSize({ sizeMode: 'percent', percent: 33.3, seed: 1, rowCount: 10 });
+    expect(rounded.ok).toBe(true);
+    expect(rounded.n).toBe(3);
+    expect(rounded.note).toContain('rounds to 3');
+    var tiny = S.resolveSampleSize({ sizeMode: 'percent', percent: 0.04, seed: 1, rowCount: 1000 });
+    expect(tiny.ok).toBe(false);
+    expect(tiny.message).toContain('rounds to 0');
+  });
+
+  test('systematic sampling uses a non-integer interval without repeated or out-of-range rows', () => {
+    var seed;
+    for (seed = 0; seed < 40; seed++) {
+      var draw = S.sample({ method: 'sys', seed: seed, n: 7, rowCount: 10 });
+      expect(draw.ok).toBe(true);
+      expect(draw.indices.length).toBe(7);
+      expect(distinct(draw.indices)).toBe(true);
+      draw.indices.forEach(function (index) {
+        expect(index).toBeGreaterThanOrEqual(0);
+        expect(index).toBeLessThan(10);
+      });
+      expect(draw.interval).toBeCloseTo(10 / 7);
+    }
+    var demo = S.demoTable();
+    var wide = S.sample({ method: 'sys', seed: 42, n: 200, rowCount: 1000 });
+    expect(wide.indices.length).toBe(200);
+    expect(distinct(wide.indices)).toBe(true);
+    expect(demo.rows.length).toBe(1000);
+  });
+
+  test('refuses a stale export and writes the previewed rows, not a new draw', () => {
+    var table = S.demoTable();
+    var request = {
+      method: 'random', seed: 42, n: 200, rowCount: 1000,
+      sizeMode: 'count', stratumName: '', sourceKey: 'demo'
+    };
+    var draw = S.sample(request);
+    expect(S.canExport(draw, request).ok).toBe(true);
+    var changed = Object.assign({}, request, { seed: 43 });
+    expect(S.canExport(draw, changed).ok).toBe(false);
+    var sheet = S.sheetValues(table.headers, table.rows, draw.indices);
+    expect(sheet.length).toBe(201);
+    expect(sheet[1]).toEqual(table.rows[draw.indices[0]]);
+    expect(sheet[200]).toEqual(table.rows[draw.indices[199]]);
+    var again = S.sample(request);
+    expect(S.sheetValues(table.headers, table.rows, again.indices)).toEqual(sheet);
+    expect(table.rows.length).toBe(1000);
+  });
+
+  test('saved settings regenerate the same ids, and a taken worksheet name is refused', () => {
+    var table = S.demoTable();
+    var saved = { method: 'strat', seed: 42, n: 200, rowCount: 1000, stratumName: 'Group', sizeMode: 'count', sourceKey: 'demo' };
+    saved.strata = strataOf(table.rows, 1);
+    var first = S.sample(saved);
+    var restored = S.sample(Object.assign({}, saved));
+    expect(restored.indices).toEqual(first.indices);
+    expect(S.worksheetNameProblem('Sample_Data', ['Sheet1'])).toBe('');
+    expect(S.worksheetNameProblem('Sample_Data', ['sample_data'])).toMatch(/already exists/);
+    expect(S.worksheetNameProblem('Bad:Name', [])).toMatch(/cannot contain/);
+    expect(S.worksheetNameProblem('', [])).toMatch(/Enter a worksheet name/);
+  });
+
+  test('describes a numeric column with the sample standard deviation and skips blanks', () => {
+    var stats = S.meanSd([1, 2, 3]);
+    expect(stats.mean).toBe(2);
+    expect(stats.sd).toBeCloseTo(1);
+    expect(S.meanSd([5]).sd).toBeNull();
+    expect(S.meanSd([]).mean).toBeNull();
+    var values = S.numericValues([['x'], [''], [4], [null], ['6']], null, 0);
+    expect(values).toEqual([4, 6]);
+  });
+});

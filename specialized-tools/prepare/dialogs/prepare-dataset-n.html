@@ -315,6 +315,17 @@
     .how-ex .how-mini .miss { font-style:italic; color:#f97316; font-weight:700; }
     .how-foot { display:flex; justify-content:flex-end; margin-top:12px; }
     .check-body { display:flex; flex-direction:column; gap:8px; padding:8px 10px 16px; overflow:auto; flex:1; min-height:0; }
+    .check-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .check-filters .act-secondary.is-on { background:rgba(20,184,166,.18); border-color:#0f766e; color:#5eead4; }
+    html[data-theme="light"] .check-filters .act-secondary.is-on { background:#d5f5f0; border-color:#0f766e; color:#0f766e; }
+    .findings-table { width:100%; table-layout:fixed; }
+    .findings-table th:nth-child(1), .findings-table td:nth-child(1) { width:46%; }
+    .findings-table th:nth-child(2), .findings-table td:nth-child(2) { width:22%; }
+    .findings-table th:nth-child(3), .findings-table td:nth-child(3) { width:32%; }
+    .findings-table td, .findings-table th { white-space:normal; overflow-wrap:anywhere; }
+    .finding-name { font-weight:700; }
+    .finding-line { display:block; margin-top:2px; color:var(--cfg-text2); font-weight:600; }
+    #scanSettings[hidden] { display:none; }
     .prep-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
     .prep-kpi { border:1px solid var(--cfg-border); border-radius:8px; padding:7px 8px; background:var(--cfg-surface); }
     .prep-kpi b { display:block; font-size:16px; color:var(--cfg-text); line-height:1.2; }
@@ -424,11 +435,6 @@
     .dash-card b { display:block; font-size:18px; line-height:1.15; color:var(--cfg-text); }
     .dash-card span, .dash-card small { display:block; font-size:10px; color:var(--cfg-text3); }
     .quality-note { font-size:11px; color:var(--cfg-text2); margin:2px 0 0; }
-    .miss-row { display:flex; align-items:center; gap:8px; margin:3px 0; }
-    .miss-name, .miss-group { width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; background:none; border:0; color:var(--cfg-text); cursor:pointer; padding:0; font:600 11px inherit; }
-    .miss-bar { flex:1; height:8px; border-radius:3px; overflow:hidden; background:var(--cfg-surface2, #2c3d4e); }
-    .miss-fill { height:100%; background:#f97316; min-width:2px; }
-    .miss-pct { width:52px; text-align:right; font-size:11px; color:var(--cfg-text2); }
     .keep-bar { height:8px; border-radius:4px; overflow:hidden; background:var(--cfg-surface2, #2c3d4e); margin-top:6px; }
     .keep-fill { height:100%; background:var(--prep-acc); }
     .shape-split { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
@@ -526,36 +532,21 @@
               <div class="quality-note" id="checkDims"></div>
             </div>
           </div>
-          <div id="qualityDash" style="display:none;"></div>
-          <div id="emptyScanMsg" class="empty-state">The scan runs on the columns chosen in the input.</div>
-          <details class="check-more" id="moreDiagnostics">
-            <summary>Additional diagnostics and full missingness profile</summary>
-            <div id="missProfile"></div>
-            <div class="prep-table-wrap" id="tableWrap" style="display:none;">
-            <table class="prep-table">
-              <thead>
-                <tr>
-                  <th>Variable</th>
-                  <th>Issue</th>
-                  <th>Finding</th>
-                  <th>Severity</th>
-                  <th>Suggested action</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="issueBody"></tbody>
-            </table>
-            </div>
-          </details>
-          <details class="check-more" id="scanSettings">
-            <summary>Scan settings</summary>
-            <p class="help">This scan does not change Excel. Codes here are optional and apply only after you scan again. Nothing is treated as missing until you add that operation.</p>
+          <div class="check-filters" id="checkFilters">
+            <button type="button" class="act-secondary is-on" id="btnFindingsReview" aria-pressed="true">Review recommended</button>
+            <button type="button" class="act-secondary" id="btnFindingsAll" aria-pressed="false">All findings</button>
+            <button type="button" class="act-secondary" id="btnScanSettings" aria-expanded="false" aria-controls="scanSettings">Scan settings</button>
+          </div>
+          <div class="finding-detail" id="scanSettings" hidden>
+            <p class="help">This scan reads the original range and does not change Excel. Codes here are optional and apply only after you scan again. Nothing is treated as missing until you add that operation.</p>
             <div class="prep-codes">
               <label for="scanMissingCodes">Codes to treat as missing during this scan</label>
               <input class="fld" id="scanMissingCodes" placeholder="e.g. 99, -1, NA" />
               <button type="button" class="cfg-btn save-config" id="btnScan" style="padding:5px 10px;font-size:11px;">Scan</button>
             </div>
-          </details>
+          </div>
+          <div id="qualityDash" style="display:none;"></div>
+          <div id="emptyScanMsg" class="empty-state">The scan runs on the columns chosen in the input.</div>
           <div class="check-foot">
             <small>Choose a finding to review, or open a preparation section.</small>
             <button type="button" class="cfg-btn cancel" id="btnReviewPrepared" disabled>Review &amp; export</button>
@@ -907,7 +898,7 @@
       recipe: [], selected: {}, mapping: null, conditions: [], preview: null, tab: 'work', side: 'check',
       unnamed: {}, previewedKey: null, recodeExtra: false, scan: null,
       lastRecodeAutoName: '', lastRecodeSource: '',
-      undo: [], redo: [], issueFilter: '', varQuery: '', sourceStamp: '', recipeCollapsed: true,
+      undo: [], redo: [], issueFilter: '', findingsView: 'review', varQuery: '', sourceStamp: '', recipeCollapsed: true,
       editingIndex: null, draftDirty: false, suppressDirty: false, creating: false, actionNote: ''
     };
     var OP_META = {
@@ -1032,7 +1023,7 @@
       if (kind === 'mixed_type') return n + ' text values';
       if (kind === 'nearly_constant') return n + ' of ' + nRows + ' share one value';
       if (kind === 'constant') return n + ' of ' + nRows + ' identical';
-      if (kind === 'duplicate_rows') return n + ' duplicate rows';
+      if (kind === 'duplicate_rows') return n + ' rows in duplicate groups';
       if (kind === 'empty_rows') return n + ' empty rows';
       if (kind === 'empty_cols') return n + (n === 1 ? ' empty column' : ' empty columns');
       if (kind === 'blank_headers') return n + (n === 1 ? ' unnamed column' : ' unnamed columns');
@@ -1048,7 +1039,11 @@
     function fixOpForIssue(iss) {
       if (!iss) return null;
       if (iss.fixOp) return iss.fixOp;
-      if (iss.recipeType === 'defineMissing') return 'defineMissing';
+      if (iss.kind === 'missing') {
+        if (iss.severe || iss.nearEmpty || (iss.missingPercent != null && iss.missingPercent >= 50)) return 'dropVariables';
+        return 'filter';
+      }
+      if (iss.kind === 'missing_codes' || iss.kind === 'missing_code_candidate') return 'defineMissing';
       if (iss.recipeType === 'harmonize') return 'harmonize';
       if (iss.recipeType === 'dropVariables') return 'dropVariables';
       if (iss.recipeType === 'filter') return 'filter';
@@ -1060,6 +1055,9 @@
       return '<div class="dash-card"><span>' + esc(label) + '</span><b>' + esc(value) + '</b><small>' + esc(detail) + '</small></div>';
     }
     function reviewFinding(iss, nRows) {
+      if (iss.kind === 'inconsistent_categories' && iss.variants && iss.variants.length) {
+        return iss.variants.join(', ') + ' → ' + (iss.canonical || '');
+      }
       if (iss.kind === 'empty_cols') return '100% missing each';
       if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') {
         var missing = iss.missing != null ? iss.missing : Math.max(0, nRows - (iss.valid || 0));
@@ -1083,18 +1081,91 @@
       }
       return (iss.suggested || 'Nothing is changed from this list.') + ' Nothing is applied from this list.';
     }
-    function findingActions(idx, iss, scope) {
-      var structural = !iss || iss.kind === 'empty_cols' || iss.kind === 'empty_rows' || iss.kind === 'duplicate_rows' || iss.kind === 'blank_headers' || iss.kind === 'duplicate_headers';
+    function sevRank(sev) {
+      return sev === 'required' ? 0 : (sev === 'recommended' ? 1 : 2);
+    }
+    function findingActions(idx, iss) {
       var html = '<div class="finding-actions">';
-      html += '<button type="button" class="act-disclosure" data-details="1" data-issue="' + idx + '" data-scope="' + scope + '" aria-expanded="false">Show details</button>';
-      if (!structural && iss.variable && String(iss.variable).charAt(0) !== '(') {
-        html += '<button type="button" class="act-secondary" data-inspect="' + idx + '" data-scope="' + scope + '">Inspect variable</button>';
-      }
+      html += '<button type="button" class="act-secondary" data-inspect="1" data-issue="' + idx + '" aria-expanded="false" aria-controls="findingDetail-main-' + idx + '">Inspect</button>';
       if (fixOpForIssue(iss)) html += '<button type="button" class="act-secondary" data-fix="' + idx + '">Configure fix</button>';
       html += '</div>';
-      html += '<div class="finding-detail" id="findingDetail-' + scope + '-' + idx + '" hidden></div>';
-      html += '<div class="review-inspect" id="reviewInspect-' + scope + '-' + idx + '"></div>';
       return html;
+    }
+    function canonicalFindings(scan) {
+      var rows = [];
+      var missingSlot = {};
+      (scan.issues || []).forEach(function (iss, idx) {
+        if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') {
+          var key = iss.variable;
+          if (!missingSlot[key]) {
+            missingSlot[key] = { iss: iss, idx: idx, related: [] };
+            rows.push(missingSlot[key]);
+          } else if (iss.kind === 'missing' && missingSlot[key].iss.kind !== 'missing') {
+            missingSlot[key].related.push(missingSlot[key].iss);
+            missingSlot[key].iss = iss;
+            missingSlot[key].idx = idx;
+          } else {
+            missingSlot[key].related.push(iss);
+          }
+          return;
+        }
+        rows.push({ iss: iss, idx: idx, related: [] });
+      });
+      rows.forEach(function (row) {
+        var all = [row.iss].concat(row.related);
+        all.sort(function (a, b) { return sevRank(a.severity) - sevRank(b.severity); });
+        row.severity = all[0].severity;
+      });
+      rows.sort(function (a, b) {
+        return sevRank(a.severity) - sevRank(b.severity) || String(a.iss.variable).localeCompare(String(b.iss.variable));
+      });
+      return rows;
+    }
+    function completeVariableCount(scan) {
+      var incomplete = {};
+      (scan.issues || []).forEach(function (iss) {
+        if (iss.kind === 'missing' || iss.kind === 'insufficient_observed') incomplete[iss.variable] = true;
+      });
+      var emptyCols = scan.summary && scan.summary.emptyColumns != null ? scan.summary.emptyColumns : 0;
+      return Math.max(0, (scan.variablesScanned || 0) - emptyCols - Object.keys(incomplete).length);
+    }
+    function inspectPanelText(row, nRows) {
+      var iss = row.iss;
+      var lines = [findingDetail(iss, nRows)];
+      var relatedIns = (row.related || []).filter(function (x) { return x.kind === 'insufficient_observed'; })[0];
+      var observed = iss.valid != null ? iss.valid : (relatedIns && relatedIns.valid != null ? relatedIns.valid : null);
+      if ((iss.kind === 'missing' || iss.kind === 'insufficient_observed') && observed != null && observed < 2) {
+        lines.push(observed + ' observed value' + (observed === 1 ? '' : 's') + '. Constancy and a sample standard deviation cannot be assessed.');
+      }
+      if (iss.kind === 'duplicate_rows') {
+        lines.push(iss.affected + ' rows participate in duplicate groups. That count is rows sharing a full row with another row, not the number of extra copies.');
+      }
+      if (iss.kind === 'identifier') {
+        var unique = iss.unique != null ? iss.unique : iss.affected;
+        var denom = iss.valid || nRows;
+        lines.push(unique + ' unique values out of ' + denom + ' observed cases.' + (unique < denom ? ' Values are not unique, so this is not a confirmed key.' : ' Every observed value is unique.'));
+      }
+      var col = STATE.headers.indexOf(iss.variable);
+      if (col >= 0 && window.StatisticoPrepare) {
+        var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
+        var type = profile.mixedType ? 'mixed numeric and text' : (profile.numeric > 0 ? 'numeric' : (profile.text > 0 ? 'text' : 'no observed values'));
+        lines.push('Type: ' + type + '. Observed ' + profile.valid + ', missing ' + profile.missing + ' of ' + profile.n + '.');
+        if (profile.valid >= 2) {
+          var freq = Object.keys(profile.freq || {}).sort(function (a, b) { return profile.freq[b] - profile.freq[a]; }).slice(0, 8);
+          if (freq.length) {
+            lines.push('Values: ' + freq.map(function (key) {
+              return (key === '' ? '(blank)' : key) + ' × ' + profile.freq[key];
+            }).join('; ') + (Object.keys(profile.freq).length > 8 ? '; further values omitted' : ''));
+          }
+        }
+      }
+      var refs = (iss.inspect || []).slice(0, 8).map(function (x) {
+        var where = x.row ? ('Row ' + x.row) : '';
+        var value = x.value == null ? '' : String(x.value);
+        return where && value ? (where + ': ' + value) : (where || value);
+      }).filter(Boolean);
+      if (refs.length) lines.push('Evidence: ' + refs.join(' · ') + ((iss.inspect || []).length > 8 ? ' · further rows omitted' : ''));
+      return lines.filter(Boolean).join('\n');
     }
     function primaryReview(scan) {
       var chosen = {};
@@ -1117,89 +1188,55 @@
     function renderQualityDash(scan) {
       var box = qs('qualityDash');
       if (!box) return;
-      var sum = scan.summary || {};
-      var incomplete = {};
-      var severe = 0;
-      scan.issues.forEach(function (iss) {
-        if (iss.kind !== 'missing' && iss.kind !== 'insufficient_observed') return;
-        var worse = !incomplete[iss.variable] || iss.kind === 'missing';
-        if (worse) incomplete[iss.variable] = iss;
-      });
-      Object.keys(incomplete).forEach(function (name) {
-        var iss = incomplete[name];
-        if (iss.severe || iss.nearEmpty || iss.kind === 'insufficient_observed' || (iss.missingPercent != null && iss.missingPercent >= 50)) severe++;
-      });
-      var incompleteCount = Object.keys(incomplete).length;
-      var cards = dashCard('Empty columns', sum.emptyColumns == null ? '0' : sum.emptyColumns, 'Review removal') +
-        dashCard('Incomplete variables', incompleteCount, severe ? (severe + ' severely incomplete') : 'None severely incomplete') +
-        dashCard('Blocking issues', sum.blockers == null ? scan.errors : sum.blockers, 'Not a readiness guarantee');
-      var reviewRows = primaryReview(scan).map(function (row) {
+      var all = canonicalFindings(scan);
+      STATE.findingRows = all;
+      var view = STATE.findingsView === 'all' ? 'all' : 'review';
+      var shown = all.filter(function (row) { return view === 'all' || sevRank(row.severity) < 2; });
+      if (qs('btnFindingsReview')) {
+        var reviewN = all.filter(function (row) { return sevRank(row.severity) < 2; }).length;
+        qs('btnFindingsReview').textContent = 'Review recommended · ' + reviewN;
+        qs('btnFindingsReview').classList.toggle('is-on', view === 'review');
+        qs('btnFindingsReview').setAttribute('aria-pressed', view === 'review' ? 'true' : 'false');
+      }
+      if (qs('btnFindingsAll')) {
+        qs('btnFindingsAll').textContent = 'All findings · ' + all.length;
+        qs('btnFindingsAll').classList.toggle('is-on', view === 'all');
+        qs('btnFindingsAll').setAttribute('aria-pressed', view === 'all' ? 'true' : 'false');
+      }
+      if (!shown.length) {
+        box.style.display = '';
+        box.innerHTML = '<p class="quality-note">' + (all.length ? 'No recommended findings. All findings includes informational items.' : 'No issues detected in this range.') + '</p>';
+        return;
+      }
+      var body = shown.map(function (row) {
         var iss = row.iss;
-        var label = iss.kind === 'empty_cols' ? (iss.affected + (iss.affected === 1 ? ' empty column' : ' empty columns')) : iss.variable;
-        return '<tr><td>' + esc(label) + '</td><td>' + esc(reviewFinding(iss, scan.rowsScanned)) + '</td><td>' + findingActions(row.idx, iss, 'dash') + '</td></tr>';
+        var label = iss.kind === 'empty_cols' ? (iss.affected + (iss.affected === 1 ? ' empty column' : ' empty columns')) : (iss.kind === 'duplicate_rows' ? 'Duplicate rows' : iss.variable);
+        return '<tr><td><span class="finding-name">' + esc(label) + '</span><span class="finding-line">' + esc(reviewFinding(iss, scan.rowsScanned)) + '</span></td>' +
+          '<td><span class="sev sev-' + row.severity + '">' + sevLabel(row.severity) + '</span></td>' +
+          '<td>' + findingActions(row.idx, iss) + '</td></tr>' +
+          '<tr id="findingDetail-main-' + row.idx + '" hidden><td colspan="3" class="finding-detail"></td></tr>';
       }).join('');
-      var table = reviewRows
-        ? '<h3 class="review-title">Recommended review</h3><div class="prep-table-wrap"><table class="prep-table"><thead><tr><th>Variable</th><th>Finding</th><th>Action</th></tr></thead><tbody>' + reviewRows + '</tbody></table></div>'
-        : '<p class="quality-note">No empty columns or incomplete variables in this range.</p>';
       box.style.display = '';
-      box.innerHTML = '<div class="dash-cards">' + cards + '</div>' + table;
-      var profile = scan.missingness || [];
-      var observed = profile.filter(function (m) { return !m.empty; });
-      var empties = profile.filter(function (m) { return m.empty; });
-      var bars = observed.map(function (m) {
-        return '<div class="miss-row"><button type="button" class="miss-name" data-miss="' + esc(m.name) + '">' + esc(m.name) + '</button><div class="miss-bar" aria-hidden="true"><div class="miss-fill" style="width:' + Math.max(0, Math.min(100, m.percent)) + '%"></div></div><span class="miss-pct">' + m.percent + '%</span></div>';
-      }).join('');
-      if (empties.length) {
-        bars += '<div class="miss-row"><button type="button" class="miss-group" data-miss="__empty__">Empty columns (' + empties.length + ')</button><div class="miss-bar"><div class="miss-fill" style="width:100%"></div></div><span class="miss-pct">100%</span></div>';
-        bars += '<div class="quality-note">' + esc(empties.map(function (m) { return m.name; }).join(', ')) + '. Counted once, not again as separate missing-value findings.</div>';
-      }
-      var idCount = sum.idCandidates || 0;
-      var complete = Math.max(0, scan.variablesScanned - (sum.emptyColumns || 0) - incompleteCount);
-      if (qs('missProfile')) {
-        qs('missProfile').innerHTML = '<p class="quality-note">' + idCount + ' ID candidate' + (idCount === 1 ? '' : 's') + '. ' + complete + ' complete variable' + (complete === 1 ? '' : 's') + '. Full findings stay in the table below.</p>' + bars;
-      }
+      box.innerHTML = '<div class="prep-table-wrap"><table class="prep-table findings-table"><thead><tr><th>Variable / finding</th><th>Severity</th><th>Actions</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }
     function renderScan(scan) {
       STATE.scan = scan;
       if (!qs('overallStatus')) return;
       if (!scan) {
-        qs('tableWrap').style.display = 'none';
         qs('emptyScanMsg').style.display = '';
         qs('overallStatus').textContent = '';
         if (qs('checkDims')) qs('checkDims').textContent = '';
         if (qs('qualityDash')) qs('qualityDash').style.display = 'none';
-        if (qs('missProfile')) qs('missProfile').innerHTML = '';
         return;
       }
       qs('emptyScanMsg').style.display = 'none';
-      qs('tableWrap').style.display = '';
       qs('overallStatus').className = 'prep-status ' + scan.status;
       qs('overallStatus').textContent = statusLabel(scan);
-      if (qs('checkDims')) qs('checkDims').textContent = scan.rowsScanned + ' cases · ' + scan.variablesScanned + ' variables · original data unchanged';
-      renderQualityDash(scan);
-      var body = qs('issueBody');
-      var shown = scan.issues.filter(function (iss) {
-        if (!STATE.issueFilter) return true;
-        if (STATE.issueFilter === '__empty__') return iss.kind === 'empty_cols';
-        return iss.variable === STATE.issueFilter;
-      });
-      body.innerHTML = '';
-      if (!shown.length) {
-        body.innerHTML = '<tr><td colspan="6" class="empty-state">' + (scan.issues.length ? 'No findings for this filter.' : 'No issues detected in this range.') + '</td></tr>';
-        return;
+      var complete = completeVariableCount(scan);
+      if (qs('checkDims')) {
+        qs('checkDims').textContent = scan.rowsScanned + ' cases · ' + scan.variablesScanned + ' variables · ' + complete + ' complete variable' + (complete === 1 ? '' : 's') + '. Scan of the original range. The source worksheet is unchanged.';
       }
-      shown.forEach(function (iss) {
-        var idx = scan.issues.indexOf(iss);
-        var tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td>' + esc(iss.variable) + '</td>' +
-          '<td>' + esc(iss.issue) + '</td>' +
-          '<td class="finding">' + esc(findingText(iss, scan.rowsScanned)) + '</td>' +
-          '<td><span class="sev sev-' + iss.severity + '">' + sevLabel(iss.severity) + '</span></td>' +
-          '<td>' + esc(iss.suggested) + '</td>' +
-          '<td class="check-actions">' + findingActions(idx, iss, 'row') + '</td>';
-        body.appendChild(tr);
-      });
+      renderQualityDash(scan);
     }
     function runScan() {
       if (!STATE.headers.length) {
@@ -1219,7 +1256,11 @@
       if (iss.variables) iss.variables.forEach(function (v) { STATE.selected[v] = true; });
       if (op === 'defineMissing') {
         var codes = parseScanCodes();
-        if (codes.length) qs('missCodes').value = codes.join(', ');
+        if (!codes.length && iss.candidates) codes = iss.candidates.map(function (hit) { return hit.label; });
+        if (codes.length && qs('missCodes')) qs('missCodes').value = codes.join(', ');
+      }
+      if (op === 'filter' && iss.kind === 'missing' && iss.variable && String(iss.variable).charAt(0) !== '(') {
+        STATE.conditions = [{ variable: iss.variable, op: 'is_missing', value: '' }];
       }
       showOp();
       if (op === 'recode' && iss.variable && qs('recodeSource')) {
@@ -2819,59 +2860,49 @@
     if (qs('btnReviewPrepared')) qs('btnReviewPrepared').addEventListener('click', function () {
       if (!this.disabled) window.switchTab('preview');
     });
-    function toggleFindingDetail(btn) {
+    function toggleInspect(btn) {
       if (!btn || !STATE.scan) return;
       var idx = Number(btn.getAttribute('data-issue'));
-      var scope = btn.getAttribute('data-scope') || 'dash';
-      var slot = document.getElementById('findingDetail-' + scope + '-' + idx);
-      if (!slot) return;
+      var slot = document.getElementById('findingDetail-main-' + idx);
+      var cell = slot ? slot.querySelector('td') : null;
+      if (!slot || !cell) return;
       var open = btn.getAttribute('aria-expanded') === 'true';
       if (open) {
         slot.hidden = true;
-        slot.textContent = '';
+        cell.textContent = '';
         btn.setAttribute('aria-expanded', 'false');
-        btn.textContent = 'Show details';
+        btn.textContent = 'Inspect';
+        btn.focus();
         return;
       }
+      var row = (STATE.findingRows || []).filter(function (item) { return item.idx === idx; })[0];
+      if (!row) row = { iss: STATE.scan.issues[idx], related: [] };
+      cell.textContent = inspectPanelText(row, STATE.scan.rowsScanned);
       slot.hidden = false;
-      slot.textContent = findingDetail(STATE.scan.issues[idx], STATE.scan.rowsScanned);
       btn.setAttribute('aria-expanded', 'true');
-      btn.textContent = 'Hide details';
-    }
-    function showVariableProfile(btn) {
-      if (!btn || !STATE.scan) return;
-      var idx = Number(btn.getAttribute('data-inspect'));
-      var scope = btn.getAttribute('data-scope') || 'dash';
-      var slot = document.getElementById('reviewInspect-' + scope + '-' + idx);
-      if (!slot) return;
-      if (slot.textContent) { slot.textContent = ''; return; }
-      var iss = STATE.scan.issues[idx];
-      var bits = (iss.inspect || []).map(function (x) {
-        return (x.row ? ('Row ' + x.row + ': ') : '') + (x.value == null ? '' : x.value);
-      });
-      var col = STATE.headers.indexOf(iss.variable);
-      if (col >= 0) {
-        var profile = StatisticoPrepare.profileVariable(STATE.headers, STATE.rows, col, { missingCodes: parseScanCodes() });
-        bits.unshift(profile.valid + ' valid, ' + profile.missing + ' missing, ' + profile.unique + ' distinct');
-      }
-      slot.textContent = bits.length ? bits.join(' · ') : 'No sample values.';
+      btn.textContent = 'Close inspection';
     }
     function reviewAction(e) {
       if (!STATE.scan) return;
-      var detailsBtn = e.target.closest('[data-details]');
       var inspectBtn = e.target.closest('[data-inspect]');
       var fixBtn = e.target.closest('[data-fix]');
-      if (detailsBtn) { toggleFindingDetail(detailsBtn); return; }
-      if (inspectBtn) { showVariableProfile(inspectBtn); return; }
+      if (inspectBtn) { toggleInspect(inspectBtn); return; }
       if (fixBtn) applyFix(STATE.scan.issues[Number(fixBtn.getAttribute('data-fix'))]);
     }
     if (qs('qualityDash')) qs('qualityDash').addEventListener('click', reviewAction);
-    if (qs('missProfile')) qs('missProfile').addEventListener('click', function (e) {
-      var miss = e.target.closest('[data-miss]');
-      if (!miss || !STATE.scan) return;
-      var key = miss.getAttribute('data-miss');
-      STATE.issueFilter = STATE.issueFilter === key ? '' : key;
-      renderScan(STATE.scan);
+    if (qs('btnFindingsReview')) qs('btnFindingsReview').addEventListener('click', function () {
+      STATE.findingsView = 'review';
+      if (STATE.scan) renderScan(STATE.scan);
+    });
+    if (qs('btnFindingsAll')) qs('btnFindingsAll').addEventListener('click', function () {
+      STATE.findingsView = 'all';
+      if (STATE.scan) renderScan(STATE.scan);
+    });
+    if (qs('btnScanSettings')) qs('btnScanSettings').addEventListener('click', function () {
+      var panel = qs('scanSettings');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      this.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
     });
     qs('btnDetectHarm').addEventListener('click', function () {
       var v = selectedVars()[0];

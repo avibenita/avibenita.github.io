@@ -3,6 +3,7 @@
 
   var Engine = window.StatisticoSampling;
   var TITLES = {
+    input: 'Input',
     random: 'Simple random',
     strat: 'Stratified random',
     sys: 'Systematic',
@@ -26,13 +27,16 @@
   }
 
   var state = {
+    sourceHeaders: [],
+    sourceRows: [],
+    included: [],
     headers: [],
     rows: [],
     address: '',
     demo: false,
     acceptSheet: true,
     method: 'random',
-    view: 'random',
+    view: 'input',
     drafts: { random: blankDraft(), strat: blankDraft(), sys: blankDraft() },
     diagnostic: '',
     group: '',
@@ -84,6 +88,77 @@
   }
   function columnIndex(name) {
     return state.headers.indexOf(name);
+  }
+  function projectColumns() {
+    var table = Engine.keepColumns(state.sourceHeaders, state.sourceRows, state.included);
+    state.headers = table.headers;
+    state.rows = table.rows;
+  }
+  function sameColumns(indexes) {
+    if (indexes.length !== state.included.length) return false;
+    for (var i = 0; i < indexes.length; i += 1) {
+      if (indexes[i] !== state.included[i]) return false;
+    }
+    return true;
+  }
+  function setIncluded(indexes, stale) {
+    var wanted = {};
+    (indexes || []).forEach(function (index) { wanted[index] = true; });
+    var next = [];
+    state.sourceHeaders.forEach(function (_, index) {
+      if (wanted[index]) next.push(index);
+    });
+    if (sameColumns(next)) {
+      render();
+      return;
+    }
+    state.included = next;
+    projectColumns();
+    ['random', 'strat', 'sys'].forEach(function (key) {
+      if (state.drafts[key].stratum && state.headers.indexOf(state.drafts[key].stratum) < 0) state.drafts[key].stratum = '';
+    });
+    if (state.diagnostic && state.headers.indexOf(state.diagnostic) < 0) state.diagnostic = '';
+    if (state.group && state.headers.indexOf(state.group) < 0) state.group = '';
+    if (stale) markStale('Columns changed. Generate a new sample before exporting.');
+    else render();
+  }
+  function columnKind(index) {
+    var profile = Engine.columnProfile(state.sourceRows, index);
+    if (profile.present && profile.numeric === profile.present) return 'num';
+    return profile.present ? 'cat' : 'unk';
+  }
+  function renderInput() {
+    var numeric = 0;
+    var other = 0;
+    var available = [];
+    state.sourceHeaders.forEach(function (name, index) {
+      var kind = columnKind(index);
+      if (kind === 'num') numeric += 1;
+      else other += 1;
+      if (state.included.indexOf(index) >= 0) return;
+      var profile = Engine.columnProfile(state.sourceRows, index);
+      available.push(
+        '<button type="button" class="samp-var" data-add="' + index + '">'
+        + '<span class="samp-var-mark ' + kind + '">' + (kind === 'num' ? 'N' : 'C') + '</span>'
+        + '<span class="samp-var-copy"><strong>' + esc(name) + '</strong><small>'
+        + profile.present + ' values' + (profile.present ? ' · ' + profile.distinct + ' distinct' : '')
+        + '</small></span></button>'
+      );
+    });
+    qs('varsSummary').textContent = state.sourceHeaders.length ? (numeric + ' numeric · ' + other + ' other') : '';
+    qs('includedCount').textContent = state.sourceHeaders.length ? (state.included.length + ' of ' + state.sourceHeaders.length) : '';
+    qs('availableList').innerHTML = available.length
+      ? available.join('')
+      : '<p class="samp-note">All columns are in the sample.</p>';
+    qs('includedList').innerHTML = state.included.length
+      ? state.included.map(function (index) {
+        var kind = columnKind(index);
+        var name = state.sourceHeaders[index];
+        return '<div class="samp-chip"><span class="samp-var-mark ' + kind + '">' + (kind === 'num' ? 'N' : 'C') + '</span><strong>'
+          + esc(name) + '</strong><button type="button" class="samp-chip-x" data-remove="' + index + '" aria-label="Remove ' + esc(name) + '">×</button></div>';
+      }).join('')
+      : '<p class="samp-note">Keep at least one column.</p>';
+    qs('btnContinue').disabled = !state.included.length;
   }
   function exportCheck() {
     var size = readSize();
@@ -246,8 +321,8 @@
     qs('systematicNote').hidden = state.method !== 'sys';
     qs('methodHint').textContent = HINTS[state.method] || '';
     qs('sizeNote').textContent = size.ok ? (size.note || (size.n + ' rows · ' + size.fractionText + ' of the source.')) : (state.rows.length ? size.message : '');
-    qs('sourceLine').textContent = state.rows.length
-      ? (state.rows.length.toLocaleString() + ' rows · ' + state.headers.length + ' variables · ' + (state.address || 'Active Range'))
+    qs('sourceLine').textContent = state.sourceRows.length
+      ? (state.sourceRows.length.toLocaleString() + ' rows · ' + state.headers.length + ' of ' + state.sourceHeaders.length + ' columns · ' + (state.address || 'Active Range'))
       : 'No source loaded. Load demo data, or open this module from a worksheet range.';
     qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
     qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
@@ -264,10 +339,16 @@
     renderChart(columnValues(groupName), indices);
     renderAllocation(generated && state.method === 'strat' ? generated : null);
     renderPreview(indices);
-    qs('configure').hidden = state.view === 'review';
-    qs('reviewPanel').hidden = state.view !== 'review';
-    qs('methodActions').hidden = state.view === 'review';
-    qs('reviewActions').hidden = state.view !== 'review';
+    var onInput = state.view === 'input';
+    var onReview = state.view === 'review';
+    renderInput();
+    qs('inputPanel').hidden = !onInput;
+    qs('methodGrid').hidden = onInput;
+    qs('inputActions').hidden = !onInput;
+    qs('configure').hidden = onReview;
+    qs('reviewPanel').hidden = !onReview;
+    qs('methodActions').hidden = onInput || onReview;
+    qs('reviewActions').hidden = !onReview;
     qs('inspectTitle').textContent = state.view === 'review' ? 'Selected sample' : 'Inspect sample';
     qs('footerStatus').textContent = state.view === 'review'
       ? 'Export uses this generated sample. It does not draw again.'
@@ -304,6 +385,14 @@
     render();
   }
   function showView(view) {
+    if (view === 'input') {
+      state.view = 'input';
+      render();
+      if (!state.sourceHeaders.length) setStatus('Load demo data, or open this module from a worksheet range.');
+      else if (state.included.length === state.sourceHeaders.length) setStatus('All columns start in the sample. Remove a column to leave it out. Nothing is written.');
+      else setStatus(state.included.length + ' of ' + state.sourceHeaders.length + ' columns are in the sample. Nothing is written.');
+      return;
+    }
     if (view === 'review') {
       var check = exportCheck();
       if (!check.ok) {
@@ -315,6 +404,13 @@
       render();
       return;
     }
+    if (!state.headers.length) {
+      state.view = 'input';
+      setStatus('Keep at least one column.', true);
+      render();
+      return;
+    }
+    var fromInput = state.view === 'input';
     var previous = state.method;
     var previousDraft = state.drafts[previous];
     var hadSample = !!(previousDraft && previousDraft.generated);
@@ -324,9 +420,9 @@
     render();
     if (previous !== view && hadSample && !nextReady) {
       setStatus('The preview now follows ' + TITLES[view] + '. The ' + TITLES[previous] + ' sample stays on that method. Generate a new sample before exporting.', true);
-    } else if (previous !== view && nextReady) {
+    } else if ((previous !== view || fromInput) && nextReady) {
       setStatus(TITLES[view] + ' sample is current · seed ' + draft().seed + '. No data written.');
-    } else if (previous !== view) {
+    } else if (previous !== view || fromInput) {
       setStatus(HINTS[view] + ' Generate sample updates the preview only.');
     }
   }
@@ -338,6 +434,11 @@
     }
     if (!state.rows.length) {
       markStale('Load demo data or open this module with a worksheet range.');
+      return;
+    }
+    if (!state.headers.length) {
+      state.view = 'input';
+      markStale('Keep at least one column.');
       return;
     }
     if (state.method === 'strat' && !draft().stratum) {
@@ -378,10 +479,11 @@
       diagnosticVariable: state.diagnostic,
       groupVariable: state.group,
       sheetName: state.sheetName,
+      includedColumns: state.included.map(function (index) { return state.sourceHeaders[index]; }),
       source: {
         address: state.address,
-        rows: state.rows.length,
-        headers: state.headers.slice()
+        rows: state.sourceRows.length,
+        headers: state.sourceHeaders.slice()
       }
     };
   }
@@ -418,6 +520,18 @@
     if (!parsed || parsed.module !== 'data-sampling' || !state.drafts[parsed.method]) {
       setStatus('This configuration is not a Data Sampling setup.', true);
       return;
+    }
+    if (Array.isArray(parsed.includedColumns) && parsed.includedColumns.length) {
+      var indexes = [];
+      parsed.includedColumns.forEach(function (name) {
+        var index = state.sourceHeaders.indexOf(name);
+        if (index >= 0 && indexes.indexOf(index) < 0) indexes.push(index);
+      });
+      if (!indexes.length) {
+        setStatus('The saved columns are not in the current source. Nothing was generated.', true);
+        return;
+      }
+      setIncluded(indexes, false);
     }
     if (parsed.stratumVariable && state.headers.indexOf(parsed.stratumVariable) < 0 && parsed.method === 'strat') {
       setStatus('The saved stratification column "' + parsed.stratumVariable + '" is not in the current source. Nothing was generated.', true);
@@ -464,8 +578,10 @@
     send('createSampleSheet', { sheetName: name, values: matrix });
   }
   function applySource(headers, rows, address, demo) {
-    state.headers = headers || [];
-    state.rows = rows || [];
+    state.sourceHeaders = (headers || []).slice();
+    state.sourceRows = rows || [];
+    state.included = state.sourceHeaders.map(function (_, index) { return index; });
+    projectColumns();
     state.address = address || '';
     state.demo = !!demo;
     state.drafts = { random: blankDraft(), strat: blankDraft(), sys: blankDraft() };
@@ -474,7 +590,7 @@
     state.diagnostic = '';
     state.group = '';
     state.method = 'random';
-    state.view = 'random';
+    state.view = 'input';
     setStatus(demo
       ? 'Demo data loaded. Generate sample updates the preview only. The worksheet is not changed.'
       : 'Active Range loaded. Generate sample updates the preview only. The worksheet is not changed.');
@@ -551,6 +667,21 @@
     qs('btnResample').addEventListener('click', resample);
     qs('btnSave').addEventListener('click', saveConfig);
     qs('btnExport').addEventListener('click', exportSample);
+    qs('availableList').addEventListener('click', function (event) {
+      var button = event.target.closest('[data-add]');
+      if (!button) return;
+      setIncluded(state.included.concat([Number(button.getAttribute('data-add'))]), true);
+    });
+    qs('includedList').addEventListener('click', function (event) {
+      var button = event.target.closest('[data-remove]');
+      if (!button) return;
+      var index = Number(button.getAttribute('data-remove'));
+      setIncluded(state.included.filter(function (item) { return item !== index; }), true);
+    });
+    qs('btnIncludeAll').addEventListener('click', function () {
+      setIncluded(state.sourceHeaders.map(function (_, index) { return index; }), true);
+    });
+    qs('btnContinue').addEventListener('click', function () { showView(state.method || 'random'); });
     qs('btnDemo').addEventListener('click', loadDemo);
     qs('btnRange').addEventListener('click', function () {
       state.acceptSheet = true;
@@ -581,6 +712,7 @@
             id: 'does',
             title: 'What it does',
             paragraphs: [
+              'Input lists every column from the current range, and all of them start in the sample. Remove a column to leave it out of the preview and the new worksheet.',
               'Simple random selects distinct rows with equal probability. Stratified random splits the rows by a column you choose, allocates the sample in proportion to those groups, and draws at random inside each group. Systematic sampling steps through the current row order from a random start.',
               'Generate sample updates the preview only. Create sample worksheet writes that same preview to a new worksheet.'
             ]

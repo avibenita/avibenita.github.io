@@ -297,6 +297,23 @@
     });
   }
 
+  function keepColumns(headers, rows, indexes) {
+    var wanted = {};
+    (indexes || []).forEach(function (index) {
+      if (Number.isInteger(index) && index >= 0 && index < headers.length) wanted[index] = true;
+    });
+    var kept = [];
+    headers.forEach(function (_, index) {
+      if (wanted[index]) kept.push(index);
+    });
+    return {
+      headers: kept.map(function (index) { return headers[index]; }),
+      rows: (rows || []).map(function (row) {
+        return kept.map(function (index) { return row ? row[index] : null; });
+      })
+    };
+  }
+
   function sheetValues(headers, rows, indices) {
     var body = indices.map(function (index) {
       var row = rows[index] || [];
@@ -376,6 +393,7 @@
     numericValues: numericValues,
     meanSd: meanSd,
     groupShares: groupShares,
+    keepColumns: keepColumns,
     sheetValues: sheetValues,
     toCsv: toCsv,
     worksheetNameProblem: worksheetNameProblem,

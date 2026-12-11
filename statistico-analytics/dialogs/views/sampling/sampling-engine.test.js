@@ -161,6 +161,18 @@ describe('data sampling engine', () => {
     expect(S.worksheetNameProblem('', [])).toMatch(/Enter a worksheet name/);
   });
 
+  test('keeps every column by default and drops only the ones left out', () => {
+    var headers = ['A', 'B', 'C'];
+    var rows = [[1, 'x', 9], [2, 'y', 8]];
+    var all = S.keepColumns(headers, rows, [0, 1, 2]);
+    expect(all.headers).toEqual(headers);
+    expect(all.rows).toEqual(rows);
+    var part = S.keepColumns(headers, rows, [2, 0]);
+    expect(part.headers).toEqual(['A', 'C']);
+    expect(part.rows).toEqual([[1, 9], [2, 8]]);
+    expect(part.rows).toHaveLength(rows.length);
+  });
+
   test('describes a numeric column with the sample standard deviation and skips blanks', () => {
     var stats = S.meanSd([1, 2, 3]);
     expect(stats.mean).toBe(2);

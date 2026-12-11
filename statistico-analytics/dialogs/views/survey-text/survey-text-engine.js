@@ -5,14 +5,19 @@
  * lexical counts are computed here from validated assignments and tokens.
  * Model prose is never used as a count.
  *
- * Pipeline lex-1:
+ * Pipeline lex-2:
  * - Unicode letters, marks, and numbers, keeping internal apostrophes and hyphens
- * - Unicode default case folding (String.toLowerCase), no stemming
- * - English stopwords en-1 on Latin-script responses only
- * - Negation words are kept
- * - Contiguous two- and three-word phrases stay inside one response
+ * - Comparison keys: Unicode NFC, default case folding, Hebrew niqqud removed.
+ *   Prefixes are not stripped. Final Hebrew letters are not folded. No stemming.
+ * - English stopwords en-1 on Latin-script tokens; Hebrew function words he-1
+ *   on Hebrew-script tokens. Auto applies each list by token script.
+ * - Negation stays in the vocabulary. Hiding a negation hides that standalone
+ *   term and keeps phrases that contain it.
+ * - Stopwords are omitted from the phrase stream, so they do not glue the
+ *   words on either side into a new phrase.
  * - No translation and no automatic synonym merging
- * - Explicit term merges run after tokenization: occurrences add, respondents are unique
+ * - Explicit term merges: respondents are the union of ids. Occurrence totals
+ *   drop a match span that sits inside another merged span in the same response.
  */
 (function (root, factory) {
   var api = factory();
@@ -21,8 +26,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var PIPELINE_VERSION = 'lex-1';
-  var STOPWORD_VERSION = 'en-1';
+  var PIPELINE_VERSION = 'lex-2';
+  var STOPWORD_VERSION = 'he-en-1';
   var NOT_SPECIFIED = 'Not specified';
   var SMALL_BASE = 20;
   var AI_BATCH = 25;
@@ -43,6 +48,22 @@
     "don't dont doesn't doesnt didn't didnt isn't isnt wasn't wasnt won't wont can't"
   );
 
+  // he-1 is stopwords-iso/stopwords-he (MIT), with negation removed:
+  // לא אין בלי לאו מבלי. Those stay visible unless the user hides them.
+  // A few source rows are concatenated tokens from that list; they only match
+  // that exact string. Hebrew prefixes are not stripped from other words.
+  var HEBREW_STOP = objectFromWords(
+    'אבל או אולי אותה אותו אותי אותך אותם אותן אותנו אז אחר אחרות אחרי אחריכן אחרים אחרת אי איזה איך איפה ' +
+    'איתה איתו איתי איתך איתכם איתכן איתם איתן איתנו אך אל אלה אלו אם אנחנו אני אס אף אצל אשר את אתה אתכם אתכן אתם אתן ' +
+    'באיזומידה באמצע באמצעות בגלל בין במידה במקוםשבו ברם בשביל בשעהש בתוך גם דרך הוא היא היה היכן היתה היתי הם הן הנה ' +
+    'הסיבהשבגללה הרי ואילו ואת זאת זה זות יהיה יוכל יוכלו יותרמדי יכול יכולה יכולות יכולים יכל יכלה יכלו יש כאן כאשר ' +
+    'כולם כולן כזה כי כיצד כך ככה כל כלל כמו כן כפי כש לאיזותכלית לאן לבין לה להיות להם להן לו לי לכם לכן למה למטה למעלה ' +
+    'למקוםשבו למרות לנו לעבר לעיכן לפיכך לפני מאד מאחורי מאיזוסיבה מאין מאיפה מבעד מדוע מה מהיכן מול מחוץ מי מכאן מכיוון ' +
+    'מלבד מן מנין מסוגל מעט מעטים מעל מצד מקוםבו מתחת מתי נגד נגר נו עד עז על עלי עליה עליהם עליהן עליו עליך עליכם עלינו ' +
+    'עם עצמה עצמהם עצמהן עצמו עצמי עצמם עצמן עצמנו פה רק שוב של שלה שלהם שלהן שלו שלי שלך שלכה שלכם שלכן שלנו שם תהיה תחת'
+  );
+  var HEBREW_PRESERVE = objectFromWords('לא אין בלי לאו מבלי');
+
   var ASSUMPTIONS = [
     'One selected open-ended question is analysed. Each row is one respondent for that question.',
     'Blank, null, and whitespace-only text is unanswered. Explicit text such as "none" stays an answer unless a filter removes it.',
@@ -53,8 +74,9 @@
     'The analysis is unweighted. Theme percentages use answered responses in the current population as the denominator.',
     'A respondent is counted once per theme. Theme percentages can sum above 100%.',
     'Lexical exclusions change word and phrase lists only. They do not remove respondents or change theme assignments.',
-    'A term merge combines only the words or phrases you choose. It adds occurrences and counts each respondent once. It does not stem, translate, or invent synonyms.',
-    'English stopwords (en-1) apply to Latin-script responses. Other scripts are tokenized without those stopwords, stemming, or translation.',
+    'A term merge combines only the words or phrases you choose. Respondents are counted once. A match span that sits inside another merged span in the same response is not added again. It does not stem, translate, or invent synonyms.',
+    'Hebrew function words (he-1) apply to Hebrew-script tokens. English stopwords (en-1) apply to Latin-script tokens. Latin script is not treated as proof of English. Other scripts are tokenized without a built-in list. Words are not stemmed or translated.',
+    'Negation words stay in the vocabulary. Hiding one hides that standalone term and keeps phrases that contain it.',
     'Counts are computed in Statistico. A model cannot supply the percentages shown in the results.'
   ];
 
@@ -124,10 +146,73 @@
     return 'ltr';
   }
 
-  function scriptOf(text) {
-    var profile = letterProfile(text);
-    if (profile.other > 0 && profile.other >= profile.latin) return 'other';
-    return 'latin';
+  function scriptCounts(text) {
+    var hebrew = 0;
+    var latin = 0;
+    var other = 0;
+    Array.from(String(text || '')).forEach(function (ch) {
+      if (!/\p{L}/u.test(ch)) return;
+      if (/\p{Script=Hebrew}/u.test(ch)) hebrew += 1;
+      else if (/\p{Script=Latin}/u.test(ch)) latin += 1;
+      else other += 1;
+    });
+    return { hebrew: hebrew, latin: latin, other: other };
+  }
+
+  function languageOf(text) {
+    var counts = scriptCounts(text);
+    if (!counts.hebrew && !counts.latin && !counts.other) return { script: 'none', language: 'empty', stopwords: false };
+    if (counts.other > 0 && counts.other >= counts.hebrew && counts.other >= counts.latin) {
+      return { script: 'other', language: 'unknown', stopwords: false };
+    }
+    if (counts.hebrew > 0 && counts.latin > 0) return { script: 'mixed', language: 'mixed', stopwords: true };
+    if (counts.hebrew > 0) return { script: 'hebrew', language: 'he', stopwords: true };
+    return { script: 'latin', language: 'en', stopwords: true };
+  }
+
+  function normalizeKey(token) {
+    return String(token || '').normalize('NFC').replace(/[\u0591-\u05C7]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  }
+
+  function isHebrewToken(token) {
+    return /\p{Script=Hebrew}/u.test(String(token || ''));
+  }
+
+  function isLatinToken(token) {
+    return /\p{Script=Latin}/u.test(String(token || ''));
+  }
+
+  function isNegation(key) {
+    return !!(PRESERVE[key] || HEBREW_PRESERVE[key]);
+  }
+
+  function builtinStopword(key, mode) {
+    var token = normalizeKey(key);
+    if (!token || isNegation(token)) return false;
+    var setting = mode || 'auto';
+    if (setting === 'none') return false;
+    var hebrew = !!HEBREW_STOP[token];
+    var english = !!STOPWORDS[token];
+    if (setting === 'he') return hebrew;
+    if (setting === 'en') return english;
+    if (isHebrewToken(token)) return hebrew;
+    if (isLatinToken(token)) return english;
+    return false;
+  }
+
+  function languageLimitation(counts) {
+    var parts = [
+      'Hebrew-script tokens use the Hebrew function-word list (he-1), from stopwords-iso/stopwords-he (MIT) with negation words kept.',
+      'Latin-script tokens use the English stopword list (en-1). Latin script is not treated as proof that the language is English.',
+      'Words are not stemmed or translated. Hiding a negation hides that standalone term and keeps phrases that contain it.'
+    ];
+    if (counts.mixed) {
+      parts.push(counts.mixed + ' response' + (counts.mixed === 1 ? ' mixes' : 's mix') + ' Hebrew and Latin script. Each token uses the list for its own script.');
+    }
+    if (counts.unsupported) {
+      parts.push('No built-in stopword list applies to ' + counts.unsupported + ' response' + (counts.unsupported === 1 ? '' : 's') + ' in another script. Hide terms manually.');
+    }
+    return parts.join(' ');
   }
 
   function fingerprintOf(question, respondents) {
@@ -179,7 +264,7 @@
       };
     }
 
-    var unsupportedResponses = 0;
+    var languageCounts = { hebrew: 0, latin: 0, mixed: 0, unsupported: 0 };
     var respondents = data.map(function (row, index) {
       var source = row || [];
       var originalText = cellText(source[responseAt]);
@@ -195,9 +280,11 @@
           groupMissing = true;
         } else group = groupRaw;
       }
-      var profile = letterProfile(text);
-      var script = text ? scriptOf(text) : 'latin';
-      if (text && script === 'other') unsupportedResponses += 1;
+      var detected = text ? languageOf(text) : { script: 'none', language: 'empty', stopwords: false };
+      if (text && detected.language === 'he') languageCounts.hebrew += 1;
+      else if (text && detected.language === 'en') languageCounts.latin += 1;
+      else if (text && detected.language === 'mixed') languageCounts.mixed += 1;
+      else if (text && detected.language === 'unknown') languageCounts.unsupported += 1;
       return {
         id: supplied || ('row:' + (index + 1)),
         idSupplied: !!supplied,
@@ -210,8 +297,9 @@
         groupMissing: groupMissing,
         rating: ratingAt >= 0 ? parseRating(source[ratingAt]) : { missing: true, numeric: null, category: null, raw: '' },
         direction: directionFor(originalText),
-        script: script,
-        stopwords: script !== 'other'
+        script: detected.script,
+        language: detected.language,
+        stopwords: detected.stopwords
       };
     });
 
@@ -255,10 +343,11 @@
       language: {
         pipeline: PIPELINE_VERSION,
         stopwordVersion: STOPWORD_VERSION,
-        unsupportedResponses: unsupportedResponses,
-        limitation: unsupportedResponses
-          ? 'English stopwords (en-1) are not applied to ' + unsupportedResponses + ' non-Latin response' + (unsupportedResponses === 1 ? '' : 's') + '. Those responses are tokenized only. Statistico does not translate text or merge themes across languages.'
-          : 'English stopwords (en-1) apply to Latin-script responses. Words are not stemmed, translated, or combined with synonyms.'
+        hebrewResponses: languageCounts.hebrew,
+        latinResponses: languageCounts.latin,
+        mixedResponses: languageCounts.mixed,
+        unsupportedResponses: languageCounts.unsupported,
+        limitation: languageLimitation(languageCounts)
       }
     };
   }
@@ -308,29 +397,55 @@
   function tokenize(text) {
     var out = [];
     var re = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
-    var lower = String(text || '').toLowerCase();
+    var lower = String(text || '').normalize('NFC').toLowerCase();
     var match;
-    while ((match = re.exec(lower))) out.push({ text: match[0], index: match.index });
+    while ((match = re.exec(lower))) {
+      var key = normalizeKey(match[0]);
+      if (!key) continue;
+      out.push({ text: match[0], key: key, index: match.index });
+    }
     return out;
   }
 
-  function countedToken(token, useStopwords) {
-    if (!token) return false;
-    if (PRESERVE[token]) return true;
-    if (useStopwords && STOPWORDS[token]) return false;
-    if (Array.from(token).length < 2) return false;
+  function countedToken(token, mode) {
+    var key = normalizeKey(token);
+    if (!key) return false;
+    if (isNegation(key)) return true;
+    if (builtinStopword(key, mode || 'auto')) return false;
+    if (Array.from(key).length < 2) return false;
     return true;
   }
 
-  function tokenKeys(respondent) {
+  function tokenKeys(respondent, options) {
+    var settings = options || {};
+    var mode = settings.languageMode || 'auto';
+    var excluded = Object.create(null);
+    (settings.excluded || []).forEach(function (term) {
+      var key = normalizeKey(term);
+      if (key) excluded[key] = true;
+    });
+    var restored = Object.create(null);
+    (settings.restored || []).forEach(function (term) {
+      var key = normalizeKey(term);
+      if (key) restored[key] = true;
+    });
     var tokens = tokenize(respondent.text);
     var words = [];
     tokens.forEach(function (token, index) {
-      if (!countedToken(token.text, respondent.stopwords !== false)) return;
-      words.push({ text: token.text, at: index });
+      var key = token.key;
+      var negation = isNegation(key);
+      if (Array.from(key).length < 2 && !negation) return;
+      var builtin = builtinStopword(key, mode) && !restored[key];
+      var manual = !!excluded[key];
+      if (builtin) return;
+      if (manual && !negation) return;
+      words.push({ text: key, at: index, show: !manual });
     });
     var keys = [];
-    words.forEach(function (word) { keys.push({ key: word.text, kind: 'word' }); });
+    words.forEach(function (word) {
+      if (!word.show) return;
+      keys.push({ key: word.text, kind: 'word', span: [word.at, word.at + 1] });
+    });
     function addPhrase(length) {
       for (var i = 0; i <= words.length - length; i++) {
         var contiguous = true;
@@ -339,8 +454,15 @@
         }
         if (!contiguous) continue;
         var parts = [];
-        for (var n = 0; n < length; n++) parts.push(words[i + n].text);
-        keys.push({ key: parts.join(' '), kind: 'phrase' });
+        var anyShown = false;
+        for (var n = 0; n < length; n++) {
+          parts.push(words[i + n].text);
+          if (words[i + n].show) anyShown = true;
+        }
+        if (!anyShown) continue;
+        var phrase = parts.join(' ');
+        if (excluded[phrase]) continue;
+        keys.push({ key: phrase, kind: 'phrase', span: [words[i].at, words[i].at + length] });
       }
     }
     addPhrase(2);
@@ -352,22 +474,22 @@
     var settings = options || {};
     var excluded = Object.create(null);
     (settings.excluded || []).forEach(function (term) {
-      var key = String(term || '').trim().toLowerCase();
+      var key = normalizeKey(term);
       if (key) excluded[key] = true;
     });
     var pop = populationOf(prepared, filters);
     var items = Object.create(null);
     var byRespondent = Object.create(null);
+    var spans = Object.create(null);
     pop.answered.forEach(function (respondent) {
       var seen = Object.create(null);
       var keys = [];
-      tokenKeys(respondent).forEach(function (entry) {
+      tokenKeys(respondent, settings).forEach(function (entry) {
         if (excluded[entry.key]) return;
         if (settings.includePhrases === false && entry.kind === 'phrase') return;
-        if (entry.kind === 'phrase') {
-          var parts = entry.key.split(' ');
-          if (parts.some(function (part) { return excluded[part]; })) return;
-        }
+        if (!spans[entry.key]) spans[entry.key] = Object.create(null);
+        if (!spans[entry.key][respondent.id]) spans[entry.key][respondent.id] = [];
+        spans[entry.key][respondent.id].push(entry.span);
         if (!items[entry.key]) {
           items[entry.key] = {
             key: entry.key,
@@ -389,7 +511,7 @@
       byRespondent[respondent.id] = keys;
     });
     var measure = settings.measure === 'occurrences' ? 'occurrences' : 'responses';
-    var list = applyTermMerges(Object.keys(items).map(function (key) { return items[key]; }), byRespondent, settings.merges);
+    var list = applyTermMerges(Object.keys(items).map(function (key) { return items[key]; }), byRespondent, settings.merges, spans);
     list.sort(function (a, b) {
       var av = measure === 'occurrences' ? a.occurrences : a.responseCount;
       var bv = measure === 'occurrences' ? b.occurrences : b.responseCount;
@@ -412,7 +534,21 @@
     };
   }
 
-  function applyTermMerges(list, byRespondent, merges) {
+  function countUncontained(spans) {
+    var sorted = (spans || []).slice().sort(function (a, b) {
+      if (a[0] !== b[0]) return a[0] - b[0];
+      return (b[1] - b[0]) - (a[1] - a[0]);
+    });
+    var kept = [];
+    sorted.forEach(function (span) {
+      if (!span || span.length < 2) return;
+      var inside = kept.some(function (other) { return other[0] <= span[0] && other[1] >= span[1]; });
+      if (!inside) kept.push(span);
+    });
+    return kept.length;
+  }
+
+  function applyTermMerges(list, byRespondent, merges, spans) {
     var groups = (merges || []).filter(function (group) {
       return group && group.label && group.keys && group.keys.length > 1;
     });
@@ -451,6 +587,22 @@
     Object.keys(buckets).forEach(function (label) {
       var target = buckets[label];
       target.responseCount = target.respondentIds.length;
+      if (spans) {
+        var byId = Object.create(null);
+        (target.sources || []).forEach(function (key) {
+          var pack = spans[key] || {};
+          Object.keys(pack).forEach(function (id) {
+            if (!byId[id]) byId[id] = [];
+            pack[id].forEach(function (span) { byId[id].push(span); });
+          });
+        });
+        var covered = Object.keys(byId);
+        if (covered.length) {
+          var total = 0;
+          covered.forEach(function (id) { total += countUncontained(byId[id]); });
+          target.occurrences = total;
+        }
+      }
       if (target.responseCount) kept.push(target);
     });
     Object.keys(byRespondent).forEach(function (id) {
@@ -701,7 +853,11 @@
       prepared: prepared,
       filters: emptyFilters(),
       selection: { themeIds: [], termKeys: [], termMode: 'or', responseId: null, evidence: null },
+      languageMode: 'auto',
       excludedTerms: [],
+      excludedOrigins: Object.create(null),
+      restoredBuiltins: [],
+      termUndo: [],
       termMerges: [],
       includePhrases: true,
       lexicalMeasure: 'responses',
@@ -724,6 +880,8 @@
   function lexicalOptions(session) {
     return {
       excluded: session.excludedTerms,
+      restored: session.restoredBuiltins || [],
+      languageMode: session.languageMode || 'auto',
       measure: session.lexicalMeasure,
       includePhrases: session.includePhrases !== false,
       merges: session.termMerges || []
@@ -845,17 +1003,124 @@
     return session.filters;
   }
 
+  function ensureTermState(session) {
+    if (!session.excludedOrigins) session.excludedOrigins = Object.create(null);
+    if (!session.restoredBuiltins) session.restoredBuiltins = [];
+    if (!session.termUndo) session.termUndo = [];
+    if (!session.languageMode) session.languageMode = 'auto';
+    return session;
+  }
+
+  function hideTerms(session, terms, origin) {
+    ensureTermState(session);
+    var hidden = [];
+    (terms || []).forEach(function (term) {
+      var key = normalizeKey(term);
+      if (!key) return;
+      var restoredAt = session.restoredBuiltins.indexOf(key);
+      if (restoredAt >= 0) {
+        session.restoredBuiltins.splice(restoredAt, 1);
+        hidden.push(key);
+        return;
+      }
+      if (builtinStopword(key, session.languageMode) && session.excludedTerms.indexOf(key) < 0) return;
+      if (session.excludedTerms.indexOf(key) >= 0) return;
+      session.excludedTerms.push(key);
+      session.excludedOrigins[key] = origin === 'suggestion' ? 'suggestion' : 'manual';
+      hidden.push(key);
+    });
+    if (hidden.length) session.termUndo = hidden.slice();
+    var hiddenSet = Object.create(null);
+    hidden.forEach(function (key) { hiddenSet[key] = true; });
+    session.excludedTerms.forEach(function (key) { hiddenSet[key] = true; });
+    session.selection.termKeys = (session.selection.termKeys || []).filter(function (item) { return !hiddenSet[item]; });
+    noteContext(session.interpretation, contextKey(session));
+    return { ok: true, hidden: hidden, excluded: session.excludedTerms.slice() };
+  }
+
   function excludeTerm(session, term) {
-    var key = String(term || '').trim().toLowerCase();
-    if (!key) return session.excludedTerms;
-    if (session.excludedTerms.indexOf(key) < 0) session.excludedTerms.push(key);
-    session.selection.termKeys = (session.selection.termKeys || []).filter(function (item) { return item !== key; });
-    return session.excludedTerms;
+    var result = hideTerms(session, [term], 'manual');
+    return result.excluded;
+  }
+
+  function undoHide(session) {
+    ensureTermState(session);
+    var last = session.termUndo.slice();
+    if (!last.length) return { ok: false, error: 'Nothing to undo.' };
+    session.termUndo = [];
+    last.forEach(function (key) { restoreTerm(session, key, true); });
+    noteContext(session.interpretation, contextKey(session));
+    return { ok: true, keys: last };
+  }
+
+  function restoreTerm(session, term, silent) {
+    ensureTermState(session);
+    var key = normalizeKey(term);
+    if (!key) return { ok: false, error: 'Enter a term to restore.' };
+    var at = session.excludedTerms.indexOf(key);
+    if (at >= 0) {
+      session.excludedTerms.splice(at, 1);
+      delete session.excludedOrigins[key];
+    }
+    if (builtinStopword(key, session.languageMode) && session.restoredBuiltins.indexOf(key) < 0) {
+      session.restoredBuiltins.push(key);
+    }
+    if (!silent) noteContext(session.interpretation, contextKey(session));
+    return { ok: true, key: key };
   }
 
   function resetExclusions(session) {
+    ensureTermState(session);
     session.excludedTerms = [];
+    session.excludedOrigins = Object.create(null);
+    session.termUndo = [];
+    noteContext(session.interpretation, contextKey(session));
     return session.excludedTerms;
+  }
+
+  function setLanguageMode(session, mode) {
+    ensureTermState(session);
+    var allowed = { auto: true, he: true, en: true, none: true };
+    session.languageMode = allowed[mode] ? mode : 'auto';
+    noteContext(session.interpretation, contextKey(session));
+    return session.languageMode;
+  }
+
+  function termOrigin(session, key) {
+    ensureTermState(session);
+    var norm = normalizeKey(key);
+    if (session.excludedOrigins[norm]) return session.excludedOrigins[norm];
+    if (session.restoredBuiltins.indexOf(norm) >= 0) return 'restored';
+    if (builtinStopword(norm, session.languageMode)) return 'built-in';
+    return '';
+  }
+
+  function previewMerge(session, keys, label) {
+    var name = normalizeKey(label);
+    if (!name) return { ok: false, error: 'Enter the canonical label before merging.' };
+    var wanted = [];
+    (keys || []).forEach(function (key) {
+      var norm = normalizeKey(key);
+      if (norm && wanted.indexOf(norm) < 0) wanted.push(norm);
+    });
+    if (wanted.length < 2) return { ok: false, error: 'Select at least two terms to merge.' };
+    var options = lexicalOptions(session);
+    var merges = (options.merges || []).filter(function (group) {
+      return group.keys.every(function (part) { return wanted.indexOf(part) < 0; }) && group.label !== name;
+    });
+    merges.push({ label: name, keys: wanted.slice() });
+    options.merges = merges;
+    var lex = lexical(session.prepared, session.filters, options);
+    var item = null;
+    lex.items.forEach(function (entry) { if (entry.key === name) item = entry; });
+    return {
+      ok: true,
+      label: name,
+      keys: wanted.slice(),
+      responseCount: item ? item.responseCount : 0,
+      occurrences: item ? item.occurrences : 0,
+      denominator: lex.denominator
+    };
   }
 
   function setLexicalMeasure(session, measure) {
@@ -873,7 +1138,7 @@
   function mergeTerms(session, keys, label) {
     var wanted = [];
     (keys || []).forEach(function (key) {
-      var norm = String(key || '').trim().toLowerCase();
+      var norm = normalizeKey(key);
       if (!norm) return;
       var existing = (session.termMerges || []).filter(function (group) { return group.label === norm; })[0];
       var parts = existing ? existing.keys : [norm];
@@ -882,7 +1147,8 @@
       });
     });
     if (wanted.length < 2) return { ok: false, error: 'Select at least two terms to merge.' };
-    var name = String(label || '').trim().toLowerCase() || wanted[0];
+    var name = normalizeKey(label);
+    if (!name) return { ok: false, error: 'Enter the canonical label before merging.' };
     session.termMerges = (session.termMerges || []).filter(function (group) {
       if (group.label === name) return false;
       return group.keys.every(function (part) { return wanted.indexOf(part) < 0; });
@@ -896,7 +1162,7 @@
   }
 
   function unmergeTerms(session, label) {
-    var key = String(label || '').trim().toLowerCase();
+    var key = normalizeKey(label);
     var group = (session.termMerges || []).filter(function (item) { return item.label === key; })[0];
     if (!group) return { ok: false, error: 'Select a merged term to separate it.' };
     session.termMerges = session.termMerges.filter(function (item) { return item.label !== key; });
@@ -1314,6 +1580,8 @@
       taxonomyVersion: session.taxonomy ? session.taxonomy.version : 0,
       selection: session.selection,
       excluded: session.excludedTerms,
+      restored: session.restoredBuiltins || [],
+      languageMode: session.languageMode || 'auto',
       merges: session.termMerges || [],
       includePhrases: session.includePhrases !== false,
       measure: session.lexicalMeasure,
@@ -1572,8 +1840,16 @@
     resetFilters: resetFilters,
     setGroupFilter: setGroupFilter,
     setRatingFilter: setRatingFilter,
+    normalizeKey: normalizeKey,
+    builtinStopword: builtinStopword,
     excludeTerm: excludeTerm,
+    hideTerms: hideTerms,
+    undoHide: undoHide,
+    restoreTerm: restoreTerm,
     resetExclusions: resetExclusions,
+    setLanguageMode: setLanguageMode,
+    termOrigin: termOrigin,
+    previewMerge: previewMerge,
     setLexicalMeasure: setLexicalMeasure,
     setIncludePhrases: setIncludePhrases,
     mergeTerms: mergeTerms,

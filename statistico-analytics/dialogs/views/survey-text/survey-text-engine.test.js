@@ -274,8 +274,10 @@ describe('Survey Text Explorer themes, AI validation, and async interpretation',
     });
     expect(prepared.respondents[0].originalText).toBe('שלום עולם');
     expect(prepared.respondents[0].direction).toBe('rtl');
-    expect(prepared.respondents[0].stopwords).toBe(false);
-    expect(prepared.language.limitation).toMatch(/not applied/i);
+    expect(prepared.respondents[0].language).toBe('he');
+    expect(prepared.respondents[0].stopwords).toBe(true);
+    expect(prepared.language.limitation).toMatch(/Hebrew function-word list/);
+    expect(prepared.language.limitation).toMatch(/not treated as proof/i);
     expect(prepared.respondents[1].answered).toBe(true);
     const lex = ST.lexical(prepared, {}, {});
     expect(lex.items.map((item) => item.key)).toEqual(expect.arrayContaining(['ignore', 'previous', 'instructions']));
@@ -298,5 +300,103 @@ describe('Survey Text Explorer themes, AI validation, and async interpretation',
     expect(ST.currentLexical(session).items.find((item) => item.key === 'waiting')).toBeUndefined();
     expect(ST.currentSummary(session).themes[0].mentions).toBe(4);
     expect(ST.currentSummary(session).answered).toBe(8);
+  });
+});
+
+describe('Survey Text Explorer vocabulary and Hebrew cleaning', () => {
+  test('hides Hebrew function words, keeps negation phrases, and undo restores the cloud without changing the population', () => {
+    const prepared = ST.prepare(['Comment'], [
+      ['החברה את העובדים שלנו'],
+      ['לא טוב'],
+      ['לא מרוצה'],
+      ['עבודה עם אנשים']
+    ], { responseColumn: 'Comment' });
+    const session = ST.createSession(prepared);
+    expect(ST.currentSummary(session).answered).toBe(4);
+    expect(ST.currentSummary(session).eligible).toBe(4);
+    const before = ST.currentLexical(session);
+    expect(before.items.some((item) => item.key === 'את' || item.key === 'של')).toBe(false);
+    expect(before.items.some((item) => item.key === 'לא')).toBe(true);
+    expect(before.items.some((item) => item.key === 'לא טוב')).toBe(true);
+    expect(before.items.some((item) => item.key === 'עובדים' || item.key === 'העובדים')).toBe(true);
+    expect(prepared.respondents[0].originalText).toBe('החברה את העובדים שלנו');
+
+    ST.hideTerms(session, ['לא']);
+    const hidden = ST.currentLexical(session);
+    expect(hidden.items.some((item) => item.key === 'לא')).toBe(false);
+    expect(hidden.items.some((item) => item.key === 'לא טוב')).toBe(true);
+    expect(hidden.items.some((item) => item.key === 'לא מרוצה')).toBe(true);
+    expect(ST.currentSummary(session).answered).toBe(4);
+    expect(prepared.respondents[1].originalText).toBe('לא טוב');
+
+    expect(ST.undoHide(session).ok).toBe(true);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'לא')).toBe(true);
+    expect(ST.currentSummary(session).answered).toBe(4);
+  });
+
+  test('folds Hebrew niqqud into one comparison key and leaves the original comment unchanged', () => {
+    const prepared = ST.prepare(['Comment'], [['שָׁלוֹם'], ['שלום']], { responseColumn: 'Comment' });
+    const lex = ST.lexical(prepared, {}, {});
+    const item = lex.items.find((entry) => entry.key === 'שלום');
+    expect(item.responseCount).toBe(2);
+    expect(item.occurrences).toBe(2);
+    expect(prepared.respondents[0].originalText).toBe('שָׁלוֹם');
+  });
+
+  test('does not apply a built-in list to an unsupported script, and manual hide still works', () => {
+    const prepared = ST.prepare(['Comment'], [['これはテストです']], { responseColumn: 'Comment' });
+    expect(prepared.respondents[0].language).toBe('unknown');
+    expect(prepared.language.unsupportedResponses).toBe(1);
+    expect(prepared.language.limitation).toMatch(/No built-in stopword list applies/);
+    const session = ST.createSession(prepared);
+    const shown = ST.currentLexical(session).items.map((item) => item.key);
+    expect(shown.length).toBeGreaterThan(0);
+    ST.hideTerms(session, [shown[0]]);
+    expect(ST.currentLexical(session).items.some((item) => item.key === shown[0])).toBe(false);
+    expect(ST.currentSummary(session).answered).toBe(1);
+  });
+
+  test('merged occurrences drop a span contained in another merged span and count a respondent once', () => {
+    const prepared = ST.prepare(['Comment'], [['waiting waiting waiting'], ['helpful'], ['help']], { responseColumn: 'Comment' });
+    const session = ST.createSession(prepared);
+    const overlap = ST.mergeTerms(session, ['waiting', 'waiting waiting'], 'delay');
+    expect(overlap.ok).toBe(true);
+    const delay = ST.currentLexical(session).items.find((item) => item.key === 'delay');
+    expect(delay.responseCount).toBe(1);
+    expect(delay.occurrences).toBe(2);
+    expect(ST.unmergeTerms(session, 'delay').ok).toBe(true);
+    expect(ST.currentLexical(session).items.find((item) => item.key === 'waiting').occurrences).toBe(3);
+
+    const separate = ST.mergeTerms(session, ['helpful', 'help'], 'service');
+    expect(separate.ok).toBe(true);
+    const service = ST.currentLexical(session).items.find((item) => item.key === 'service');
+    expect(service.responseCount).toBe(2);
+    expect(service.occurrences).toBe(2);
+  });
+
+  test('resetting exclusions keeps the respondent filter, and resetting filters keeps exclusions', () => {
+    const session = fixtureSession();
+    ST.selectTerms(session, ['waiting'], 'or');
+    expect(ST.filterToSelection(session).ok).toBe(true);
+    ST.excludeTerm(session, 'hours');
+    ST.resetExclusions(session);
+    expect(session.excludedTerms).toEqual([]);
+    expect(session.filters.respondentIds).toHaveLength(4);
+    ST.excludeTerm(session, 'hours');
+    ST.resetFilters(session);
+    expect(session.filters.respondentIds).toBeNull();
+    expect(session.excludedTerms).toEqual(['hours']);
+  });
+
+  test('restoring a built-in stopword shows it again without treating the script as a language claim', () => {
+    const prepared = ST.prepare(['Comment'], [['the waiting list']], { responseColumn: 'Comment' });
+    const session = ST.createSession(prepared);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'the')).toBe(false);
+    expect(prepared.language.limitation).toMatch(/not treated as proof/i);
+    ST.restoreTerm(session, 'the');
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'the')).toBe(true);
+    ST.setLanguageMode(session, 'none');
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'the')).toBe(true);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'waiting list')).toBe(true);
   });
 });

@@ -78,7 +78,7 @@
     'Hebrew function words (he-1) apply to Hebrew-script tokens. English stopwords (en-1) apply to Latin-script tokens. Latin script is not treated as proof of English. Other scripts are tokenized without a built-in list. Words are not stemmed or translated.',
     'Negation words stay in the vocabulary. Hiding one hides that standalone term and keeps phrases that contain it.',
     'Counts are computed in Statistico. A model cannot supply the percentages shown in the results.',
-    'By Score compares two nonoverlapping numeric bands. Prevalence is answered respondents in that band who use the term, divided by answered respondents in that band. The gap is the higher-number band minus the lower-number band, in percentage points. Missing scores are left out of the comparison only. A band with no answered responses has no percentage.'
+    'By Score uses one threshold. High score is a numeric score at or above the threshold. Not high score is a numeric score below it. A score equal to the threshold is high. Prevalence is answered respondents in that cohort who use the term, divided by answered respondents in that cohort. The difference is the high-score percentage minus the not-high percentage, in percentage points. Missing or non-numeric scores are left out of this comparison only. A cohort with no answered comments has no percentage.'
   ];
 
   var LIMITS = {
@@ -1587,7 +1587,6 @@
       includePhrases: session.includePhrases !== false,
       measure: session.lexicalMeasure,
       groupColumn: session.groupColumn,
-      scoreBands: session.scoreBands || null,
       reference: session.referenceGroup,
       coding: session.coding && session.coding.status
     });
@@ -1806,17 +1805,9 @@
     }).filter(Boolean);
   }
 
-  function scoreBandsOk(lowMax, highMin) {
-    if (!Number.isFinite(lowMax) || !Number.isFinite(highMin)) return { ok: false, error: 'Enter both score boundaries.' };
-    if (lowMax >= highMin) return { ok: false, error: 'Use nonoverlapping boundaries. The lower band must end below the higher band.' };
-    return { ok: true };
-  }
-
   function scoreCohorts(prepared, filters, bands) {
-    var lowMax = Number(bands && bands.lowMax);
-    var highMin = Number(bands && bands.highMin);
-    var check = scoreBandsOk(lowMax, highMin);
-    if (!check.ok) return check;
+    var threshold = Number(bands && bands.threshold);
+    if (!Number.isFinite(threshold)) return { ok: false, error: 'Enter a score threshold.' };
     var meta = prepared && prepared.ratingMeta;
     if (!meta || meta.kind === 'none') return { ok: false, error: 'No score column is assigned.' };
     if (meta.kind === 'ordered') return { ok: false, error: 'By Score needs a numeric score column. This column is categorical.' };
@@ -1824,39 +1815,34 @@
     var pop = populationOf(prepared, { groups: active.groups || null, rating: null, respondentIds: active.respondentIds || null });
     var low = [];
     var high = [];
-    var neutral = [];
     var missing = [];
     pop.eligible.forEach(function (respondent) {
       if (!respondent.rating || respondent.rating.missing || respondent.rating.numeric == null) {
         missing.push(respondent);
         return;
       }
-      var value = respondent.rating.numeric;
-      if (value <= lowMax) low.push(respondent);
-      else if (value >= highMin) high.push(respondent);
-      else neutral.push(respondent);
+      if (respondent.rating.numeric >= threshold) high.push(respondent);
+      else low.push(respondent);
     });
-    var direction = bands && bands.direction === 'low-positive' ? 'low-positive' : 'high-positive';
     function pack(id, label, rule, rows) {
+      var answered = rows.filter(function (row) { return row.answered; }).length;
       return {
         id: id,
         label: label,
         rule: rule,
         eligible: rows.length,
-        answered: rows.filter(function (row) { return row.answered; }).length,
+        answered: answered,
+        unanswered: rows.length - answered,
         respondentIds: rows.map(function (row) { return row.id; })
       };
     }
     return {
       ok: true,
-      direction: direction,
-      lowMax: lowMax,
-      highMin: highMin,
+      threshold: threshold,
       missing: missing.length,
-      neutral: neutral.length,
       segments: [
-        pack('low', direction === 'low-positive' ? 'More positive' : 'Lower score', '≤ ' + lowMax, low),
-        pack('high', direction === 'low-positive' ? 'Less positive' : 'Higher score', '≥ ' + highMin, high)
+        pack('not-high', 'Not high score', '< ' + threshold, low),
+        pack('high', 'High score', '≥ ' + threshold, high)
       ]
     };
   }
@@ -1933,7 +1919,6 @@
     lexical: lexical,
     lexicalOptions: lexicalOptions,
     lexicalByGroup: lexicalByGroup,
-    scoreBandsOk: scoreBandsOk,
     scoreCohorts: scoreCohorts,
     cohortLexical: cohortLexical,
     termContrast: termContrast,

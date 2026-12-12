@@ -6,16 +6,28 @@
   var Sample = window.StatisticoSurveyTextSample;
   var AI_PROXY = 'https://statistico-ai.statistico.workers.dev/';
   var AI_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
-  var VIEWS = [
-    ['words', 'Overview', 'fa-chart-simple'],
-    ['terms', 'Term Management', 'fa-list-check'],
-    ['themes', 'Themes', 'fa-tags'],
-    ['groups', 'By Group', 'fa-layer-group'],
-    ['responses', 'Responses', 'fa-comments']
+  var NAV = [
+    { title: 'Results', items: [
+      ['overview', 'Overview', 'fa-chart-simple'],
+      ['words', 'Words & Phrases', 'fa-cloud'],
+      ['themes', 'Key Themes', 'fa-tags'],
+      ['groups', 'By Group', 'fa-layer-group'],
+      ['score', 'By Score', 'fa-scale-balanced'],
+      ['insights', 'AI Insights', 'fa-wand-magic-sparkles']
+    ] },
+    { title: 'Utilities', items: [
+      ['terms', 'Manage Terms', 'fa-list-check'],
+      ['responses', 'Explore Responses', 'fa-comments']
+    ] }
   ];
 
   var session = null;
-  var view = 'words';
+  var view = 'overview';
+  var scoreLow = 2;
+  var scoreHigh = 4;
+  var scoreDirection = 'high-positive';
+  var scoreError = '';
+  var compareFocus = 'terms';
   var wordQuery = '';
   var wordPane = 'cloud';
   var rankExpanded = false;
@@ -66,6 +78,7 @@
     }
     ST.applySheetRows(prepared, payload.address || '');
     session = ST.createSession(prepared);
+    applyDefaultBands();
     loadTermRules(session);
     preview = null;
     statusNote = prepared.idNote || '';
@@ -99,18 +112,22 @@
 
   function render() {
     if (!session) return;
-    if (view === 'overview') view = 'words';
     destroyClouds();
     renderContext();
     renderNav();
     renderInterpretation();
     var label = 'Overview';
-    VIEWS.forEach(function (item) { if (item[0] === view) label = item[1]; });
+    NAV.forEach(function (group) {
+      group.items.forEach(function (item) { if (item[0] === view) label = item[1]; });
+    });
     var host = qs('txView');
-    if (view === 'words') host.innerHTML = viewOverview() + viewWords();
+    if (view === 'overview') host.innerHTML = viewOverview();
+    else if (view === 'words') host.innerHTML = viewWords();
     else if (view === 'terms') host.innerHTML = viewTerms();
     else if (view === 'themes') host.innerHTML = viewThemes();
     else if (view === 'groups') host.innerHTML = viewGroups();
+    else if (view === 'score') host.innerHTML = viewScore();
+    else if (view === 'insights') host.innerHTML = viewInsights();
     else host.innerHTML = viewResponses();
     bindView();
     mountClouds();
@@ -138,21 +155,17 @@
     if ((selection.themeIds || []).length || (selection.termKeys || []).length || selection.responseId) {
       chips += '<span class="tx-chip">Selection active <button type="button" data-act="clear-selection">Clear selection</button></span>';
     }
-    var groups = ST.categoricalColumns(session.prepared);
-    var groupOptions = '<option value="">No group column</option>' + groups.map(function (name) {
-      return '<option value="' + esc(name) + '"' + (name === session.groupColumn ? ' selected' : '') + '>' + esc(name) + '</option>';
-    }).join('');
-    var rating = session.prepared.ratingMeta;
-    var ratingControl = '';
-    if (rating.kind === 'numeric' || rating.kind === 'mixed') {
-      ratingControl = '<span class="tx-inline"><label>Rating from <input id="txRateMin" type="number" step="any" value="' + esc(rating.min) + '"></label>' +
-        '<label>to <input id="txRateMax" type="number" step="any" value="' + esc(rating.max) + '"></label>' +
-        '<button type="button" class="tx-btn" data-act="apply-rating">Apply rating filter</button></span>';
+    var groupControl = '';
+    if (view === 'groups') {
+      var groups = ST.categoricalColumns(session.prepared);
+      var groupOptions = '<option value="">No group column</option>' + groups.map(function (name) {
+        return '<option value="' + esc(name) + '"' + (name === session.groupColumn ? ' selected' : '') + '>' + esc(name) + '</option>';
+      }).join('');
+      groupControl = '<label>Group <select id="txGroupCol">' + groupOptions + '</select></label>';
     }
     qs('txContext').innerHTML =
       '<span><strong>' + esc(session.prepared.question) + '</strong></span>' +
-      '<label>Group <select id="txGroupCol">' + groupOptions + '</select></label>' +
-      ratingControl +
+      groupControl +
       chips +
       '<button type="button" class="tx-btn" data-act="reset-filters">Reset filters</button>';
   }
@@ -160,12 +173,14 @@
   function renderNav() {
     var nav = qs('txNav');
     if (!nav) return;
-    nav.innerHTML = '<div class="sb-group is-open"><div class="sb-group-title">Explorer</div><div class="sb-items-rail">' +
-      VIEWS.map(function (item) {
-        var current = item[0] === view;
-        return '<button type="button" class="sb-item' + (current ? ' active' : '') + '" data-view="' + item[0] + '"' +
-          (current ? ' aria-current="page"' : '') + '><i class="fa-solid ' + item[2] + ' sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">' + item[1] + '</span></button>';
-      }).join('') + '</div></div>';
+    nav.innerHTML = NAV.map(function (group) {
+      return '<div class="sb-group is-open"><div class="sb-group-title">' + group.title + '</div><div class="sb-items-rail">' +
+        group.items.map(function (item) {
+          var current = item[0] === view;
+          return '<button type="button" class="sb-item' + (current ? ' active' : '') + '" data-view="' + item[0] + '"' +
+            (current ? ' aria-current="page"' : '') + '><i class="fa-solid ' + item[2] + ' sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">' + item[1] + '</span></button>';
+        }).join('') + '</div></div>';
+    }).join('');
   }
 
   function renderInterpretation() {
@@ -173,7 +188,7 @@
     var stale = slot.status === 'out-of-date';
     var pending = slot.status === 'pending';
     var kind = interpretKind();
-    var blocked = kind !== 'words' && (!session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding));
+    var blocked = kind !== 'words' && kind !== 'score' && (!session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding));
     qs('txInterpret').innerHTML =
       '<div class="tx-card">' +
       '<div class="tx-row"><strong>Interpretation</strong>' +
@@ -189,16 +204,19 @@
 
   function interpretKind() {
     if (view === 'groups') return 'groups';
-    if (view === 'words' || view === 'terms') return 'words';
+    if (view === 'score') return 'score';
+    if (view === 'words' || view === 'terms' || view === 'insights' || view === 'overview') return 'words';
     if (view === 'responses') return 'selection';
     return 'overall';
   }
 
   function interpretLabel() {
     if (view === 'groups') return 'Interpret group comparison';
+    if (view === 'score') return 'Interpret score comparison';
     if (view === 'words' || view === 'terms') return 'Interpret these words';
     if (view === 'responses') return 'Interpret selection';
     if (view === 'themes') return 'Interpret themes';
+    if (view === 'insights') return 'Interpret this survey';
     return 'Interpret overview';
   }
 
@@ -242,7 +260,8 @@
       var top = info.themes.slice().sort(function (a, b) { return b.mentions - a.mentions; })[0];
       themeLine = '<p class="tx-sub">' + info.themeCount + ' theme' + (info.themeCount === 1 ? '' : 's') + (top ? ('. Most common: ' + esc(top.label) + ' (' + esc(top.display) + ', ' + top.mentions + ' / ' + top.answered + ').') : '.') + ' A person can be in more than one theme.</p>';
     }
-    return '<div class="tx-cards">' + cards + '</div>' + coverage + themeLine + codingBanner();
+    return '<div class="tx-cards">' + cards + '</div>' + coverage + themeLine +
+      '<p class="tx-sub">Words, themes, groups, and score bands are separate views. Theme coding starts from Key Themes and does not run from this page.</p>';
   }
 
   function codingBanner() {
@@ -340,7 +359,6 @@
       '<label>Measure <select id="txMeasure"><option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses containing term</option><option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
       '<label><input type="checkbox" id="txPhrases"' + (session.includePhrases !== false ? ' checked' : '') + '> Phrases</label>' +
       '<span class="tx-pane-toggle"><button type="button" class="tx-btn" data-act="pane-cloud">Cloud</button><button type="button" class="tx-btn" data-act="pane-rank">Ranked</button></span>' +
-      '<button type="button" class="tx-btn" data-act="generate">Generate themes</button>' +
       '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' hidden)</button>' +
       '</div>' + toastLine();
     var actions = '';
@@ -649,23 +667,133 @@
       '<p class="tx-sub">Split keeps checked respondents in the first label and moves the others only after you confirm each one. Nothing is guessed.</p></div>';
   }
 
+  function applyDefaultBands() {
+    var meta = session.prepared.ratingMeta;
+    if (!meta || meta.kind === 'none' || meta.kind === 'ordered') return;
+    if (meta.min != null && meta.max != null && meta.min < meta.max && !(meta.min <= 2 && meta.max >= 4)) {
+      scoreLow = meta.min;
+      scoreHigh = meta.max;
+    }
+    session.scoreBands = { lowMax: scoreLow, highMin: scoreHigh, direction: scoreDirection };
+  }
+
+  function contrastBlock(packs, note, actName) {
+    var act = actName || 'toggle-term';
+    if (!packs.length) return '<div class="tx-empty">No cohorts to compare.</div>';
+    var rows = ST.termContrast(packs);
+    var cap = rows.slice(0, 12);
+    var maxP = 1;
+    cap.forEach(function (row) {
+      row.percents.forEach(function (value) { if (value != null && value > maxP) maxP = value; });
+    });
+    var colors = {};
+    cap.slice().sort(function (a, b) { return a.key < b.key ? -1 : 1; }).forEach(function (row, index) {
+      colors[row.key] = CLOUD_COLORS[index % CLOUD_COLORS.length];
+    });
+    function oneCloud(index) {
+      var pack = packs[index];
+      var buttons = cap.filter(function (row) { return row.counts[index] > 0; }).map(function (row) {
+        var size = 13 + Math.round(18 * (row.percents[index] || 0) / maxP);
+        var on = (session.selection.termKeys || []).indexOf(row.key) >= 0;
+        return '<button type="button" data-act="' + act + '" data-key="' + esc(row.key) + '" data-id="' + esc(row.key) + '" dir="' + termDirection(row.label) + '" class="' + (on ? 'is-selected' : '') + '" style="font-size:' + size + 'px;color:' + colors[row.key] + '">' + esc(row.label) + '</button>';
+      }).join('');
+      var small = pack.answered > 0 && pack.answered < ST.SMALL_BASE ? ' · small base' : '';
+      return '<div class="tx-card"><strong>' + esc(pack.label) + '</strong><div class="tx-sub">' + pack.answered + ' answered' +
+        (pack.eligible != null ? (' / ' + pack.eligible + ' eligible') : '') + small + '</div><div class="tx-cloud">' +
+        (buttons || '<div class="tx-empty">No terms in this cohort.</div>') + '</div></div>';
+    }
+    var clouds = packs.length >= 2 ? '<div class="tx-split">' + oneCloud(0) + oneCloud(1) + '</div>' : oneCloud(0);
+    var body = cap.map(function (row) {
+      var cells = row.percents.map(function (value, index) {
+        if (value == null) return '<td class="tx-num">—</td>';
+        return '<td class="tx-num">' + row.counts[index] + ' · ' + ST.round1(value).toFixed(1) + '%</td>';
+      }).join('');
+      var gap = row.gap == null ? '—' : ((row.gap > 0 ? '+' : '') + ST.round1(row.gap).toFixed(1) + ' pp');
+      return '<tr><td><button type="button" class="tx-btn" data-act="' + act + '" data-key="' + esc(row.key) + '" data-id="' + esc(row.key) + '" dir="' + termDirection(row.label) + '">' + esc(row.label) + '</button></td>' +
+        cells + (packs.length === 2 ? '<td class="tx-num">' + gap + '</td>' : '') + '</tr>';
+    }).join('');
+    var heads = packs.map(function (pack) { return '<th class="tx-num">' + esc(pack.label) + '</th>'; }).join('');
+    return '<p class="tx-sub">' + esc(note) + '</p>' + clouds +
+      '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Term</th>' + heads +
+      (packs.length === 2 ? '<th class="tx-num">2nd − 1st</th>' : '') + '</tr></thead><tbody>' +
+      (body || '<tr><td colspan="' + (packs.length + 2) + '">No terms in these cohorts.</td></tr>') + '</tbody></table></div>';
+  }
+
+  function viewScore() {
+    var meta = session.prepared.ratingMeta;
+    if (!meta || meta.kind === 'none') {
+      return '<div class="tx-empty"><strong>No score column</strong><p>Assign a numeric rating or score in the setup dialog. This view does not compute a dimension score.</p></div>';
+    }
+    if (meta.kind === 'ordered') {
+      return '<div class="tx-empty"><strong>This score column is categorical</strong><p>By Score compares numeric bands. Use By Group for categories.</p></div>';
+    }
+    var controls = '<div class="tx-row"><label>Lower band ends at <input id="txScoreLow" type="number" step="any" value="' + esc(scoreLow) + '"></label>' +
+      '<label>Higher band starts at <input id="txScoreHigh" type="number" step="any" value="' + esc(scoreHigh) + '"></label>' +
+      '<label>Direction <select id="txScoreDir"><option value="high-positive"' + (scoreDirection === 'high-positive' ? ' selected' : '') + '>Higher score is more positive</option>' +
+      '<option value="low-positive"' + (scoreDirection === 'low-positive' ? ' selected' : '') + '>Lower score is more positive</option></select></label>' +
+      '<button type="button" class="tx-btn" data-act="apply-score">Apply bands</button></div>' +
+      '<p class="tx-sub">Observed scores ' + esc(meta.min) + ' to ' + esc(meta.max) + '. Scores between the bands are neutral and stay out of the two clouds. Missing scores stay in the overall results. These bands do not filter other views.</p>' +
+      (scoreError ? '<div class="tx-warn">' + esc(scoreError) + '</div>' : '');
+    var result = ST.scoreCohorts(session.prepared, session.filters, { lowMax: scoreLow, highMin: scoreHigh, direction: scoreDirection });
+    if (!result.ok) return controls + '<div class="tx-warn">' + esc(result.error) + '</div>';
+    var options = ST.lexicalOptions(session);
+    options.measure = 'responses';
+    var packs = result.segments.map(function (segment) {
+      var data = ST.cohortLexical(session.prepared, segment, options);
+      return { label: segment.label + ' ' + segment.rule, answered: data.denominator, eligible: segment.eligible, items: data.items };
+    });
+    var note = 'Neutral: ' + result.neutral + '. Missing score: ' + result.missing + '. The gap is the higher-number band minus the lower-number band, in percentage points. A band with no answered comments shows —. A term that does not appear in an answered band shows 0%.';
+    if (compareFocus === 'themes') {
+      if (!session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding)) {
+        return controls + focusSwitch() + '<div class="tx-empty">Themes are not generated, or coding is still running. Generate them in Key Themes. Score bands do not recode comments.</div>';
+      }
+      var themeRows = ST.themeContrast(session.prepared, session.taxonomy, result.segments);
+      var themePacks = result.segments.map(function (segment, index) {
+        return {
+          label: segment.label + ' ' + segment.rule,
+          answered: segment.answered,
+          eligible: segment.eligible,
+          items: themeRows.map(function (row) { return { key: row.key, label: row.label, responseCount: row.counts[index] }; })
+        };
+      });
+      return controls + focusSwitch() + contrastBlock(themePacks, 'A person is counted once per theme. Percentages can sum above 100%. The gap uses the same two bands.', 'open-theme');
+    }
+    return controls + focusSwitch() + contrastBlock(packs, note);
+  }
+
+  function focusSwitch() {
+    return '<div class="tx-row"><button type="button" class="tx-btn' + (compareFocus !== 'themes' ? ' is-current' : '') + '" data-act="compare-terms">Terms</button>' +
+      '<button type="button" class="tx-btn' + (compareFocus === 'themes' ? ' is-current' : '') + '" data-act="compare-themes">Themes</button></div>';
+  }
+
+  function viewInsights() {
+    return '<div class="tx-card"><strong>AI Insights</strong><p class="tx-sub">Request a summary from the panel below. Opening this page does not call the model. The summary uses counts already computed. It can describe a difference. It does not test whether that difference is significant, and it does not say a score caused the wording.</p>' +
+      '<div class="tx-row"><button type="button" class="tx-btn" data-view-jump="score">By Score</button><button type="button" class="tx-btn" data-view-jump="groups">By Group</button><button type="button" class="tx-btn" data-view-jump="themes">Key Themes</button></div></div>';
+  }
+
   function viewGroups() {
     if (!session.groupColumn) return '<div class="tx-empty"><strong>Choose a group column</strong><p>Use the Group control above. Each group’s denominator is the answered responses in that group. This does not recode themes.</p></div>';
-    var termPacks = ST.lexicalByGroup(session.prepared, session.filters, ST.lexicalOptions(session));
+    var options = ST.lexicalOptions(session);
+    options.measure = 'responses';
+    var termPacks = ST.lexicalByGroup(session.prepared, session.filters, options);
     var pop = summary().population;
-    var termCards = termPacks.map(function (pack) {
-      var eligible = pop.eligible.filter(function (person) { return person.group === pack.label; }).length;
-      var top = pack.items.slice(0, 8);
-      var lines = top.map(function (item) {
-        return '<div class="tx-barline"><button type="button" class="tx-btn" data-act="drill-term" data-key="' + esc(item.key) + '" dir="' + termDirection(item.label) + '">' + esc(item.label) + '</button>' +
-          '<div class="tx-track"><div class="tx-bar" style="width:' + (pack.answered ? (100 * item.responseCount / pack.answered) : 0) + '%"></div></div>' +
-          '<span>' + item.responseCount + ' / ' + pack.answered + ' · ' + percentOf(item.responseCount, pack.answered) + '</span></div>';
-      }).join('');
-      return '<div class="tx-card"><strong>' + esc(pack.label) + '</strong><div class="tx-sub">' + pack.answered + ' answered / ' + eligible + ' eligible' + (pack.answered > 0 && pack.answered < ST.SMALL_BASE ? ' · small base' : '') + '</div>' +
-        (pack.answered ? lines : '<div class="tx-empty">No answered responses in this group.</div>') + '</div>';
-    }).join('');
-    var termsBlock = '<h3>Terms by group</h3><p class="tx-sub">Prevalence uses answered responses in each group. Click a term to read the matching comments. Differences are descriptive.</p>' + termCards;
-    if (!session.taxonomy) return termsBlock + '<div class="tx-empty">Themes are not generated. Term comparison does not require them.</div>';
+    var packs = termPacks.slice(0, 2).map(function (pack) {
+      return {
+        label: pack.label,
+        answered: pack.answered,
+        eligible: pop.eligible.filter(function (person) { return person.group === pack.label; }).length,
+        items: pack.items
+      };
+    });
+    var note = 'Prevalence uses answered responses in each group. The gap is the second group minus the first, in percentage points. Both clouds use the same size scale. A term absent from a group that has answers is 0%.';
+    if (termPacks.length > 2) note += ' Clouds show the first two groups.';
+    var termsBlock = focusSwitch();
+    if (compareFocus !== 'themes') {
+      termsBlock += '<h3>Terms by group</h3>' + contrastBlock(packs, note);
+      if (!session.taxonomy) termsBlock += '<div class="tx-empty">Themes are not generated. The Themes switch stays empty until Key Themes has a coding.</div>';
+      return termsBlock;
+    }
+    if (!session.taxonomy) return termsBlock + '<div class="tx-empty">Themes are not generated. Generate them in Key Themes. This switch does not code comments.</div>';
     if (codingBusy() || !ST.themePercentsAllowed(session.coding)) return termsBlock + '<div class="tx-warn">Theme comparison stays unavailable until theme coding finishes. Term counts above are complete.</div>';
     var comparison = ST.compareGroups(session.prepared, session.taxonomy, session.filters, {
       reference: session.referenceGroup,
@@ -1001,6 +1129,25 @@
       render();
       return;
     }
+    if (name === 'compare-terms') { compareFocus = 'terms'; render(); return; }
+    if (name === 'compare-themes') { compareFocus = 'themes'; render(); return; }
+    if (name === 'apply-score') {
+      var lowBox = qs('txScoreLow');
+      var highBox = qs('txScoreHigh');
+      var dirBox = qs('txScoreDir');
+      var low = lowBox ? Number(lowBox.value) : scoreLow;
+      var high = highBox ? Number(highBox.value) : scoreHigh;
+      var check = ST.scoreBandsOk(low, high);
+      if (!check.ok) { scoreError = check.error; render(); return; }
+      scoreLow = low;
+      scoreHigh = high;
+      scoreDirection = dirBox && dirBox.value === 'low-positive' ? 'low-positive' : 'high-positive';
+      scoreError = '';
+      session.scoreBands = { lowMax: scoreLow, highMin: scoreHigh, direction: scoreDirection };
+      markDirty();
+      render();
+      return;
+    }
     if (name === 'generate') { generateThemes(); return; }
     if (name === 'cancel-coding') { cancelCoding(); return; }
     if (name === 'example') { loadExample(); return; }
@@ -1056,7 +1203,7 @@
     markDirty();
     if (session.interpretation.text) session.interpretation.status = 'out-of-date';
     statusNote = 'Example coding loaded. It was not produced by the AI.';
-    view = 'words';
+    view = 'themes';
     render();
   }
 
@@ -1207,10 +1354,10 @@
   }
 
   function interpret(kind) {
-    if (kind !== 'words' && (!session.taxonomy || !ST.themePercentsAllowed(session.coding))) return;
+    if (kind !== 'words' && kind !== 'score' && (!session.taxonomy || !ST.themePercentsAllowed(session.coding))) return;
     var key = ST.contextKey(session);
     var requestId = ST.beginInterpretation(session.interpretation, key, kind);
-    var facts = kind === 'words' ? ST.wordFacts(session) : ST.collectedFacts(session);
+    var facts = kind === 'score' ? scoreFacts() : (kind === 'words' ? ST.wordFacts(session) : ST.collectedFacts(session));
     var prompt = interpretationPrompt(kind, facts);
     statusNote = 'Interpretation requested.';
     render();
@@ -1243,7 +1390,43 @@
     });
   }
 
+  function scoreFacts() {
+    var result = ST.scoreCohorts(session.prepared, session.filters, { lowMax: scoreLow, highMin: scoreHigh, direction: scoreDirection });
+    var percents = [];
+    var gaps = [];
+    var lines = [];
+    if (!result.ok) return { percents: percents, gaps: gaps, lines: [result.error], answered: 0 };
+    var options = ST.lexicalOptions(session);
+    options.measure = 'responses';
+    var packs = result.segments.map(function (segment) {
+      var data = ST.cohortLexical(session.prepared, segment, options);
+      return { label: segment.label + ' ' + segment.rule, answered: data.denominator, items: data.items };
+    });
+    lines.push('Score direction: ' + (scoreDirection === 'low-positive' ? 'lower numbers are more positive' : 'higher numbers are more positive'));
+    lines.push('Neutral respondents between the bands: ' + result.neutral + '. Missing score: ' + result.missing + '.');
+    ST.termContrast(packs).slice(0, 12).forEach(function (row) {
+      row.percents.forEach(function (value) { if (value != null) percents.push(value); });
+      if (row.gap != null) gaps.push(row.gap);
+      lines.push(row.label + ': ' + row.counts.join(' / ') + ' counts, percents ' + row.percents.map(function (value) {
+        return value == null ? '—' : ST.round1(value).toFixed(1) + '%';
+      }).join(' and ') + ', gap ' + (row.gap == null ? '—' : row.gap + ' percentage points'));
+    });
+    return { percents: percents, gaps: gaps, lines: lines, answered: packs.reduce(function (sum, pack) { return sum + pack.answered; }, 0) };
+  }
+
   function interpretationPrompt(kind, facts) {
+    if (kind === 'score') {
+      var scoreLines = [
+        'Analysis kind: score comparison',
+        'Question: ' + session.prepared.question,
+        'Lower band ends at ' + scoreLow + '. Higher band starts at ' + scoreHigh + '.',
+        'The gap is the higher-number band minus the lower-number band, in percentage points. It is not a significance test and it is not a cause.',
+        'Use only the lines below. Do not invent quotations, respondents, or percentages.'
+      ];
+      (facts.lines || []).forEach(function (line) { scoreLines.push(line); });
+      scoreLines.push('Describe how the language differs across these bands. Label any suggestion separately from the counts.');
+      return scoreLines.join('\n');
+    }
     if (kind === 'words') {
       var lines = [
         'Analysis kind: words',

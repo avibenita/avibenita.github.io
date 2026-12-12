@@ -77,7 +77,8 @@
     'A term merge combines only the words or phrases you choose. Respondents are counted once. A match span that sits inside another merged span in the same response is not added again. It does not stem, translate, or invent synonyms.',
     'Hebrew function words (he-1) apply to Hebrew-script tokens. English stopwords (en-1) apply to Latin-script tokens. Latin script is not treated as proof of English. Other scripts are tokenized without a built-in list. Words are not stemmed or translated.',
     'Negation words stay in the vocabulary. Hiding one hides that standalone term and keeps phrases that contain it.',
-    'Counts are computed in Statistico. A model cannot supply the percentages shown in the results.'
+    'Counts are computed in Statistico. A model cannot supply the percentages shown in the results.',
+    'By Score compares two nonoverlapping numeric bands. Prevalence is answered respondents in that band who use the term, divided by answered respondents in that band. The gap is the higher-number band minus the lower-number band, in percentage points. Missing scores are left out of the comparison only. A band with no answered responses has no percentage.'
   ];
 
   var LIMITS = {
@@ -1586,6 +1587,7 @@
       includePhrases: session.includePhrases !== false,
       measure: session.lexicalMeasure,
       groupColumn: session.groupColumn,
+      scoreBands: session.scoreBands || null,
       reference: session.referenceGroup,
       coding: session.coding && session.coding.status
     });
@@ -1804,6 +1806,118 @@
     }).filter(Boolean);
   }
 
+  function scoreBandsOk(lowMax, highMin) {
+    if (!Number.isFinite(lowMax) || !Number.isFinite(highMin)) return { ok: false, error: 'Enter both score boundaries.' };
+    if (lowMax >= highMin) return { ok: false, error: 'Use nonoverlapping boundaries. The lower band must end below the higher band.' };
+    return { ok: true };
+  }
+
+  function scoreCohorts(prepared, filters, bands) {
+    var lowMax = Number(bands && bands.lowMax);
+    var highMin = Number(bands && bands.highMin);
+    var check = scoreBandsOk(lowMax, highMin);
+    if (!check.ok) return check;
+    var meta = prepared && prepared.ratingMeta;
+    if (!meta || meta.kind === 'none') return { ok: false, error: 'No score column is assigned.' };
+    if (meta.kind === 'ordered') return { ok: false, error: 'By Score needs a numeric score column. This column is categorical.' };
+    var active = filters || emptyFilters();
+    var pop = populationOf(prepared, { groups: active.groups || null, rating: null, respondentIds: active.respondentIds || null });
+    var low = [];
+    var high = [];
+    var neutral = [];
+    var missing = [];
+    pop.eligible.forEach(function (respondent) {
+      if (!respondent.rating || respondent.rating.missing || respondent.rating.numeric == null) {
+        missing.push(respondent);
+        return;
+      }
+      var value = respondent.rating.numeric;
+      if (value <= lowMax) low.push(respondent);
+      else if (value >= highMin) high.push(respondent);
+      else neutral.push(respondent);
+    });
+    var direction = bands && bands.direction === 'low-positive' ? 'low-positive' : 'high-positive';
+    function pack(id, label, rule, rows) {
+      return {
+        id: id,
+        label: label,
+        rule: rule,
+        eligible: rows.length,
+        answered: rows.filter(function (row) { return row.answered; }).length,
+        respondentIds: rows.map(function (row) { return row.id; })
+      };
+    }
+    return {
+      ok: true,
+      direction: direction,
+      lowMax: lowMax,
+      highMin: highMin,
+      missing: missing.length,
+      neutral: neutral.length,
+      segments: [
+        pack('low', direction === 'low-positive' ? 'More positive' : 'Lower score', '≤ ' + lowMax, low),
+        pack('high', direction === 'low-positive' ? 'Less positive' : 'Higher score', '≥ ' + highMin, high)
+      ]
+    };
+  }
+
+  function cohortLexical(prepared, segment, options) {
+    return lexical(prepared, { groups: null, rating: null, respondentIds: segment.respondentIds || [] }, options || {});
+  }
+
+  function themeContrast(prepared, taxonomy, segments) {
+    var themes = taxonomy && taxonomy.themes || [];
+    return themes.map(function (theme) {
+      var members = Object.create(null);
+      (theme.memberIds || []).forEach(function (id) { members[String(id)] = true; });
+      var counts = (segments || []).map(function (segment) {
+        var count = 0;
+        (segment.respondentIds || []).forEach(function (id) {
+          var person = prepared.byId && prepared.byId[id];
+          if (person && person.answered && members[String(id)]) count += 1;
+        });
+        return count;
+      });
+      var percents = counts.map(function (count, index) {
+        var answered = segments[index] && segments[index].answered;
+        if (!answered) return null;
+        return 100 * count / answered;
+      });
+      var gap = percents.length === 2 && percents[0] != null && percents[1] != null ? percents[1] - percents[0] : null;
+      return { key: theme.id, label: theme.label, counts: counts, percents: percents, gap: gap };
+    }).sort(function (a, b) {
+      var left = a.gap == null ? -1 : Math.abs(a.gap);
+      var right = b.gap == null ? -1 : Math.abs(b.gap);
+      return right - left;
+    });
+  }
+
+  function termContrast(packs) {
+    var map = Object.create(null);
+    (packs || []).forEach(function (pack, side) {
+      (pack.items || []).forEach(function (item) {
+        if (!map[item.key]) {
+          map[item.key] = { key: item.key, label: item.label, counts: (packs || []).map(function () { return 0; }) };
+        }
+        map[item.key].counts[side] = item.responseCount;
+      });
+    });
+    return Object.keys(map).map(function (key) {
+      var row = map[key];
+      var percents = row.counts.map(function (count, index) {
+        var answered = packs[index] && packs[index].answered;
+        if (!answered) return null;
+        return 100 * count / answered;
+      });
+      var gap = percents.length === 2 && percents[0] != null && percents[1] != null ? percents[1] - percents[0] : null;
+      return { key: key, label: row.label, counts: row.counts, percents: percents, gap: gap };
+    }).sort(function (a, b) {
+      var left = a.gap == null ? -1 : Math.abs(a.gap);
+      var right = b.gap == null ? -1 : Math.abs(b.gap);
+      return right - left;
+    });
+  }
+
   return {
     PIPELINE_VERSION: PIPELINE_VERSION,
     STOPWORD_VERSION: STOPWORD_VERSION,
@@ -1819,6 +1933,11 @@
     lexical: lexical,
     lexicalOptions: lexicalOptions,
     lexicalByGroup: lexicalByGroup,
+    scoreBandsOk: scoreBandsOk,
+    scoreCohorts: scoreCohorts,
+    cohortLexical: cohortLexical,
+    termContrast: termContrast,
+    themeContrast: themeContrast,
     wordCloudSeries: wordCloudSeries,
     wordFacts: wordFacts,
     summarize: summarize,

@@ -400,3 +400,104 @@ describe('Survey Text Explorer vocabulary and Hebrew cleaning', () => {
     expect(ST.currentLexical(session).items.some((item) => item.key === 'waiting list')).toBe(true);
   });
 });
+
+describe('Survey Text Explorer score cohorts', () => {
+  function scoredRows() {
+    const rows = [];
+    for (let i = 0; i < 80; i += 1) rows.push(['L' + i, i < 16 ? 'wait longer' : 'fine overall', 2]);
+    for (let i = 0; i < 40; i += 1) rows.push(['H' + i, i < 20 ? 'wait longer' : 'fine overall', 5]);
+    rows.push(['M1', 'wait longer', '']);
+    rows.push(['N1', '', 3]);
+    return rows;
+  }
+
+  test('splits a 1–5 score into nonoverlapping bands and reports the worked prevalence gap', () => {
+    const prepared = ST.prepare(['ID', 'Comment', 'Score'], scoredRows(), {
+      responseColumn: 'Comment',
+      idColumn: 'ID',
+      ratingColumn: 'Score'
+    });
+    const cohorts = ST.scoreCohorts(prepared, {}, { lowMax: 2, highMin: 4, direction: 'high-positive' });
+    expect(cohorts.ok).toBe(true);
+    expect(cohorts.missing).toBe(1);
+    expect(cohorts.neutral).toBe(1);
+    expect(cohorts.segments[0].answered).toBe(80);
+    expect(cohorts.segments[1].answered).toBe(40);
+    const options = { measure: 'responses', includePhrases: false, languageMode: 'en' };
+    const packs = cohorts.segments.map((segment) => {
+      const lex = ST.cohortLexical(prepared, segment, options);
+      return { label: segment.label, answered: lex.denominator, items: lex.items };
+    });
+    const wait = ST.termContrast(packs).find((row) => row.key === 'wait');
+    expect(wait.counts).toEqual([16, 20]);
+    expect(wait.percents[0]).toBe(20);
+    expect(wait.percents[1]).toBe(50);
+    expect(wait.gap).toBe(30);
+    const fine = ST.termContrast(packs).find((row) => row.key === 'fine');
+    expect(fine.counts[0]).toBe(64);
+    expect(fine.percents[1]).toBe(50);
+  });
+
+  test('rejects overlapping bands and leaves a zero-answer band without a percentage', () => {
+    expect(ST.scoreBandsOk(4, 4).ok).toBe(false);
+    expect(ST.scoreBandsOk(5, 2).ok).toBe(false);
+    const prepared = ST.prepare(['ID', 'Comment', 'Score'], [['A', 'wait', 1], ['B', '', 5]], {
+      responseColumn: 'Comment',
+      idColumn: 'ID',
+      ratingColumn: 'Score'
+    });
+    const cohorts = ST.scoreCohorts(prepared, {}, { lowMax: 2, highMin: 4 });
+    const packs = cohorts.segments.map((segment) => {
+      const lex = ST.cohortLexical(prepared, segment, { measure: 'responses', includePhrases: false });
+      return { answered: lex.denominator, items: lex.items };
+    });
+    const row = ST.termContrast(packs).find((item) => item.key === 'wait');
+    expect(row.percents[0]).toBe(100);
+    expect(row.percents[1]).toBeNull();
+    expect(row.gap).toBeNull();
+    expect(ST.scoreCohorts(prepared, {}, { lowMax: 2, highMin: 4 }).segments[1].answered).toBe(0);
+  });
+
+  test('a term missing from one answered band is 0 percent, and a global rating filter is not applied', () => {
+    const prepared = ST.prepare(['ID', 'Comment', 'Score'], [
+      ['A', 'queue', 1],
+      ['B', 'staff', 5]
+    ], { responseColumn: 'Comment', idColumn: 'ID', ratingColumn: 'Score' });
+    const cohorts = ST.scoreCohorts(prepared, { rating: { min: 5, max: 5 } }, { lowMax: 2, highMin: 4 });
+    expect(cohorts.segments[0].answered).toBe(1);
+    expect(cohorts.segments[1].answered).toBe(1);
+    const packs = cohorts.segments.map((segment) => {
+      const lex = ST.cohortLexical(prepared, segment, { measure: 'responses', includePhrases: false });
+      return { answered: lex.denominator, items: lex.items };
+    });
+    const queue = ST.termContrast(packs).find((row) => row.key === 'queue');
+    expect(queue.counts).toEqual([1, 0]);
+    expect(queue.percents[1]).toBe(0);
+    expect(queue.gap).toBe(-100);
+  });
+
+  test('theme contrast counts a respondent once in each score band', () => {
+    const prepared = ST.prepare(['ID', 'Comment', 'Score'], scoredRows(), {
+      responseColumn: 'Comment',
+      idColumn: 'ID',
+      ratingColumn: 'Score'
+    });
+    const cohorts = ST.scoreCohorts(prepared, {}, { lowMax: 2, highMin: 4 });
+    const taxonomy = ST.createTaxonomy([
+      { id: 'wait', label: 'Waiting', memberIds: ['L0', 'H0'] }
+    ], { source: 'manual', status: 'reviewed' });
+    const row = ST.themeContrast(prepared, taxonomy, cohorts.segments)[0];
+    expect(row.counts).toEqual([1, 1]);
+    expect(row.percents[0]).toBe(1.25);
+    expect(row.percents[1]).toBe(2.5);
+    expect(row.gap).toBe(1.25);
+    const emptyHigh = ST.scoreCohorts(ST.prepare(['ID', 'Comment', 'Score'], [['A', 'wait', 1], ['B', '', 5]], {
+      responseColumn: 'Comment', idColumn: 'ID', ratingColumn: 'Score'
+    }), {}, { lowMax: 2, highMin: 4 });
+    const absent = ST.themeContrast(emptyHigh.ok ? ST.prepare(['ID', 'Comment', 'Score'], [['A', 'wait', 1], ['B', '', 5]], {
+      responseColumn: 'Comment', idColumn: 'ID', ratingColumn: 'Score'
+    }) : prepared, ST.createTaxonomy([{ id: 'w', label: 'Waiting', memberIds: ['A'] }], { source: 'manual', status: 'reviewed' }), emptyHigh.segments)[0];
+    expect(absent.percents[0]).toBe(100);
+    expect(absent.percents[1]).toBeNull();
+  });
+});

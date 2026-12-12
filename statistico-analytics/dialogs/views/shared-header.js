@@ -1173,7 +1173,8 @@ const StatisticoHeader = {
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
       'prepare': 'Check & Prepare Data',
-      'sampling': 'Data Sampling'
+      'sampling': 'Data Sampling',
+      'survey-text': 'Survey Text Explorer'
     };
     return moduleNames[this.module] || this.module || 'Analytics';
   },
@@ -1329,7 +1330,8 @@ const StatisticoHeader = {
       'meta-analysis': 'Meta-Analysis',
       'contingency': 'Contingency Tables',
       'contingency-by-group': 'By-Group Analysis',
-      'sampling': 'Data Sampling'
+      'sampling': 'Data Sampling',
+      'survey-words': 'Overview'
     };
 
     const moduleNames = {
@@ -1356,7 +1358,8 @@ const StatisticoHeader = {
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
       'prepare': 'Check & Prepare Data',
-      'sampling': 'Data Sampling'
+      'sampling': 'Data Sampling',
+      'survey-text': 'Survey Text Explorer'
     };
     const moduleName = moduleNames[this.module] || this._getModuleDisplayName();
     
@@ -1365,7 +1368,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling' || this.module === 'survey-text');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -7,16 +7,15 @@
   var AI_PROXY = 'https://statistico-ai.statistico.workers.dev/';
   var AI_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
   var VIEWS = [
-    ['overview', 'Overview'],
-    ['words', 'Words & Phrases'],
-    ['terms', 'Term Management'],
-    ['themes', 'Themes'],
-    ['groups', 'By Group'],
-    ['responses', 'Responses']
+    ['words', 'Overview', 'fa-chart-simple'],
+    ['terms', 'Term Management', 'fa-list-check'],
+    ['themes', 'Themes', 'fa-tags'],
+    ['groups', 'By Group', 'fa-layer-group'],
+    ['responses', 'Responses', 'fa-comments']
   ];
 
   var session = null;
-  var view = 'overview';
+  var view = 'words';
   var wordQuery = '';
   var wordPane = 'cloud';
   var rankExpanded = false;
@@ -100,16 +99,15 @@
 
   function render() {
     if (!session) return;
+    if (view === 'overview') view = 'words';
     destroyClouds();
     renderContext();
     renderNav();
     renderInterpretation();
     var label = 'Overview';
     VIEWS.forEach(function (item) { if (item[0] === view) label = item[1]; });
-    if (qs('txViewLabel')) qs('txViewLabel').textContent = label;
     var host = qs('txView');
-    if (view === 'overview') host.innerHTML = viewOverview();
-    else if (view === 'words') host.innerHTML = viewWords();
+    if (view === 'words') host.innerHTML = viewOverview() + viewWords();
     else if (view === 'terms') host.innerHTML = viewTerms();
     else if (view === 'themes') host.innerHTML = viewThemes();
     else if (view === 'groups') host.innerHTML = viewGroups();
@@ -117,7 +115,10 @@
     bindView();
     mountClouds();
     var info = summary();
-    qs('txBadge').textContent = info.answered + ' answered';
+    if (window.StatisticoHeader) {
+      StatisticoHeader.updateTitle(label);
+      StatisticoHeader.updateVariable(session.prepared.question || 'Comment', info.answered);
+    }
     qs('txFoot').textContent = 'Term rules stay in this browser session. They do not change the Excel file.';
     persistRules();
   }
@@ -159,9 +160,12 @@
   function renderNav() {
     var nav = qs('txNav');
     if (!nav) return;
-    nav.innerHTML = VIEWS.map(function (item) {
-      return '<button type="button" data-view="' + item[0] + '"' + (item[0] === view ? ' class="is-current" aria-current="page"' : '') + '>' + item[1] + '</button>';
-    }).join('');
+    nav.innerHTML = '<div class="sb-group is-open"><div class="sb-group-title">Explorer</div><div class="sb-items-rail">' +
+      VIEWS.map(function (item) {
+        var current = item[0] === view;
+        return '<button type="button" class="sb-item' + (current ? ' active' : '') + '" data-view="' + item[0] + '"' +
+          (current ? ' aria-current="page"' : '') + '><i class="fa-solid ' + item[2] + ' sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">' + item[1] + '</span></button>';
+      }).join('') + '</div></div>';
   }
 
   function renderInterpretation() {
@@ -238,11 +242,7 @@
       var top = info.themes.slice().sort(function (a, b) { return b.mentions - a.mentions; })[0];
       themeLine = '<p class="tx-sub">' + info.themeCount + ' theme' + (info.themeCount === 1 ? '' : 's') + (top ? ('. Most common: ' + esc(top.label) + ' (' + esc(top.display) + ', ' + top.mentions + ' / ' + top.answered + ').') : '.') + ' A person can be in more than one theme.</p>';
     }
-    var actions = '<div class="tx-card"><strong>Discover what respondents are saying</strong>' + themeLine +
-      '<div class="tx-row"><button type="button" class="tx-btn primary" data-view-jump="words">Explore words</button>' +
-      '<button type="button" class="tx-btn" data-act="generate">Generate themes</button>' +
-      '<button type="button" class="tx-btn" data-view-jump="themes">Themes</button></div></div>';
-    return '<div class="tx-cards">' + cards + '</div>' + coverage + codingBanner() + actions;
+    return '<div class="tx-cards">' + cards + '</div>' + coverage + themeLine + codingBanner();
   }
 
   function codingBanner() {
@@ -340,6 +340,7 @@
       '<label>Measure <select id="txMeasure"><option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses containing term</option><option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
       '<label><input type="checkbox" id="txPhrases"' + (session.includePhrases !== false ? ' checked' : '') + '> Phrases</label>' +
       '<span class="tx-pane-toggle"><button type="button" class="tx-btn" data-act="pane-cloud">Cloud</button><button type="button" class="tx-btn" data-act="pane-rank">Ranked</button></span>' +
+      '<button type="button" class="tx-btn" data-act="generate">Generate themes</button>' +
       '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' hidden)</button>' +
       '</div>' + toastLine();
     var actions = '';
@@ -1055,7 +1056,7 @@
     markDirty();
     if (session.interpretation.text) session.interpretation.status = 'out-of-date';
     statusNote = 'Example coding loaded. It was not produced by the AI.';
-    view = 'overview';
+    view = 'words';
     render();
   }
 
@@ -1412,6 +1413,12 @@
   }
   function storedSpec() {
     try { return JSON.parse(sessionStorage.getItem('surveyTextSpec') || 'null'); } catch (_e) { return null; }
+  }
+
+  if (window.StatisticoHeader) {
+    document.body.classList.add('sb-page');
+    StatisticoHeader.init('survey-words', '', 0, 'survey-text');
+    StatisticoHeader.updateTitle('Overview');
   }
 
   wasNarrow = wordsNarrow();

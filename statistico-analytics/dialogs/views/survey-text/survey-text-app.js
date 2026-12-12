@@ -252,7 +252,7 @@
       return '<div class="tx-warn">Theme coding ' + esc(job.status) + ': ' + job.processed + ' / ' + job.total +
         '. Partial results are not shown as completed percentages. <button type="button" class="tx-btn" data-act="cancel-coding">Cancel</button></div>';
     }
-    if (job.status === 'failed') return '<div class="tx-warn">Theme generation did not finish. Previous results are unchanged. <button type="button" class="tx-btn" data-act="generate">Retry</button></div>';
+    if (job.status === 'failed') return '<div class="tx-warn">' + esc(job.error || 'Theme generation did not finish. Previous coding was kept.') + ' <button type="button" class="tx-btn" data-act="generate">Retry</button></div>';
     return '';
   }
 
@@ -321,7 +321,7 @@
     var undo = (session.termUndo || []).length;
     if (!statusNote && !undo) return '<div class="tx-status" role="status"></div>';
     return '<div class="tx-status" role="status">' + esc(statusNote) +
-      (undo ? ' <button type="button" class="tx-btn" data-act="undo-hide">Undo</button>' : '') + '</div>';
+      (undo ? ' <button type="button" class="tx-btn" data-act="undo-hide">Undo hide</button>' : '') + '</div>';
   }
 
   function viewWords() {
@@ -1173,13 +1173,14 @@
         if (!committed.committed) { finishCancelled(); return; }
         statusNote = 'Coded ' + job.processed + ' of ' + job.total + ' answered responses.';
         render();
-        next(index + 1);
+        setTimeout(function () { next(index + 1); }, 1200);
       }).catch(function (err) {
         if (token !== aiToken) return;
         if (job.cancelRequested) { finishCancelled(); return; }
         job.status = 'failed';
         job.settled = true;
-        statusNote = 'Theme generation is unavailable (' + (err && err.message ? err.message : 'request failed') + '). Add a theme manually. Word counts still work. Previous coding was kept.';
+        job.error = themeFailureText(err);
+        statusNote = '';
         render();
       });
     }
@@ -1287,16 +1288,34 @@
     return lines.join('\n');
   }
 
+  function themeFailureText(err) {
+    var message = err && err.message ? err.message : 'request failed';
+    if (err && err.status === 429) return 'Theme generation is unavailable because the AI service is busy (HTTP 429). Word counts are unchanged. Add a theme manually, or retry.';
+    return 'Theme generation is unavailable (' + message + '). Add a theme manually. Word counts still work. Previous coding was kept.';
+  }
+
   function callAi(body) {
     var payload = JSON.parse(JSON.stringify(body));
-    function once(index) {
+    function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+    function once(index, attempt) {
       payload.model = AI_MODELS[index];
       return fetch(AI_PROXY, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       }).then(function (response) {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
+        if ((response.status === 429 || response.status === 503) && attempt < 2) {
+          var retryAfter = Number(response.headers.get('retry-after'));
+          var delay = Math.min(20000, Math.max(2000 * Math.pow(2, attempt), (retryAfter > 0 ? retryAfter * 1000 : 0)));
+          statusNote = 'The AI service is busy. Retrying theme generation…';
+          if (session) render();
+          return wait(delay).then(function () { return once(index, attempt + 1); });
+        }
+        if (!response.ok) {
+          var error = new Error('HTTP ' + response.status);
+          error.status = response.status;
+          throw error;
+        }
         return response.json();
       }).then(function (data) {
         var message = data && data.choices && data.choices[0] && data.choices[0].message;
@@ -1305,11 +1324,18 @@
         if (!text) throw new Error('Empty AI response');
         return text;
       }).catch(function (err) {
-        if (index + 1 < AI_MODELS.length) return once(index + 1);
+        if (err && err.handed) throw err;
+        if (index + 1 < AI_MODELS.length) {
+          return once(index + 1, 0).catch(function (inner) {
+            if (inner) inner.handed = true;
+            throw inner;
+          });
+        }
+        if (err) err.handed = true;
         throw err;
       });
     }
-    return once(0);
+    return once(0, 0);
   }
 
   function copyText(text) {

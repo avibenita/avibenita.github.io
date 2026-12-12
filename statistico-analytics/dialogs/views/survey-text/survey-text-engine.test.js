@@ -401,6 +401,15 @@ describe('Survey Text Explorer vocabulary and Hebrew cleaning', () => {
   });
 });
 
+describe('Survey Text Explorer coverage display', () => {
+  test('the illustrated 178 eligible and 109 answered responses display as 61.2 percent', () => {
+    expect(178 - 109).toBe(69);
+    expect(ST.round1(100 * 109 / 178)).toBe(61.2);
+    expect(ST.round1(100 * 109 / 178).toFixed(1)).toBe('61.2');
+    expect(ST.percentLabel(0, 0).text).toBe('—');
+  });
+});
+
 describe('Survey Text Explorer score cohorts', () => {
   function scoredRows() {
     const rows = [];

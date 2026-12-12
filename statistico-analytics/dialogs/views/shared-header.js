@@ -1331,7 +1331,7 @@ const StatisticoHeader = {
       'contingency': 'Contingency Tables',
       'contingency-by-group': 'By-Group Analysis',
       'sampling': 'Data Sampling',
-      'survey-words': 'Overview'
+      'survey-words': 'Words & Phrases'
     };
 
     const moduleNames = {

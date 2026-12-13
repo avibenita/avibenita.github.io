@@ -140,6 +140,52 @@
     return { ok: true, counts: floors };
   }
 
+  function groupStrata(strata) {
+    var groups = {};
+    var order = [];
+    var r;
+    for (r = 0; r < strata.length; r++) {
+      var key = stratumKey(strata[r]);
+      if (!groups[key]) {
+        groups[key] = [];
+        order.push(key);
+      }
+      groups[key].push(r);
+    }
+    return { groups: groups, order: order };
+  }
+
+  function stratumLabel(key) {
+    return String(key).split('\u001f').join(' × ');
+  }
+
+  function planAllocation(strata, n) {
+    if (!strata || !strata.length) return { ok: false, message: 'Choose a stratification column.' };
+    if (!Number.isInteger(n) || n < 1 || n > strata.length) {
+      return { ok: false, message: 'The sample size is outside the source.' };
+    }
+    var grouped = groupStrata(strata);
+    var counts = grouped.order.map(function (key) { return grouped.groups[key].length; });
+    var alloc = allocateProportional(counts, n);
+    if (!alloc.ok) return alloc;
+    var N = strata.length;
+    var smallest = counts.length ? Math.min.apply(Math, counts) : 0;
+    return {
+      ok: true,
+      observed: grouped.order.length,
+      smallest: smallest,
+      rows: grouped.order.map(function (key, index) {
+        return {
+          key: key,
+          label: stratumLabel(key),
+          source: counts[index],
+          sourcePct: N ? (100 * counts[index]) / N : 0,
+          planned: alloc.counts[index]
+        };
+      })
+    };
+  }
+
   function drawFrom(pool, take, rng) {
     var copy = pool.slice();
     var i;
@@ -192,25 +238,16 @@
       if (!strata || strata.length !== N) {
         return { ok: false, message: 'Choose a stratification column.' };
       }
-      var groups = {};
-      var order = [];
-      for (r = 0; r < N; r++) {
-        var key = stratumKey(strata[r]);
-        if (!groups[key]) {
-          groups[key] = [];
-          order.push(key);
-        }
-        groups[key].push(r);
-      }
-      var counts = order.map(function (key) { return groups[key].length; });
+      var grouped = groupStrata(strata);
+      var counts = grouped.order.map(function (key) { return grouped.groups[key].length; });
       var alloc = allocateProportional(counts, request.n);
       if (!alloc.ok) return alloc;
       indices = [];
-      allocation = order.map(function (key, index) {
+      allocation = grouped.order.map(function (key, index) {
         var take = alloc.counts[index];
-        if (take === 0) warnings.push('Group ' + key + ' received no sampled rows.');
-        else indices = indices.concat(drawFrom(groups[key], take, rng));
-        return { key: key, source: counts[index], allocated: take };
+        if (take === 0) warnings.push('Group ' + stratumLabel(key) + ' received no sampled rows.');
+        else indices = indices.concat(drawFrom(grouped.groups[key], take, rng));
+        return { key: key, label: stratumLabel(key), source: counts[index], allocated: take };
       });
     }
     indices.sort(function (a, b) { return a - b; });
@@ -231,6 +268,7 @@
       warnings: warnings,
       allocation: allocation,
       interval: interval,
+      start: method === 'sys' ? start : null,
       order: 'source',
       signature: requestSignature(request)
     };
@@ -277,6 +315,27 @@
     return { n: values.length, mean: mean, sd: Math.sqrt(ss / (values.length - 1)) };
   }
 
+  function median(values) {
+    if (!values.length) return null;
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    if (sorted.length % 2) return sorted[mid];
+    return (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function numericSummary(rows, indices, column) {
+    var list = indices || rows.map(function (_, index) { return index; });
+    var values = numericValues(rows, list, column);
+    var stats = meanSd(values);
+    return {
+      valid: values.length,
+      missing: list.length - values.length,
+      mean: stats.mean,
+      sd: stats.sd,
+      median: median(values)
+    };
+  }
+
   function groupShares(keys, indices) {
     var source = {};
     var order = [];
@@ -301,7 +360,8 @@
         source: source[name],
         sourcePct: N ? (100 * source[name]) / N : 0,
         sample: sample[name] || 0,
-        samplePct: n ? (100 * (sample[name] || 0)) / n : 0
+        samplePct: n ? (100 * (sample[name] || 0)) / n : 0,
+        pp: n ? ((100 * (sample[name] || 0)) / n) - (N ? (100 * source[name]) / N : 0) : null
       };
     });
   }
@@ -401,10 +461,14 @@
     resolveSampleSize: resolveSampleSize,
     requestSignature: requestSignature,
     allocateProportional: allocateProportional,
+    planAllocation: planAllocation,
+    stratumLabel: stratumLabel,
     sample: sample,
     canExport: canExport,
     numericValues: numericValues,
     meanSd: meanSd,
+    median: median,
+    numericSummary: numericSummary,
     groupShares: groupShares,
     keepColumns: keepColumns,
     sheetValues: sheetValues,

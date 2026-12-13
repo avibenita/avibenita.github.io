@@ -199,6 +199,44 @@ describe('data sampling engine', () => {
     expect(part.rows).toHaveLength(rows.length);
   });
 
+  test('allocates Group and the Group × Site cross without changing the single-field quotas', () => {
+    var table = S.demoTable();
+    var group = strataOf(table.rows, 1);
+    var single = S.sample({ method: 'strat', seed: 42, n: 200, rowCount: 1000, strata: group, stratumName: 'Group' });
+    var byGroup = {};
+    single.allocation.forEach(function (row) { byGroup[row.key] = row.selected; });
+    expect(byGroup).toEqual({ A: 100, B: 60, C: 40 });
+    var crossed = table.rows.map(function (row) { return row[1] + '\u001f' + row[2]; });
+    var joint = S.sample({ method: 'strat', seed: 42, n: 200, rowCount: 1000, strata: crossed, stratumName: 'Group\u001fSite' });
+    var byCell = {};
+    joint.allocation.forEach(function (row) { byCell[row.label] = row.selected; });
+    expect(byCell).toEqual({
+      'A × East': 60,
+      'A × West': 40,
+      'B × East': 36,
+      'B × West': 24,
+      'C × East': 24,
+      'C × West': 16
+    });
+    expect(joint.indices.length).toBe(200);
+    expect(distinct(joint.indices)).toBe(true);
+    expect(S.sample(Object.assign({ method: 'strat', seed: 42, n: 200, rowCount: 1000, strata: crossed, stratumName: 'Group\u001fSite' })).indices).toEqual(joint.indices);
+  });
+
+  test('summarizes a numeric column and a category shift in percentage points', () => {
+    var summary = S.numericSummary([[1], [3], [null]], null, 0);
+    expect(summary.valid).toBe(2);
+    expect(summary.missing).toBe(1);
+    expect(summary.mean).toBe(2);
+    expect(summary.median).toBe(2);
+    expect(summary.sd).toBeCloseTo(Math.sqrt(2));
+    var shares = S.groupShares(['A', 'A', 'B', 'B'], [0, 2, 2, 3]);
+    var moved = shares.filter(function (row) { return row.key === 'A'; })[0];
+    expect(moved.sourcePct).toBe(50);
+    expect(moved.samplePct).toBe(25);
+    expect(moved.pp).toBe(-25);
+  });
+
   test('describes a numeric column with the sample standard deviation and skips blanks', () => {
     var stats = S.meanSd([1, 2, 3]);
     expect(stats.mean).toBe(2);

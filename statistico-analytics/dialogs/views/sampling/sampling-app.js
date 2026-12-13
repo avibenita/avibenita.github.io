@@ -22,7 +22,7 @@
     });
   }
   function blankDraft() {
-    return { sizeMode: 'count', count: '200', percent: '20', seed: '42', stratum: '', generated: null };
+    return { sizeMode: 'count', count: '200', percent: '20', seed: '42', stratum: '', strataList: null, generated: null };
   }
 
   var state = {
@@ -36,6 +36,8 @@
     drafts: { random: blankDraft(), strat: blankDraft(), sys: blankDraft() },
     diagnostic: '',
     group: '',
+    inspectTab: 'num',
+    roles: {},
     sheetName: 'Sample_Data',
     savedText: '',
     writtenSignature: '',
@@ -70,15 +72,29 @@
       rowCount: state.rows.length
     });
   }
+  function activeStrata() {
+    var list = draft().strataList;
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (name) { return state.headers.indexOf(name) >= 0; });
+  }
+  function strataKeys(names) {
+    return state.rows.map(function (row) {
+      return names.map(function (name) {
+        var index = state.headers.indexOf(name);
+        return Engine.stratumKey(row ? row[index] : null);
+      }).join('\u001f');
+    });
+  }
   function currentRequest(size) {
+    var names = state.method === 'strat' ? activeStrata() : [];
     return {
       method: state.method,
       sizeMode: draft().sizeMode,
       n: size.n,
       seed: numberOrNull(draft().seed),
       rowCount: state.rows.length,
-      stratumName: state.method === 'strat' ? draft().stratum : '',
-      strata: state.method === 'strat' ? columnValues(draft().stratum) : null,
+      stratumName: names.join('\u001f'),
+      strata: names.length ? strataKeys(names) : null,
       sourceKey: sourceKey()
     };
   }
@@ -93,7 +109,7 @@
   function exportCheck() {
     var size = readSize();
     if (!size.ok) return size;
-    if (state.method === 'strat' && !draft().stratum) {
+    if (state.method === 'strat' && !activeStrata().length) {
       return { ok: false, message: 'Choose a stratification variable.' };
     }
     return Engine.canExport(draft().generated, currentRequest(size));
@@ -132,6 +148,36 @@
     });
     return found;
   }
+  function isIdentifierName(name) {
+    return /(?:^|\b)(id|identifier|key)(?:\b|$)|row\s*id/i.test(String(name || ''));
+  }
+  function roleOf(name) {
+    if (state.roles && state.roles[name]) return state.roles[name];
+    if (isIdentifierName(name)) return 'id';
+    var index = state.headers.indexOf(name);
+    var profile = index >= 0 ? Engine.columnProfile(state.rows, index) : { present: 0, numeric: 0 };
+    if (profile.present && profile.numeric === profile.present) return 'numeric';
+    return 'categorical';
+  }
+  function categoricalNames() {
+    return state.headers.filter(function (name) { return roleOf(name) === 'categorical'; });
+  }
+  function numericNames() {
+    return state.headers.filter(function (name) { return roleOf(name) === 'numeric'; });
+  }
+  function defaultStrataList() {
+    var cats = categoricalNames();
+    if (state.demo && cats.indexOf('Group') >= 0 && cats.indexOf('Site') >= 0) return ['Group', 'Site'];
+    var best = '';
+    var bestDistinct = Infinity;
+    cats.forEach(function (name) {
+      var profile = Engine.columnProfile(state.rows, state.headers.indexOf(name));
+      if (profile.distinct < 2 || profile.distinct >= bestDistinct) return;
+      bestDistinct = profile.distinct;
+      best = name;
+    });
+    return best ? [best] : [];
+  }
   function preferredStratum() {
     var best = '';
     var bestDistinct = Infinity;
@@ -152,27 +198,41 @@
     return found.length ? found : state.headers.slice();
   }
   function ensureColumns() {
-    var numbers = numericColumns().slice().sort(function (a, b) {
+    if (!Array.isArray(draft().strataList)) draft().strataList = defaultStrataList();
+    draft().strataList = activeStrata().filter(function (name) { return roleOf(name) === 'categorical'; });
+    var numbers = numericNames().slice().sort(function (a, b) {
       var ap = Engine.columnProfile(state.rows, state.headers.indexOf(a));
       var bp = Engine.columnProfile(state.rows, state.headers.indexOf(b));
       var aKey = ap.distinct >= state.rows.length ? 1 : 0;
       var bKey = bp.distinct >= state.rows.length ? 1 : 0;
       return aKey - bKey;
     });
-    var groups = groupColumns();
+    var cats = categoricalNames();
     state.diagnostic = fillSelect(qs('diagnosticInput'), numbers, state.diagnostic);
-    if (state.method === 'strat') {
-      if (!draft().stratum) draft().stratum = preferredStratum();
-      draft().stratum = fillSelect(qs('stratumInput'), state.headers, draft().stratum);
-      state.group = draft().stratum;
-      qs('groupInput').innerHTML = '<option>' + esc(draft().stratum || '—') + '</option>';
-      qs('groupInput').disabled = true;
-    } else {
-      state.group = fillSelect(qs('groupInput'), groups, state.group);
-      qs('groupInput').disabled = false;
-    }
     qs('diagnosticField').hidden = !numbers.length;
-    qs('groupField').hidden = !state.headers.length;
+    qs('numReason').hidden = !!numbers.length;
+    if (!numbers.length) qs('numReason').textContent = 'No numerical field is available. Identifiers are excluded.';
+    qs('groupField').hidden = !cats.length;
+    qs('catReason').hidden = !!cats.length;
+    if (!cats.length) qs('catReason').textContent = 'No categorical field is available. Numeric fields stay out of this tab unless recoded, and identifiers are excluded.';
+    else state.group = fillSelect(qs('groupInput'), cats, state.group);
+    qs('groupInput').disabled = false;
+    qs('tabNum').disabled = !numbers.length;
+    qs('tabCat').disabled = !cats.length;
+    renderStratumChips();
+  }
+  function renderStratumChips() {
+    var box = qs('stratumChips');
+    if (!box) return;
+    var query = String(qs('stratumSearch').value || '').trim().toLowerCase();
+    var selected = activeStrata();
+    box.innerHTML = categoricalNames().filter(function (name) {
+      return !query || name.toLowerCase().indexOf(query) >= 0;
+    }).map(function (name) {
+      var profile = Engine.columnProfile(state.rows, state.headers.indexOf(name));
+      var on = selected.indexOf(name) >= 0;
+      return '<button type="button" class="samp-chip' + (on ? ' on' : '') + '" data-stratum="' + esc(name) + '">' + esc(name) + ' · ' + profile.distinct + '</button>';
+    }).join('');
   }
   function headerNnText() {
     var size = readSize();
@@ -211,18 +271,99 @@
     qs('nav-review').disabled = !ready;
     qs('reviewNext').disabled = !ready;
   }
+  function signedPp(value) {
+    if (value == null || !isFinite(value)) return '—';
+    var text = value.toFixed(1);
+    return (value > 0 ? '+' : '') + text;
+  }
   function renderChart(keys, indices) {
     if (!keys.length) {
-      qs('chart').innerHTML = '<p class="samp-note">No column is available for group composition.</p>';
+      qs('chart').innerHTML = '<p class="samp-note">No categorical field is available.</p>';
       return;
     }
     var shares = Engine.groupShares(keys, indices);
-    qs('chart').innerHTML = shares.map(function (row) {
-      var sampleText = indices && indices.length ? row.samplePct.toFixed(1) + '%' : '—';
+    var drawn = !!(indices && indices.length);
+    var shown = shares.slice(0, 12);
+    qs('chart').innerHTML = shown.map(function (row) {
+      var sampleRow = drawn
+        ? '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%</span></div>'
+        : '';
+      var delta = drawn ? '<p class="samp-note">' + row.source + ' of N → ' + row.sample + ' of n · ' + signedPp(row.pp) + ' pp</p>' : '';
       return '<div class="samp-group"><strong>' + esc(row.key) + '</strong>'
-        + '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.sourcePct.toFixed(1) + '%</span></div>'
-        + '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar sample" style="width:' + (indices && indices.length ? Math.min(100, row.samplePct) : 0) + '%"></div></div><span>' + sampleText + '</span></div></div>';
+        + '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
+        + sampleRow + delta + '</div>';
+    }).join('') + (shares.length > shown.length ? '<p class="samp-note">Showing 12 of ' + shares.length + ' levels.</p>' : '');
+  }
+  function positionMarks(indices) {
+    var labels = (indices || []).slice(0, 40).map(function (index) {
+      return '<span class="samp-pos on">' + (index + 1) + '</span>';
     }).join('');
+    var more = indices && indices.length > 40 ? '<p class="samp-note">+' + (indices.length - 40).toLocaleString() + ' further selected positions.</p>' : '';
+    return '<div class="samp-positions">' + labels + '</div>' + more;
+  }
+  function renderDesign(size, indices, generated) {
+    var board = qs('designBoard');
+    if (!board) return;
+    if (!state.rows.length || !size.ok) {
+      board.innerHTML = '';
+      return;
+    }
+    var N = state.rows.length;
+    var n = size.n;
+    if (state.method === 'random') {
+      board.innerHTML = '<p class="samp-help">Each row has an equal chance of ' + ((100 * n) / N).toFixed(1) + '% (n/N).</p>'
+        + (indices ? '<p class="samp-note">' + indices.length.toLocaleString() + ' distinct rows, without replacement, in source order.</p>' + positionMarks(indices) : '');
+      return;
+    }
+    if (state.method === 'sys') {
+      var interval = N / n;
+      var html = '<p class="samp-help">Interval N/n = ' + interval.toFixed(3) + '.</p>';
+      if (generated && generated.start != null && indices) {
+        var first = indices.slice(0, 8).map(function (index) { return index + 1; }).join(', ');
+        html += '<p class="samp-note">Random start at source position ' + (Math.floor(generated.start) + 1) + '. First selected positions: ' + first + '.</p>';
+        html += positionMarks(indices);
+      }
+      board.innerHTML = html;
+      return;
+    }
+    var names = activeStrata();
+    if (!names.length) {
+      board.innerHTML = '<p class="samp-note">Choose at least one categorical field.</p>';
+      return;
+    }
+    var plan = Engine.planAllocation(strataKeys(names), n);
+    if (!plan.ok) {
+      board.innerHTML = '<p class="samp-note">' + esc(plan.message) + '</p>';
+      return;
+    }
+    var drawn = {};
+    if (indices && generated && generated.allocation) {
+      generated.allocation.forEach(function (row) { drawn[row.key] = row.selected; });
+    }
+    var uncovered = plan.rows.filter(function (row) { return row.source > 0 && row.planned === 0; }).length;
+    var high = names.filter(function (name) {
+      return Engine.columnProfile(state.rows, state.headers.indexOf(name)).distinct > 12;
+    });
+    var note = plan.observed + ' observed strata · smallest group ' + plan.smallest.toLocaleString();
+    if (n < plan.observed) note += '. n is smaller than the number of cells, so full coverage is impossible.';
+    if (uncovered) note += ' ' + uncovered + ' cell' + (uncovered === 1 ? ' has' : 's have') + ' rows but a planned sample of 0.';
+    if (high.length) note += ' High-cardinality: ' + high.join(', ') + ' (' + high.map(function (name) {
+      return Engine.columnProfile(state.rows, state.headers.indexOf(name)).distinct + ' distinct';
+    }).join(', ') + ').';
+    var totals = { source: 0, planned: 0, got: 0 };
+    var body = plan.rows.map(function (row) {
+      totals.source += row.source;
+      totals.planned += row.planned;
+      var got = indices ? (drawn[row.key] || 0) : null;
+      if (got != null) totals.got += got;
+      return '<tr><td>' + esc(row.label) + '</td><td>' + row.source.toLocaleString() + '</td><td>' + row.sourcePct.toFixed(1) + '%</td><td>' + row.planned.toLocaleString() + '</td><td>' + (got == null ? '—' : got.toLocaleString()) + '</td></tr>';
+    }).join('');
+    body += '<tr><td>Total</td><td>' + totals.source.toLocaleString() + '</td><td>100%</td><td>' + totals.planned.toLocaleString() + '</td><td>' + (indices ? totals.got.toLocaleString() : '—') + '</td></tr>';
+    var windowRows = plan.rows.length > 8 ? plan.rows.length : 0;
+    board.innerHTML = '<p class="samp-help">' + esc(names.join(' × ')) + '</p><p class="samp-note">' + esc(note) + '</p>'
+      + (windowRows ? '<p class="samp-note">All ' + plan.rows.length + ' cells are listed. Totals cover every cell.</p>' : '')
+      + '<div class="samp-preview"><table class="samp-table"><thead><tr><th>Group</th><th>Source</th><th>Source %</th><th>Planned n</th><th>Drawn n</th></tr></thead><tbody>'
+      + body + '</tbody></table></div>';
   }
   function renderPreview(indices) {
     var headers = state.headers;
@@ -282,22 +423,40 @@
       : (size.ok ? size.n.toLocaleString() : '—');
     qs('fraction').textContent = size.ok ? size.fractionText : '—';
     var diag = columnIndex(state.diagnostic);
-    var sourceStats = diag >= 0 ? Engine.meanSd(Engine.numericValues(state.rows, null, diag)) : { mean: null, sd: null };
-    var sampleStats = diag >= 0 && indices ? Engine.meanSd(Engine.numericValues(state.rows, indices, diag)) : { mean: null, sd: null };
-    qs('compareCol').textContent = state.diagnostic || 'Value';
-    qs('sourceMean').textContent = formatStat(sourceStats.mean);
-    qs('sourceSD').textContent = formatStat(sourceStats.sd);
-    qs('sampleMean').textContent = formatStat(sampleStats.mean);
-    qs('sampleSD').textContent = formatStat(sampleStats.sd);
-    var groupName = state.method === 'strat' ? draft().stratum : state.group;
-    renderChart(columnValues(groupName), indices);
-    renderAllocation(generated && state.method === 'strat' ? generated : null);
+    var sourceStats = diag >= 0 ? Engine.numericSummary(state.rows, null, diag) : null;
+    var sampleStats = diag >= 0 && indices ? Engine.numericSummary(state.rows, indices, diag) : null;
+    function summaryCell(summary, key, sampleSide) {
+      if (sampleSide && !indices) return '—';
+      if (!summary) return '—';
+      if (key === 'valid' || key === 'missing') return String(summary[key]);
+      return formatStat(summary[key]);
+    }
+    qs('compareCol').textContent = state.diagnostic || 'Statistic';
+    qs('sourceValid').textContent = summaryCell(sourceStats, 'valid', false);
+    qs('sampleValid').textContent = summaryCell(sampleStats, 'valid', true);
+    qs('sourceMissing').textContent = summaryCell(sourceStats, 'missing', false);
+    qs('sampleMissing').textContent = summaryCell(sampleStats, 'missing', true);
+    qs('sourceMean').textContent = summaryCell(sourceStats, 'mean', false);
+    qs('sampleMean').textContent = summaryCell(sampleStats, 'mean', true);
+    qs('sourceSD').textContent = summaryCell(sourceStats, 'sd', false);
+    qs('sampleSD').textContent = summaryCell(sampleStats, 'sd', true);
+    qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
+    qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
+    renderChart(columnValues(state.group), indices);
+    renderDesign(size, indices, generated);
     renderPreview(indices);
+    var numerical = state.inspectTab !== 'cat';
+    qs('tabNum').setAttribute('aria-selected', numerical ? 'true' : 'false');
+    qs('tabCat').setAttribute('aria-selected', numerical ? 'false' : 'true');
+    qs('numPane').hidden = !numerical;
+    qs('catPane').hidden = numerical;
     qs('configure').hidden = state.view === 'review';
     qs('reviewPanel').hidden = state.view !== 'review';
+    qs('inspectPanel').hidden = state.view === 'review';
+    if (qs('retainedFields')) qs('retainedFields').textContent = state.headers.length ? ('Retained fields: ' + state.headers.join(', ')) : '';
     qs('methodActions').hidden = state.view === 'review';
     qs('reviewActions').hidden = state.view !== 'review';
-    qs('inspectTitle').textContent = state.view === 'review' ? 'Selected sample' : 'Inspect sample';
+    qs('inspectTitle').textContent = 'Inspect sample';
     qs('footerStatus').textContent = state.view === 'review'
       ? 'Export uses this generated sample. It does not draw again.'
       : 'Generate updates the preview only.';
@@ -369,7 +528,7 @@
       markStale('Load demo data or open this module with a worksheet range.');
       return;
     }
-    if (state.method === 'strat' && !draft().stratum) {
+    if (state.method === 'strat' && !activeStrata().length) {
       markStale('Choose a stratification variable.');
       return;
     }
@@ -403,7 +562,8 @@
       percent: draft().percent,
       resolvedRows: size.ok ? size.n : null,
       seed: draft().seed,
-      stratumVariable: draft().stratum,
+      stratumVariable: activeStrata()[0] || '',
+      stratumVariables: activeStrata().slice(),
       diagnosticVariable: state.diagnostic,
       groupVariable: state.group,
       sheetName: state.sheetName,
@@ -457,6 +617,8 @@
     if (parsed.count != null) adoptSize('count', String(parsed.count));
     if (parsed.percent != null) adoptSize('percent', String(parsed.percent));
     if (parsed.seed != null) target.seed = String(parsed.seed);
+    if (Array.isArray(parsed.stratumVariables)) target.strataList = parsed.stratumVariables.slice();
+    else if (parsed.stratumVariable) target.strataList = [parsed.stratumVariable];
     if (parsed.stratumVariable) target.stratum = parsed.stratumVariable;
     target.generated = null;
     state.method = parsed.method;
@@ -561,7 +723,24 @@
     qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); markStale(); });
     qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); markStale(); });
     qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; markStale(); });
-    qs('stratumInput').addEventListener('change', function () { draft().stratum = qs('stratumInput').value; markStale(); });
+    qs('stratumChips').addEventListener('click', function (event) {
+      var button = event.target.closest ? event.target.closest('button[data-stratum]') : null;
+      if (!button) return;
+      var name = button.getAttribute('data-stratum');
+      var list = activeStrata().slice();
+      var at = list.indexOf(name);
+      if (at >= 0) list.splice(at, 1);
+      else list.push(name);
+      draft().strataList = list;
+      markStale();
+    });
+    qs('stratumClear').addEventListener('click', function () {
+      draft().strataList = [];
+      markStale('Choose a stratification variable.');
+    });
+    qs('stratumSearch').addEventListener('input', function () { renderStratumChips(); });
+    qs('tabNum').addEventListener('click', function () { state.inspectTab = 'num'; render(); });
+    qs('tabCat').addEventListener('click', function () { state.inspectTab = 'cat'; render(); });
     document.querySelectorAll('input[name="sizeMode"]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.checked) return;
@@ -574,7 +753,6 @@
       render();
     });
     qs('groupInput').addEventListener('change', function () {
-      if (state.method === 'strat') return;
       state.group = qs('groupInput').value;
       render();
     });

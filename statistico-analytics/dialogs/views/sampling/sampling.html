@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261211samp1"/>
   <link rel="stylesheet" href="../shared-config.css?v=20261211samp1"/>
-  <link rel="stylesheet" href="sampling.css?v=20261213samp5"/>
+  <link rel="stylesheet" href="sampling.css?v=20261213samp9"/>
   <script src="../shared-brand-logo.js?v=20261211samp1"></script>
   <script src="../shared-header.js?v=20261211samp1"></script>
-  <script src="sampling-engine.js?v=20261213samp8"></script>
+  <script src="sampling-engine.js?v=20261213samp9"></script>
 </head>
 <body class="sb-page">
   <div class="sb-layout">
@@ -58,7 +58,7 @@
         <p class="samp-notice"><span id="sourceLine">No source loaded</span><span>Original source unchanged</span></p>
         <div class="samp-grid">
           <section class="samp-panel" id="configure" aria-labelledby="configureTitle">
-            <h2 id="configureTitle">Configure sample</h2>
+            <h2 id="configureTitle">Design sample</h2>
             <p class="samp-help" id="methodHint">Select distinct rows uniformly at random.</p>
             <div class="samp-choice-row" role="radiogroup" aria-label="Sample size unit">
               <label><input type="radio" name="sizeMode" value="count" checked /> Rows</label>
@@ -78,10 +78,13 @@
               <input id="seedInput" type="number" min="0" max="4294967295" step="1" value="42" />
             </div>
             <div class="samp-field" id="stratumField" hidden>
-              <label for="stratumInput">Stratification variable</label>
-              <select id="stratumInput"></select>
-              <span class="samp-note" id="stratumNote">Proportional allocation. A blank cell is its own group. A rare group may receive no rows.</span>
+              <label for="stratumSearch">Stratification variables</label>
+              <input id="stratumSearch" type="search" placeholder="Find a field" />
+              <div class="samp-chips" id="stratumChips"></div>
+              <button type="button" class="cfg-btn" id="stratumClear">Clear all</button>
+              <span class="samp-note" id="stratumNote">One field defines the groups. Two or more cross the observed combinations only. A blank cell is its own group.</span>
             </div>
+            <div id="designBoard"></div>
             <p class="samp-note" id="systematicNote" hidden>Source order matters. Check for periodicity before treating the draw as a simple random sample.</p>
             <p class="samp-status" id="status" role="status" aria-live="polite">Generate sample updates the preview only. Excel is not changed.</p>
             <button type="button" class="cfg-btn" id="reviewNext">Review &amp; export</button>
@@ -98,7 +101,17 @@
               <label for="sheetName">New worksheet name</label>
               <input id="sheetName" type="text" value="Sample_Data" maxlength="31" />
             </div>
+            <p class="samp-note" id="retainedFields"></p>
             <p class="samp-note" id="exportNote">Create sample worksheet writes the exact previewed rows. Save configuration does not write data.</p>
+            <details open>
+              <summary>Selected rows (first 8)</summary>
+              <div class="samp-preview">
+                <table class="samp-table">
+                  <thead id="previewHead"></thead>
+                  <tbody id="previewBody"></tbody>
+                </table>
+              </div>
+            </details>
             <button type="button" class="cfg-btn" id="backMethod">Back to method</button>
           </section>
           <section class="samp-panel" id="inspectPanel" aria-labelledby="inspectTitle">
@@ -108,44 +121,37 @@
               <div class="samp-metric"><small>n</small><strong id="sampleCount">—</strong></div>
               <div class="samp-metric"><small>Fraction</small><strong id="fraction">—</strong></div>
             </div>
-            <div class="samp-field" id="diagnosticField">
-              <label for="diagnosticInput">Numeric comparison</label>
-              <select id="diagnosticInput"></select>
+            <div class="samp-tabs" role="tablist" aria-label="Inspection">
+              <button type="button" id="tabNum" role="tab" aria-selected="true">Numerical</button>
+              <button type="button" id="tabCat" role="tab" aria-selected="false">Categorical</button>
             </div>
-            <div class="samp-field" id="groupField">
-              <label for="groupInput">Group composition</label>
-              <select id="groupInput"></select>
-            </div>
-            <h3>Group composition</h3>
-            <div class="samp-legend"><span><i class="samp-swatch source"></i>Source dataset</span><span><i class="samp-swatch sample"></i>Selected sample</span></div>
-            <div id="chart"></div>
-            <h3 id="compareTitle">Numeric comparison</h3>
-            <table class="samp-table">
-              <thead><tr><th id="compareCol">Value</th><th>Source</th><th>Sample</th></tr></thead>
-              <tbody>
-                <tr><td>Mean</td><td id="sourceMean">—</td><td id="sampleMean">—</td></tr>
-                <tr><td>SD</td><td id="sourceSD">—</td><td id="sampleSD">—</td></tr>
-              </tbody>
-            </table>
-            <p class="samp-note">Similarity does not establish representativeness. SD is the sample standard deviation.</p>
-            <div id="allocationWrap" hidden>
-              <h3>Allocation</h3>
-              <div class="samp-preview">
-                <table class="samp-table">
-                  <thead><tr><th>Group</th><th>Source</th><th>Allocated</th><th>Selected</th></tr></thead>
-                  <tbody id="allocationBody"></tbody>
-                </table>
+            <div id="numPane">
+              <div class="samp-field" id="diagnosticField">
+                <label for="diagnosticInput">Numerical field</label>
+                <select id="diagnosticInput"></select>
               </div>
+              <p class="samp-note" id="numReason" hidden></p>
+              <table class="samp-table">
+                <thead><tr><th id="compareCol">Statistic</th><th>Source</th><th>Sample</th></tr></thead>
+                <tbody>
+                  <tr><td>Valid</td><td id="sourceValid">—</td><td id="sampleValid">—</td></tr>
+                  <tr><td>Missing</td><td id="sourceMissing">—</td><td id="sampleMissing">—</td></tr>
+                  <tr><td>Mean</td><td id="sourceMean">—</td><td id="sampleMean">—</td></tr>
+                  <tr><td>SD</td><td id="sourceSD">—</td><td id="sampleSD">—</td></tr>
+                  <tr><td>Median</td><td id="sourceMedian">—</td><td id="sampleMedian">—</td></tr>
+                </tbody>
+              </table>
+              <p class="samp-note">Descriptive comparison only. SD is the sample standard deviation and needs two values. Identifiers are excluded.</p>
             </div>
-            <details>
-              <summary>Preview selected rows (first 8)</summary>
-              <div class="samp-preview">
-                <table class="samp-table">
-                  <thead id="previewHead"></thead>
-                  <tbody id="previewBody"></tbody>
-                </table>
+            <div id="catPane" hidden>
+              <div class="samp-field" id="groupField">
+                <label for="groupInput">Categorical field</label>
+                <select id="groupInput"></select>
               </div>
-            </details>
+              <p class="samp-note" id="catReason" hidden></p>
+              <div class="samp-legend"><span><i class="samp-swatch source"></i>Source</span><span><i class="samp-swatch sample"></i>Sample</span></div>
+              <div id="chart"></div>
+            </div>
           </section>
         </div>
       </main>
@@ -165,6 +171,6 @@
       </footer>
     </div>
   </div>
-  <script src="sampling-app.js?v=20261213samp7"></script>
+  <script src="sampling-app.js?v=20261213samp9"></script>
 </body>
 </html>

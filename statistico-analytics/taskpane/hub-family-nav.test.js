@@ -36,11 +36,14 @@ describe("family home catalog", () => {
       "calc-power", "calc-precision", "calc-distribution-hub", "calc-cpk"
     ]);
     expect(model.sections[2].families.map(function (row) { return row.id; })).toEqual([
-      "quality", "staffing", "survey", "utilities"
+      "quality", "staffing", "survey", "reporting", "utilities"
     ]);
     expect(model.sections[2].families[1].moduleIds).toEqual(["calc-erlang", "calc-erlang-sim"]);
     expect(model.sections[2].families[3].moduleIds).toEqual([
-      "prepare-data", "data-sampling", "publication-tables", "taylor", "multivariable", "ezpaste-open"
+      "prepare-data", "data-sampling", "publication-tables"
+    ]);
+    expect(model.sections[2].families[4].moduleIds).toEqual([
+      "taylor", "multivariable", "ezpaste-open"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
       "univariate", "correlations"
@@ -108,11 +111,11 @@ describe("family home markup", () => {
     expect(html).not.toContain("Structure, dimensions &amp; patterns");
     expect(html).toContain('onclick="launchHubFamilyModule(\'univariate\')"');
     expect(html).toContain('onclick="launchHubFamilyModule(\'survey-text\')"');
-    expect(html).toContain(">801-Survey Text Explorer<");
+    expect(html).toContain(">501-Survey Text Explorer<");
     expect(html).toContain('onclick="launchHubFamilyModule(\'split-index\')"');
-    expect(html).toContain(">802-Split Index<sup>TM</sup>");
-    expect(html).toContain(">601-Pareto Analysis<sup>TM</sup>");
-    expect(html).toContain(">905-EzPaste<sup>TM</sup>");
+    expect(html).toContain(">502-Split Index<sup>TM</sup>");
+    expect(html).toContain(">301-Pareto Analysis<sup>TM</sup>");
+    expect(html).toContain(">703-EzPaste<sup>TM</sup>");
     expect(html).toContain("Pareto is a proprietary innovation.");
     expect(html).toContain("Split Index is a proprietary innovation.");
     expect(html).toContain("EzPaste is a proprietary innovation.");
@@ -120,13 +123,13 @@ describe("family home markup", () => {
     expect(html).toContain('class="hub-family-help" id="hub-family-help-explore" hidden');
     expect(html).toContain("See what’s in your data.");
     expect(html.indexOf("hub-family-title")).toBeLessThan(html.indexOf("See what’s in your data."));
-    expect(html).toContain(">302-Paired / Repeated Measures<");
+    expect(html).toContain(">108-Paired / Repeated Measures<");
     expect(html).not.toContain('title="Paired / Repeated Measures"');
     expect(html).toContain(">Across studies<");
-    expect(html).toContain(">305-Meta-analysis<");
+    expect(html).toContain(">111-Meta-analysis<");
     expect(html).toContain("Combine effect estimates across studies.");
-    expect(html.indexOf(">304-Contingency Tables<")).toBeLessThan(html.indexOf(">Across studies<"));
-    expect(html.indexOf(">Across studies<")).toBeLessThan(html.indexOf(">305-Meta-analysis<"));
+    expect(html.indexOf(">110-Contingency Tables<")).toBeLessThan(html.indexOf(">Across studies<"));
+    expect(html.indexOf(">Across studies<")).toBeLessThan(html.indexOf(">111-Meta-analysis<"));
     expect(html).not.toContain("Summaries &amp; relationships");
     expect(html).toContain('class="hub-family-divider"><span>Components &amp; factors</span>');
     expect(html).toContain('class="hub-family-divider"><span>Clustering</span>');
@@ -136,12 +139,12 @@ describe("family home markup", () => {
     expect(html.indexOf(">101-Univariate<")).toBeLessThan(html.indexOf(">102-Correlations<"));
     expect(html.indexOf(">102-Correlations<")).toBeLessThan(html.indexOf("Multivariate exploration"));
     expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Components &amp; factors"));
-    expect(html.indexOf("Components &amp; factors")).toBeLessThan(html.indexOf(">201-PCA<"));
-    expect(html.indexOf(">202-Factor Analysis<")).toBeLessThan(html.indexOf(">Clustering<"));
-    expect(html.indexOf(">Clustering<")).toBeLessThan(html.indexOf(">203-Hierarchical Clustering<"));
-    expect(html.indexOf(">203-Hierarchical Clustering<")).toBeLessThan(html.indexOf(">204-K-means<"));
-    expect(html.indexOf(">301-Independent Groups<")).toBeLessThan(html.indexOf(">302-Paired / Repeated Measures<"));
-    expect(html.indexOf(">302-Paired / Repeated Measures<")).toBeLessThan(html.indexOf(">303-ANOVA<"));
+    expect(html.indexOf("Components &amp; factors")).toBeLessThan(html.indexOf(">103-PCA<"));
+    expect(html.indexOf(">104-Factor Analysis<")).toBeLessThan(html.indexOf(">Clustering<"));
+    expect(html.indexOf(">Clustering<")).toBeLessThan(html.indexOf(">105-Hierarchical Clustering<"));
+    expect(html.indexOf(">105-Hierarchical Clustering<")).toBeLessThan(html.indexOf(">106-K-means<"));
+    expect(html.indexOf(">107-Independent Groups<")).toBeLessThan(html.indexOf(">108-Paired / Repeated Measures<"));
+    expect(html.indexOf(">108-Paired / Repeated Measures<")).toBeLessThan(html.indexOf(">109-ANOVA<"));
     expect(html).toContain('aria-expanded="false" aria-controls="hub-family-body-explore"');
     expect(html).toContain('class="hub-family-body" id="hub-family-body-explore" hidden');
     expect(html).toContain('aria-expanded="false" aria-controls="hub-family-body-multivariate"');
@@ -150,23 +153,23 @@ describe("family home markup", () => {
     expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Compare groups"));
     expect(html.indexOf("Model outcomes")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
     expect(html).not.toContain("500-Calculators");
-    expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf(">501-Power &amp; Sample Size<"));
-    expect(html.indexOf(">501-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">504-CPk Calculator<"));
+    expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf(">201-Power &amp; Sample Size<"));
+    expect(html.indexOf(">201-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">204-CPk Calculator<"));
     expect(html.indexOf(">CPk Calculator<")).toBeLessThan(html.indexOf("Specialized applications"));
     expect(html).not.toContain("data-family-static");
     expect(html).toContain("toggleHubFamilyCard('planning')");
     expect(html).toContain('class="hub-family-body" id="hub-family-body-planning" hidden');
-    expect(html).toContain(">701-Erlang C model<");
-    expect(html).toContain(">702-Simulations<");
+    expect(html).toContain(">401-Erlang C model<");
+    expect(html).toContain(">402-Simulations<");
     expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Call center staffing"));
     expect(html.indexOf("Call center staffing")).toBeLessThan(html.indexOf("Survey analysis"));
-    expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf("Data &amp; reporting tools"));
-    expect(html.indexOf(">901-Prepare Data<")).toBeLessThan(html.indexOf(">906-Data Sampling<"));
-    expect(html.indexOf(">906-Data Sampling<")).toBeLessThan(html.indexOf(">902-Publication Tables<"));
-    expect(html.indexOf(">902-Publication Tables<")).toBeLessThan(html.indexOf(">903-Taylor Diagram<"));
-    expect(html.indexOf(">903-Taylor Diagram<")).toBeLessThan(html.indexOf(">Utilities<"));
-    expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">904-3D Charts<"));
-    expect(html.indexOf(">904-3D Charts<")).toBeLessThan(html.indexOf(">905-EzPaste<sup>TM</sup>"));
+    expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf("Data &amp; reporting"));
+    expect(html.indexOf(">601-Prepare Data<")).toBeLessThan(html.indexOf(">602-Data Sampling<"));
+    expect(html.indexOf(">602-Data Sampling<")).toBeLessThan(html.indexOf(">603-Publication Tables<"));
+    expect(html.indexOf(">603-Publication Tables<")).toBeLessThan(html.indexOf(">Utilities<"));
+    expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
+    expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-3D Charts<"));
+    expect(html.indexOf(">702-3D Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
   });
 
   test("a module hover title adds the catalog purpose", () => {
@@ -175,7 +178,7 @@ describe("family home markup", () => {
     });
     const html = family.renderHomeHtml(family.buildNavigationModel(source), null);
     expect(html).toContain('data-purpose="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
-    expect(html).toContain(">901-Prepare Data<");
+    expect(html).toContain(">601-Prepare Data<");
   });
 
   test("a family page lists only that family's catalog rows and can return home", () => {

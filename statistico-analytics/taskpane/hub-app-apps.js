@@ -60,6 +60,7 @@
     ".hub-family-card[data-family='planning']{--hub-family-accent:#fbbf24;}",
     ".hub-family-card[data-family='quality']{--hub-family-accent:#fb7185;}",
     ".hub-family-card[data-family='survey']{--hub-family-accent:#fda4af;}",
+    ".hub-family-card[data-family='reporting']{--hub-family-accent:#94a3b8;}",
     ".hub-family-card[data-family='utilities']{--hub-family-accent:#cbd5e1;}",
     ".hub-family-card[data-family='staffing']{--hub-family-accent:#f59e0b;}",
     ".hub-family-card:not(.is-open):hover{background:color-mix(in srgb, var(--hub-family-accent) 17%, #18283d);background-clip:padding-box;border-color:color-mix(in srgb, var(--hub-family-accent) 55%, #334963);}",

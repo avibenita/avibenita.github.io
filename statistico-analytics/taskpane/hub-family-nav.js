@@ -38,11 +38,11 @@
       accent: "multivariate",
       modules: [
         { divider: "Components & factors" },
-        { id: "pca", label: "PCA", code: 201 },
-        { id: "factor", label: "Factor Analysis", code: 202 },
+        { id: "pca", label: "PCA", code: 103 },
+        { id: "factor", label: "Factor Analysis", code: 104 },
         { divider: "Clustering" },
-        { id: "hierarchical", label: "Hierarchical Clustering", code: 203 },
-        { id: "kmeans", label: "K-means", code: 204 }
+        { id: "hierarchical", label: "Hierarchical Clustering", code: 105 },
+        { id: "kmeans", label: "K-means", code: 106 }
       ]
     },
     {
@@ -54,12 +54,12 @@
       icon: "fa-scale-balanced",
       accent: "compare",
       modules: [
-        { id: "independent", label: "Independent Groups", code: 301 },
-        { id: "dependent", label: "Paired / Repeated Measures", code: 302 },
-        { id: "anova", label: "ANOVA", code: 303 },
-        { id: "contingency", label: "Contingency Tables", code: 304 },
+        { id: "independent", label: "Independent Groups", code: 107 },
+        { id: "dependent", label: "Paired / Repeated Measures", code: 108 },
+        { id: "anova", label: "ANOVA", code: 109 },
+        { id: "contingency", label: "Contingency Tables", code: 110 },
         { divider: "Across studies" },
-        { id: "meta-analysis", label: "Meta-analysis", code: 305, description: "Combine effect estimates across studies." }
+        { id: "meta-analysis", label: "Meta-analysis", code: 111, description: "Combine effect estimates across studies." }
       ]
     },
     {
@@ -71,9 +71,9 @@
       icon: "fa-chart-line",
       accent: "model",
       modules: [
-        { id: "regression", label: "Linear Regression", code: 401 },
-        { id: "logistic", label: "Logistic Regression", code: 402 },
-        { id: "mixed", label: "Mixed Models", code: 403 }
+        { id: "regression", label: "Linear Regression", code: 112 },
+        { id: "logistic", label: "Logistic Regression", code: 113 },
+        { id: "mixed", label: "Mixed Models", code: 114 }
       ]
     }
   ];
@@ -88,10 +88,10 @@
       icon: "fa-calculator",
       accent: "planning",
       modules: [
-        { id: "calc-power", label: "Power & Sample Size", code: 501 },
-        { id: "calc-precision", label: "Precision Planning", code: 502 },
-        { id: "calc-distribution-hub", label: "Probability Distributions", code: 503 },
-        { id: "calc-cpk", label: "CPk Calculator", code: 504, description: "Cp and Cpk from limits, mean, and standard deviation." }
+        { id: "calc-power", label: "Power & Sample Size", code: 201 },
+        { id: "calc-precision", label: "Precision Planning", code: 202 },
+        { id: "calc-distribution-hub", label: "Probability Distributions", code: 203 },
+        { id: "calc-cpk", label: "CPk Calculator", code: 204, description: "Cp and Cpk from limits, mean, and standard deviation." }
       ]
     },
     {
@@ -103,8 +103,8 @@
       icon: "fa-headset",
       accent: "staffing",
       modules: [
-        { id: "calc-erlang", label: "Erlang C model", code: 701 },
-        { id: "calc-erlang-sim", label: "Simulations", code: 702 }
+        { id: "calc-erlang", label: "Erlang C model", code: 401 },
+        { id: "calc-erlang-sim", label: "Simulations", code: 402 }
       ]
     },
     {
@@ -116,10 +116,10 @@
       icon: "fa-sliders",
       accent: "quality",
       modules: [
-        { id: "pareto2080", label: "Pareto Analysis", code: 601, mark: true },
-        { id: "process-settings", label: "Process Optimization", code: 602 },
-        { id: "gage-rr", label: "Gage R&R", code: 603 },
-        { id: "capability-range", label: "Process Capability", code: 604 }
+        { id: "pareto2080", label: "Pareto Analysis", code: 301, mark: true },
+        { id: "process-settings", label: "Process Optimization", code: 302 },
+        { id: "gage-rr", label: "Gage R&R", code: 303 },
+        { id: "capability-range", label: "Process Capability", code: 304 }
       ]
     },
     {
@@ -131,27 +131,37 @@
       icon: "fa-list-check",
       accent: "survey",
       modules: [
-        { id: "survey-text", label: "Survey Text Explorer", code: 801 },
-        { id: "split-index", label: "Split Index", code: 802, mark: true },
-        { id: "reliability", label: "Scale Reliability", code: 803 }
+        { id: "survey-text", label: "Survey Text Explorer", code: 501 },
+        { id: "split-index", label: "Split Index", code: 502, mark: true },
+        { id: "reliability", label: "Scale Reliability", code: 503 }
+      ]
+    },
+    {
+      id: "reporting",
+      code: 600,
+      label: "Data & reporting",
+      tagline: "Prepare data and share results.",
+      help: "Use Prepare Data before analysis, and Data Sampling to draw a reproducible subset. Use Publication Tables to share outputs.",
+      icon: "fa-table",
+      accent: "reporting",
+      modules: [
+        { id: "prepare-data", label: "Prepare Data", code: 601 },
+        { id: "data-sampling", label: "Data Sampling", code: 602 },
+        { id: "publication-tables", label: "Publication Tables", code: 603 }
       ]
     },
     {
       id: "utilities",
-      code: 900,
-      label: "Data & reporting tools",
-      tagline: "Prepare data and share results.",
-      help: "Use Prepare Data before analysis, and Data Sampling to draw a reproducible subset. Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. Publication Tables and EzPaste share outputs. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
+      code: 700,
+      label: "Utilities",
+      tagline: "View and move results.",
+      help: "Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
       icon: "fa-wrench",
       accent: "utilities",
       modules: [
-        { id: "prepare-data", label: "Prepare Data", code: 901 },
-        { id: "data-sampling", label: "Data Sampling", code: 906 },
-        { id: "publication-tables", label: "Publication Tables", code: 902 },
-        { id: "taylor", label: "Taylor Diagram", code: 903, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
-        { divider: "Utilities" },
-        { id: "multivariable", label: "3D Charts", code: 904 },
-        { id: "ezpaste-open", label: "EzPaste", code: 905, mark: true }
+        { id: "taylor", label: "Taylor Diagram", code: 701, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
+        { id: "multivariable", label: "3D Charts", code: 702 },
+        { id: "ezpaste-open", label: "EzPaste", code: 703, mark: true }
       ]
     }
   ];
@@ -159,7 +169,7 @@
   var LAUNCHER_SECTIONS = [
     { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "multivariate", "compare", "model"] },
     { id: "planning", label: "Calculators & study planning", familyIds: ["planning"] },
-    { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "utilities"] }
+    { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "reporting", "utilities"] }
   ];
 
   function indexedName(code, label) {

@@ -57,6 +57,8 @@
     .tx-warn { display: none; color: #fbbf24; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .35); }
     .tx-warn.show { display: block; }
     .tx-warn ul { margin: 6px 0 0; padding-left: 18px; }
+    .cfg-footer .cfg-range-anchor { margin-left: 0; margin-right: auto; justify-content: flex-start; max-width: min(52%, 460px); }
+    .cfg-footer .cfg-range-anchor .cfg-range-launch { max-width: 220px; }
     @media (max-width: 640px) {
       .tx-layout { flex-direction: column; overflow: auto; }
       .tx-vars { flex: 0 0 auto; max-height: 220px; }
@@ -102,7 +104,7 @@
       </div>
     </div>
     <footer class="cfg-footer">
-      <span class="run-hint" id="txRange" style="margin-right:auto;font-size:12px;color:var(--cfg-text3);">Waiting for the working range</span>
+      <span class="run-hint" id="tbRange">Waiting for the working range</span>
       <button type="button" class="cfg-btn" id="txDemo">Load demo comments</button>
       <button type="button" class="cfg-btn cancel" id="txClose">Close</button>
       <button type="button" class="cfg-btn run" id="txRun" disabled>Explore responses</button>
@@ -229,7 +231,9 @@
         armed = '';
         renderColumns();
         qs('txBadge').textContent = rows.length ? (rows.length + ' rows') : 'No rows yet';
-        qs('txRange').textContent = address || (rows.length ? rows.length + ' rows' : 'No working range yet');
+        var rangeLabel = qs('tbRange');
+        rangeLabel.textContent = address || (rows.length ? rows.length + ' rows' : 'No working range yet');
+        rangeLabel.title = rangeLabel.textContent;
         qs('txLimits').textContent = ST.LIMITS.note;
         validate();
       }
@@ -409,6 +413,17 @@
       function onParent(raw) {
         var msg = {};
         try { msg = JSON.parse(raw || '{}'); } catch (_e) { return; }
+        var rangeMenu = document.getElementById('cfgInputRange');
+        if (rangeMenu && rangeMenu.__cfgRange) {
+          if (msg.message && /RANGE_ERROR$/.test(msg.type || '')) {
+            rangeMenu.__cfgRange.setError(msg.message);
+            return;
+          }
+          if (msg.type === 'NAMED_RANGES') {
+            rangeMenu.__cfgRange.setNames(msg.names || []);
+            return;
+          }
+        }
         if (msg.type === 'SURVEY_TEXT_DATA') {
           var payload = msg.payload || msg.data || {};
           applyTable(payload.headers || [], payload.rows || [], payload.address || '', false);

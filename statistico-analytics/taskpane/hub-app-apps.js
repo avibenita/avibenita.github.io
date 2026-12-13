@@ -5007,6 +5007,31 @@ function openCapabilityFromHub() {
   return openCapabilityDialog("input");
 }
 
+function openSamplingConfigFromHub() {
+  window.__hubSamplingSource = null;
+  return openBuilderDialogFromHub({
+    moduleId: "data-sampling",
+    dialogPath: "sampling/sampling-input.html",
+    dialogOptions: DIALOG_SIZES.REGRESSION_BUILDER,
+    dataType: "SAMPLING_DATA",
+    payloadBuilder: function (gr) {
+      return { headers: (gr && gr.values && gr.values[0]) || [], rows: (gr && gr.values) ? gr.values.slice(1) : [], address: (gr && gr.address) || "" };
+    },
+    modelActions: ["samplingModel"],
+    onModel: function (msg) {
+      var data = msg.data || msg.payload || {};
+      window.__hubSamplingSource = {
+        headers: data.headers || [],
+        rows: data.rows || [],
+        address: data.address || "",
+        demo: !!(msg.demo || data.demo)
+      };
+    },
+    hubResultsKey: "data-sampling",
+    nextDelayMs: 450
+  });
+}
+
 function navigateToModuleCore(id, launchEpoch) {
   if (launchEpoch != null && !hubLaunchStillCurrent(launchEpoch)) return;
   var gr = getGlobalRangePayload();
@@ -5014,10 +5039,7 @@ function navigateToModuleCore(id, launchEpoch) {
     if (openPrepareDataFromHub(id)) return;
   }
   if (id === "data-sampling") {
-    if (window.HubResultsBridge && typeof HubResultsBridge.open === "function") {
-      HubResultsBridge.open("data-sampling", 80);
-      return;
-    }
+    if (openSamplingConfigFromHub()) return;
   }
   if (id === "univariate") {
     if (openUnivariateConfigFromHub("univariate", null)) return;

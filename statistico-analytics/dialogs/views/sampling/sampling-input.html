@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Data Sampling</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="../shared-config.css?v=20261213samp5"/>
+  <link rel="stylesheet" href="../shared/module-guide.css?v=20261119help"/>
+  <script src="../shared/module-guide.js?v=20261213samp5" id="statistico-module-guide-js"></script>
+  <script src="../shared-config.js?v=20261213samp5"></script>
+  <script src="sampling-engine.js?v=20261213samp5"></script>
+  <script src="../shared/demo-fixtures.js?v=20261117demo6"></script>
+  <script src="../shared/demo-data.js?v=20261213samp5"></script>
+  <script src="../../shared/column-type.js?v=20260910num1"></script>
+  <style>
+    :root { --samp-acc: #f97316; --samp-var: #38bdf8; }
+    [data-theme="light"] { --samp-acc: #c2410c; --samp-var: #0369a1; }
+    body.cfg-embed .cfg-header { display: none; }
+    body.cfg-embed .cfg-shell { min-height: 100%; }
+    .samp-layout { display: flex; gap: 10px; flex: 1 1 0; min-height: 0; padding: 8px 10px; overflow: hidden; }
+    .reg-vars-col { flex: 0 0 220px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; }
+    .reg-model-col { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+    .reg-vars-header { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0 2px 6px; border-bottom: 1px solid var(--cfg-border); flex-shrink: 0; }
+    .reg-vars-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .55px; color: var(--cfg-text); white-space: nowrap; }
+    .reg-vars-summary { display: flex; gap: 5px; align-items: center; }
+    .reg-vars-badge { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+    .reg-vb-num { background: rgba(56,189,248,.12); color: #0369a1; border: 1px solid rgba(56,189,248,.3); }
+    .reg-vb-cat { background: rgba(148,163,184,.12); color: #64748b; border: 1px solid rgba(148,163,184,.3); }
+    .reg-vars-box { flex: 1 1 0; min-height: 0; overflow-y: auto; border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); }
+    .reg-var-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: grab; border-bottom: 1px solid var(--cfg-border); user-select: none; }
+    .reg-var-row:last-child { border-bottom: none; }
+    .reg-var-row:hover:not(.used) { background: var(--cfg-tbl-hover); }
+    .reg-var-row.dragging { opacity: .4; }
+    .reg-var-row.used { opacity: .38; cursor: not-allowed; pointer-events: none; }
+    .reg-var-icon { width: 16px; height: 16px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 700; flex-shrink: 0; }
+    .reg-var-icon.num { background: rgba(56,189,248,.2); color: var(--samp-var); }
+    .reg-var-icon.cat { background: rgba(148,163,184,.2); color: #94a3b8; }
+    .reg-var-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .reg-var-name { font-size: 12px; font-weight: 600; color: var(--cfg-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reg-var-stats { font-size: 9.5px; color: var(--cfg-text3); line-height: 1.2; }
+    .reg-var-miss { color: #f97316; font-weight: 600; }
+    .reg-model-title { display: flex; align-items: center; gap: 10px; padding: 0 2px 6px; border-bottom: 1px solid var(--cfg-border); flex-shrink: 0; }
+    .reg-model-title > span:first-child { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--cfg-text); }
+    .reg-model-meta { font-size: 10px; font-weight: 400; color: var(--cfg-text3); margin-left: auto; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+    .reg-equation-strip { font-size: 11.5px; color: var(--cfg-text3); padding: 5px 8px; background: var(--cfg-surface); border: 1px dashed var(--cfg-border); border-radius: 6px; line-height: 1.4; word-break: break-word; flex-shrink: 0; }
+    .reg-equation-strip strong { color: var(--samp-acc); font-weight: 700; }
+    .int-badge { font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 10px; background: rgba(56,189,248,.2); color: var(--samp-var); border: 1px solid rgba(56,189,248,.4); margin-left: 5px; }
+    .reg-zone-card { border: 1px solid rgba(56,189,248,.35); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+    .reg-zone-head { display: flex; align-items: center; gap: 7px; padding: 7px 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px; border-bottom: 1px solid var(--cfg-border); background: rgba(56,189,248,.08); color: var(--samp-var); }
+    .reg-zone-head .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--samp-var); flex-shrink: 0; }
+    .zone-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .zone-head-main .zone-hint { font-size: 9.5px; font-weight: 400; letter-spacing: .1px; text-transform: none; opacity: .8; line-height: 1.2; }
+    .zone-req { font-size: 13px; font-weight: 900; color: #dc2626; opacity: .85; }
+    .reg-zone-body { padding: 6px; background: rgba(56,189,248,.04); min-height: 54px; display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+    .reg-zone-body.drag-over { background: rgba(56,189,248,.1); }
+    .reg-zone-placeholder { width: 100%; text-align: center; font-size: 11px; font-style: italic; color: var(--cfg-text3); padding: 8px 0; }
+    .reg-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; border: 1px solid rgba(56,189,248,.4); background: rgba(56,189,248,.15); color: var(--samp-var); white-space: nowrap; }
+    .reg-chip-x { background: none; border: none; cursor: pointer; padding: 0 1px; opacity: .7; font-size: 12px; color: inherit; }
+    .reg-chip-x:hover { opacity: 1; }
+    .fac-quick-row { display: flex; gap: 6px; flex-shrink: 0; }
+    .fac-quick-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text2, var(--cfg-text)); font-size: 10px; font-weight: 600; cursor: pointer; }
+    .fac-quick-btn:hover { background: var(--cfg-tbl-hover); }
+    .fac-quick-btn i { color: var(--samp-acc); }
+    .reg-obs-strip { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 11px; color: var(--cfg-text); border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell">
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-dice"></i></div>
+      <span class="cfg-header-title">Data Sampling</span>
+      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="sampling" aria-expanded="false" aria-controls="moduleGuideOverlay" title="What this method does, when to use it, and what it cannot show." onclick="if (window.StatisticoModuleGuide) StatisticoModuleGuide.toggle(this.getAttribute('data-module'))">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>About this module</span>
+      </button>
+      <span class="cfg-meta-badge" id="metaBadge">—</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch theme">
+        <span class="cfg-toggle-icon">&#x1F319;</span>
+        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+        <span class="cfg-toggle-label">Dark</span>
+      </button>
+    </header>
+    <div id="loadingSpinner" class="cfg-spinner">
+      <i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;
+    </div>
+    <div id="mainContent" style="display:none;flex:1;min-height:0;overflow:hidden;">
+      <div class="samp-layout">
+        <div class="reg-vars-col">
+          <div class="reg-vars-header">
+            <span class="reg-vars-title">Available Variables</span>
+            <span class="reg-vars-summary" id="varsSummary"></span>
+          </div>
+          <div class="reg-vars-box" id="variablesListBox">
+            <div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No data loaded yet.</div>
+          </div>
+        </div>
+        <div class="reg-model-col">
+          <div class="reg-model-title">
+            <span>Columns to keep</span>
+            <span class="reg-model-meta" id="tbRange">—</span>
+          </div>
+          <div class="reg-equation-strip" id="modelSummary">Every column starts in the sample.</div>
+          <div class="reg-zone-card">
+            <div class="reg-zone-head">
+              <div class="dot"></div>
+              <div class="zone-head-main">
+                <div class="zone-label">Columns in the sample</div>
+                <div class="zone-hint" id="zoneHint">All columns are included. Remove one to leave it out of the new worksheet.</div>
+              </div>
+              <span class="zone-req">*</span>
+              <span class="int-badge" id="varCountBadge" style="display:none;"></span>
+            </div>
+            <div class="reg-zone-body drop-zone" id="zoneVariables">
+              <div class="reg-zone-placeholder" id="zonePlaceholder">Drag a column here</div>
+            </div>
+          </div>
+          <div class="fac-quick-row">
+            <button type="button" class="fac-quick-btn" id="btnAddAll"><i class="fa-solid fa-table-columns"></i> Add all columns</button>
+            <button type="button" class="fac-quick-btn" id="btnClearAll"><i class="fa-solid fa-eraser"></i> Clear all</button>
+          </div>
+          <div class="reg-obs-strip"><span id="obsText">Select columns to continue</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cfg-footer">
+      <button class="cfg-btn cancel" id="btnCancel" type="button"><i class="fa-solid fa-times"></i> Cancel</button>
+      <button class="cfg-btn load-prev" id="btnLoadPrev" type="button" disabled><i class="fa-solid fa-folder-open"></i> Saved configs...</button>
+      <button class="cfg-btn save-config" id="btnSaveConfig" type="button" disabled><i class="fa-solid fa-floppy-disk"></i> Save this Configuration</button>
+      <button class="cfg-btn run" id="btnRun" type="button" disabled><i class="fa-solid fa-play"></i> Run Analysis</button>
+    </div>
+  </div>
+  <script>
+    var STORAGE_KEY = 'sampling-config';
+    var _headers = [];
+    var _rows = [];
+    var _address = '';
+    var _demo = false;
+    var columnStats = [];
+    var selectedColumns = [];
+    var draggedElement = null;
+
+    function qs(id) { return document.getElementById(id); }
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"]/g, function (ch) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch];
+      });
+    }
+    function isNumericCell(value) {
+      if (window.StatisticoColumnType && StatisticoColumnType.isNumericCell) return StatisticoColumnType.isNumericCell(value);
+      if (typeof value === 'number' && isFinite(value)) return true;
+      return typeof value === 'string' && value.trim() !== '' && isFinite(Number(value.replace(/,/g, '')));
+    }
+    function send(action, data) {
+      var body = { action: action, data: data || null };
+      if (data && data.demo) body.demo = { headers: data.headers, rows: data.rows, address: data.address || '' };
+      if (window.StatisticoDemo && typeof StatisticoDemo.deliver === 'function' && StatisticoDemo.deliver(body)) return;
+      var payload = JSON.stringify(body);
+      if (window.Office && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === 'function') {
+        Office.context.ui.messageParent(payload);
+      }
+    }
+    function showMain() {
+      var spinner = qs('loadingSpinner');
+      var main = qs('mainContent');
+      if (spinner) spinner.style.display = 'none';
+      if (main) main.style.display = 'flex';
+    }
+    function buildColumnStats() {
+      columnStats = _headers.map(function (name, index) {
+        var numeric = 0, text = 0, missing = 0;
+        _rows.forEach(function (row) {
+          var value = row ? row[index] : null;
+          if (value == null || String(value).trim() === '') { missing += 1; return; }
+          if (isNumericCell(value)) numeric += 1;
+          else text += 1;
+        });
+        return { name: name || ('Col ' + (index + 1)), numeric: numeric, text: text, missing: missing, isNumeric: numeric > text };
+      });
+    }
+    function isSelected(name) { return selectedColumns.indexOf(name) >= 0; }
+    function updateVarsSummary() {
+      var num = 0, cat = 0;
+      columnStats.forEach(function (col) { if (col.isNumeric) num += 1; else cat += 1; });
+      var html = '';
+      if (num) html += '<span class="reg-vars-badge reg-vb-num">' + num + ' num</span>';
+      if (cat) html += '<span class="reg-vars-badge reg-vb-cat">' + cat + ' cat</span>';
+      qs('varsSummary').innerHTML = html;
+    }
+    function renderVariables() {
+      var box = qs('variablesListBox');
+      box.innerHTML = '';
+      if (!columnStats.length) {
+        box.innerHTML = '<div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No variables found.</div>';
+        updateVarsSummary();
+        return;
+      }
+      columnStats.forEach(function (col) {
+        var used = isSelected(col.name);
+        var row = document.createElement('div');
+        row.className = 'reg-var-row' + (used ? ' used' : '');
+        row.draggable = !used;
+        row.dataset.varName = col.name;
+        var stats = (col.isNumeric ? col.numeric + ' num' : col.text + ' cat');
+        if (col.missing) stats += ' · <span class="reg-var-miss">' + col.missing + ' miss</span>';
+        row.innerHTML = '<div class="reg-var-icon ' + (col.isNumeric ? 'num' : 'cat') + '">' + (col.isNumeric ? 'N' : 'C') + '</div>' +
+          '<div class="reg-var-body"><div class="reg-var-name">' + esc(col.name) + '</div><div class="reg-var-stats">' + stats + '</div></div>';
+        if (!used) {
+          row.addEventListener('dragstart', function (event) {
+            draggedElement = row;
+            row.classList.add('dragging');
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', col.name);
+          });
+          row.addEventListener('dragend', function () { row.classList.remove('dragging'); draggedElement = null; });
+          row.addEventListener('dblclick', function () { addVariable(col.name); });
+        }
+        box.appendChild(row);
+      });
+      updateVarsSummary();
+    }
+    function renderSelection() {
+      var zone = qs('zoneVariables');
+      var placeholder = qs('zonePlaceholder');
+      Array.prototype.forEach.call(zone.querySelectorAll('.reg-chip'), function (chip) { chip.remove(); });
+      if (!selectedColumns.length) {
+        if (placeholder) placeholder.style.display = '';
+      } else if (placeholder) placeholder.style.display = 'none';
+      selectedColumns.forEach(function (name) {
+        var chip = document.createElement('div');
+        chip.className = 'reg-chip';
+        chip.innerHTML = '<span>' + esc(name) + '</span><button type="button" class="reg-chip-x" title="Remove">&times;</button>';
+        chip.querySelector('.reg-chip-x').addEventListener('click', function () { removeVariable(name); });
+        zone.appendChild(chip);
+      });
+      var count = selectedColumns.length;
+      qs('modelSummary').innerHTML = count
+        ? ('Sample keeps <strong>' + count + '</strong> of <strong>' + columnStats.length + '</strong> columns.')
+        : 'Keep at least one column.';
+      var badge = qs('varCountBadge');
+      badge.style.display = count ? 'inline' : 'none';
+      badge.textContent = count ? (count + ' cols') : '';
+      qs('obsText').textContent = count
+        ? ('Selected: ' + count + ' column' + (count === 1 ? '' : 's'))
+        : 'Select columns to continue';
+      var hint = qs('zoneHint');
+      if (hint) {
+        var leftOut = columnStats.length - count;
+        hint.textContent = !count
+          ? 'Add at least one column.'
+          : (leftOut
+            ? (leftOut + ' column' + (leftOut === 1 ? '' : 's') + ' left out of the new worksheet.')
+            : 'All columns are included. Remove one to leave it out of the new worksheet.');
+      }
+      var ok = count > 0;
+      qs('btnRun').disabled = !ok;
+      qs('btnSaveConfig').disabled = !ok;
+      if (window.CfgSave && typeof CfgSave.syncConfigButtons === 'function') CfgSave.syncConfigButtons(STORAGE_KEY);
+      else if (window.CfgSave) qs('btnLoadPrev').disabled = !CfgSave.getSavedList(STORAGE_KEY).length;
+      var badgeMeta = qs('metaBadge');
+      if (badgeMeta) badgeMeta.textContent = _rows.length ? (_rows.length.toLocaleString() + ' rows') : '—';
+      var range = qs('tbRange');
+      if (range && _address && !/select a range|reading the worksheet/i.test(range.textContent || '')) range.textContent = _address;
+    }
+    function addVariable(name) {
+      if (!name || isSelected(name)) return;
+      selectedColumns.push(name);
+      renderVariables();
+      renderSelection();
+    }
+    function removeVariable(name) {
+      selectedColumns = selectedColumns.filter(function (item) { return item !== name; });
+      renderVariables();
+      renderSelection();
+    }
+    function selectAll() {
+      selectedColumns = columnStats.map(function (col) { return col.name; });
+      renderVariables();
+      renderSelection();
+    }
+    function clearAll() {
+      selectedColumns = [];
+      renderVariables();
+      renderSelection();
+    }
+    function projectedTable() {
+      var indexes = [];
+      _headers.forEach(function (name, index) {
+        if (selectedColumns.indexOf(name) >= 0) indexes.push(index);
+      });
+      return {
+        headers: indexes.map(function (index) { return _headers[index]; }),
+        rows: _rows.map(function (row) {
+          return indexes.map(function (index) { return row ? row[index] : null; });
+        })
+      };
+    }
+    function applyPayload(payload) {
+      if (!payload || !payload.headers) return;
+      _headers = payload.headers || [];
+      _rows = payload.rows || [];
+      _address = payload.address || '';
+      _demo = !!(payload.demo || /^demo/i.test(_address));
+      buildColumnStats();
+      var saved = payload.savedModelSpec && payload.savedModelSpec.variables;
+      if (saved && saved.length) {
+        selectedColumns = saved.filter(function (name) { return _headers.indexOf(name) >= 0; });
+      }
+      if (!selectedColumns.length) selectedColumns = columnStats.map(function (col) { return col.name; });
+      showMain();
+      renderVariables();
+      renderSelection();
+      if (_address) qs('tbRange').textContent = _address;
+    }
+    window.applyPayload = applyPayload;
+    function saveModelSpec() {
+      if (!selectedColumns.length || !window.CfgSave) return;
+      CfgSave.showPrompt('Save configuration', 'Configuration name', selectedColumns.join(', '), function (name) {
+        CfgSave.saveCfgEntry(STORAGE_KEY, name, { variables: selectedColumns.slice() }, function () { renderSelection(); });
+      });
+    }
+    function showSavedList() {
+      if (!window.CfgSave) return;
+      CfgSave.showSavedList(STORAGE_KEY, function (item) {
+        return ((item.spec && item.spec.variables) || []).join(', ');
+      }, function (item) {
+        var names = (item.spec && item.spec.variables) || [];
+        selectedColumns = names.filter(function (name) { return _headers.indexOf(name) >= 0; });
+        renderVariables();
+        renderSelection();
+      });
+    }
+    function runAnalysis() {
+      if (!selectedColumns.length) return;
+      var table = projectedTable();
+      send('samplingModel', {
+        columns: selectedColumns.slice(),
+        headers: table.headers,
+        rows: table.rows,
+        address: _address,
+        demo: _demo
+      });
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.StatisticoModuleGuide && StatisticoModuleGuide.register) {
+        StatisticoModuleGuide.register('sampling', {
+          title: 'Data Sampling',
+          lead: 'Choose the columns to keep, then draw a reproducible sample. The original worksheet is not changed.',
+          sections: [{ id: 'does', title: 'What it does', paragraphs: ['Every column starts in the sample. Change range reads a different worksheet range. Run Analysis opens the sample.'] }]
+        });
+      }
+      var zone = qs('zoneVariables');
+      zone.addEventListener('dragover', function (event) { event.preventDefault(); });
+      zone.addEventListener('drop', function (event) {
+        event.preventDefault();
+        var name = draggedElement && draggedElement.dataset.varName;
+        if (name) addVariable(name);
+      });
+      qs('btnCancel').addEventListener('click', function () { send('close', null); });
+      qs('btnRun').addEventListener('click', runAnalysis);
+      qs('btnAddAll').addEventListener('click', selectAll);
+      qs('btnClearAll').addEventListener('click', clearAll);
+      qs('btnSaveConfig').addEventListener('click', saveModelSpec);
+      qs('btnLoadPrev').addEventListener('click', showSavedList);
+      if (!window.Office || !Office.onReady) return;
+      Office.onReady(function () {
+        Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+          try {
+            var msg = JSON.parse(arg.message || '{}');
+            if (msg.type === 'SAMPLING_DATA' && msg.payload) applyPayload(msg.payload);
+          } catch (e) {}
+        });
+        send('ready', null);
+      });
+    });
+  </script>
+  <script>if (window.StatisticoDemo) StatisticoDemo.mount('sampling');</script>
+</body>
+</html>

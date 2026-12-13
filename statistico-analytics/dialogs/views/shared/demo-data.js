@@ -335,6 +335,11 @@
     var src;
     var spec;
     var shaped;
+    if (kind === 'sampling' && root.StatisticoSampling && typeof root.StatisticoSampling.demoTable === 'function') {
+      var samplingDemo = root.StatisticoSampling.demoTable();
+      samplingDemo.demo = true;
+      return samplingDemo;
+    }
     if (kind === 'univariate') {
       src = table('univariate');
       spec = { columnIndex: columnIndex(src.headers, src.roles.measure) };
@@ -737,6 +742,7 @@
     independent: function (pack) { root.applyPayload(pack); },
     dependent: function (pack) { root.applyPayload(pack); },
     factor: function (pack) { root.applyPayload(pack); },
+    sampling: function (pack) { root.applyPayload(pack); },
     cluster: function (pack) { root.applyPayload(pack); },
     contingency: function (pack) { root.applyPayload(pack); },
     meta: function (pack) { root.applyPayload(pack); },
@@ -764,6 +770,7 @@
     independent: 'applyPayload',
     dependent: 'applyPayload',
     factor: 'applyPayload',
+    sampling: 'applyPayload',
     cluster: 'applyPayload',
     contingency: 'applyPayload',
     meta: 'applyPayload',

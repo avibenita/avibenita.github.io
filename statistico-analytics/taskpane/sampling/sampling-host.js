@@ -14,6 +14,15 @@
   }
 
   function sourcePayload() {
+    var stored = window.__hubSamplingSource;
+    if (stored && stored.headers && stored.headers.length && stored.rows && stored.rows.length) {
+      return {
+        headers: stored.headers,
+        rows: stored.rows,
+        address: stored.address || '',
+        demo: !!stored.demo
+      };
+    }
     var gr = typeof getGlobalRangePayload === 'function' ? getGlobalRangePayload() : null;
     if (!gr || !gr.values || gr.values.length < 2) {
       return { headers: [], rows: [], address: gr && gr.address ? gr.address : '' };
@@ -86,7 +95,8 @@
       dialog = result.value;
       if (window.HubResultsBridge && HubResultsBridge.registerDialog) HubResultsBridge.registerDialog(dialog);
       var sendSource = function () {
-        reply(dialog, { type: 'SAMPLING_SOURCE', payload: sourcePayload() });
+        var source = sourcePayload();
+        reply(dialog, { type: 'SAMPLING_SOURCE', payload: source });
       };
       dialog.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
         var msg = {};

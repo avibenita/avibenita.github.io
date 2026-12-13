@@ -174,20 +174,28 @@
     qs('diagnosticField').hidden = !numbers.length;
     qs('groupField').hidden = !state.headers.length;
   }
+  function headerNnText() {
+    var size = readSize();
+    var sourceN = state.rows.length;
+    if (!sourceN) return '';
+    return size.ok
+      ? '(N=' + sourceN.toLocaleString() + ', n=' + size.n.toLocaleString() + ')'
+      : '(N=' + sourceN.toLocaleString() + ')';
+  }
   function syncHeader() {
     if (!window.StatisticoHeader) return;
     try {
+      if (!StatisticoHeader._samplingNn) {
+        StatisticoHeader._samplingNn = true;
+        StatisticoHeader.formatHeaderN = headerNnText;
+      }
       var size = readSize();
       var sourceN = state.rows.length;
       var sampleN = size.ok ? size.n : 0;
       StatisticoHeader.updateTitle(TITLES[state.view] || 'Data Sampling');
       StatisticoHeader.updateVariable(state.demo ? 'Demo data' : (state.address || 'Active Range'), sampleN || sourceN);
       var nEl = document.getElementById('headerSampleSize');
-      if (nEl && sourceN) {
-        nEl.textContent = sampleN
-          ? '(N=' + sourceN.toLocaleString() + ', n=' + sampleN.toLocaleString() + ')'
-          : '(N=' + sourceN.toLocaleString() + ')';
-      }
+      if (nEl) nEl.textContent = headerNnText();
       if (typeof StatisticoHeader.setDemoRun === 'function') StatisticoHeader.setDemoRun(state.demo);
       if (typeof StatisticoHeader.showDemoFlag === 'function') StatisticoHeader.showDemoFlag();
     } catch (e) {}
@@ -269,8 +277,10 @@
       ? (sizeLabel + ' · ' + columnLabel + ' · ' + (state.address || 'Active Range'))
       : 'No source loaded. Load demo data, or open this module from a worksheet range.';
     qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
-    qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
-    qs('fraction').textContent = indices && size.ok ? size.fractionText : '—';
+    qs('sampleCount').textContent = indices
+      ? indices.length.toLocaleString()
+      : (size.ok ? size.n.toLocaleString() : '—');
+    qs('fraction').textContent = size.ok ? size.fractionText : '—';
     var diag = columnIndex(state.diagnostic);
     var sourceStats = diag >= 0 ? Engine.meanSd(Engine.numericValues(state.rows, null, diag)) : { mean: null, sd: null };
     var sampleStats = diag >= 0 && indices ? Engine.meanSd(Engine.numericValues(state.rows, indices, diag)) : { mean: null, sd: null };

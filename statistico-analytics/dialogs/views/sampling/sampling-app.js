@@ -126,10 +126,63 @@
     if (value == null || !isFinite(value)) return '—';
     return value.toFixed(2);
   }
+  var drawSerial = 0;
+  var drawDelayMs = 0;
+  var drawFlashTimer = 0;
+
   function setStatus(text, warn) {
     var el = qs('status');
-    el.textContent = text;
+    if (!el) return;
+    el.textContent = text || '';
     el.className = 'samp-status' + (warn ? ' warn' : '');
+  }
+  function readyLabel(result) {
+    return 'Sample ready · ' + Number(result.n).toLocaleString() + ' rows · Seed ' + result.seed;
+  }
+  function cancelDrawCue() {
+    if (drawFlashTimer) {
+      clearTimeout(drawFlashTimer);
+      drawFlashTimer = 0;
+    }
+  }
+  function paintDraw(mode, text, announce) {
+    var el = qs('drawStatus');
+    var icon = qs('drawIcon');
+    var label = qs('drawStatusText');
+    if (!el || !icon || !label) return;
+    el.setAttribute('aria-live', announce ? 'polite' : 'off');
+    el.className = 'samp-draw-status' + (mode ? ' is-' + mode : '');
+    if (mode === 'busy') icon.innerHTML = '<span class="samp-draw-ring"></span>';
+    else if (mode === 'ready') icon.textContent = '✓';
+    else icon.textContent = '';
+    label.textContent = text || '';
+    if (announce) el.setAttribute('aria-live', 'polite');
+  }
+  function clearDrawReady(message, announce) {
+    cancelDrawCue();
+    drawSerial += 1;
+    paintDraw(message ? 'warn' : '', message || '', !!announce);
+  }
+  function showReady(id, result) {
+    if (id !== drawSerial) return;
+    var el = qs('drawStatus');
+    paintDraw('ready', readyLabel(result), true);
+    if (!el) return;
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    drawFlashTimer = setTimeout(function () {
+      drawFlashTimer = 0;
+      if (id !== drawSerial) return;
+      el.classList.remove('is-flash');
+    }, 900);
+  }
+  function beginDraw() {
+    cancelDrawCue();
+    drawSerial += 1;
+    var id = drawSerial;
+    if (drawDelayMs > 0) paintDraw('busy', 'Drawing sample…', false);
+    return id;
   }
   function fillSelect(select, names, selected) {
     var options = names.slice();
@@ -488,14 +541,22 @@
     syncHeader();
   }
   function markStale(message) {
-    setStatus(message || 'Settings changed. Generate a new sample before exporting.', true);
+    clearDrawReady(message || 'Settings changed. Generate a new sample before exporting.', true);
+    setStatus('');
     render();
+  }
+  function noteStale() {
+    var size = readSize();
+    if (!size.ok) markStale(size.message);
+    else if (state.method === 'strat' && !activeStrata().length) markStale('Choose a stratification variable.');
+    else markStale();
   }
   function showView(view) {
     if (view === 'review') {
       var check = exportCheck();
       if (!check.ok) {
-        setStatus(check.message, true);
+        clearDrawReady(check.message, true);
+        setStatus('');
         render();
         return;
       }
@@ -511,12 +572,34 @@
     var nextReady = exportCheck().ok;
     render();
     if (previous !== view && hadSample && !nextReady) {
-      setStatus('The preview now follows ' + TITLES[view] + '. The ' + TITLES[previous] + ' sample stays on that method. Generate a new sample before exporting.', true);
-    } else if (previous !== view && nextReady) {
-      setStatus(TITLES[view] + ' sample is current · seed ' + draft().seed + '. No data written.');
+      clearDrawReady('The preview now follows ' + TITLES[view] + '. The ' + TITLES[previous] + ' sample stays on that method. Generate a new sample before exporting.', true);
+      setStatus('');
+    } else if (previous !== view && nextReady && draft().generated) {
+      cancelDrawCue();
+      drawSerial += 1;
+      paintDraw('ready', readyLabel(draft().generated), false);
     } else if (previous !== view) {
-      setStatus(HINTS[view] + ' Generate sample updates the preview only.');
+      cancelDrawCue();
+      drawSerial += 1;
+      paintDraw('', '', false);
     }
+  }
+  function finishDraw(id, request, method) {
+    if (id !== drawSerial) return;
+    var result = Engine.sample(request);
+    if (id !== drawSerial) return;
+    if (!result.ok) {
+      clearDrawReady(result.message, true);
+      setStatus('');
+      render();
+      return;
+    }
+    if (!state.drafts[method]) return;
+    state.drafts[method].generated = result;
+    if (state.method !== method) return;
+    setStatus('');
+    render();
+    showReady(id, result);
   }
   function generate() {
     var size = readSize();
@@ -533,23 +616,19 @@
       return;
     }
     var request = currentRequest(size);
-    var result = Engine.sample(request);
-    if (!result.ok) {
-      markStale(result.message);
+    var method = state.method;
+    var id = beginDraw();
+    if (drawDelayMs > 0) {
+      setTimeout(function () { finishDraw(id, request, method); }, drawDelayMs);
       return;
     }
-    draft().generated = result;
-    var warning = result.warnings && result.warnings.length ? ' Warning: at least one group received no sampled rows.' : '';
-    var interval = result.interval != null ? ' Interval ' + result.interval.toFixed(3) + '.' : '';
-    setStatus('Sample generated: n=' + result.n.toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + ' · ' + TITLES[state.method] + ' · seed ' + result.seed + '.' + interval + ' No data written.' + warning, !!warning);
-    render();
+    finishDraw(id, request, method);
   }
   function resample() {
     if (!exportCheck().ok) return;
     var next = (Number(draft().seed) + 1) >>> 0;
     draft().seed = String(next);
     generate();
-    setStatus('Resample used seed ' + next + '. ' + qs('status').textContent);
   }
   function configObject() {
     var size = readSize();
@@ -720,9 +799,9 @@
     });
     qs('reviewNext').addEventListener('click', function () { showView('review'); });
     qs('backMethod').addEventListener('click', function () { showView(state.method); });
-    qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); markStale(); });
-    qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); markStale(); });
-    qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; markStale(); });
+    qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); noteStale(); });
+    qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); noteStale(); });
+    qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; noteStale(); });
     qs('stratumChips').addEventListener('click', function (event) {
       var button = event.target.closest ? event.target.closest('button[data-stratum]') : null;
       if (!button) return;
@@ -732,7 +811,7 @@
       if (at >= 0) list.splice(at, 1);
       else list.push(name);
       draft().strataList = list;
-      markStale();
+      noteStale();
     });
     qs('stratumClear').addEventListener('click', function () {
       draft().strataList = [];
@@ -745,7 +824,7 @@
       input.addEventListener('change', function () {
         if (!input.checked) return;
         adoptSize('sizeMode', input.value);
-        markStale();
+        noteStale();
       });
     });
     qs('diagnosticInput').addEventListener('change', function () {

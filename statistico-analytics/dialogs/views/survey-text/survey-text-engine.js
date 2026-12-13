@@ -1893,6 +1893,340 @@
     });
   }
 
+  function insightContextKey(session, threshold) {
+    var cut = Number(threshold);
+    return contextKey(session) + '|threshold:' + (Number.isFinite(cut) ? String(cut) : '');
+  }
+
+  function insightHasQuantity(text) {
+    return /\d/.test(String(text || '')) || /percent/i.test(String(text || ''));
+  }
+
+  function insightPct(count, denominator) {
+    if (!denominator) return { text: '—', raw: null };
+    var raw = 100 * count / denominator;
+    return { text: round1(raw).toFixed(1) + '%', raw: raw };
+  }
+
+  function insightSnapshot(session, options) {
+    var threshold = Number(options && options.threshold);
+    var prepared = session.prepared;
+    var summary = currentSummary(session);
+    var evidence = [];
+    var quotes = [];
+    var serial = 0;
+    function nextId() { serial += 1; return 'e' + serial; }
+    function addQuote(evidenceId, person, label) {
+      if (!person || !person.originalText || quotes.length >= 6) return null;
+      var text = String(person.originalText);
+      var needle = String(label || '').toLowerCase();
+      var at = needle ? text.toLowerCase().indexOf(needle) : 0;
+      if (at < 0) return null;
+      var start = Math.max(0, at - 20);
+      var end = Math.min(text.length, at + needle.length + 40);
+      var excerpt = text.slice(start, end);
+      if (text.slice(start, end) !== excerpt) return null;
+      var quote = {
+        id: 'q' + (quotes.length + 1),
+        evidenceId: evidenceId,
+        respondentId: person.id,
+        excerpt: excerpt,
+        start: start,
+        end: end
+      };
+      quotes.push(quote);
+      return quote.id;
+    }
+    var rate = summary.eligible ? (100 * summary.answered / summary.eligible) : null;
+    evidence.push({
+      id: nextId(),
+      scope: 'coverage',
+      metric: 'coverage',
+      label: 'Answered comments',
+      numerator: summary.answered,
+      denominator: summary.eligible,
+      raw: rate,
+      display: summary.eligible ? round1(rate).toFixed(1) + '%' : '—',
+      gap: null,
+      gapDisplay: null,
+      relation: '',
+      link: { view: 'words' },
+      small: summary.answered > 0 && summary.answered < SMALL_BASE
+    });
+
+    var meta = prepared.ratingMeta;
+    var scoreColumn = prepared.spec && prepared.spec.ratingColumn;
+    var scoreState = 'unavailable';
+    var scoreMeta = null;
+    if (!scoreColumn || !meta || meta.kind === 'none') scoreState = 'no-score';
+    else if (meta.kind === 'ordered') scoreState = 'categorical';
+    else if (!Number.isFinite(threshold)) scoreState = 'no-threshold';
+    else {
+      var cohorts = scoreCohorts(prepared, session.filters, { threshold: threshold });
+      if (!cohorts.ok) scoreState = 'unavailable';
+      else {
+        scoreState = 'ready';
+        var lexOptions = lexicalOptions(session);
+        lexOptions.measure = 'responses';
+        var packs = cohorts.segments.map(function (segment) {
+          var data = cohortLexical(prepared, segment, lexOptions);
+          return { answered: data.denominator, items: data.items, segment: segment };
+        });
+        var missingAnswered = prepared.respondents.filter(function (person) {
+          return person.answered && person.rating && person.rating.missing;
+        }).length;
+        scoreMeta = {
+          threshold: threshold,
+          column: scoreColumn,
+          missing: cohorts.missing,
+          missingAnswered: missingAnswered,
+          notHighAnswered: packs[0].answered,
+          notHighEligible: cohorts.segments[0].eligible,
+          highAnswered: packs[1].answered,
+          highEligible: cohorts.segments[1].eligible
+        };
+        termContrast(packs).filter(function (row) {
+          return row.gap != null && !/^(not|no|never|none|nor|without|לא|אין)$/i.test(String(row.label || '').trim());
+        }).slice(0, 4).forEach(function (row) {
+          var eid = nextId();
+          var low = insightPct(row.counts[0], packs[0].answered);
+          var high = insightPct(row.counts[1], packs[1].answered);
+          var gapRounded = round1(row.gap);
+          var relation = row.gap > 0 ? 'more common among high scores' : (row.gap < 0 ? 'more common among not-high scores' : 'equally common on both sides');
+          evidence.push({
+            id: eid,
+            scope: 'score',
+            metric: 'prevalence-contrast',
+            label: row.label,
+            key: row.key,
+            numerator: row.counts[1],
+            denominator: packs[1].answered,
+            otherNumerator: row.counts[0],
+            otherDenominator: packs[0].answered,
+            raw: high.raw,
+            otherRaw: low.raw,
+            display: high.text,
+            otherDisplay: low.text,
+            gap: row.gap,
+            gapDisplay: (gapRounded > 0 ? '+' : '') + gapRounded.toFixed(1) + ' pp',
+            relation: relation,
+            link: { view: 'score', termKey: row.key },
+            small: packs[0].answered < SMALL_BASE || packs[1].answered < SMALL_BASE
+          });
+          var side = row.counts[1] >= row.counts[0] ? 1 : 0;
+          var source = (packs[side].items || []).filter(function (item) { return item.key === row.key; })[0];
+          var personId = source && source.respondentIds && source.respondentIds[0];
+          addQuote(eid, personId && prepared.byId[personId], row.label);
+        });
+      }
+    }
+
+    var groupState = session.groupColumn ? 'ready' : 'no-group';
+    if (session.groupColumn) {
+      var groupOptions = lexicalOptions(session);
+      groupOptions.measure = 'responses';
+      var groupPacks = lexicalByGroup(prepared, session.filters, groupOptions).filter(function (pack) { return pack.answered > 0; });
+      if (groupPacks.length < 2) groupState = 'one-group';
+      else {
+        var map = Object.create(null);
+        groupPacks.forEach(function (pack, index) {
+          (pack.items || []).forEach(function (item) {
+            if (!map[item.key]) {
+              map[item.key] = {
+                key: item.key,
+                label: item.label,
+                cells: groupPacks.map(function (group) {
+                  return { label: group.label, count: 0, answered: group.answered, ids: [] };
+                })
+              };
+            }
+            map[item.key].cells[index].count = item.responseCount;
+            map[item.key].cells[index].ids = item.respondentIds || [];
+          });
+        });
+        var ranked = Object.keys(map).map(function (key) {
+          var row = map[key];
+          var best = null;
+          var least = null;
+          row.cells.forEach(function (cell) {
+            cell.raw = 100 * cell.count / cell.answered;
+            if (!best || cell.raw > best.raw) best = cell;
+            if (!least || cell.raw < least.raw) least = cell;
+          });
+          return { row: row, best: best, least: least, spread: best.raw - least.raw };
+        }).filter(function (entry) {
+          return entry.spread > 0 && !/^(not|no|never|none|nor|without|לא|אין)$/i.test(String(entry.row.label || '').trim());
+        });
+        ranked.sort(function (a, b) { return b.spread - a.spread; });
+        ranked.slice(0, 2).forEach(function (entry) {
+          var eid = nextId();
+          var high = insightPct(entry.best.count, entry.best.answered);
+          var low = insightPct(entry.least.count, entry.least.answered);
+          var gapRounded = round1(entry.spread);
+          evidence.push({
+            id: eid,
+            scope: 'group',
+            metric: 'prevalence-contrast',
+            label: entry.row.label,
+            key: entry.row.key,
+            numerator: entry.best.count,
+            denominator: entry.best.answered,
+            otherNumerator: entry.least.count,
+            otherDenominator: entry.least.answered,
+            groupLabel: entry.best.label,
+            otherGroupLabel: entry.least.label,
+            raw: high.raw,
+            otherRaw: low.raw,
+            display: high.text,
+            otherDisplay: low.text,
+            gap: entry.spread,
+            gapDisplay: gapRounded.toFixed(1) + ' pp',
+            relation: 'more common in ' + entry.best.label + ' than in ' + entry.least.label,
+            link: { view: 'groups', termKey: entry.row.key },
+            small: entry.best.answered < SMALL_BASE || entry.least.answered < SMALL_BASE,
+            groups: entry.row.cells.map(function (cell) {
+              var shown = insightPct(cell.count, cell.answered);
+              return { label: cell.label, numerator: cell.count, denominator: cell.answered, display: shown.text };
+            })
+          });
+          var personId = entry.best.ids && entry.best.ids[0];
+          addQuote(eid, personId && prepared.byId[personId], entry.row.label);
+        });
+      }
+    }
+
+    var themeState = 'no-themes';
+    if (session.taxonomy && themePercentsAllowed(session.coding)) {
+      themeState = summary.themes.length ? 'ready' : 'no-themes';
+      summary.themes.slice(0, 3).forEach(function (theme) {
+        if (theme.percent == null) return;
+        evidence.push({
+          id: nextId(),
+          scope: 'theme',
+          metric: 'prevalence',
+          label: theme.label,
+          key: theme.id,
+          numerator: theme.mentions,
+          denominator: theme.answered,
+          raw: theme.percent,
+          display: theme.display,
+          gap: null,
+          gapDisplay: null,
+          relation: 'coded theme, not a word count',
+          link: { view: 'themes', themeId: theme.id },
+          small: theme.answered < SMALL_BASE
+        });
+      });
+    } else if (session.coding && !themePercentsAllowed(session.coding)) themeState = 'coding-incomplete';
+
+    return {
+      question: prepared.question,
+      population: filterDescription(session),
+      answered: summary.answered,
+      eligible: summary.eligible,
+      unanswered: summary.unanswered,
+      groupColumn: session.groupColumn || '',
+      scoreColumn: scoreColumn || '',
+      scoreState: scoreState,
+      groupState: groupState,
+      themeState: themeState,
+      score: scoreMeta,
+      evidence: evidence,
+      quotes: quotes,
+      synthetic: !!session.demo
+    };
+  }
+
+  function validateInsightReport(report, snapshot) {
+    var evidence = {};
+    var quoteById = {};
+    ((snapshot && snapshot.evidence) || []).forEach(function (item) { evidence[item.id] = item; });
+    ((snapshot && snapshot.quotes) || []).forEach(function (quote) { quoteById[quote.id] = quote; });
+    var rejected = [];
+    var summary = String(report && report.summary || '').trim();
+    var summaryRejected = false;
+    if (!summary) {
+      summaryRejected = true;
+      rejected.push({ reason: 'missing-summary' });
+    } else if (insightHasQuantity(summary)) {
+      summaryRejected = true;
+      summary = '';
+      rejected.push({ reason: 'summary-quantity' });
+    }
+    var findings = [];
+    ((report && report.findings) || []).forEach(function (finding, index) {
+      var role = String(finding && finding.role || '');
+      var text = String(finding && finding.text || '').trim();
+      var ids = Array.isArray(finding && finding.evidenceIds) ? finding.evidenceIds.map(String) : [];
+      var quoteIds = Array.isArray(finding && finding.quoteIds) ? finding.quoteIds.map(String) : [];
+      if (['strength', 'concern', 'score', 'group', 'theme', 'followup'].indexOf(role) < 0) {
+        rejected.push({ reason: 'unknown-role', index: index });
+        return;
+      }
+      if (!text || insightHasQuantity(text)) {
+        rejected.push({ reason: text ? 'finding-quantity' : 'empty-finding', index: index });
+        return;
+      }
+      if (role !== 'followup' && !ids.length) {
+        rejected.push({ reason: 'missing-evidence', index: index });
+        return;
+      }
+      var unknown = ids.some(function (id) { return !evidence[id]; });
+      if (unknown) {
+        rejected.push({ reason: 'unknown-evidence', index: index });
+        return;
+      }
+      var scopeOk = ids.every(function (id) {
+        var item = evidence[id];
+        if (role === 'followup' || role === 'strength' || role === 'concern') return item.scope === 'score' || item.scope === 'group' || item.scope === 'theme';
+        if (role === 'score') return item.scope === 'score';
+        if (role === 'group') return item.scope === 'group';
+        if (role === 'theme') return item.scope === 'theme';
+        return false;
+      });
+      if (!scopeOk) {
+        rejected.push({ reason: 'scope-mismatch', index: index });
+        return;
+      }
+      var relationOk = ids.every(function (id) {
+        var item = evidence[id];
+        if (role === 'strength' && item.scope === 'score') return item.relation === 'more common among high scores';
+        if (role === 'concern' && item.scope === 'score') return item.relation === 'more common among not-high scores';
+        return true;
+      });
+      if (!relationOk) {
+        rejected.push({ reason: 'relation-mismatch', index: index });
+        return;
+      }
+      var quotesOk = quoteIds.every(function (id) {
+        var quote = quoteById[id];
+        return quote && ids.indexOf(quote.evidenceId) >= 0 && String(quote.excerpt || '').indexOf(quote.excerpt) === 0;
+      });
+      if (!quotesOk) {
+        rejected.push({ reason: 'unknown-quote', index: index });
+        return;
+      }
+      var quoted = text.match(/[“"]([^”"]+)[”"]/g) || [];
+      var excerpts = quoteIds.map(function (id) { return quoteById[id].excerpt; });
+      var quoteTextOk = quoted.every(function (piece) {
+        var inner = piece.slice(1, -1);
+        return excerpts.some(function (excerpt) { return excerpt.indexOf(inner) >= 0; });
+      });
+      if (!quoteTextOk) {
+        rejected.push({ reason: 'unverified-quotation', index: index });
+        return;
+      }
+      findings.push({ role: role, text: text, evidenceIds: ids, quoteIds: quoteIds });
+    });
+    return {
+      ok: !summaryRejected && rejected.length === 0,
+      summary: summaryRejected ? '' : summary,
+      summaryRejected: summaryRejected,
+      findings: findings,
+      rejected: rejected
+    };
+  }
+
   function termContrast(packs) {
     var map = Object.create(null);
     (packs || []).forEach(function (pack, side) {
@@ -1937,6 +2271,9 @@
     scoreCohorts: scoreCohorts,
     cohortLexical: cohortLexical,
     termContrast: termContrast,
+    insightContextKey: insightContextKey,
+    insightSnapshot: insightSnapshot,
+    validateInsightReport: validateInsightReport,
     themeContrast: themeContrast,
     wordCloudSeries: wordCloudSeries,
     wordFacts: wordFacts,

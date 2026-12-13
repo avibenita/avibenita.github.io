@@ -559,3 +559,58 @@ describe('Survey Text synthetic demo', () => {
     expect(packs[1].items.some((item) => item.key === 'waiting time')).toBe(true);
   });
 });
+
+describe('Survey Text insight snapshot', () => {
+  test('builds score and group evidence from the tokenizer and rejects a bad AI reference', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const fixture = Sample.fixtureFromCsv(fs.readFileSync(path.join(__dirname, 'survey-text-demo.csv'), 'utf8'));
+    const prepared = ST.prepare(fixture.headers, fixture.rows, fixture.spec);
+    const session = ST.createSession(prepared);
+    const snapshot = ST.insightSnapshot(session, { threshold: 4 });
+    expect(snapshot.evidence[0].display).toBe('92.8%');
+    expect(snapshot.score.notHighAnswered).toBe(149);
+    expect(snapshot.score.highAnswered).toBe(169);
+    expect(snapshot.score.missing).toBe(17);
+    expect(snapshot.score.missingAnswered).toBe(16);
+    expect(snapshot.themeState).toBe('no-themes');
+    expect(snapshot.groupState).toBe('ready');
+    snapshot.evidence.filter((item) => item.scope === 'score' || item.scope === 'group').forEach((item) => {
+      expect(item.display).toBe(`${ST.round1(item.raw).toFixed(1)}%`);
+      expect(item.otherDisplay).toBe(`${ST.round1(item.otherRaw).toFixed(1)}%`);
+      expect(item.gapDisplay).not.toMatch(/significance|cause/i);
+    });
+    expect(ST.insightContextKey(session, 4)).not.toBe(ST.insightContextKey(session, 3));
+    const catalog = {
+      evidence: [
+        { id: 'e1', scope: 'score', relation: 'more common among not-high scores' },
+        { id: 'e2', scope: 'score', relation: 'more common among high scores' }
+      ],
+      quotes: [{ id: 'q1', evidenceId: 'e1', excerpt: 'too long' }]
+    };
+    const mixed = ST.validateInsightReport({
+      summary: 'Waiting should be read in the original comments.',
+      findings: [
+        { role: 'concern', text: 'This phrase is more common among not-high scores.', evidenceIds: ['e1'], quoteIds: [] },
+        { role: 'concern', text: 'It is 10.1 percent.', evidenceIds: ['e1'], quoteIds: [] },
+        { role: 'strength', text: 'This phrase is more common among high scores.', evidenceIds: ['e9'], quoteIds: [] }
+      ]
+    }, catalog);
+    expect(mixed.summary).toBe('Waiting should be read in the original comments.');
+    expect(mixed.findings).toHaveLength(1);
+    expect(mixed.findings[0].evidenceIds).toEqual(['e1']);
+    expect(mixed.rejected.map((item) => item.reason)).toEqual(expect.arrayContaining(['finding-quantity', 'unknown-evidence']));
+    const kept = ST.validateInsightReport({
+      summary: 'The rate is 10.1%.',
+      findings: [{ role: 'strength', text: 'This phrase is more common among high scores.', evidenceIds: ['e2'], quoteIds: [] }]
+    }, catalog);
+    expect(kept.summary).toBe('');
+    expect(kept.findings).toHaveLength(1);
+    const invented = ST.validateInsightReport({
+      summary: 'Read the example.',
+      findings: [{ role: 'concern', text: 'The comment says "invented quote".', evidenceIds: ['e1'], quoteIds: ['q1'] }]
+    }, catalog);
+    expect(invented.findings).toHaveLength(0);
+    expect(invented.rejected.some((item) => item.reason === 'unverified-quotation')).toBe(true);
+  });
+});

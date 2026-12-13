@@ -426,6 +426,28 @@ const TOOLS_CATEGORY_TILES = [
     ]
   },
   {
+    id: "taylor-diagram",
+    section: "Reporting",
+    sectionId: "reporting",
+    title: "Taylor Diagram",
+    icon: "fa-compass-drafting",
+    accent: "#0284c7",
+    accentDark: "#0369a1",
+    color: "#0284c7",
+    colorDark: "#0369a1",
+    subtitle: "Compare series with a reference",
+    desc: "Plot correlation, spread, and centered RMSE against one reference series, and keep the full correlation matrix with the summaries.",
+    info: [
+      "One reference series and the numeric series compared with it",
+      "Angle is correlation, radius is standard deviation, distance is centered RMSE",
+      "Descriptives include variable summaries and the full correlation matrix",
+      "Works from the active range, or from the built-in demo"
+    ],
+    modules: [
+      { id: "taylor", label: "Taylor Diagram", tip: "Compare each series with a reference using correlation, spread, and centered RMSE." }
+    ]
+  },
+  {
     id: "quality-ops",
     section: "Prioritization",
     sectionId: "prioritization",
@@ -2736,11 +2758,61 @@ function rememberRangeDialog(dlg) {
   return dlg;
 }
 
+function noteRangeWait(text) {
+  var el = document.getElementById("hubRangeBadgeText");
+  if (el && text) el.textContent = text;
+}
+
+function whenDialogClosed(dlg, fn) {
+  var ran = false;
+  function go() {
+    if (ran) return;
+    ran = true;
+    setTimeout(fn, 80);
+  }
+  if (!dlg || typeof dlg.close !== "function") {
+    go();
+    return;
+  }
+  try {
+    dlg.addEventHandler(Office.EventType.DialogEventReceived, function (arg) {
+      var code = arg && (arg.error != null ? arg.error : arg.errorCode);
+      if (code != null && Number(code) !== 12006) return;
+      go();
+    });
+  } catch (e) {}
+  hubActiveRangeDialog = null;
+  try { dlg.close(); } catch (e2) { go(); return; }
+  setTimeout(go, 2000);
+}
+
+function withTimeout(promise, ms, fallback) {
+  return new Promise(function (resolve) {
+    var done = false;
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      resolve(fallback);
+    }, ms);
+    Promise.resolve(promise).then(function (value) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value);
+    }, function (err) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ error: (err && err.message) || "Could not read that range." });
+    });
+  });
+}
+
 function reopenAfterRangeRead(reopen) {
   hubPreserveInputRange = true;
   setTimeout(function () {
     try { reopen(); } catch (e) {}
-  }, 700);
+  }, 200);
 }
 
 function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
@@ -2757,33 +2829,55 @@ function handleInputRangeMessage(msg, dlg, onRange, errorType, reopen) {
     return true;
   }
   var capture = window.hubCaptureRange;
-  if (typeof capture !== "function") return true;
-  if (typeof reopen !== "function") {
-    Promise.resolve(capture(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
-      if (!result || !result.values || result.values.length < 2) {
-        replyInputRange(dlg, errorType, (result && result.error) || "Could not read that range. Select a header row plus data.");
-        return;
-      }
-      if (typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
-    }, function (err) {
+  if (typeof capture !== "function") {
+    if (dlg) replyInputRange(dlg, errorType, "Range changes are unavailable.");
+    return true;
+  }
+  function deliverOpen(result) {
+    if (!result || !result.values || result.values.length < 2) {
+      replyInputRange(dlg, errorType, (result && result.error) || "Could not read that range. Select a header row plus data.");
+      return;
+    }
+    if (typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
+    try {
+      if (dlg) dlg.messageChild(JSON.stringify({ type: "INPUT_RANGE_READY", address: result.address || "", mode: action.mode }));
+    } catch (e3) {}
+    if (typeof window.__hubRefreshOpenDialog === "function") window.__hubRefreshOpenDialog();
+  }
+  // Named range, used range, and the current selection are read while the form stays open.
+  if (action.mode !== "prompt" && dlg) {
+    noteRangeWait(action.mode === "named" && action.name ? ("Reading named range " + action.name + "…") : "Reading the worksheet range…");
+    withTimeout(
+      capture(action.mode, "Select the data range (header row + data).", action.name),
+      12000,
+      { error: "Could not read that range. Try again." }
+    ).then(deliverOpen, function (err) {
       replyInputRange(dlg, errorType, (err && err.message) || "Could not read that range.");
     });
     return true;
   }
-  // Excel.run and the range prompt do not run while a module dialog is open.
-  try { if (dlg && typeof dlg.close === "function") dlg.close(); } catch (e) {}
-  hubActiveRangeDialog = null;
-  setTimeout(function () {
-    Promise.resolve(capture(action.mode, "Select the data range (header row + data).", action.name)).then(function (result) {
+  if (typeof reopen !== "function") {
+    Promise.resolve(capture(action.mode, "Select the data range (header row + data).", action.name)).then(deliverOpen, function (err) {
+      replyInputRange(dlg, errorType, (err && err.message) || "Could not read that range.");
+    });
+    return true;
+  }
+  // The Excel range prompt cannot appear while this form is open.
+  noteRangeWait("Select a range in Excel…");
+  whenDialogClosed(dlg, function () {
+    withTimeout(
+      capture(action.mode, "Select the data range (header row + data).", action.name),
+      120000,
+      { error: "Could not read that range. Open the module and try again." }
+    ).then(function (result) {
       var failed = !result || !result.values || result.values.length < 2;
       var message = failed ? ((result && result.error) || "Could not read that range. Select a header row plus data.") : "";
-      hubInputRangeError = failed && !/cancel/i.test(message) ? message : "";
-      reopenAfterRangeRead(reopen);
-    }, function (err) {
-      hubInputRangeError = (err && err.message) || "Could not read that range.";
+      if (failed && /cancel/i.test(message)) message = "";
+      hubInputRangeError = message;
+      if (!failed && typeof onRange === "function") onRange({ values: result.values, address: result.address || "", mode: action.mode });
       reopenAfterRangeRead(reopen);
     });
-  }, 400);
+  });
   return true;
 }
 
@@ -3614,6 +3708,61 @@ function openIndependentConfigFromHub() {
   return true;
 }
 
+function openTaylorConfigFromHub() {
+  armModuleInputRange();
+  var gr = rangeForNewAnalysis();
+  setSelectedModuleCard("taylor", true);
+  Office.context.ui.displayDialogAsync(
+    getDialogsBaseUrl() + "taylor/taylor-input.html?v=" + Date.now(),
+    DIALOG_SIZES.REGRESSION_BUILDER,
+    function (res) {
+      if (res.status === Office.AsyncResultStatus.Failed) {
+        setSelectedModuleCard("taylor", false);
+        return;
+      }
+      var dlg = rememberRangeDialog(res.value);
+      var sendTaylorData = function () {
+        afterModuleInputRange(function () {
+          var live = getGlobalRangePayload();
+          if (live) gr = live;
+          if (!dlg || !gr) return;
+          dlg.messageChild(JSON.stringify({
+            type: "TAYLOR_DATA",
+            payload: { values: gr.values, address: gr.address || "" }
+          }));
+        });
+      };
+      setTimeout(sendTaylorData, 550);
+      dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+        try {
+          var msg = JSON.parse(arg.message || "{}");
+          if (handleInputRangeMessage(msg, dlg, null, "", function () { openTaylorConfigFromHub(); })) return;
+          if (msg.action === "ready" || msg.action === "requestData") {
+            sendTaylorData();
+          } else if (msg.action === "runAnalysis") {
+            var liveTaylor = getGlobalRangePayload();
+            if (liveTaylor) gr = liveTaylor;
+            gr = adoptAnalysisScope(gr, msg);
+            try { sessionStorage.setItem("taylorRun", JSON.stringify(msg.data || {})); } catch (e) {}
+            try { dlg.close(); } catch (e2) {}
+            dlg = null;
+            if (window.HubResultsBridge) HubResultsBridge.open("taylor", 500);
+            else setSelectedModuleCard("taylor", false);
+          } else if (msg.action === "close") {
+            try { dlg.close(); } catch (e3) {}
+            dlg = null;
+            setSelectedModuleCard("taylor", false);
+          }
+        } catch (e4) {}
+      });
+      dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+        dlg = null;
+      });
+    }
+  );
+  return true;
+}
+
 function openCorrelationConfigFromHub() {
   armModuleInputRange();
   var gr = rangeForNewAnalysis();
@@ -3794,18 +3943,39 @@ function openMultivariableSampleFromHub() {
   return true;
 }
 
-function openBuilderDialogFromHub(options) {
-  var rangeReady = armModuleInputRange();
-  var gr = rangeForNewAnalysis();
+function freshDialogOptions(options) {
+  var fallback = (typeof getInputBuilderDialogOptions === "function")
+    ? getInputBuilderDialogOptions()
+    : { height: 74, width: 30, displayInIframe: false };
+  var src = options && options.dialogOptions;
+  var height = src && Number(src.height);
+  var width = src && Number(src.width);
+  if (!(height >= 1 && height <= 100 && width >= 1 && width <= 100)) return fallback;
+  return { height: height, width: width, displayInIframe: !!src.displayInIframe };
+}
+
+function openBuilderDialogFromHub(options, attempt) {
+  attempt = attempt || 0;
+  var rangeReady = attempt > 0
+    ? Promise.resolve(getGlobalRangePayload() || { values: [], address: "", mode: "used" })
+    : armModuleInputRange();
+  var gr = attempt > 0
+    ? (getGlobalRangePayload() || { values: [], address: "", mode: "used" })
+    : rangeForNewAnalysis();
   var handedOffToResults = false;
   setSelectedModuleCard(options.moduleId, true);
   Office.context.ui.displayDialogAsync(
     getDialogsBaseUrl() + options.dialogPath + (options.dialogPath.indexOf("?") >= 0 ? "&" : "?") + "v=" + Date.now(),
-    options.dialogOptions || (typeof getInputBuilderDialogOptions === "function" ? getInputBuilderDialogOptions() : DIALOG_SIZES.REGRESSION_BUILDER),
+    freshDialogOptions(options),
     function (res) {
       if (res.status === Office.AsyncResultStatus.Failed) {
-        setSelectedModuleCard(options.moduleId, false);
         var err = res.error || {};
+        var errCode = Number(err.code);
+        if ((errCode === 12007 || errCode === 12009) && attempt < 8) {
+          setTimeout(function () { openBuilderDialogFromHub(options, attempt + 1); }, 400);
+          return;
+        }
+        setSelectedModuleCard(options.moduleId, false);
         var code = err.code != null ? " (code " + err.code + ")" : "";
         var detail = err.message || "Unknown error";
         console.error("Failed to open module dialog:", detail, err);
@@ -3821,6 +3991,7 @@ function openBuilderDialogFromHub(options) {
       hubBuilderDialog = rememberRangeDialog(res.value);
       var dlg = hubBuilderDialog;
       var sendPayload = function () {
+        window.__hubRefreshOpenDialog = sendPayload;
         rangeReady.then(function (next) {
           var live = getGlobalRangePayload();
           if (live && live.values && live.values.length >= 2) gr = live;
@@ -3877,6 +4048,7 @@ function openBuilderDialogFromHub(options) {
       dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
         dlg = null;
         hubBuilderDialog = null;
+        if (window.__hubRefreshOpenDialog === sendPayload) window.__hubRefreshOpenDialog = null;
         /* Keep selected only while handing off to results; X-close clears. */
         if (handedOffToResults) return;
         setSelectedModuleCard(options.moduleId, false);
@@ -4861,6 +5033,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "correlations") {
     if (openCorrelationConfigFromHub()) return;
+  }
+  if (id === "taylor") {
+    if (openTaylorConfigFromHub()) return;
   }
   if (id === "dependent") {
     if (openDependentConfigFromHub()) return;

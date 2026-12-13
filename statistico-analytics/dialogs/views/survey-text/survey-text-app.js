@@ -76,11 +76,13 @@
     }
     ST.applySheetRows(prepared, payload.address || '');
     session = ST.createSession(prepared);
+    session.demo = !!payload.demo;
     session.scoreInsight = ST.createInterpretation();
     applyDefaultBands();
     loadTermRules(session);
     preview = null;
     statusNote = prepared.idNote || '';
+    if (session.demo) statusNote = (statusNote ? statusNote + ' ' : '') + 'These comments are synthetic demonstration data.';
     booted = true;
     render();
   }
@@ -1583,6 +1585,11 @@
     return { percents: percents, gaps: gaps, lines: lines, answered: packs.reduce(function (sum, pack) { return sum + pack.answered; }, 0) };
   }
 
+  function promptText(lines) {
+    if (session && session.demo) lines.unshift('The comments are synthetic demonstration data. Say that they are synthetic.');
+    return lines.join('\n');
+  }
+
   function interpretationPrompt(kind, facts) {
     if (kind === 'score') {
       var scoreLines = [
@@ -1594,8 +1601,8 @@
         'Use only the lines below. Do not invent quotations, respondents, or percentages. A negation word alone is not a sentiment.'
       ];
       (facts.lines || []).forEach(function (line) { scoreLines.push(line); });
-      scoreLines.push('Describe how the language differs across these bands. Label any suggestion separately from the counts.');
-      return scoreLines.join('\n');
+      scoreLines.push('Describe how the language differs across these bands. The same topic can appear on both sides. Read the excerpts before describing meaning. Label any suggestion separately from the counts.');
+      return promptText(scoreLines);
     }
     if (kind === 'words') {
       var lines = [
@@ -1619,7 +1626,7 @@
         lines.push('EXCERPT ' + person.id + ' group ' + (person.group || '') + ': ' + person.originalText);
       });
       lines.push('Explain the larger words from these counts. Quote an excerpt only as an example, and only if it appears above. Label any suggestion separately from the counts.');
-      return lines.join('\n');
+      return promptText(lines);
     }
     var lines = ['Analysis kind: ' + kind, 'Question: ' + session.prepared.question, 'Population: ' + ST.filterDescription(session), 'Eligible ' + facts.summary.eligible + ', answered ' + facts.summary.answered + ', unanswered ' + facts.summary.unanswered];
     facts.summary.themes.forEach(function (theme) {
@@ -1639,7 +1646,7 @@
       });
     }
     lines.push('Suggestions and follow-up questions must be labelled as suggestions.');
-    return lines.join('\n');
+    return promptText(lines);
   }
 
   function themeFailureText(err) {
@@ -1813,10 +1820,14 @@
   if (window.__TX_WEB_DEMO__) {
     var stored = storedPayload();
     var spec = storedSpec();
-    if (stored && stored.rows && stored.rows.length) boot({ headers: stored.headers, rows: stored.rows, spec: spec || stored.spec, address: stored.address || '' });
-    else {
-      var fixture = Sample.countingFixture();
-      boot({ headers: fixture.headers, rows: fixture.rows, spec: fixture.spec, address: 'Demo comments' });
+    if (stored && stored.rows && stored.rows.length && stored.demoId === Sample.DEMO_ID) {
+      boot({ headers: stored.headers, rows: stored.rows, spec: spec || stored.spec, address: stored.address || 'Synthetic demo', demo: true });
+    } else {
+      Sample.loadDemoFixture().then(function (fixture) {
+        boot({ headers: fixture.headers, rows: fixture.rows, spec: fixture.spec, address: 'Synthetic demo', demo: true });
+      }).catch(function () {
+        qs('txView').innerHTML = '<div class="tx-warn">The synthetic demo file did not load.</div>';
+      });
     }
   } else if (typeof Office !== 'undefined' && Office.onReady) {
     Office.onReady(function () {
@@ -1831,7 +1842,13 @@
       var storedOffice = storedPayload();
       var specOffice = storedSpec();
       if (!booted && storedOffice && storedOffice.rows && storedOffice.rows.length) {
-        boot({ headers: storedOffice.headers, rows: storedOffice.rows, spec: specOffice || {}, address: storedOffice.address || '' });
+        boot({
+          headers: storedOffice.headers,
+          rows: storedOffice.rows,
+          spec: specOffice || {},
+          address: storedOffice.address || '',
+          demo: !!storedOffice.demo
+        });
       }
     });
   }

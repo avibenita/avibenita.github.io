@@ -510,3 +510,52 @@ describe('Survey Text Explorer score cohorts', () => {
     }).ok).toBe(false);
   });
 });
+
+describe('Survey Text synthetic demo', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const fixture = Sample.fixtureFromCsv(fs.readFileSync(path.join(__dirname, 'survey-text-demo.csv'), 'utf8'));
+  const prepared = ST.prepare(fixture.headers, fixture.rows, fixture.spec);
+
+  test('keeps the published 360-row counts and the default roles', () => {
+    expect(fixture.demoId).toBe('survey-text-demo-360');
+    expect(fixture.spec).toEqual({
+      responseColumn: 'Comment',
+      idColumn: 'Respondent_ID',
+      groupColumn: 'Group',
+      ratingColumn: 'Rating'
+    });
+    expect(prepared.ok).toBe(true);
+    const summary = ST.currentSummary(ST.createSession(prepared));
+    expect(summary.eligible).toBe(360);
+    expect(summary.answered).toBe(334);
+    expect(summary.unanswered).toBe(26);
+    expect(ST.round1(100 * 334 / 360)).toBe(92.8);
+    const ratings = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, missing: 0 };
+    prepared.respondents.forEach((person) => {
+      if (person.rating.missing) {
+        ratings.missing += 1;
+        expect(person.rating.numeric).toBeNull();
+      } else ratings[person.rating.numeric] += 1;
+    });
+    expect(ratings).toEqual({ 1: 11, 2: 50, 3: 103, 4: 106, 5: 73, missing: 17 });
+    const cohorts = ST.scoreCohorts(prepared, null, { threshold: 4 });
+    expect(cohorts.missing).toBe(17);
+    expect(cohorts.segments[0].eligible).toBe(164);
+    expect(cohorts.segments[1].eligible).toBe(179);
+    expect(cohorts.segments[0].answered).toBe(149);
+    expect(cohorts.segments[1].answered).toBe(169);
+    const groups = {};
+    prepared.respondents.forEach((person) => { groups[person.group] = (groups[person.group] || 0) + 1; });
+    expect(groups).toEqual({ North: 103, Central: 137, South: 69, Coastal: 51 });
+    expect(prepared.respondents.some((person) => person.originalText.trim() === 'None' && person.answered)).toBe(true);
+    expect(prepared.respondents.some((person) => person.originalText.trim() === 'N/A' && person.answered)).toBe(true);
+    expect(prepared.respondents.some((person) => person.originalText.toLowerCase().indexOf('too long') >= 0)).toBe(true);
+    const lex = ST.lexical(prepared, {}, { measure: 'responses', includePhrases: true });
+    expect(lex.items.some((item) => item.key === 'waiting time')).toBe(true);
+    expect(lex.items.some((item) => item.key === 'long')).toBe(true);
+    const packs = cohorts.segments.map((segment) => ST.cohortLexical(prepared, segment, { measure: 'responses', includePhrases: true }));
+    expect(packs[0].items.some((item) => item.key === 'waiting time')).toBe(true);
+    expect(packs[1].items.some((item) => item.key === 'waiting time')).toBe(true);
+  });
+});

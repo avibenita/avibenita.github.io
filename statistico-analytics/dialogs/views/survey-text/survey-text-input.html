@@ -24,7 +24,7 @@
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-config.js?v=20261212shell"></script>
   <script src="survey-text-engine.js?v=20261212shell"></script>
-  <script src="survey-text-sample.js?v=20261212shell"></script>
+  <script src="survey-text-sample.js?v=20261213demo"></script>
   <style>
     body.cfg-embed .cfg-header { display: none; }
     .tx-brand { display: flex; align-items: center; height: 28px; flex: 0 0 auto; }
@@ -189,12 +189,16 @@
         });
       }
 
+      function headerKey(name) {
+        return String(name || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+      }
+
       function guessRoles() {
         if (touched || !headers.length) return;
         function find(guesses) {
           for (var i = 0; i < headers.length; i++) {
             var name = nameAt(i);
-            if (guesses.indexOf(name.toLowerCase()) >= 0) return name;
+            if (guesses.indexOf(headerKey(name)) >= 0) return name;
           }
           return '';
         }
@@ -254,11 +258,13 @@
         warn.className = 'tx-warn';
         warn.innerHTML = '';
         if (prepared.idNote) note.textContent = prepared.idNote;
+        else if (spec.idColumn) note.textContent = '';
+        if (usingDemo) note.textContent = (note.textContent ? note.textContent + ' ' : '') + 'Synthetic demonstration data. Loading it does not change the Excel file.';
         qs('txRun').disabled = false;
         return prepared;
       }
 
-      function applyTable(nextHeaders, nextRows, nextAddress, demo) {
+      function applyTable(nextHeaders, nextRows, nextAddress, demo, spec) {
         headers = nextHeaders || [];
         rows = nextRows || [];
         address = nextAddress || '';
@@ -266,6 +272,26 @@
         touched = false;
         roles = { response: '', id: '', group: '', rating: '' };
         refresh();
+        if (spec) {
+          roles.response = spec.responseColumn || '';
+          roles.id = spec.idColumn || '';
+          roles.group = spec.groupColumn || '';
+          roles.rating = spec.ratingColumn || '';
+          touched = true;
+          renderColumns();
+          validate();
+        }
+      }
+
+      function loadPublicDemo() {
+        qs('txRun').disabled = true;
+        qs('txBadge').textContent = 'Loading demo';
+        Sample.loadDemoFixture().then(function (fixture) {
+          applyTable(fixture.headers, fixture.rows, 'Synthetic demo', true, fixture.spec);
+        }).catch(function () {
+          qs('txWarn').className = 'tx-warn show';
+          qs('txWarn').textContent = 'The synthetic demo file did not load.';
+        });
       }
 
       function columnFromEvent(event) {
@@ -353,8 +379,7 @@
       });
 
       qs('txDemo').addEventListener('click', function () {
-        var fixture = Sample.countingFixture();
-        applyTable(fixture.headers, fixture.rows, 'Demo comments', true);
+        loadPublicDemo();
       });
 
       qs('txClose').addEventListener('click', function () { send('close'); });
@@ -366,7 +391,13 @@
         var payload = { spec: spec, demo: usingDemo, headers: headers, rows: rows, address: address };
         try { sessionStorage.setItem('surveyTextSpec', JSON.stringify(spec)); } catch (_e) {}
         try {
-          sessionStorage.setItem('surveyTextSource', JSON.stringify({ headers: headers, rows: rows, address: address, demo: usingDemo }));
+          sessionStorage.setItem('surveyTextSource', JSON.stringify({
+            headers: headers,
+            rows: rows,
+            address: address,
+            demo: usingDemo,
+            demoId: usingDemo ? Sample.DEMO_ID : ''
+          }));
         } catch (_e2) {}
         if (window.__TX_WEB_DEMO__ && !(typeof Office !== 'undefined' && Office.context && Office.context.ui && Office.context.ui.messageParent)) {
           location.href = 'survey-text-results.html?demo=1';
@@ -385,8 +416,7 @@
       }
 
       if (window.__TX_WEB_DEMO__) {
-        var fixture = Sample.countingFixture();
-        applyTable(fixture.headers, fixture.rows, 'Demo comments', true);
+        loadPublicDemo();
       } else if (typeof Office !== 'undefined' && Office.onReady) {
         Office.onReady(function () {
           try {
@@ -397,8 +427,7 @@
           } catch (_e) {}
         });
       } else {
-        var fixtureNow = Sample.countingFixture();
-        applyTable(fixtureNow.headers, fixtureNow.rows, 'Demo comments', true);
+        loadPublicDemo();
       }
     })();
   </script>

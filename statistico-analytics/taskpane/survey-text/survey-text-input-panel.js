@@ -20,8 +20,9 @@ function readSurveyTextLaunch() {
     source = {
       headers: window.__hubSurveyText.headers,
       rows: window.__hubSurveyText.rows,
-      address: window.__hubSurveyText.address || 'Demo comments',
-      demo: true
+      address: window.__hubSurveyText.address || 'Synthetic demo',
+      demo: true,
+      demoId: window.__hubSurveyText.demoId || ''
     };
   }
   return { spec: spec || {}, source: source };
@@ -32,7 +33,13 @@ function openSurveyTextResultsDialog(payload) {
   try {
     sessionStorage.setItem('surveyTextSpec', JSON.stringify(payload.spec || {}));
     sessionStorage.removeItem('surveyTextSource');
-    var packed = JSON.stringify({ headers: payload.headers, rows: payload.rows, address: payload.address || '' });
+    var packed = JSON.stringify({
+      headers: payload.headers,
+      rows: payload.rows,
+      address: payload.address || '',
+      demo: !!payload.demo,
+      demoId: payload.demoId || ''
+    });
     if (packed.length <= 4500000) sessionStorage.setItem('surveyTextSource', packed);
   } catch (_e) {}
   var url = getSurveyTextDialogsBaseUrl() + 'survey-text/survey-text-results.html?v=' + Date.now();
@@ -102,6 +109,13 @@ function traceSurveyTextRow(data) {
     }
   }
   if (!headers || !rows) return false;
-  openSurveyTextResultsDialog({ headers: headers, rows: rows, spec: launch.spec, address: address });
+  openSurveyTextResultsDialog({
+    headers: headers,
+    rows: rows,
+    spec: launch.spec,
+    address: address,
+    demo: !!(launch.source && launch.source.demo),
+    demoId: (launch.source && launch.source.demoId) || ''
+  });
   return true;
 });

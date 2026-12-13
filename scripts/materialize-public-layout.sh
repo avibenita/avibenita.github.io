@@ -38,7 +38,7 @@ materialize_tool() {
   fi
 }
 
-for name in pareto prepare publication-tables multivariable segmentation process-settings gage-rr; do
+for name in pareto prepare publication-tables multivariable segmentation process-settings gage-rr map-charts; do
   materialize_tool "$name"
 done
 
@@ -60,4 +60,6 @@ test -f statistico-analytics/dialogs/views/process-settings/process-settings.htm
 test -f statistico-analytics/dialogs/views/process-settings/process-settings-engine.js
 test -f statistico-analytics/dialogs/views/gage-rr/gage-rr.html
 test -f statistico-analytics/dialogs/views/gage-rr/gage-rr-engine.js
+test -f statistico-analytics/dialogs/views/map-charts/map-charts.html
+test -f statistico-analytics/dialogs/views/map-charts/map-charts-engine.js
 test -f statistico-analytics/taskpane/prepare/prepare-intent.js

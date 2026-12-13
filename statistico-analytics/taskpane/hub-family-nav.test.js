@@ -16,7 +16,7 @@ const ALL = [
   "calc-erlang", "calc-erlang-sim",
   "pareto2080", "process-settings", "gage-rr", "capability-range",
   "survey-text", "split-index", "reliability",
-  "prepare-data", "data-sampling", "multivariable", "publication-tables", "taylor", "ezpaste-open",
+  "prepare-data", "data-sampling", "multivariable", "publication-tables", "taylor", "ezpaste-open", "map-charts",
   "meta-analysis"
 ];
 
@@ -43,7 +43,7 @@ describe("family home catalog", () => {
       "prepare-data", "data-sampling", "publication-tables"
     ]);
     expect(model.sections[2].families[4].moduleIds).toEqual([
-      "taylor", "multivariable", "ezpaste-open"
+      "taylor", "multivariable", "ezpaste-open", "map-charts"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
       "univariate", "correlations"
@@ -170,6 +170,7 @@ describe("family home markup", () => {
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
     expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-3D Charts<"));
     expect(html.indexOf(">702-3D Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
+    expect(html.indexOf(">703-EzPaste<sup>TM</sup>")).toBeLessThan(html.indexOf(">704-Map Charts<"));
   });
 
   test("a module hover title adds the catalog purpose", () => {

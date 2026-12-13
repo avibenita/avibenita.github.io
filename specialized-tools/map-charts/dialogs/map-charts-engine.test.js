@@ -1,0 +1,288 @@
+/** @jest-environment node */
+const https = require('https');
+const Engine = require('./map-charts-engine.js');
+
+function topo(properties, copyright) {
+  return {
+    copyright: copyright || 'Copyright (c) 2026 Highsoft AS, Based on data from Natural Earth',
+    copyrightShort: 'Natural Earth',
+    copyrightUrl: 'http://www.naturalearthdata.com',
+    objects: { default: { geometries: properties.map(function (props) { return { properties: props }; }) } }
+  };
+}
+
+function usCatalog() {
+  return Engine.catalogFromTopology(topo(Engine.demoFeatures()), 'us');
+}
+
+function worldCatalog() {
+  return Engine.catalogFromTopology(topo([
+    { 'hc-key': 'ca', 'hc-a2': 'CA', 'iso-a2': 'CA', 'iso-a3': 'CAN', name: 'Canada' },
+    { 'hc-key': 'cn', 'hc-a2': 'CN', 'iso-a2': 'CN', 'iso-a3': 'CHN', name: 'China' },
+    { 'hc-key': 'cnm', 'hc-a2': 'CN', 'iso-a2': null, 'iso-a3': '-99', name: 'Cyprus No Mans Area' },
+    { 'hc-key': 'us', 'hc-a2': 'US', 'iso-a2': 'US', 'iso-a3': 'USA', name: 'United States of America' }
+  ]), 'world');
+}
+
+function snapshot(rows, assignment, catalog) {
+  const headers = assignment.headers || ['State', 'Requests', 'Population'];
+  return Engine.buildSnapshot({
+    address: 'Service!A1:C' + (rows.length + 1),
+    headers: headers,
+    rows: rows,
+    numberFormats: assignment.numberFormats || null
+  }, assignment, catalog || usCatalog());
+}
+
+function demoSnapshot() {
+  const table = Engine.demoTable();
+  return Engine.buildSnapshot(table, Engine.demoAssignment(), usCatalog());
+}
+
+function getJson(url) {
+  return new Promise(function (resolve, reject) {
+    https.get(url, function (res) {
+      const chunks = [];
+      res.on('data', function (chunk) { chunks.push(chunk); });
+      res.on('end', function () {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+        catch (err) { reject(err); }
+      });
+    }).on('error', reject);
+  });
+}
+
+describe('map charts matching and rates', () => {
+  test('demo counts and rates, with Wyoming overtaking California', () => {
+    const built = demoSnapshot();
+    expect(built.canOpen).toBe(true);
+    expect(Engine.reviewLine(built)).toBe('11 matched · 11 usable values · 11 rates');
+    const count = Engine.viewModel(built, 0, 'count', 'dark', 'us-ca');
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-ca');
+    const california = rate.rows.find(function (row) { return row.id === 'us-ca'; });
+    const wyoming = rate.rows.find(function (row) { return row.id === 'us-wy'; });
+    expect(california.primary).toBe('4.0');
+    expect(wyoming.primary).toBe('15.0');
+    expect(count.rows.find(function (row) { return row.id === 'us-ca'; }).rank)
+      .toBeLessThan(count.rows.find(function (row) { return row.id === 'us-wy'; }).rank);
+    expect(wyoming.rank).toBeLessThan(california.rank);
+    expect(rate.selected.ranked).toBe(true);
+    expect(rate.selected.id).toBe('us-ca');
+    expect(rate.selected.lines.join(' ')).toContain('among displayed regions');
+    expect(count.chart.sizeBy).toBe('area');
+    expect(count.chart.minSize).toBe(0);
+    expect(count.chart.zMin).toBe(0);
+    expect(count.chart.sized.find(function (point) { return point['hc-key'] === 'us-ca'; }).z).toBe(1560);
+  });
+
+  test('a 4-to-1 pair keeps circle area proportional when the scale starts at zero', () => {
+    expect(Engine.bubbleAreaRatio(4, 1, 4)).toBe(4);
+    expect(Engine.bubbleDiameter(4, 0, 4, 0, 40) / Engine.bubbleDiameter(1, 0, 4, 0, 40)).toBe(2);
+    const built = snapshot([
+      ['CA', 4, 1000],
+      ['WY', 1, 1000]
+    ], { mapId: 'us', location: 'State', measures: [{ column: 'Requests', type: 'count', population: '' }] });
+    const view = Engine.viewModel(built, 0, 'count', 'dark');
+    expect(view.chart.zMax).toBe(4);
+    expect(view.chart.sized.map(function (point) { return point.z; }).sort()).toEqual([1, 4]);
+  });
+
+  test('CA plus California is a duplicate, and shuffled rows join on the same keys', () => {
+    const duplicate = snapshot([
+      ['CA', 10, 1000],
+      ['California', 12, 1000]
+    ], Engine.demoAssignment());
+    expect(duplicate.canOpen).toBe(false);
+    expect(duplicate.rows.every(function (row) { return row.reason === 'Duplicate of California'; })).toBe(true);
+    expect(Engine.reviewLine(duplicate)).toContain('duplicate regions');
+
+    const forward = demoSnapshot();
+    const reversed = Engine.buildSnapshot({
+      address: Engine.demoTable().address,
+      headers: Engine.demoTable().headers,
+      rows: Engine.demoTable().rows.slice().reverse()
+    }, Engine.demoAssignment(), usCatalog());
+    const key = function (built) {
+      return built.rows.map(function (row) { return row.regionId + ':' + row.values[0].count; }).sort();
+    };
+    expect(key(reversed)).toEqual(key(forward));
+  });
+
+  test('invalid population keeps the count, and zero is distinct from missing', () => {
+    const built = snapshot([
+      ['WY', 90, -1],
+      ['OR', 0, 4000000],
+      ['ID', '', 2000000],
+      ['CA', 1560, 39000000]
+    ], Engine.demoAssignment());
+    expect(built.canOpen).toBe(true);
+    const count = Engine.viewModel(built, 0, 'count', 'dark', 'us-wy');
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-wy');
+    expect(count.rows.map(function (row) { return row.id; })).toEqual(expect.arrayContaining(['us-wy', 'us-or', 'us-ca']));
+    expect(count.rows.map(function (row) { return row.id; })).not.toContain('us-id');
+    expect(count.chart.hollow.map(function (point) { return point['hc-key']; })).toEqual(['us-or']);
+    expect(count.chart.sized.map(function (point) { return point['hc-key']; })).not.toContain('us-or');
+    expect(rate.rows.map(function (row) { return row.id; })).toEqual(['us-ca', 'us-or']);
+    expect(rate.rows[1].primary).toBe('0.0');
+    expect(rate.selected.ranked).toBe(false);
+    expect(rate.selected.lines.join(' ')).toContain('not ranked');
+    expect(Engine.reviewRows(built).find(function (row) { return row.locationText === 'WY'; }).reason)
+      .toContain('Population');
+    expect(count.legend).not.toContain('gradient');
+  });
+
+  test('tied values share a competition rank and sort alphabetically inside the tie', () => {
+    const built = snapshot([
+      ['WY', 5, 1000],
+      ['CA', 10, 1000],
+      ['AZ', 10, 1000]
+    ], { mapId: 'us', location: 'State', measures: [{ column: 'Requests', type: 'count', population: '' }] });
+    const view = Engine.viewModel(built, 0, 'count', 'dark');
+    expect(view.rows.map(function (row) { return row.name + ':' + row.rank; })).toEqual([
+      'Arizona:1',
+      'California:1',
+      'Wyoming:3'
+    ]);
+  });
+
+  test('Canada matches CAN on the world map and CA stays California on the US map', () => {
+    expect(Engine.matchToken(usCatalog(), 'CA').id).toBe('us-ca');
+    expect(Engine.matchToken(usCatalog(), 'California').name).toBe('California');
+    const world = worldCatalog();
+    expect(Engine.matchToken(world, 'CAN').id).toBe('ca');
+    expect(Engine.matchToken(world, 'CA').name).toBe('Canada');
+    expect(Engine.matchToken(world, 'CN').name).toBe('China');
+    expect(Engine.matchToken(world, '-99').status).toBe('unmatched');
+    const built = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B2',
+      headers: ['Country', 'Requests'],
+      rows: [['CAN', 20]]
+    }, {
+      mapId: 'world',
+      location: 'Country',
+      measures: [{ column: 'Requests', type: 'count', population: '' }]
+    }, world);
+    expect(built.rows[0].regionId).toBe('ca');
+    expect(built.canOpen).toBe(true);
+  });
+
+  test('supplied averages keep their sign and percent format, without a second rate', () => {
+    const mixed = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B4',
+      headers: ['State', 'Score'],
+      rows: [['CA', -2], ['WY', 0], ['OR', 4]],
+      numberFormats: null
+    }, {
+      mapId: 'us',
+      location: 'State',
+      measures: [{ column: 'Score', type: 'supplied', population: 'Population' }]
+    }, usCatalog());
+    const view = Engine.viewModel(mixed, 0, 'count', 'dark');
+    expect(view.control).toBe('supplied');
+    expect(view.chart.scale.mode).toBe('diverging');
+    expect(view.chart.scale.min).toBeLessThan(0);
+    expect(view.chart.scale.max).toBeGreaterThan(0);
+    expect(view.chart.scale.zero).toBeCloseTo(2 / 6, 8);
+    expect(view.chart.kind).toBe('choropleth');
+    expect(mixed.measures[0].population).toBe('');
+
+    const percent = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B2',
+      headers: ['State', 'Share'],
+      rows: [['CA', 0.12]],
+      numberFormats: [['@', '0%'], ['@', '0%']]
+    }, {
+      mapId: 'us',
+      location: 'State',
+      measures: [{ column: 'Share', type: 'supplied' }]
+    }, usCatalog());
+    expect(Engine.viewModel(percent, 0, 'count', 'dark').rows[0].primary).toBe('12%');
+    expect(Engine.viewModel(percent, 0, 'count', 'light').chart.scale.mode).toBe('swatch');
+  });
+
+  test('a denominator is not copied onto another measure', () => {
+    const built = Engine.buildSnapshot({
+      address: 'Sheet1!A1:D2',
+      headers: ['State', 'Requests', 'Population', 'Score'],
+      rows: [['CA', 1560, 39000000, 3]]
+    }, {
+      mapId: 'us',
+      location: 'State',
+      measures: [
+        { column: 'Requests', type: 'count', population: 'Population' },
+        { column: 'Score', type: 'count', population: '' }
+      ]
+    }, usCatalog());
+    expect(built.measures[0].rates).toBe(1);
+    expect(built.measures[1].rates).toBe(0);
+    expect(built.rows[0].values[0].rate).toBe(4);
+    expect(built.rows[0].values[1].rate).toBe(null);
+    expect(Engine.viewModel(built, 1, 'rate', 'dark').rateEnabled).toBe(false);
+  });
+
+  test('rejects empty, disjoint, and ambiguous headers, and blocks a map with no usable rows', () => {
+    expect(Engine.inspectTable({ headers: ['State'], rows: [] }).message).toContain('header row');
+    expect(Engine.inspectTable({ address: 'Sheet1!A1:B2,Sheet1!D1:E2', headers: ['State', 'Requests'], rows: [['CA', 1]] }).message)
+      .toContain('disjoint');
+    expect(Engine.inspectTable({ headers: ['State', 'state'], rows: [['CA', 'CA']] }).message).toContain('used more than once');
+    expect(Engine.inspectTable({ headers: ['State', ''], rows: [['CA', 1]] }).message).toContain('blank');
+    const none = snapshot([['Atlantis', 5, 10]], Engine.demoAssignment());
+    expect(none.canOpen).toBe(false);
+    expect(Engine.reviewLine(none)).toBe('0 matched · 0 usable values · 0 rates');
+    const same = Engine.buildSnapshot({
+      headers: ['State', 'State'],
+      rows: [['CA', 'WY']]
+    }, Engine.demoAssignment(), usCatalog());
+    expect(same.tableError).toContain('used more than once');
+  });
+
+  test('worksheet text is preserved, and a failed geometry load does not substitute the demo', () => {
+    expect(Engine.originalText('<b>CA</b>')).toBe('<b>CA</b>');
+    const failed = Engine.geometryFailure(Engine.PRESETS.us);
+    expect(failed.substituteDemo).toBe(false);
+    expect(failed.topology).toBe(null);
+    expect(failed.message).toContain('US states');
+    expect(Engine.replyIsCurrent(2, 2)).toBe(true);
+    expect(Engine.replyIsCurrent(1, 2)).toBe(false);
+    expect(Engine.suggest(['Country', 'Score'], 'world').location).toBe('Country');
+    expect(Engine.suggest(['State', 'Requests', 'Population'], 'us')).toEqual({
+      location: 'State',
+      value: 'Requests',
+      population: 'Population'
+    });
+  });
+
+  test('all-zero counts do not invent a size scale', () => {
+    const built = snapshot([
+      ['CA', 0, 100],
+      ['WY', 0, 100]
+    ], Engine.demoAssignment());
+    const view = Engine.viewModel(built, 0, 'count', 'dark');
+    expect(view.chart.sized).toEqual([]);
+    expect(view.chart.hollow).toHaveLength(2);
+    expect(view.legend).toBe('All displayed counts are zero.');
+    expect(view.rows.map(function (row) { return row.rank; })).toEqual([1, 1]);
+  });
+});
+
+describe('live Highcharts map files', () => {
+  test('US and world TopoJSON use the verified keys and Natural Earth credit', async () => {
+    const us = await getJson(Engine.PRESETS.us.sourceUrl);
+    const world = await getJson(Engine.PRESETS.world.sourceUrl);
+    const states = Engine.catalogFromTopology(us, 'us');
+    const countries = Engine.catalogFromTopology(world, 'world');
+    expect(states.ok).toBe(true);
+    expect(countries.ok).toBe(true);
+    expect(Engine.matchToken(states, 'CA').id).toBe('us-ca');
+    expect(Engine.matchToken(states, 'Wyoming').id).toBe('us-wy');
+    expect(Engine.matchToken(states, 'DC').name).toBe('District of Columbia');
+    expect(Engine.matchToken(countries, 'CAN').id).toBe('ca');
+    expect(Engine.matchToken(countries, 'CA').name).toBe('Canada');
+    expect(Engine.matchToken(countries, 'CHN').name).toBe('China');
+    expect(us.copyright).toContain('Natural Earth');
+    expect(world.copyrightShort).toBe('Natural Earth');
+    expect(world.copyrightUrl).toContain('naturalearthdata.com');
+    expect(us.objects.default.geometries[0].properties['hc-key']).toBeTruthy();
+    expect(world.objects.default.geometries[0].properties['iso-a3']).toBeTruthy();
+  }, 20000);
+});

@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Map Charts</title>
+  <script>
+    if (!/(?:^|[?&])(?:embed|demo|browser)=1(?:&|$)/.test(window.location.search || '')) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"><\/scr' + 'ipt>');
+    }
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20261213map2" />
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261213map2" />
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/highcharts-theme.css?v=20261213map2" />
+  <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261213map2"></script>
+  <script src="map-charts-engine.js?v=20261213map2"></script>
+  <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
+  <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
+  <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { background: var(--surface-0, #0E141B); color: var(--text-primary, #e8eef6); font-family: "Segoe UI", Tahoma, sans-serif; }
+    .map-shell { display: flex; flex-direction: column; min-height: 0; }
+    #header-container { flex: 0 0 auto; }
+    body.map-config #header-container { display: none !important; }
+    #view-setup, #view-results { flex: 1 1 auto; min-height: 0; }
+    #view-setup { overflow: auto; }
+    #view-results[hidden], #view-setup[hidden], [hidden] { display: none !important; }
+    #view-results:not([hidden]) { display: flex; flex-direction: column; }
+    #view-setup .cfg-header-title { flex: 1 1 auto; }
+    .map-actions, .map-fields, .extra { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .map-actions { padding: 10px 12px 0; }
+    .map-fields, .map-review { padding: 0 12px; }
+    .map-fields { margin-top: 12px; }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 140px; flex: 1 1 160px; color: var(--text-secondary, rgba(255,255,255,.75)); }
+    select, button { font: inherit; }
+    select { min-height: 34px; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.32); background: var(--surface-0, #1b2430); color: inherit; }
+    .map-review { margin: 12px; padding: 12px; border-radius: 10px; background: var(--surface-1, #242C37); border: 1px solid rgba(255,255,255,.14); }
+    #review { margin: 0; font-weight: 650; }
+    #range-summary, .map-note { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary, rgba(255,255,255,.72)); }
+    .map-table-wrap { overflow: auto; max-height: 220px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.1); }
+    th { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+    .cfg-footer { display: flex; gap: 8px; align-items: center; padding: 12px; }
+    #open-map { margin-left: auto; background: #0E8A8A; color: #042028; border-color: transparent; font-weight: 750; }
+    #open-map:disabled { opacity: .45; cursor: default; }
+    .map-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
+    .map-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .map-switch { display: flex; gap: 4px; }
+    .map-switch button[aria-pressed="true"] { background: #0E8A8A; color: #042028; border-color: transparent; }
+    .map-layout { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; padding: 12px; }
+    .map-stage, .map-list { min-width: 0; min-height: 0; background: var(--surface-plot, #242C37); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
+    .map-stage { flex: 2 1 0; display: flex; flex-direction: column; }
+    .map-list { flex: 1 1 0; display: flex; flex-direction: column; }
+    #chart { flex: 1 1 auto; min-height: 220px; }
+    #map-notes { flex: 0 0 auto; padding: 8px 10px 10px; font-size: 12px; }
+    #map-notes p { margin: 0 0 4px; }
+    #map-rows { overflow: auto; padding: 8px; }
+    .map-row { width: 100%; display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 8px; }
+    .map-row.is-selected { border-color: #ffa578; color: #ffd7bf; }
+    #map-preview, #map-info { margin: 0; padding: 8px 10px; font-size: 13px; }
+    #map-info { border-top: 1px solid rgba(255,255,255,.1); }
+    button:focus-visible, select:focus-visible { outline: 2px solid #78c8ff; outline-offset: 2px; }
+    .extra { margin-top: 8px; }
+    html[data-theme="light"] .map-review,
+    html[data-theme="light"] .map-stage,
+    html[data-theme="light"] .map-list,
+    html[data-theme="light"] .map-toolbar { background: #fff; color: #0D2137; border-color: rgba(13,33,55,.12); }
+    html[data-theme="light"] select { background: #fff; color: #0D2137; border-color: #cbd5e1; }
+    html[data-theme="light"] .map-row.is-selected { color: #9a3412; }
+    html[data-theme="light"] #map-info { border-top-color: #e2e8f0; }
+    html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
+    @media (max-width: 860px) {
+      .map-layout { flex-direction: column; }
+      .map-list { max-height: 280px; }
+    }
+  </style>
+</head>
+<body class="map-config sb-page">
+  <div class="map-shell">
+    <div id="header-container"></div>
+    <section id="view-setup" class="cfg-shell" aria-labelledby="setup-title">
+      <h2 id="setup-title" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Input</h2>
+      <header class="cfg-header">
+        <div class="cfg-header-icon"><i class="fa-solid fa-map" aria-hidden="true"></i></div>
+        <span class="cfg-header-title">Map Charts</span>
+        <button type="button" class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
+          <span class="cfg-toggle-icon">&#x1F319;</span>
+          <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+          <span class="cfg-toggle-label">Dark</span>
+        </button>
+      </header>
+      <div class="map-actions">
+        <button type="button" class="cfg-btn" id="use-range">Use selected range</button>
+        <button type="button" class="cfg-btn" id="try-demo">Try demo</button>
+      </div>
+      <p id="range-summary" class="map-note" style="padding:8px 12px 0;">No range is loaded.</p>
+      <div class="map-fields">
+        <label class="field">Map
+          <select id="map"></select>
+        </label>
+        <label class="field">Location
+          <select id="location"></select>
+        </label>
+        <label class="field">Value
+          <select id="value"></select>
+        </label>
+        <label class="field">Measure type
+          <select id="measure-type">
+            <option value="count">Count</option>
+            <option value="supplied">Existing rate or average</option>
+          </select>
+        </label>
+        <label class="field" id="population-field">Population
+          <select id="population"></select>
+        </label>
+      </div>
+      <div class="map-fields" id="extras"></div>
+      <div class="map-fields">
+        <button type="button" class="cfg-btn" id="add-measure">Add measure</button>
+      </div>
+      <div class="map-review">
+        <p id="review">Choose a location and a value.</p>
+        <p id="geometry-note" class="map-note"></p>
+        <button type="button" class="cfg-btn" id="retry" hidden>Retry</button>
+        <details>
+          <summary>Review rows</summary>
+          <div class="map-table-wrap">
+            <table>
+              <thead><tr><th>Row</th><th>Location</th><th>Value</th><th>Reason</th></tr></thead>
+              <tbody id="review-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+      <div class="cfg-footer">
+        <p class="map-note">One row per region. The worksheet is not changed.</p>
+        <button type="button" class="cfg-btn" id="open-map" disabled>Open map</button>
+      </div>
+    </section>
+    <section id="view-results" hidden aria-labelledby="results-title">
+      <h2 id="results-title" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Map</h2>
+      <div class="map-toolbar">
+        <button type="button" class="cfg-btn" id="edit-input">Edit input</button>
+        <label>Measure <select id="measure"></select></label>
+        <div class="map-switch" id="mode-switch" role="group" aria-label="Count or rate">
+          <button type="button" id="mode-count" aria-pressed="true">Count</button>
+          <button type="button" id="mode-rate" aria-pressed="false">Per 100,000</button>
+        </div>
+        <span id="supplied-unit" hidden></span>
+        <button type="button" class="cfg-btn" id="reset-zoom">Reset zoom</button>
+      </div>
+      <div class="map-layout">
+        <div class="map-stage">
+          <div id="chart"></div>
+          <div id="map-notes"></div>
+        </div>
+        <aside class="map-list">
+          <div id="map-rows"></div>
+          <p id="map-preview"></p>
+          <p id="map-info" aria-live="polite"></p>
+        </aside>
+      </div>
+    </section>
+  </div>
+  <script>
+(function () {
+  var Engine = window.StatisticoMapCharts;
+  var table = null;
+  var catalogs = {};
+  var topologies = {};
+  var geometryGeneration = {};
+  var geometryError = '';
+  var snapshot = null;
+  var chart = null;
+  var chartMapId = '';
+  var initialView = null;
+  var selectedId = null;
+  var measureIndex = 0;
+  var mode = 'count';
+  var currentView = null;
+  var lastSuggestion = { location: '', value: '', population: '' };
+
+  function el(id) { return document.getElementById(id); }
+
+  function post(message) {
+    if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
+      Office.context.ui.messageParent(JSON.stringify(message));
+    }
+  }
+
+  function standaloneHost() {
+    return !window.Office || !Office.context || !Office.context.ui || !Office.context.ui.messageParent;
+  }
+
+  function fillSelect(select, headers, blankLabel) {
+    var current = select.value;
+    select.textContent = '';
+    if (blankLabel != null) {
+      var blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = blankLabel;
+      select.appendChild(blank);
+    }
+    headers.forEach(function (header) {
+      var option = document.createElement('option');
+      option.value = header;
+      option.textContent = header;
+      select.appendChild(option);
+    });
+    var found = false;
+    Array.prototype.forEach.call(select.options, function (option) {
+      if (option.value === current) found = true;
+    });
+    if (found) select.value = current;
+  }
+
+  function headers() {
+    return table && table.headers ? table.headers : [];
+  }
+
+  function fillColumns() {
+    var names = headers();
+    fillSelect(el('location'), names, 'Choose');
+    fillSelect(el('value'), names, 'Choose');
+    fillSelect(el('population'), names, 'None');
+    Array.prototype.forEach.call(el('extras').children, function (row) {
+      fillSelect(row.querySelector('.extra-column'), names, 'Choose');
+      fillSelect(row.querySelector('.extra-population'), names, 'None');
+    });
+  }
+
+  function fillMaps() {
+    var select = el('map');
+    select.textContent = '';
+    Object.keys(Engine.PRESETS).forEach(function (id) {
+      var option = document.createElement('option');
+      option.value = id;
+      option.textContent = Engine.PRESETS[id].label;
+      select.appendChild(option);
+    });
+  }
+
+  function syncTypeControls() {
+    el('population-field').hidden = el('measure-type').value !== 'count';
+    Array.prototype.forEach.call(el('extras').children, function (row) {
+      row.querySelector('.extra-population').parentNode.hidden = row.querySelector('.extra-type').value !== 'count';
+    });
+  }
+
+  function addExtra(extra) {
+    var row = document.createElement('div');
+    row.className = 'extra';
+    var column = document.createElement('select');
+    column.className = 'extra-column';
+    var type = document.createElement('select');
+    type.className = 'extra-type';
+    [['count', 'Count'], ['supplied', 'Existing rate or average']].forEach(function (pair) {
+      var option = document.createElement('option');
+      option.value = pair[0];
+      option.textContent = pair[1];
+      type.appendChild(option);
+    });
+    var population = document.createElement('select');
+    population.className = 'extra-population';
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'cfg-btn';
+    remove.textContent = 'Remove';
+    var columnLabel = document.createElement('label');
+    columnLabel.className = 'field';
+    columnLabel.appendChild(document.createTextNode('Additional value'));
+    columnLabel.appendChild(column);
+    var typeLabel = document.createElement('label');
+    typeLabel.className = 'field';
+    typeLabel.appendChild(document.createTextNode('Type'));
+    typeLabel.appendChild(type);
+    var populationLabel = document.createElement('label');
+    populationLabel.className = 'field';
+    populationLabel.appendChild(document.createTextNode('Population'));
+    populationLabel.appendChild(population);
+    row.appendChild(columnLabel);
+    row.appendChild(typeLabel);
+    row.appendChild(populationLabel);
+    row.appendChild(remove);
+    el('extras').appendChild(row);
+    fillSelect(column, headers(), 'Choose');
+    fillSelect(population, headers(), 'None');
+    if (extra) {
+      column.value = extra.column || '';
+      type.value = extra.type === 'supplied' ? 'supplied' : 'count';
+      population.value = extra.population || '';
+    }
+    type.addEventListener('change', function () { syncTypeControls(); refreshReview(); });
+    column.addEventListener('change', refreshReview);
+    population.addEventListener('change', refreshReview);
+    remove.addEventListener('click', function () { row.remove(); refreshReview(); });
+    syncTypeControls();
+  }
+
+  function readAssignment() {
+    var measures = [{
+      column: el('value').value,
+      type: el('measure-type').value,
+      population: el('measure-type').value === 'count' ? el('population').value : ''
+    }];
+    Array.prototype.forEach.call(el('extras').children, function (row) {
+      var type = row.querySelector('.extra-type').value;
+      measures.push({
+        column: row.querySelector('.extra-column').value,
+        type: type,
+        population: type === 'count' ? row.querySelector('.extra-population').value : ''
+      });
+    });
+    return { mapId: el('map').value, location: el('location').value, measures: measures };
+  }
+
+  function applyAssignment(assignment) {
+    if (!assignment) return;
+    if (Engine.PRESETS[assignment.mapId]) el('map').value = assignment.mapId;
+    fillColumns();
+    el('extras').textContent = '';
+    var measures = assignment.measures || [];
+    var first = measures[0] || {};
+    el('location').value = assignment.location || '';
+    el('value').value = first.column || '';
+    el('measure-type').value = first.type === 'supplied' ? 'supplied' : 'count';
+    el('population').value = first.population || '';
+    measures.slice(1).forEach(addExtra);
+    syncTypeControls();
+  }
+
+  function applySuggestion() {
+    var suggested = Engine.suggest(headers(), el('map').value);
+    lastSuggestion = suggested;
+    if (suggested.location) el('location').value = suggested.location;
+    if (suggested.value) el('value').value = suggested.value;
+    if (suggested.population && el('measure-type').value === 'count') el('population').value = suggested.population;
+  }
+
+  function paintSummary() {
+    var summary = el('range-summary');
+    if (!table) {
+      summary.textContent = 'No range is loaded.';
+      return;
+    }
+    var prefix = table.source === 'demo' ? 'Demo · ' : '';
+    summary.textContent = prefix + (table.address || 'Range') + ' · ' + table.rows.length + ' data rows';
+  }
+
+  function paintReview(built) {
+    paintSummary();
+    var retry = el('retry');
+    var note = el('geometry-note');
+    note.textContent = '';
+    retry.hidden = true;
+    if (!table) {
+      el('review').textContent = 'No range is loaded.';
+      el('open-map').disabled = true;
+      return;
+    }
+    var mapId = el('map').value;
+    if (geometryError && !catalogs[mapId]) {
+      el('review').textContent = geometryError;
+      note.textContent = 'Demo data is not used when the boundaries fail to load.';
+      retry.hidden = false;
+      el('open-map').disabled = true;
+      return;
+    }
+    if (!built) {
+      el('review').textContent = 'Loading ' + Engine.PRESETS[mapId].label + ' boundaries…';
+      el('open-map').disabled = true;
+      return;
+    }
+    el('review').textContent = Engine.reviewLine(built);
+    el('open-map').disabled = !built.canOpen;
+    var body = el('review-rows');
+    body.textContent = '';
+    Engine.reviewRows(built).forEach(function (row) {
+      var tr = document.createElement('tr');
+      [String(row.sourceRow), row.locationText, row.valueText, row.reason].forEach(function (text) {
+        var cell = document.createElement('td');
+        cell.textContent = text;
+        tr.appendChild(cell);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  function loadGeometry(mapId) {
+    var preset = Engine.PRESETS[mapId];
+    if (!preset) return Promise.resolve(null);
+    if (catalogs[mapId] && topologies[mapId]) return Promise.resolve(catalogs[mapId]);
+    geometryGeneration[mapId] = (geometryGeneration[mapId] || 0) + 1;
+    var generation = geometryGeneration[mapId];
+    geometryError = '';
+    return fetch(preset.geometryUrl, { credentials: 'omit' }).then(function (response) {
+      if (!response.ok) throw new Error('status ' + response.status);
+      return response.json();
+    }).then(function (topology) {
+      if (!Engine.replyIsCurrent(generation, geometryGeneration[mapId])) return null;
+      var catalog = Engine.catalogFromTopology(topology, mapId);
+      if (!catalog.ok) throw new Error(catalog.message || 'map');
+      catalogs[mapId] = catalog;
+      topologies[mapId] = topology;
+      return catalog;
+    }).catch(function () {
+      if (!Engine.replyIsCurrent(generation, geometryGeneration[mapId])) return null;
+      var failed = Engine.geometryFailure(preset);
+      geometryError = failed.message;
+      return null;
+    });
+  }
+
+  function refreshReview() {
+    if (!table) { paintReview(null); return; }
+    syncTypeControls();
+    var assignment = readAssignment();
+    if (!catalogs[assignment.mapId]) {
+      paintReview(null);
+      loadGeometry(assignment.mapId).then(function (catalog) {
+        if (readAssignment().mapId !== assignment.mapId) return;
+        if (!catalog) { paintReview(null); return; }
+        paintReview(Engine.buildSnapshot(table, readAssignment(), catalog));
+      });
+      return;
+    }
+    paintReview(Engine.buildSnapshot(table, assignment, catalogs[assignment.mapId]));
+  }
+
+  function clearResults() {
+    snapshot = null;
+    selectedId = null;
+    initialView = null;
+    chartMapId = '';
+    if (chart) {
+      chart.destroy();
+      chart = null;
+    }
+  }
+
+  function applyTable(next, assignment) {
+    table = next;
+    clearResults();
+    showSetup();
+    fillColumns();
+    el('extras').textContent = '';
+    if (assignment) applyAssignment(assignment);
+    else applySuggestion();
+    refreshReview();
+  }
+
+  function showSetup() {
+    document.body.classList.add('map-config');
+    el('view-results').hidden = true;
+    el('view-setup').hidden = false;
+  }
+
+  function linesInto(node, lines) {
+    node.textContent = '';
+    (lines || []).forEach(function (line, index) {
+      if (index) node.appendChild(document.createElement('br'));
+      node.appendChild(document.createTextNode(line));
+    });
+  }
+
+  function renderList(view) {
+    var host = el('map-rows');
+    host.textContent = '';
+    view.rows.forEach(function (row) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'map-row' + (row.id === selectedId ? ' is-selected' : '');
+      button.setAttribute('data-region', row.id);
+      var name = document.createElement('span');
+      name.textContent = row.rank + '  ' + row.name;
+      var value = document.createElement('b');
+      value.textContent = row.primary;
+      button.appendChild(name);
+      button.appendChild(value);
+      button.addEventListener('click', function () { pin(row.id); });
+      button.addEventListener('mouseenter', function () { preview(row.id); });
+      button.addEventListener('focus', function () { preview(row.id); });
+      button.addEventListener('mouseleave', clearPreview);
+      button.addEventListener('blur', clearPreview);
+      host.appendChild(button);
+    });
+  }
+
+  function preview(id) {
+    if (!currentView) return;
+    var row = null;
+    currentView.rows.forEach(function (item) { if (item.id === id) row = item; });
+    el('map-preview').textContent = row ? row.lines.join(' · ') : '';
+  }
+
+  function clearPreview() {
+    el('map-preview').textContent = '';
+  }
+
+  function renderNotes(view) {
+    var notes = el('map-notes');
+    notes.textContent = '';
+    [view.legend, view.usableCount + ' regions with a usable value', view.missingLabel, view.copyright].forEach(function (text) {
+      if (!text) return;
+      var paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      notes.appendChild(paragraph);
+    });
+  }
+
+  function updateHeader(view) {
+    if (!window.StatisticoHeader) return;
+    StatisticoHeader.variableName = view.geography;
+    StatisticoHeader.sampleSize = view.usableCount;
+    if (typeof StatisticoHeader.updateTitle === 'function') StatisticoHeader.updateTitle(view.heading);
+    var variable = el('headerVariableName');
+    if (variable) variable.textContent = view.geography;
+    var size = el('headerSampleSize');
+    if (size) size.textContent = view.usableCount ? '(n=' + view.usableCount.toLocaleString('en-US') + ')' : '';
+  }
+
+  function withDisplay(points, view) {
+    return (points || []).map(function (point) {
+      var row = null;
+      view.rows.forEach(function (item) { if (item.id === point['hc-key']) row = item; });
+      var copy = {};
+      Object.keys(point).forEach(function (key) { copy[key] = point[key]; });
+      copy.display = row ? row.primary : '';
+      return copy;
+    });
+  }
+
+  function pointKey(point) {
+    if (!point) return '';
+    if (point.options && point.options['hc-key']) return point.options['hc-key'];
+    return point['hc-key'] || '';
+  }
+
+  function chartOptions(view, topology) {
+    var dark = document.documentElement.getAttribute('data-theme') !== 'light';
+    var spec = view.chart;
+    var colorAxis;
+    if (spec.kind === 'choropleth' && (spec.scale.mode === 'sequential' || spec.scale.mode === 'diverging')) {
+      colorAxis = { min: spec.scale.min, max: spec.scale.max, stops: spec.scale.stops, startOnTick: false, endOnTick: false };
+    } else if (spec.kind === 'choropleth' && spec.scale.mode === 'swatch') {
+      colorAxis = { dataClasses: [{ from: spec.scale.min, to: spec.scale.max, color: spec.scale.swatch, name: view.rows.length ? view.rows[0].primary : '' }] };
+    } else {
+      colorAxis = { showInLegend: false, min: 0, max: 1 };
+    }
+    return {
+      chart: { map: topology, backgroundColor: 'transparent', animation: false, spacing: [8, 8, 8, 8] },
+      title: { text: null },
+      credits: { enabled: true },
+      mapNavigation: { enabled: true, enableButtons: true, enableDoubleClickZoom: true },
+      colorAxis: colorAxis,
+      legend: { enabled: spec.kind === 'choropleth' && spec.scale.mode !== 'empty' },
+      tooltip: {
+        useHTML: false,
+        headerFormat: '',
+        pointFormatter: function () {
+          var name = this.name || '';
+          if (this.zero) return name + ': 0';
+          if (this.display) return name + ': ' + this.display;
+          return name;
+        }
+      },
+      accessibility: { enabled: true },
+      plotOptions: {
+        series: {
+          animation: false,
+          point: {
+            events: {
+              click: function () { pin(pointKey(this)); },
+              mouseOver: function () { preview(pointKey(this)); },
+              mouseOut: function () { clearPreview(); }
+            }
+          }
+        },
+        map: {
+          allowPointSelect: true,
+          nullColor: dark ? '#2c3644' : '#d5dee8',
+          borderColor: dark ? '#0E141B' : '#94a3b8',
+          borderWidth: 1,
+          states: {
+            hover: { borderColor: '#ffffff' },
+            select: { borderColor: '#ffa578', borderWidth: 3 }
+          }
+        },
+        mapbubble: { animation: false }
+      },
+      series: [
+        {
+          type: 'map',
+          name: 'Regions',
+          data: spec.areas,
+          joinBy: spec.joinBy,
+          showInLegend: false,
+          nullColor: dark ? '#2c3644' : '#d5dee8',
+          borderColor: dark ? '#0E141B' : '#94a3b8'
+        },
+        {
+          type: 'mapbubble',
+          name: view.heading,
+          data: withDisplay(spec.sized, view),
+          joinBy: spec.joinBy,
+          sizeBy: spec.sizeBy,
+          minSize: spec.minSize,
+          maxSize: '16%',
+          zMin: spec.zMin,
+          zMax: spec.zMax > 0 ? spec.zMax : undefined,
+          colorAxis: false,
+          showInLegend: false,
+          marker: { fillColor: dark ? '#0E8A8A' : '#0f766e', fillOpacity: 0.9, lineWidth: 1, lineColor: '#d5f3ee' }
+        },
+        {
+          type: 'mapbubble',
+          name: 'Zero',
+          data: withDisplay(spec.hollow, view),
+          joinBy: spec.joinBy,
+          minSize: spec.hollowSize,
+          maxSize: spec.hollowSize,
+          colorAxis: false,
+          showInLegend: spec.hollow.length > 0,
+          marker: { fillColor: 'transparent', lineWidth: 2, lineColor: dark ? '#8fd0c4' : '#0f766e' }
+        }
+      ]
+    };
+  }
+
+  function readView() {
+    if (!chart || !chart.mapView) return null;
+    var center = chart.mapView.center;
+    return { center: center && center.slice ? center.slice() : null, zoom: chart.mapView.zoom };
+  }
+
+  function writeView(saved) {
+    if (!chart || !chart.mapView || !saved || saved.zoom == null || !saved.center) return;
+    try { chart.mapView.setView(saved.center, saved.zoom); } catch (err) {}
+  }
+
+  function markSelected() {
+    if (!chart || !chart.series || !chart.series[0]) return;
+    chart.series[0].points.forEach(function (point) {
+      var on = pointKey(point) === selectedId;
+      if (on !== !!point.selected) point.select(on, false);
+    });
+  }
+
+  function renderChrome(view) {
+    el('mode-count').setAttribute('aria-pressed', view.mode === 'count' ? 'true' : 'false');
+    el('mode-rate').setAttribute('aria-pressed', view.mode === 'rate' ? 'true' : 'false');
+    el('mode-rate').disabled = !view.rateEnabled;
+    el('mode-rate').title = view.rateReason || 'Per 100,000';
+    el('mode-switch').hidden = view.control !== 'count-rate';
+    el('supplied-unit').hidden = view.control === 'count-rate';
+    el('supplied-unit').textContent = view.control === 'count-rate' ? '' : (view.legend || view.heading);
+    updateHeader(view);
+  }
+
+  function draw(keepZoom) {
+    clearPreview();
+    if (!snapshot || !snapshot.canOpen || typeof Highcharts === 'undefined' || typeof Highcharts.mapChart !== 'function') return;
+    var theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    var measure = snapshot.measures[measureIndex];
+    if (!measure) return;
+    if (measure.type !== 'count') mode = 'count';
+    if (mode === 'rate' && !measure.rates) mode = 'count';
+    var view = Engine.viewModel(snapshot, measureIndex, mode, theme, selectedId);
+    currentView = view;
+    renderChrome(view);
+    renderList(view);
+    linesInto(el('map-info'), view.selected ? view.selected.lines : ['Select a region.']);
+    renderNotes(view);
+    var topology = topologies[snapshot.mapId];
+    var saved = keepZoom ? readView() : null;
+    var options = chartOptions(view, topology);
+    if (!chart || chartMapId !== snapshot.mapId) {
+      if (chart) chart.destroy();
+      chart = Highcharts.mapChart('chart', options);
+      chartMapId = snapshot.mapId;
+      initialView = readView();
+    } else {
+      chart.update({ colorAxis: options.colorAxis, legend: options.legend, plotOptions: { map: options.plotOptions.map } }, false);
+      chart.series[0].update({
+        nullColor: options.series[0].nullColor,
+        borderColor: options.series[0].borderColor
+      }, false);
+      chart.series[0].setData(options.series[0].data, false);
+      chart.series[1].setData(options.series[1].data, false);
+      chart.series[1].update({
+        zMin: options.series[1].zMin,
+        zMax: options.series[1].zMax,
+        name: options.series[1].name,
+        marker: options.series[1].marker
+      }, false);
+      chart.series[2].setData(options.series[2].data, false);
+      chart.series[2].update({
+        showInLegend: options.series[2].showInLegend,
+        marker: options.series[2].marker
+      }, false);
+      chart.redraw(false);
+      if (saved) writeView(saved);
+    }
+    markSelected();
+    var active = el('map-rows').querySelector('.is-selected');
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function pin(id) {
+    if (!id || id === selectedId) {
+      selectedId = id;
+      if (currentView) {
+        renderList(currentView);
+        linesInto(el('map-info'), currentView.selected && currentView.selected.id === id ? currentView.selected.lines : ['Select a region.']);
+      }
+      markSelected();
+      return;
+    }
+    selectedId = id;
+    draw(true);
+  }
+
+  function fillMeasures() {
+    var select = el('measure');
+    select.textContent = '';
+    snapshot.measures.forEach(function (measure, index) {
+      var option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = measure.column;
+      select.appendChild(option);
+    });
+    select.value = String(measureIndex);
+  }
+
+  function showResults() {
+    document.body.classList.remove('map-config');
+    el('view-setup').hidden = true;
+    el('view-results').hidden = false;
+    fillMeasures();
+    draw(!!(chart && chartMapId === snapshot.mapId));
+    if (chart && chart.reflow) chart.reflow();
+  }
+
+  function openMap() {
+    if (!table) return;
+    if (typeof Highcharts === 'undefined' || typeof Highcharts.mapChart !== 'function') {
+      el('review').textContent = 'The map renderer did not load.';
+      return;
+    }
+    var assignment = readAssignment();
+    var previousMap = snapshot && snapshot.mapId;
+    loadGeometry(assignment.mapId).then(function (catalog) {
+      if (!catalog) { paintReview(null); showSetup(); return; }
+      var next = Engine.buildSnapshot(table, assignment, catalog);
+      paintReview(next);
+      if (!next.canOpen) { showSetup(); return; }
+      if (previousMap && previousMap !== next.mapId) {
+        selectedId = null;
+        initialView = null;
+        if (chart) { chart.destroy(); chart = null; chartMapId = ''; }
+      }
+      snapshot = next;
+      if (measureIndex >= next.measures.length || (next.measures[measureIndex] && !next.measures[measureIndex].usable && next.firstUsable >= 0)) {
+        measureIndex = Math.max(0, next.firstUsable);
+      }
+      mode = 'count';
+      showResults();
+    });
+  }
+
+  function loadDemo() {
+    applyTable(Engine.demoTable(), Engine.demoAssignment());
+  }
+
+  function onParentMessage(arg) {
+    var message;
+    try { message = JSON.parse(arg.message || '{}'); } catch (err) { return; }
+    if (message.type === 'MAP_CHARTS_DATA') {
+      var payload = message.payload || {};
+      if (payload.source === 'demo' && payload.headers && payload.rows) {
+        applyTable({
+          source: 'demo',
+          address: payload.address || Engine.demoTable().address,
+          headers: payload.headers,
+          rows: payload.rows,
+          numberFormats: payload.numberFormats || null
+        }, payload.assignment || Engine.demoAssignment());
+        return;
+      }
+      if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
+        table = null;
+        clearResults();
+        showSetup();
+        el('review').textContent = 'No worksheet range is loaded. Use selected range, or try the demo.';
+        el('open-map').disabled = true;
+        return;
+      }
+      applyTable({
+        source: 'excel',
+        address: payload.address || '',
+        headers: payload.headers,
+        rows: payload.rows || [],
+        numberFormats: payload.numberFormats || null
+      }, payload.assignment || null);
+      return;
+    }
+    if (message.type === 'MAP_CHARTS_ERROR' || message.type === 'INPUT_RANGE_ERROR') {
+      el('review').textContent = message.message || 'The worksheet range could not be read.';
+    }
+  }
+
+  function boot() {
+    document.body.classList.add('sb-page');
+    fillMaps();
+    if (window.StatisticoHeader && typeof StatisticoHeader.init === 'function') {
+      StatisticoHeader.init('map-results', 'Map', 0, 'map-charts');
+    }
+    el('use-range').addEventListener('click', function () {
+      if (standaloneHost()) {
+        el('review').textContent = 'Use selected range is available in Excel. This browser is showing the demo.';
+        return;
+      }
+      post({ action: 'useSelection', assignment: readAssignment() });
+    });
+    el('try-demo').addEventListener('click', loadDemo);
+    el('open-map').addEventListener('click', openMap);
+    el('edit-input').addEventListener('click', showSetup);
+    el('retry').addEventListener('click', function () {
+      var mapId = el('map').value;
+      delete catalogs[mapId];
+      delete topologies[mapId];
+      geometryError = '';
+      refreshReview();
+    });
+    el('add-measure').addEventListener('click', function () { addExtra(null); refreshReview(); });
+    ['map', 'location', 'value', 'measure-type', 'population'].forEach(function (id) {
+      el(id).addEventListener('change', function () {
+        if (id === 'map') {
+          var suggested = Engine.suggest(headers(), el('map').value);
+          if (!el('location').value || el('location').value === lastSuggestion.location) el('location').value = suggested.location;
+          lastSuggestion = suggested;
+          selectedId = null;
+        }
+        if (id === 'measure-type') syncTypeControls();
+        refreshReview();
+      });
+    });
+    el('measure').addEventListener('change', function () {
+      measureIndex = Number(el('measure').value) || 0;
+      if (mode === 'rate' && snapshot && snapshot.measures[measureIndex] && !snapshot.measures[measureIndex].rates) mode = 'count';
+      draw(true);
+    });
+    el('mode-count').addEventListener('click', function () { mode = 'count'; draw(true); });
+    el('mode-rate').addEventListener('click', function () {
+      if (el('mode-rate').disabled) return;
+      mode = 'rate';
+      draw(true);
+    });
+    el('reset-zoom').addEventListener('click', function () { writeView(initialView); });
+    el('map-rows').addEventListener('mouseleave', clearPreview);
+    window.addEventListener('resize', function () { if (chart && chart.reflow) chart.reflow(); });
+    new MutationObserver(function () {
+      if (!el('view-results').hidden) draw(true);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    var browserDemo = /(?:^|[?&])(?:demo|browser)=1(?:&|$)/.test(window.location.search || '');
+    if (browserDemo || standaloneHost()) {
+      loadDemo();
+      return;
+    }
+    Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);
+    post({ action: 'ready' });
+    showSetup();
+    setTimeout(function () {
+      if (!table) el('review').textContent = 'No worksheet range arrived. Use selected range, or try the demo.';
+    }, 1800);
+  }
+
+  if (typeof Office !== 'undefined' && Office.onReady) Office.onReady(boot);
+  else boot();
+})();
+  </script>
+</body>
+</html>

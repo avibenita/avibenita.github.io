@@ -397,6 +397,11 @@ try {
     while ($pending.Count -gt 0 -and (Get-Date) -lt $liveDeadline) {
         $still = New-Object System.Collections.Generic.List[string]
         foreach ($relative in $pending) {
+            # GitHub Pages deletes these folders after materialize. Commit them, and verify the public copy.
+            if ($relative -match '^(specialized-tools|unused|manifests)/') {
+                Write-Host "[publish-live] omitted from Pages, not fetched: $relative"
+                continue
+            }
             $escaped = (($relative -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
             $url = ($LiveBase.TrimEnd('/')) + '/' + $escaped
             $blob = Get-BlobBytes $relative

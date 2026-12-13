@@ -236,7 +236,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
           a.id = 'st-site-return';
           a.className = 'st-site-return';
           const path = (window.location.pathname || '').toLowerCase();
-          const specialized = /\/(publication-tables|multivariable|prepare|gage-rr|process-settings|capability)\//.test(path);
+          const specialized = /\/(publication-tables|multivariable|prepare|gage-rr|process-settings|capability|map-charts)\//.test(path);
           a.href = specialized
             ? 'https://statistico.live/Statistico-Website/index-Addins.html'
             : 'https://statistico.live/Statistico-Website/index-Analytics.html';
@@ -1174,7 +1174,8 @@ const StatisticoHeader = {
       'gage-rr': 'Gage R&R (Crossed)',
       'prepare': 'Check & Prepare Data',
       'sampling': 'Data Sampling',
-      'survey-text': 'Survey Text Explorer'
+      'survey-text': 'Survey Text Explorer',
+      'map-charts': 'Map Charts'
     };
     return moduleNames[this.module] || this.module || 'Analytics';
   },
@@ -1331,7 +1332,8 @@ const StatisticoHeader = {
       'contingency': 'Contingency Tables',
       'contingency-by-group': 'By-Group Analysis',
       'sampling': 'Data Sampling',
-      'survey-words': 'Words & Phrases'
+      'survey-words': 'Words & Phrases',
+      'map-results': 'Map'
     };
 
     const moduleNames = {
@@ -1359,7 +1361,8 @@ const StatisticoHeader = {
       'gage-rr': 'Gage R&R (Crossed)',
       'prepare': 'Check & Prepare Data',
       'sampling': 'Data Sampling',
-      'survey-text': 'Survey Text Explorer'
+      'survey-text': 'Survey Text Explorer',
+      'map-charts': 'Map Charts'
     };
     const moduleName = moduleNames[this.module] || this._getModuleDisplayName();
     
@@ -1368,7 +1371,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling' || this.module === 'survey-text');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling' || this.module === 'survey-text' || this.module === 'map-charts');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

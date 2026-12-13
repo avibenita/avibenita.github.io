@@ -1,0 +1,792 @@
+/**
+ * Map Charts matching, rates, and ranks.
+ * US states and world countries join on the Highcharts hc-key from the
+ * TopoJSON properties. Row order is never a join key.
+ * Calculated rate = 100000 * count / population. Display rounding happens
+ * after sorting. Counts stay exact integers. Supplied rates are not
+ * normalized a second time.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.StatisticoMapCharts = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var PRESETS = {
+    us: {
+      id: 'us',
+      label: 'US states',
+      geography: 'state',
+      geometryUrl: 'mapdata/us-all.topo.json',
+      sourceUrl: 'https://code.highcharts.com/mapdata/countries/us/us-all.topo.json',
+      joinBy: ['hc-key', 'hc-key']
+    },
+    world: {
+      id: 'world',
+      label: 'World countries',
+      geography: 'country',
+      geometryUrl: 'mapdata/world.topo.json',
+      sourceUrl: 'https://code.highcharts.com/mapdata/custom/world.topo.json',
+      joinBy: ['hc-key', 'hc-key']
+    }
+  };
+
+  var COLORS = {
+    dark: { low: '#16383c', high: '#8fd0c4', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A' },
+    light: { low: '#d5f3ee', high: '#0E8A8A', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A' }
+  };
+
+  function normalizeKey(value) {
+    return String(value == null ? '' : value).trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function originalText(value) {
+    if (value == null) return '';
+    if (typeof value === 'object') {
+      if (value.message) return String(value.message);
+      if (value.error) return String(value.error);
+      return '';
+    }
+    return String(value);
+  }
+
+  function headerRowNumber(address) {
+    var local = String(address || '');
+    var bang = local.lastIndexOf('!');
+    if (bang >= 0) local = local.slice(bang + 1);
+    var match = local.match(/\$?[A-Z]+\$?(\d+)/i);
+    return match ? Number(match[1]) : 1;
+  }
+
+  function disjointAddress(address) {
+    var text = String(address || '');
+    var quoted = false;
+    var i;
+    for (i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch === "'") {
+        if (quoted && text.charAt(i + 1) === "'") { i += 1; continue; }
+        quoted = !quoted;
+        continue;
+      }
+      if (ch === ',' && !quoted) return true;
+    }
+    return false;
+  }
+
+  function inspectTable(table) {
+    var values = table && (table.values || null);
+    var headers;
+    var rows;
+    if (values) {
+      headers = values[0] || [];
+      rows = values.slice(1);
+    } else {
+      headers = table && table.headers;
+      rows = table && table.rows;
+    }
+    if (!headers || !headers.length || !rows || !rows.length) {
+      return { ok: false, message: 'Select one rectangular range with a header row and at least one data row.' };
+    }
+    var address = table.address || '';
+    if (disjointAddress(address)) {
+      return { ok: false, message: 'The selection is disjoint. Select one rectangular block with a header row.' };
+    }
+    var width = headers.length;
+    var names = [];
+    var seen = {};
+    var i;
+    for (i = 0; i < width; i++) {
+      var name = originalText(headers[i]).trim();
+      if (!name) {
+        return { ok: false, message: 'A header cell is blank. Give every column a name in the first row.' };
+      }
+      var key = normalizeKey(name);
+      if (seen[key]) {
+        return { ok: false, message: 'The header "' + name + '" is used more than once. Rename one of those columns.' };
+      }
+      seen[key] = true;
+      names.push(name);
+    }
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i] || rows[i].length !== width) {
+        return { ok: false, message: 'The selection is not rectangular. Select one block with the same number of columns in every row.' };
+      }
+    }
+    return {
+      ok: true,
+      headers: names,
+      rows: rows,
+      address: address,
+      source: table.source || '',
+      numberFormats: table.numberFormats || null,
+      headerRow: headerRowNumber(address)
+    };
+  }
+
+  function columnIndex(headers, name) {
+    if (!name) return -1;
+    for (var i = 0; i < headers.length; i++) {
+      if (headers[i] === name) return i;
+    }
+    return -1;
+  }
+
+  function suggest(headers, mapId) {
+    function exact(candidates) {
+      var c, i;
+      for (c = 0; c < candidates.length; c++) {
+        var want = normalizeKey(candidates[c]);
+        for (i = 0; i < headers.length; i++) {
+          if (normalizeKey(headers[i]) === want) return headers[i];
+        }
+      }
+      return '';
+    }
+    return {
+      location: exact(mapId === 'world' ? ['country', 'location'] : ['state', 'location']),
+      value: exact(['requests', 'count', 'value']),
+      population: exact(['population'])
+    };
+  }
+
+  function usableCode(value) {
+    var key = normalizeKey(value);
+    if (!key || key === '-99') return '';
+    return key;
+  }
+
+  function catalogFromTopology(topology, presetId) {
+    var preset = PRESETS[presetId];
+    var geometries = topology && topology.objects && topology.objects.default && topology.objects.default.geometries;
+    if (!preset || !Array.isArray(geometries)) {
+      return { ok: false, message: 'The map file does not have the expected region ids.' };
+    }
+    var features = [];
+    geometries.forEach(function (geometry) {
+      var props = geometry && geometry.properties;
+      if (!props || !props.name || !props['hc-key']) return;
+      if (presetId === 'us' && props.type && props.type !== 'State' && props.type !== 'Federal District') return;
+      var iso2 = usableCode(props['iso-a2']);
+      var iso3 = usableCode(props['iso-a3']);
+      var hc = usableCode(props['hc-a2']);
+      var postal = usableCode(props['postal-code']);
+      features.push({
+        id: String(props['hc-key']),
+        name: String(props.name),
+        iso2: iso2,
+        iso3: iso3,
+        hc: hc,
+        postal: postal
+      });
+    });
+    if (!features.length) {
+      return { ok: false, message: 'The map file does not list any regions.' };
+    }
+    var iso2Owner = {};
+    features.forEach(function (feature) {
+      if (feature.iso2 && !iso2Owner[feature.iso2]) iso2Owner[feature.iso2] = feature.id;
+    });
+    var owner = {};
+    function claim(code, id) {
+      if (!code) return;
+      if (!owner[code]) owner[code] = [];
+      if (owner[code].indexOf(id) < 0) owner[code].push(id);
+    }
+    features.forEach(function (feature) {
+      claim(usableCode(feature.name), feature.id);
+      if (presetId === 'us') {
+        claim(feature.postal, feature.id);
+        claim(feature.hc, feature.id);
+        return;
+      }
+      claim(feature.iso2, feature.id);
+      claim(feature.iso3, feature.id);
+      if (feature.hc && !(iso2Owner[feature.hc] && iso2Owner[feature.hc] !== feature.id)) {
+        claim(feature.hc, feature.id);
+      }
+    });
+    var ambiguous = {};
+    Object.keys(owner).forEach(function (code) {
+      if (owner[code].length > 1) ambiguous[code] = owner[code].slice();
+    });
+    var byId = {};
+    features.forEach(function (feature) { byId[feature.id] = feature; });
+    return {
+      ok: true,
+      presetId: presetId,
+      copyright: topology.copyright || '',
+      copyrightShort: topology.copyrightShort || '',
+      copyrightUrl: topology.copyrightUrl || '',
+      features: features,
+      byId: byId,
+      owner: owner,
+      ambiguous: ambiguous
+    };
+  }
+
+  function matchToken(catalog, text) {
+    var key = normalizeKey(text);
+    if (!key) return { status: 'blank', reason: 'Location is blank' };
+    if (!catalog || !catalog.ok) return { status: 'unmatched', reason: 'No matching region' };
+    if (catalog.ambiguous[key]) return { status: 'ambiguous', reason: 'Ambiguous name' };
+    var ids = catalog.owner[key];
+    if (!ids || ids.length !== 1) return { status: 'unmatched', reason: 'No matching region' };
+    var feature = catalog.byId[ids[0]];
+    return { status: 'matched', id: feature.id, name: feature.name, reason: '' };
+  }
+
+  function isPercentFormat(format) {
+    if (!format) return false;
+    return String(format).replace(/"[^"]*"/g, '').indexOf('%') >= 0;
+  }
+
+  function cellFormat(table, rowIndex, colIndex) {
+    var formats = table.numberFormats;
+    if (!formats || !formats.length) return '';
+    var row;
+    if (formats.length === table.rows.length + 1) row = formats[rowIndex + 1];
+    else if (formats.length === table.rows.length) row = formats[rowIndex];
+    if (!row || row[colIndex] == null) return '';
+    return String(row[colIndex]);
+  }
+
+  function formatPlain(value) {
+    if (!Number.isFinite(value)) return '';
+    if (Object.is(value, -0)) value = 0;
+    if (Number.isInteger(value)) return value.toLocaleString('en-US');
+    var rounded = Math.round(value * 1e10) / 1e10;
+    var negative = rounded < 0;
+    var text = String(Math.abs(rounded));
+    var bits = text.split('.');
+    bits[0] = Number(bits[0]).toLocaleString('en-US');
+    return (negative ? '-' : '') + (bits.length > 1 ? bits[0] + '.' + bits[1] : bits[0]);
+  }
+
+  function formatCount(value) {
+    return Number(value).toLocaleString('en-US');
+  }
+
+  function formatRate(value) {
+    return Number(value).toFixed(1);
+  }
+
+  function parseCount(value) {
+    if (value == null || value === '') return { missing: true };
+    if (typeof value === 'object') return { missing: true };
+    if (typeof value === 'string') {
+      var text = value.trim();
+      if (!text || text.charAt(0) === '#') return { missing: true };
+      if (!Number.isFinite(Number(text.replace(/,/g, '')))) return { invalid: true };
+      value = Number(text.replace(/,/g, ''));
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
+      return { invalid: true };
+    }
+    return { value: value };
+  }
+
+  function parsePopulation(value) {
+    if (value == null || value === '') return { missing: true };
+    if (typeof value === 'object') return { missing: true };
+    if (typeof value === 'string') {
+      var text = value.trim();
+      if (!text || text.charAt(0) === '#') return { missing: true };
+      value = Number(text.replace(/,/g, ''));
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return { invalid: true };
+    return { value: value };
+  }
+
+  function parseSupplied(value) {
+    if (value == null || value === '') return { missing: true };
+    if (typeof value === 'object') return { missing: true };
+    if (typeof value === 'string') {
+      var text = value.trim();
+      if (!text || text.charAt(0) === '#') return { missing: true };
+      if (/%$/.test(text)) {
+        var points = Number(text.slice(0, -1).replace(/,/g, ''));
+        if (!Number.isFinite(points)) return { missing: true };
+        return { value: points, unit: '%' };
+      }
+      value = Number(text.replace(/,/g, ''));
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) return { missing: true };
+    return { value: value, unit: '' };
+  }
+
+  function inspectAssignment(table, assignment) {
+    var mapId = assignment && assignment.mapId;
+    if (!PRESETS[mapId]) return { ok: false, message: 'Choose a map.' };
+    var location = assignment.location || '';
+    var locationIndex = columnIndex(table.headers, location);
+    if (!location) return { ok: false, message: 'Choose a location column.' };
+    if (locationIndex < 0) return { ok: false, message: 'The column "' + location + '" is not in this range. Choose another column.' };
+    var measures = assignment.measures || [];
+    if (!measures.length) return { ok: false, message: 'Choose a value column.' };
+    var used = {};
+    used[location] = 'location';
+    var parsed = [];
+    var i;
+    for (i = 0; i < measures.length; i++) {
+      var measure = measures[i] || {};
+      var column = measure.column || '';
+      if (!column) {
+        return { ok: false, message: i === 0 ? 'Choose a value column.' : 'Choose a column for each additional measure.' };
+      }
+      var index = columnIndex(table.headers, column);
+      if (index < 0) return { ok: false, message: 'The column "' + column + '" is not in this range. Choose another column.' };
+      if (used[column]) {
+        return { ok: false, message: column === location
+          ? 'Location and value must be different columns.'
+          : 'Each measure needs its own value column.' };
+      }
+      var type = measure.type === 'supplied' ? 'supplied' : (measure.type === 'count' ? 'count' : '');
+      if (!type) return { ok: false, message: 'Choose Count or an existing rate or average.' };
+      var population = type === 'count' ? (measure.population || '') : '';
+      var populationIndex = -1;
+      if (population) {
+        populationIndex = columnIndex(table.headers, population);
+        if (populationIndex < 0) return { ok: false, message: 'The column "' + population + '" is not in this range. Choose another column.' };
+        if (population === location || population === column) {
+          return { ok: false, message: 'Population must be a different column from location and value.' };
+        }
+      }
+      used[column] = 'value';
+      parsed.push({
+        column: column,
+        index: index,
+        type: type,
+        population: population,
+        populationIndex: populationIndex
+      });
+    }
+    return { ok: true, locationIndex: locationIndex, measures: parsed, mapId: mapId };
+  }
+
+  function evaluateMeasure(raw, measure, table, rowIndex) {
+    var result = {
+      usable: false,
+      rateUsable: false,
+      count: null,
+      population: null,
+      rate: null,
+      supplied: null,
+      unit: '',
+      populationNote: ''
+    };
+    if (measure.type === 'supplied') {
+      var format = cellFormat(table, rowIndex, measure.index);
+      var supplied = parseSupplied(raw[measure.index]);
+      if (supplied.missing || supplied.invalid || supplied.value == null) return result;
+      var shown = supplied.value;
+      var unit = supplied.unit || '';
+      if (!unit && isPercentFormat(format)) {
+        shown = supplied.value * 100;
+        unit = '%';
+      }
+      result.usable = true;
+      result.supplied = shown;
+      result.unit = unit;
+      return result;
+    }
+    var count = parseCount(raw[measure.index]);
+    if (count.missing) return result;
+    if (count.invalid) {
+      result.populationNote = 'Not a nonnegative whole number';
+      return result;
+    }
+    result.usable = true;
+    result.count = count.value;
+    if (!measure.population) return result;
+    var population = parsePopulation(raw[measure.populationIndex]);
+    if (population.value == null) {
+      result.populationNote = 'Count kept. Population cannot be used for a rate.';
+      return result;
+    }
+    result.population = population.value;
+    result.rate = 100000 * count.value / population.value;
+    result.rateUsable = true;
+    return result;
+  }
+
+  function buildSnapshot(table, assignment, catalog) {
+    var empty = { ok: false, canOpen: false, rows: [], measures: [], matched: 0, usable: 0, rates: 0, duplicateCount: 0 };
+    var inspected = inspectTable(table);
+    if (!inspected.ok) return Object.assign({}, empty, { tableError: inspected.message });
+    if (!catalog || !catalog.ok) return Object.assign({}, empty, { tableError: 'Map boundaries are not available.' });
+    var assigned = inspectAssignment(inspected, assignment);
+    if (!assigned.ok) return Object.assign({}, empty, { tableError: assigned.message });
+
+    var rows = [];
+    var idCounts = {};
+    inspected.rows.forEach(function (raw, index) {
+      var locationText = originalText(raw[assigned.locationIndex]);
+      var match = matchToken(catalog, locationText);
+      var row = {
+        sourceRow: inspected.headerRow + 1 + index,
+        locationText: locationText,
+        regionId: match.id || '',
+        regionName: match.name || '',
+        status: match.status,
+        reason: match.reason,
+        valueText: originalText(raw[assigned.measures[0].index]),
+        values: assigned.measures.map(function (measure) {
+          return evaluateMeasure(raw, measure, inspected, index);
+        })
+      };
+      if (match.status === 'matched') idCounts[match.id] = (idCounts[match.id] || 0) + 1;
+      rows.push(row);
+    });
+
+    var duplicateIds = {};
+    Object.keys(idCounts).forEach(function (id) {
+      if (idCounts[id] > 1) duplicateIds[id] = true;
+    });
+    rows.forEach(function (row) {
+      if (row.regionId && duplicateIds[row.regionId]) {
+        row.status = 'duplicate';
+        row.reason = 'Duplicate of ' + row.regionName;
+      } else if (row.status === 'matched' && row.values[0].populationNote && !row.values[0].usable) {
+        row.reason = row.values[0].populationNote;
+      } else if (row.status === 'matched' && !row.values[0].usable) {
+        row.reason = 'Missing value';
+      }
+    });
+
+    var measures = assigned.measures.map(function (measure, index) {
+      var usable = 0;
+      var rates = 0;
+      var units = {};
+      rows.forEach(function (row) {
+        if (row.status !== 'matched') return;
+        var value = row.values[index];
+        if (value.usable) usable += 1;
+        if (value.rateUsable) rates += 1;
+        if (value.unit) units[value.unit] = true;
+      });
+      var unitKeys = Object.keys(units);
+      return {
+        column: measure.column,
+        type: measure.type,
+        population: measure.population,
+        usable: usable,
+        rates: rates,
+        unit: unitKeys.length === 1 ? unitKeys[0] : ''
+      };
+    });
+    var usableCounts = measures.map(function (measure) { return measure.usable; });
+    var firstUsable = usableCounts.findIndex(function (count) { return count > 0; });
+    var matched = rows.filter(function (row) { return row.regionId && row.status !== 'unmatched' && row.status !== 'ambiguous' && row.status !== 'blank'; }).length;
+    return {
+      ok: true,
+      canOpen: firstUsable >= 0 && Object.keys(duplicateIds).length === 0,
+      tableError: '',
+      mapId: assigned.mapId,
+      preset: PRESETS[assigned.mapId],
+      address: inspected.address,
+      source: inspected.source,
+      location: assignment.location,
+      features: catalog.features.map(function (feature) { return { id: feature.id, name: feature.name }; }),
+      copyright: catalog.copyright,
+      copyrightShort: catalog.copyrightShort,
+      copyrightUrl: catalog.copyrightUrl,
+      rows: rows,
+      measures: measures,
+      matched: matched,
+      usable: measures[0].usable,
+      rates: measures[0].rates,
+      duplicateCount: Object.keys(duplicateIds).length,
+      firstUsable: firstUsable
+    };
+  }
+
+  function reviewLine(snapshot) {
+    if (!snapshot || snapshot.tableError) return snapshot && snapshot.tableError ? snapshot.tableError : '';
+    var parts = [snapshot.matched + ' matched', snapshot.usable + ' usable values'];
+    if (snapshot.measures[0] && snapshot.measures[0].type === 'count' && snapshot.measures[0].population) {
+      parts.push(snapshot.rates + ' rates');
+    }
+    if (snapshot.duplicateCount) parts.push('duplicate regions');
+    return parts.join(' · ');
+  }
+
+  function reviewRows(snapshot) {
+    if (!snapshot || !snapshot.rows) return [];
+    return snapshot.rows.map(function (row) {
+      var note = row.reason;
+      if (!note && row.values && row.values[0] && row.values[0].populationNote) note = row.values[0].populationNote;
+      return {
+        sourceRow: row.sourceRow,
+        locationText: row.locationText,
+        valueText: row.valueText,
+        reason: note || ''
+      };
+    });
+  }
+
+  function rankRows(items, valueOf) {
+    var sorted = items.slice().sort(function (a, b) {
+      var diff = valueOf(b) - valueOf(a);
+      if (diff) return diff;
+      return a.name.localeCompare(b.name, 'en');
+    });
+    return sorted.map(function (item) {
+      var value = valueOf(item);
+      var ahead = 0;
+      sorted.forEach(function (other) { if (valueOf(other) > value) ahead += 1; });
+      return { item: item, rank: ahead + 1, value: value };
+    });
+  }
+
+  function scaleFor(values, kind) {
+    if (!values.length) return { mode: 'empty' };
+    var min = values[0];
+    var max = values[0];
+    values.forEach(function (value) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    });
+    if (min === max) return { mode: 'swatch', min: min, max: max };
+    if (min < 0 && max > 0) return { mode: 'diverging', min: min, max: max, zero: (0 - min) / (max - min) };
+    if (kind === 'calculated') return { mode: 'sequential', min: 0, max: max };
+    return { mode: 'sequential', min: min, max: max };
+  }
+
+  function stopsFor(scale, theme) {
+    var colors = COLORS[theme] || COLORS.dark;
+    if (scale.mode === 'diverging') return [[0, colors.neg], [scale.zero, colors.mid], [1, colors.pos]];
+    if (scale.mode === 'sequential') return [[0, colors.low], [1, colors.high]];
+    if (scale.mode === 'swatch') return [[0, colors.swatch], [1, colors.swatch]];
+    return [];
+  }
+
+  function viewModel(snapshot, measureIndex, mode, theme, selectedId) {
+    var measure = snapshot.measures[measureIndex];
+    var palette = COLORS[theme === 'light' ? 'light' : 'dark'];
+    var useRate = measure.type === 'count' && mode === 'rate';
+    var ranked = [];
+    snapshot.rows.forEach(function (row) {
+      if (row.status !== 'matched') return;
+      var value = row.values[measureIndex];
+      var number = null;
+      if (measure.type === 'supplied') number = value.usable ? value.supplied : null;
+      else if (useRate) number = value.rateUsable ? value.rate : null;
+      else number = value.usable ? value.count : null;
+      if (number == null) return;
+      ranked.push({
+        id: row.regionId,
+        name: row.regionName,
+        number: number,
+        count: value.count,
+        population: value.population,
+        rate: value.rate,
+        unit: value.unit || measure.unit || ''
+      });
+    });
+    var ordered = rankRows(ranked, function (item) { return item.number; });
+    var total = ordered.length;
+    var rows = ordered.map(function (entry) {
+      var primary = measure.type === 'supplied'
+        ? formatPlain(entry.item.number) + (entry.item.unit === '%' ? '%' : '')
+        : (useRate ? formatRate(entry.item.number) : formatCount(entry.item.number));
+      var lines = [
+        entry.item.name,
+        'Rank ' + entry.rank + ' of ' + total + ' among displayed regions'
+      ];
+      if (measure.type === 'count') {
+        lines.push(formatCount(entry.item.count) + ' ' + measure.column);
+        if (entry.item.population != null) lines.push(formatPlain(entry.item.population) + ' ' + measure.population);
+        if (useRate) lines.push(formatRate(entry.item.rate) + ' per 100,000');
+      } else {
+        lines.push(primary + (entry.item.unit && entry.item.unit !== '%' ? ' ' + entry.item.unit : ''));
+      }
+      return {
+        id: entry.item.id,
+        name: entry.item.name,
+        rank: entry.rank,
+        primary: primary,
+        lines: lines,
+        selected: entry.item.id === selectedId
+      };
+    });
+    var maxCount = 0;
+    var sized = [];
+    var hollow = [];
+    if (measure.type === 'count' && !useRate) {
+      rows.forEach(function (row) {
+        var source = ranked.filter(function (item) { return item.id === row.id; })[0];
+        if (source.count === 0) hollow.push({ 'hc-key': row.id, z: 1, name: row.name, zero: true });
+        else {
+          sized.push({ 'hc-key': row.id, z: source.count, name: row.name });
+          if (source.count > maxCount) maxCount = source.count;
+        }
+      });
+    }
+    var scaleValues = rows.map(function (row) {
+      return ranked.filter(function (item) { return item.id === row.id; })[0].number;
+    });
+    var scale = (measure.type === 'supplied' || useRate) ? scaleFor(scaleValues, useRate ? 'calculated' : 'supplied') : { mode: 'empty' };
+    scale.stops = stopsFor(scale, theme === 'light' ? 'light' : 'dark');
+    scale.swatch = palette.swatch;
+    var areas = snapshot.features.map(function (feature) {
+      var found = rows.filter(function (row) { return row.id === feature.id; })[0];
+      var value = null;
+      if (found && (measure.type === 'supplied' || useRate)) {
+        value = ranked.filter(function (item) { return item.id === feature.id; })[0].number;
+      }
+      return { 'hc-key': feature.id, value: value, name: feature.name };
+    });
+    var selected = null;
+    if (selectedId) {
+      var selectedRow = rows.filter(function (row) { return row.id === selectedId; })[0];
+      if (selectedRow) selected = { ranked: true, id: selectedId, lines: selectedRow.lines };
+      else {
+        var feature = snapshot.features.filter(function (item) { return item.id === selectedId; })[0];
+        var name = feature ? feature.name : 'This region';
+        selected = {
+          ranked: false,
+          id: selectedId,
+          lines: [name + ' is selected.', 'No usable value, so it is not ranked among displayed regions.']
+        };
+      }
+    }
+    var legend = '';
+    if (measure.type === 'count' && !useRate) {
+      if (!sized.length && hollow.length) legend = 'All displayed counts are zero.';
+      else if (sized.length) legend = 'Circle area represents ' + measure.column + '. Largest = ' + formatCount(maxCount) + '.';
+      if (hollow.length && sized.length) legend += ' Zero is a hollow circle.';
+    } else if (scale.mode === 'swatch' && scaleValues.length) {
+      legend = rows[0].primary + (useRate ? ' per 100,000' : (measure.unit ? ' ' + measure.unit : ''));
+    } else if (useRate) legend = 'per 100,000';
+    else if (measure.unit) legend = measure.unit;
+    return {
+      measureIndex: measureIndex,
+      mode: measure.type === 'count' ? (useRate ? 'rate' : 'count') : 'supplied',
+      control: measure.type === 'count' ? 'count-rate' : 'supplied',
+      rateEnabled: measure.type === 'count' && measure.rates > 0,
+      rateReason: measure.type === 'count' && measure.rates > 0 ? '' : 'No usable population, so a rate per 100,000 is unavailable.',
+      heading: measure.type === 'supplied' ? measure.column : (useRate ? measure.column + ' per 100,000' : measure.column),
+      geography: snapshot.preset.label,
+      rows: rows,
+      selected: selected,
+      legend: legend,
+      usableCount: total,
+      missingLabel: 'No usable value',
+      copyright: snapshot.copyright || '',
+      copyrightShort: snapshot.copyrightShort || '',
+      copyrightUrl: snapshot.copyrightUrl || '',
+      chart: {
+        kind: measure.type === 'count' && !useRate ? 'bubbles' : 'choropleth',
+        joinBy: ['hc-key', 'hc-key'],
+        sizeBy: 'area',
+        minSize: 0,
+        zMin: 0,
+        zMax: maxCount,
+        hollowSize: 12,
+        sized: sized,
+        hollow: hollow,
+        areas: areas,
+        scale: scale
+      }
+    };
+  }
+
+  function bubbleDiameter(z, zMin, zMax, minSize, maxSize) {
+    var span = zMax - zMin;
+    var share = span > 0 ? (z - zMin) / span : 0.5;
+    if (share >= 0) share = Math.sqrt(share);
+    return Math.ceil(minSize + share * (maxSize - minSize)) / 2;
+  }
+
+  function bubbleAreaRatio(larger, smaller, zMax) {
+    var big = bubbleDiameter(larger, 0, zMax, 0, 40);
+    var small = bubbleDiameter(smaller, 0, zMax, 0, 40);
+    return (big * big) / (small * small);
+  }
+
+  function geometryFailure(preset) {
+    var label = preset && preset.label ? preset.label : 'map';
+    return {
+      ok: false,
+      topology: null,
+      substituteDemo: false,
+      message: 'The ' + label + ' boundaries did not load.'
+    };
+  }
+
+  function replyIsCurrent(replyGeneration, currentGeneration) {
+    return replyGeneration === currentGeneration;
+  }
+
+  function demoTable() {
+    return {
+      source: 'demo',
+      address: 'Service!A1:C12',
+      headers: ['State', 'Requests', 'Population'],
+      rows: [
+        ['WA', 410, 8000000],
+        ['OR', 300, 4000000],
+        ['CA', 1560, 39000000],
+        ['NV', 384, 3200000],
+        ['ID', 180, 2000000],
+        ['MT', 72, 1200000],
+        ['WY', 90, 600000],
+        ['UT', 272, 3400000],
+        ['CO', 360, 6000000],
+        ['AZ', 750, 7500000],
+        ['NM', 231, 2100000]
+      ],
+      numberFormats: null
+    };
+  }
+
+  function demoAssignment() {
+    return {
+      mapId: 'us',
+      location: 'State',
+      measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+    };
+  }
+
+  function demoFeatures() {
+    return ['WA', 'OR', 'CA', 'NV', 'ID', 'MT', 'WY', 'UT', 'CO', 'AZ', 'NM'].map(function (code) {
+      var names = {
+        WA: 'Washington', OR: 'Oregon', CA: 'California', NV: 'Nevada', ID: 'Idaho',
+        MT: 'Montana', WY: 'Wyoming', UT: 'Utah', CO: 'Colorado', AZ: 'Arizona', NM: 'New Mexico'
+      };
+      return {
+        'hc-key': 'us-' + code.toLowerCase(),
+        'hc-a2': code,
+        'postal-code': code,
+        name: names[code],
+        type: 'State'
+      };
+    });
+  }
+
+  return {
+    PRESETS: PRESETS,
+    normalizeKey: normalizeKey,
+    originalText: originalText,
+    inspectTable: inspectTable,
+    suggest: suggest,
+    catalogFromTopology: catalogFromTopology,
+    matchToken: matchToken,
+    buildSnapshot: buildSnapshot,
+    reviewLine: reviewLine,
+    reviewRows: reviewRows,
+    viewModel: viewModel,
+    bubbleDiameter: bubbleDiameter,
+    bubbleAreaRatio: bubbleAreaRatio,
+    geometryFailure: geometryFailure,
+    replyIsCurrent: replyIsCurrent,
+    formatCount: formatCount,
+    formatRate: formatRate,
+    isPercentFormat: isPercentFormat,
+    demoTable: demoTable,
+    demoAssignment: demoAssignment,
+    demoFeatures: demoFeatures
+  };
+});

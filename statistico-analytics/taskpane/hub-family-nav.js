@@ -155,13 +155,14 @@
       code: 700,
       label: "Utilities",
       tagline: "View and move results.",
-      help: "Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
+      help: "Taylor Diagram compares each series with a reference and keeps the full correlation matrix beside it. Use Map Charts for state and country maps. 3D Charts and EzPaste are utilities for viewing and moving results. EzPaste is a proprietary innovation.",
       icon: "fa-wrench",
       accent: "utilities",
       modules: [
         { id: "taylor", label: "Taylor Diagram", code: 701, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
         { id: "multivariable", label: "3D Charts", code: 702 },
-        { id: "ezpaste-open", label: "EzPaste", code: 703, mark: true }
+        { id: "ezpaste-open", label: "EzPaste", code: 703, mark: true },
+        { id: "map-charts", label: "Map Charts", code: 704 }
       ]
     }
   ];

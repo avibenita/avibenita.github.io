@@ -613,6 +613,28 @@ const TOOLS_CATEGORY_TILES = [
     ]
   },
   {
+    id: "map-charts",
+    section: "Visualization",
+    sectionId: "visualization",
+    title: "Map Charts",
+    icon: "fa-map",
+    accent: "#2dd4bf",
+    accentDark: "#0f766e",
+    color: "#14b8a6",
+    colorDark: "#0f766e",
+    subtitle: "Counts and rates on US state or world country boundaries",
+    desc: "Match a location column to US states or world countries and map a count, a rate per 100,000, or a value already in the sheet.",
+    info: [
+      "US states or world countries from one worksheet range, or a built-in demo",
+      "Counts can use an optional population column for rates per 100,000",
+      "Worksheet values stay in the session. Only map boundaries are downloaded",
+      "Unmatched rows are flagged. Duplicate regions block the map"
+    ],
+    modules: [
+      { id: "map-charts", label: "Map Charts", tip: "Map a location column to US states or world countries." }
+    ]
+  },
+  {
     id: "ezpaste",
     section: "Export & Reporting",
     sectionId: "delivery",
@@ -955,7 +977,7 @@ var TOOLS_SECTION_META = {
   visualization: {
     id: "visualization",
     label: "Visualization",
-    subtitle: "Interactive multivariable charts.",
+    subtitle: "Interactive charts and maps.",
     icon: "fa-braille",
     color: "#34d399",
     colorDark: "#059669"
@@ -4872,6 +4894,154 @@ function openGageRrFromHub() {
   return openGageRrDialog("input");
 }
 
+var hubMapDialog = null;
+var hubMapModel = null;
+var hubMapFormats = null;
+var hubMapHandoff = false;
+
+function mapChartsAddressParts(address) {
+  var text = String(address || "");
+  var quoted = false;
+  var i;
+  for (i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    if (ch === "'") {
+      if (quoted && text.charAt(i + 1) === "'") { i += 1; continue; }
+      quoted = !quoted;
+      continue;
+    }
+    if (ch === "," && !quoted) return null;
+  }
+  var bang = text.lastIndexOf("!");
+  if (bang < 0) return null;
+  var sheet = text.slice(0, bang);
+  if (sheet.charAt(0) === "'" && sheet.charAt(sheet.length - 1) === "'") sheet = sheet.slice(1, -1).replace(/''/g, "'");
+  var local = text.slice(bang + 1);
+  if (!sheet || !local) return null;
+  return { sheet: sheet, local: local };
+}
+
+function attachMapNumberFormats(payload) {
+  if (!payload || !payload.values || typeof Excel === "undefined" || !Excel.run) return Promise.resolve(payload);
+  var parts = mapChartsAddressParts(payload.address);
+  if (!parts) return Promise.resolve(payload);
+  return Excel.run(function (ctx) {
+    var rng = ctx.workbook.worksheets.getItem(parts.sheet).getRange(parts.local);
+    rng.load("numberFormat");
+    return ctx.sync().then(function () {
+      payload.numberFormats = rng.numberFormat;
+      return payload;
+    });
+  }).catch(function () { return payload; });
+}
+
+function mapChartsPayload() {
+  var gr = getGlobalRangePayload();
+  var values = gr && gr.values;
+  if (!values || values.length < 2) {
+    return {
+      headers: [],
+      rows: [],
+      address: "",
+      source: "empty",
+      assignment: hubMapModel && hubMapModel.assignment
+    };
+  }
+  return {
+    headers: values[0] || [],
+    rows: values.slice(1),
+    address: gr.address || "",
+    source: "excel",
+    numberFormats: hubMapFormats || null,
+    assignment: hubMapModel && hubMapModel.assignment
+  };
+}
+
+function sendMapChartsPayload(dlg) {
+  if (!dlg) return;
+  try {
+    dlg.messageChild(JSON.stringify({ type: "MAP_CHARTS_DATA", payload: mapChartsPayload() }));
+  } catch (e) {}
+}
+
+function openMapChartsDialog() {
+  var rangeReady = armModuleInputRange();
+  var base = getDialogsBaseUrl() + "map-charts/map-charts.html?v=" + Date.now();
+  setSelectedModuleCard("map-charts", true);
+  if (!Office || !Office.context || !Office.context.ui || typeof Office.context.ui.displayDialogAsync !== "function") {
+    window.open(base + "&demo=1", "_blank");
+    setSelectedModuleCard("map-charts", false);
+    return true;
+  }
+  function show(enriched) {
+    hubMapFormats = (enriched && enriched.numberFormats) || null;
+    Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.RESULTS, function (res) {
+      if (res.status === Office.AsyncResultStatus.Failed) {
+        setSelectedModuleCard("map-charts", false);
+        var err = res.error || {};
+        window.alert("Could not open Map Charts.\n\n" + (err.message || "Unknown error"));
+        return;
+      }
+      hubMapDialog = rememberRangeDialog(res.value);
+      var dlg = hubMapDialog;
+      var send = function () {
+        rangeReady.then(function () {
+          sendMapChartsPayload(dlg);
+          flushInputRangeError(dlg);
+        });
+      };
+      setTimeout(send, 550);
+      setTimeout(send, 1400);
+      dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+        var msg;
+        try { msg = JSON.parse(arg.message || "{}"); } catch (e) { return; }
+        if (msg.action === "ready" || msg.action === "requestData") {
+          send();
+          return;
+        }
+        if (msg.action === "useSelection" || msg.action === "useUsed") {
+          if (msg.assignment) hubMapModel = { assignment: msg.assignment, source: "excel" };
+          hubMapHandoff = true;
+        }
+        if (typeof inputRangeAction === "function" && inputRangeAction(msg) && inputRangeAction(msg).mode !== "list") {
+          hubMapHandoff = true;
+        }
+        if (handleInputRangeMessage(msg, dlg, null, "MAP_CHARTS_ERROR", function () { openMapChartsDialog(); })) return;
+        if (msg.action === "close") {
+          try { dlg.close(); } catch (e) {}
+          dlg = null;
+          hubMapDialog = null;
+          hubMapModel = null;
+          hubMapFormats = null;
+          setSelectedModuleCard("map-charts", false);
+        }
+      });
+      dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+        dlg = null;
+        hubMapDialog = null;
+        if (hubMapHandoff) {
+          hubMapHandoff = false;
+          return;
+        }
+        hubMapModel = null;
+        hubMapFormats = null;
+        setSelectedModuleCard("map-charts", false);
+        if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
+      });
+    });
+  }
+  rangeReady.then(function () {
+    return attachMapNumberFormats(getGlobalRangePayload());
+  }).then(show, function () { show(null); });
+  return true;
+}
+
+function openMapChartsFromHub() {
+  hubMapModel = null;
+  hubMapFormats = null;
+  return openMapChartsDialog();
+}
+
 var hubCapabilityDialog = null;
 
 function capabilityPayload(gr) {
@@ -5119,6 +5289,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "gage-rr") {
     if (openGageRrFromHub()) return;
+  }
+  if (id === "map-charts") {
+    if (openMapChartsFromHub()) return;
   }
   if (id === "capability-range") {
     if (openCapabilityFromHub()) return;

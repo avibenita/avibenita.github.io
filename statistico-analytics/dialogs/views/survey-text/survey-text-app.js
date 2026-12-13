@@ -46,6 +46,7 @@
   var aiBusy = '';
   var insightFocus = 'all';
   var insightNote = '';
+  var insightLines = [];
   var preview = null;
   var statusNote = '';
   var booted = false;
@@ -212,6 +213,8 @@
       body = '<div class="tx-report-wait"><span class="tx-spin" aria-hidden="true"></span><p>Writing the summary…</p></div>';
     } else if (slot.text) {
       body = '<div class="tx-report-body" dir="auto">' + formatInsight(slot.text) + '</div>';
+    } else if (note) {
+      body = computedReport(insightLines);
     } else {
       body = '<div class="tx-report-wait"><i class="st-ai-icon" aria-hidden="true"></i><p>Choose a summary above. Opening this view does not call the model.</p></div>';
     }
@@ -272,6 +275,33 @@
     aiBusy = id;
     if (id === 'score') updateScoreInsight();
     else interpret(insightKind(id));
+  }
+
+  function computedReport(lines) {
+    var list = lines || [];
+    if (!list.length) return '';
+    var rows = [];
+    var other = [];
+    list.forEach(function (line) {
+      var match = /^(.*?) \/ ([^:]+): (\d+) of (\d+) answered responses \(([^)]+)\)$/.exec(line);
+      if (match) rows.push(match);
+      else other.push(line);
+    });
+    var html = '<div class="tx-report-body">';
+    other.forEach(function (line) { html += '<p dir="auto">' + esc(line) + '</p>'; });
+    if (rows.length) {
+      html += '<h3>Largest terms</h3><table class="tx-table"><thead><tr><th>Scope</th><th>Term</th><th class="tx-num">Responses</th><th class="tx-num">Share</th></tr></thead><tbody>';
+      rows.forEach(function (match) {
+        html += '<tr><td>' + esc(match[1]) + '</td><td dir="auto">' + esc(match[2]) + '</td><td class="tx-num">' + esc(match[3]) + ' / ' + esc(match[4]) + '</td><td class="tx-num">' + esc(match[5]) + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    return html + '</div>';
+  }
+
+  function markInsightRejected(slot) {
+    if (!slot.text) slot.status = 'failed';
+    else if (slot.status === 'pending') slot.status = 'out-of-date';
   }
 
   function formatInsight(text) {
@@ -1550,6 +1580,7 @@
     var requestId = ST.beginInterpretation(slot, key, 'score');
     var facts = scoreFacts();
     scoreNote = '';
+    insightLines = (facts.lines || []).slice();
     render();
     callAi({
       model: AI_MODELS[0],
@@ -1567,8 +1598,10 @@
         facts: { percents: facts.percents || [], gaps: facts.gaps || [] },
         evidence: []
       });
-      if (!applied.applied && applied.reason === 'inconsistent-claims') scoreNote = 'The interpretation was discarded because a figure did not match the computed results.';
-      else if (!applied.applied) scoreNote = 'The threshold changed before the summary returned. It was not shown.';
+      if (!applied.applied && applied.reason === 'inconsistent-claims') {
+        scoreNote = 'The written summary was not shown. A figure in it did not match these counts.';
+        markInsightRejected(slot);
+      } else if (!applied.applied) scoreNote = 'The threshold changed before the summary returned. It was not shown.';
       else scoreNote = '';
       finishInsightBusy('score');
       render();
@@ -1591,6 +1624,7 @@
     var facts = kind === 'words' ? ST.wordFacts(session) : ST.collectedFacts(session);
     var prompt = interpretationPrompt(kind, facts);
     insightNote = '';
+    insightLines = (facts.lines || []).slice();
     render();
     callAi({
       model: AI_MODELS[0],
@@ -1609,7 +1643,8 @@
         evidence: []
       });
       if (!applied.applied && applied.reason === 'inconsistent-claims') {
-        insightNote = 'The interpretation was discarded because a figure did not match the computed results.';
+        insightNote = 'The written summary was not shown. A figure in it did not match these counts.';
+        markInsightRejected(session.interpretation);
       } else if (!applied.applied) {
         insightNote = 'A previous interpretation arrived after the context changed and was ignored.';
       } else insightNote = '';
@@ -1674,7 +1709,7 @@
         'Population: ' + ST.filterDescription(session),
         'Answered responses in this cloud: ' + facts.answered,
         'Word size is the number of answered responses containing the term, unless the measure is occurrences.',
-        'Use only the lines below. Do not invent quotations, respondents, or percentages. Do not report percentage points, significance tests, or a cause.',
+        'Use only the lines below. A percentage is allowed only when that same percentage is already written in those lines. Do not invent quotations, respondents, or percentages. Do not report percentage points, significance tests, or a cause.',
         'Do not repeat the frequency list as a table. A negation word by itself is not a sentiment. A term that does not appear is absent, not a negative opinion.'
       ];
       (facts.lines || []).forEach(function (line) { lines.push(line); });

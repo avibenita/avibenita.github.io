@@ -1640,15 +1640,24 @@
     });
     var percents = [];
     var gaps = [];
+    var lines = [];
+    if (summary.eligible) {
+      var rate = 100 * summary.answered / summary.eligible;
+      percents.push(rate);
+      lines.push('Answered ' + summary.answered + ' of ' + summary.eligible + ' eligible responses (' + round1(rate) + '%).');
+    }
     if (summary.noTheme && summary.noTheme.percent != null) percents.push(summary.noTheme.percent);
-    summary.themes.forEach(function (theme) { if (theme.percent != null) percents.push(theme.percent); });
+    summary.themes.forEach(function (theme) {
+      if (theme.percent != null) percents.push(theme.percent);
+      if (theme.answered && theme.percent != null) lines.push('Overall / ' + theme.label + ': ' + theme.mentions + ' of ' + theme.answered + ' answered responses (' + round1(theme.percent) + '%)');
+    });
     comparison.groups.forEach(function (group) {
       group.themes.forEach(function (theme) {
         if (theme.percent != null) percents.push(theme.percent);
         if (theme.gap != null) gaps.push(theme.gap);
       });
     });
-    return { percents: percents, gaps: gaps, summary: summary, comparison: comparison };
+    return { percents: percents, gaps: gaps, lines: lines, summary: summary, comparison: comparison };
   }
 
   function wordFacts(session) {
@@ -1667,6 +1676,12 @@
     groups.forEach(function (group) {
       wordCloudSeries(group, { limit: 5 }).forEach(function (item) { pushItem('Group ' + group.label, item, group.answered); });
     });
+    var summary = currentSummary(session);
+    if (summary.eligible) {
+      var rate = 100 * summary.answered / summary.eligible;
+      percents.push(rate);
+      lines.unshift('Answered ' + summary.answered + ' of ' + summary.eligible + ' eligible responses (' + round1(rate) + '%).');
+    }
     return { percents: percents, gaps: [], lines: lines, answered: lex.denominator };
   }
 

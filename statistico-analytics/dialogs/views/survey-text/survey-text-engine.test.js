@@ -151,8 +151,8 @@ describe('Survey Text Explorer counting', () => {
     expect(ST.wordCloudSeries(filtered).find((point) => point.key === 'waiting').weight).toBe(4);
 
     const facts = ST.wordFacts(fixtureSession());
-    expect(facts.percents).toEqual(expect.arrayContaining([50, 60]));
-    expect(ST.auditProseClaims('Waiting appears in 50% of answers and 60% in group A.', { percents: facts.percents, gaps: [] }).ok).toBe(true);
+    expect(facts.percents).toEqual(expect.arrayContaining([50, 60, 80]));
+    expect(ST.auditProseClaims('Waiting appears in 50% of answers and 60% in group A. 80% of eligible responses were answered.', { percents: facts.percents, gaps: [] }).ok).toBe(true);
     expect(ST.auditProseClaims('Waiting appears in 99% of answers.', { percents: facts.percents, gaps: [] }).ok).toBe(false);
   });
 });

@@ -237,6 +237,25 @@ describe('data sampling engine', () => {
     expect(moved.pp).toBe(-25);
   });
 
+  test('a 178-row source at the default size draws 36 rows and keeps missing values in the total', () => {
+    expect(S.defaultSampleSize(178)).toBe(36);
+    var rows = [];
+    for (var i = 0; i < 178; i++) rows.push([i < 174 ? (1 + (i % 5)) : null]);
+    var source = S.numericSummary(rows, null, 0);
+    expect(source.valid).toBe(174);
+    expect(source.missing).toBe(4);
+    expect(source.valid + source.missing).toBe(178);
+    var drawn = S.sample({ method: 'random', seed: 42, n: 36, rowCount: 178 });
+    expect(drawn.ok).toBe(true);
+    expect(drawn.indices.length).toBe(36);
+    expect(distinct(drawn.indices)).toBe(true);
+    var sample = S.numericSummary(rows, drawn.indices, 0);
+    expect(sample.valid + sample.missing).toBe(36);
+    expect(S.sample({ method: 'random', seed: 42, n: 36, rowCount: 178 }).indices).toEqual(drawn.indices);
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 36, seed: 42, rowCount: 178 }).fractionText).toBe('20.2%');
+    expect(S.resolveSampleSize({ sizeMode: 'count', count: 50, seed: 42, rowCount: 178 }).fractionText).toBe('28.1%');
+  });
+
   test('describes a numeric column with the sample standard deviation and skips blanks', () => {
     var stats = S.meanSd([1, 2, 3]);
     expect(stats.mean).toBe(2);

@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261211samp1"/>
   <link rel="stylesheet" href="../shared-config.css?v=20261211samp1"/>
-  <link rel="stylesheet" href="sampling.css?v=20261213samp10"/>
+  <link rel="stylesheet" href="sampling.css?v=20261213samp12"/>
   <script src="../shared-brand-logo.js?v=20261211samp1"></script>
   <script src="../shared-header.js?v=20261211samp1"></script>
-  <script src="sampling-engine.js?v=20261213samp9"></script>
+  <script src="sampling-engine.js?v=20261213samp11"></script>
 </head>
 <body class="sb-page">
   <div class="sb-layout">
@@ -73,10 +73,12 @@
               <input id="percentInput" type="number" min="0.1" max="100" step="0.1" value="20" />
             </div>
             <p class="samp-size-note" id="sizeNote"></p>
-            <div class="samp-field">
+            <details class="samp-seed" id="seedDisclosure">
+              <summary id="seedCaption">Seed 42</summary>
               <label for="seedInput">Random seed</label>
               <input id="seedInput" type="number" min="0" max="4294967295" step="1" value="42" />
-            </div>
+              <p class="samp-note">Restore the same seed and size to repeat a draw on unchanged data.</p>
+            </details>
             <div class="samp-field" id="stratumField" hidden>
               <label for="stratumSearch">Stratification variables</label>
               <input id="stratumSearch" type="search" placeholder="Find a field" />
@@ -86,14 +88,13 @@
             </div>
             <div id="designBoard"></div>
             <p class="samp-note" id="systematicNote" hidden>Source order matters. Check for periodicity before treating the draw as a simple random sample.</p>
-            <p class="samp-status" id="status">Generate sample updates the preview only. Excel is not changed.</p>
-            <button type="button" class="cfg-btn" id="reviewNext">Review &amp; export</button>
+            <p class="samp-status" id="status"></p>
           </section>
           <section class="samp-panel" id="reviewPanel" hidden aria-labelledby="reviewTitle">
             <h2 id="reviewTitle">Review &amp; export</h2>
-            <div class="samp-review-note" id="reviewState">Generate a current sample first.</div>
+            <div class="samp-review-note" id="reviewState">The sample is not ready.</div>
             <div class="samp-metrics">
-              <div class="samp-metric"><small>n</small><strong id="reviewCount">—</strong></div>
+              <div class="samp-metric is-sample"><small>Sample (n)</small><strong id="reviewCount">—</strong></div>
               <div class="samp-metric"><small>Seed</small><strong id="reviewSeed">—</strong></div>
               <div class="samp-metric"><small>Method</small><strong id="reviewMethod">—</strong></div>
             </div>
@@ -123,8 +124,8 @@
               </p>
             </div>
             <div class="samp-metrics">
-              <div class="samp-metric"><small>N</small><strong id="sourceCount">—</strong></div>
-              <div class="samp-metric"><small>n</small><strong id="sampleCount">—</strong></div>
+              <div class="samp-metric is-source"><small>Source (N)</small><strong id="sourceCount">—</strong></div>
+              <div class="samp-metric is-sample"><small>Sample (n)</small><strong id="sampleCount">—</strong></div>
               <div class="samp-metric"><small>Fraction</small><strong id="fraction">—</strong></div>
             </div>
             <div class="samp-tabs" role="tablist" aria-label="Inspection">
@@ -138,13 +139,13 @@
               </div>
               <p class="samp-note" id="numReason" hidden></p>
               <table class="samp-table">
-                <thead><tr><th id="compareCol">Statistic</th><th>Source</th><th>Sample</th></tr></thead>
+                <thead><tr><th id="compareCol">Statistic</th><th class="samp-col-source">Source (N)</th><th class="samp-col-sample">Sample (n)</th></tr></thead>
                 <tbody>
-                  <tr><td>Valid</td><td id="sourceValid">—</td><td id="sampleValid">—</td></tr>
-                  <tr><td>Missing</td><td id="sourceMissing">—</td><td id="sampleMissing">—</td></tr>
-                  <tr><td>Mean</td><td id="sourceMean">—</td><td id="sampleMean">—</td></tr>
-                  <tr><td>SD</td><td id="sourceSD">—</td><td id="sampleSD">—</td></tr>
-                  <tr><td>Median</td><td id="sourceMedian">—</td><td id="sampleMedian">—</td></tr>
+                  <tr><td>Valid</td><td class="samp-col-source" id="sourceValid">—</td><td class="samp-col-sample" id="sampleValid">—</td></tr>
+                  <tr><td>Missing</td><td class="samp-col-source" id="sourceMissing">—</td><td class="samp-col-sample" id="sampleMissing">—</td></tr>
+                  <tr><td>Mean</td><td class="samp-col-source" id="sourceMean">—</td><td class="samp-col-sample" id="sampleMean">—</td></tr>
+                  <tr><td>SD</td><td class="samp-col-source" id="sourceSD">—</td><td class="samp-col-sample" id="sampleSD">—</td></tr>
+                  <tr><td>Median</td><td class="samp-col-source" id="sourceMedian">—</td><td class="samp-col-sample" id="sampleMedian">—</td></tr>
                 </tbody>
               </table>
               <p class="samp-note">Descriptive comparison only. SD is the sample standard deviation and needs two values. Identifiers are excluded.</p>
@@ -155,20 +156,19 @@
                 <select id="groupInput"></select>
               </div>
               <p class="samp-note" id="catReason" hidden></p>
-              <div class="samp-legend"><span><i class="samp-swatch source"></i>Source</span><span><i class="samp-swatch sample"></i>Sample</span></div>
+              <div class="samp-legend"><span><i class="samp-swatch source"></i>Source (N)</span><span><i class="samp-swatch sample"></i>Sample (n)</span></div>
               <div id="chart"></div>
             </div>
           </section>
         </div>
       </main>
       <footer class="cfg-footer samp-footer">
-        <span class="samp-footer-status" id="footerStatus">Generate updates the preview only.</span>
+        <span class="samp-footer-status" id="footerStatus">Preview only. The worksheet is not changed.</span>
         <button type="button" class="cfg-btn" id="btnClose">Close</button>
         <span id="methodActions">
-          <button type="button" class="cfg-btn" id="btnDemo">Load demo data</button>
           <button type="button" class="cfg-btn" id="btnRange" hidden>Use Active Range</button>
           <button type="button" class="cfg-btn" id="btnResample" disabled>Resample</button>
-          <button type="button" class="cfg-btn run" id="btnGenerate">Generate sample</button>
+          <button type="button" class="cfg-btn run" id="btnReview" disabled>Review &amp; export</button>
         </span>
         <span id="reviewActions" hidden>
           <button type="button" class="cfg-btn" id="btnSave">Save configuration</button>
@@ -177,6 +177,6 @@
       </footer>
     </div>
   </div>
-  <script src="sampling-app.js?v=20261213samp10"></script>
+  <script src="sampling-app.js?v=20261213samp11"></script>
 </body>
 </html>

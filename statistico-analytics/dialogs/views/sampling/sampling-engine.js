@@ -276,10 +276,10 @@
 
   function canExport(generated, request) {
     if (!generated || !generated.indices || !generated.indices.length) {
-      return { ok: false, message: 'Generate a current sample first.' };
+      return { ok: false, message: 'The sample is not ready to export.' };
     }
     if (generated.signature !== requestSignature(request)) {
-      return { ok: false, message: 'Settings changed. Generate a new sample before exporting.' };
+      return { ok: false, message: 'Settings changed. The new sample is not ready to export.' };
     }
     return { ok: true, indices: generated.indices.slice() };
   }

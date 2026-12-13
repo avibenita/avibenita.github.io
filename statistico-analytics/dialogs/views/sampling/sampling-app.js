@@ -42,7 +42,8 @@
     savedText: '',
     writtenSignature: '',
     office: false,
-    pendingWrite: false
+    pendingWrite: false,
+    sourceVersion: 0
   };
 
   function draft() { return state.drafts[state.method]; }
@@ -127,8 +128,9 @@
     return value.toFixed(2);
   }
   var drawSerial = 0;
-  var drawDelayMs = 0;
-  var drawFlashTimer = 0;
+  var drawDebounce = 0;
+  var ringSettleTimer = 0;
+  var ringStartedAt = 0;
 
   function setStatus(text, warn) {
     var el = qs('status');
@@ -136,53 +138,41 @@
     el.textContent = text || '';
     el.className = 'samp-status' + (warn ? ' warn' : '');
   }
-  function readyLabel(result) {
-    return 'Sample ready · ' + Number(result.n).toLocaleString() + ' rows · Seed ' + result.seed;
-  }
-  function cancelDrawCue() {
-    if (drawFlashTimer) {
-      clearTimeout(drawFlashTimer);
-      drawFlashTimer = 0;
-    }
+  function reducedMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
   }
   function paintDraw(mode, text, announce) {
     var el = qs('drawStatus');
     var icon = qs('drawIcon');
     var label = qs('drawStatusText');
     if (!el || !icon || !label) return;
-    el.setAttribute('aria-live', announce ? 'polite' : 'off');
     el.className = 'samp-draw-status' + (mode ? ' is-' + mode : '');
-    if (mode === 'busy') icon.innerHTML = '<span class="samp-draw-ring"></span>';
+    if (mode === 'busy' || mode === 'committed') icon.innerHTML = '<span class="samp-draw-ring"></span>';
     else if (mode === 'ready') icon.textContent = '✓';
     else icon.textContent = '';
     label.textContent = text || '';
-    if (announce) el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-live', announce ? 'polite' : 'off');
   }
-  function clearDrawReady(message, announce) {
-    cancelDrawCue();
+  function cancelPendingDraw() {
+    if (drawDebounce) {
+      clearTimeout(drawDebounce);
+      drawDebounce = 0;
+    }
+    if (ringSettleTimer) {
+      clearTimeout(ringSettleTimer);
+      ringSettleTimer = 0;
+    }
     drawSerial += 1;
-    paintDraw(message ? 'warn' : '', message || '', !!announce);
   }
-  function showReady(id, result) {
-    if (id !== drawSerial) return;
-    var el = qs('drawStatus');
-    paintDraw('ready', readyLabel(result), true);
-    if (!el) return;
-    el.classList.remove('is-flash');
-    void el.offsetWidth;
-    el.classList.add('is-flash');
-    drawFlashTimer = setTimeout(function () {
-      drawFlashTimer = 0;
-      if (id !== drawSerial) return;
-      el.classList.remove('is-flash');
-    }, 900);
+  function quietReady() {
+    cancelPendingDraw();
+    paintDraw('ready', 'Sample ready', false);
   }
-  function beginDraw() {
-    cancelDrawCue();
-    drawSerial += 1;
-    var id = drawSerial;
-    if (drawDelayMs > 0) paintDraw('busy', 'Drawing sample…', false);
-    return id;
+  function rejectDraw(message) {
+    cancelPendingDraw();
+    if (state.rows.length) draft().generated = null;
+    paintDraw(message ? 'warn' : '', message || '', !!message);
+    render();
   }
   function fillSelect(select, names, selected) {
     var options = names.slice();
@@ -295,6 +285,14 @@
       ? '(N=' + sourceN.toLocaleString() + ', n=' + size.n.toLocaleString() + ')'
       : '(N=' + sourceN.toLocaleString() + ')';
   }
+  function headerNnHtml() {
+    var size = readSize();
+    var sourceN = state.rows.length;
+    if (!sourceN) return '';
+    var source = '<span class="samp-n-source">N=' + sourceN.toLocaleString() + '</span>';
+    if (!size.ok) return '(' + source + ')';
+    return '(' + source + ', <span class="samp-n-sample">n=' + size.n.toLocaleString() + '</span>)';
+  }
   function syncHeader() {
     if (!window.StatisticoHeader) return;
     try {
@@ -308,7 +306,7 @@
       StatisticoHeader.updateTitle(TITLES[state.view] || 'Data Sampling');
       StatisticoHeader.updateVariable(state.demo ? 'Demo data' : (state.address || 'Active Range'), sampleN || sourceN);
       var nEl = document.getElementById('headerSampleSize');
-      if (nEl) nEl.textContent = headerNnText();
+      if (nEl) nEl.innerHTML = headerNnHtml();
       if (typeof StatisticoHeader.setDemoRun === 'function') StatisticoHeader.setDemoRun(state.demo);
       if (typeof StatisticoHeader.showDemoFlag === 'function') StatisticoHeader.showDemoFlag();
     } catch (e) {}
@@ -322,7 +320,7 @@
     });
     var ready = exportCheck().ok;
     qs('nav-review').disabled = !ready;
-    qs('reviewNext').disabled = !ready;
+    if (qs('btnReview')) qs('btnReview').disabled = !ready;
   }
   function signedPp(value) {
     if (value == null || !isFinite(value)) return '—';
@@ -338,12 +336,14 @@
     var drawn = !!(indices && indices.length);
     var shown = shares.slice(0, 12);
     qs('chart').innerHTML = shown.map(function (row) {
+      var sourceTip = 'Source (N): ' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%';
+      var sampleTip = 'Sample (n): ' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%';
       var sampleRow = drawn
-        ? '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%</span></div>'
+        ? '<div class="samp-barrow" title="' + esc(sampleTip) + '"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%</span></div>'
         : '';
       var delta = drawn ? '<p class="samp-note">' + row.source + ' of N → ' + row.sample + ' of n · ' + signedPp(row.pp) + ' pp</p>' : '';
       return '<div class="samp-group"><strong>' + esc(row.key) + '</strong>'
-        + '<div class="samp-barrow"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
+        + '<div class="samp-barrow" title="' + esc(sourceTip) + '"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
         + sampleRow + delta + '</div>';
     }).join('') + (shares.length > shown.length ? '<p class="samp-note">Showing 12 of ' + shares.length + ' levels.</p>' : '');
   }
@@ -409,13 +409,13 @@
       totals.planned += row.planned;
       var got = indices ? (drawn[row.key] || 0) : null;
       if (got != null) totals.got += got;
-      return '<tr><td>' + esc(row.label) + '</td><td>' + row.source.toLocaleString() + '</td><td>' + row.sourcePct.toFixed(1) + '%</td><td>' + row.planned.toLocaleString() + '</td><td>' + (got == null ? '—' : got.toLocaleString()) + '</td></tr>';
+      return '<tr><td>' + esc(row.label) + '</td><td class="samp-col-source">' + row.source.toLocaleString() + '</td><td class="samp-col-source">' + row.sourcePct.toFixed(1) + '%</td><td class="samp-col-planned">' + row.planned.toLocaleString() + '</td><td class="samp-col-sample">' + (got == null ? '—' : got.toLocaleString()) + '</td></tr>';
     }).join('');
-    body += '<tr><td>Total</td><td>' + totals.source.toLocaleString() + '</td><td>100%</td><td>' + totals.planned.toLocaleString() + '</td><td>' + (indices ? totals.got.toLocaleString() : '—') + '</td></tr>';
+    body += '<tr><td>Total</td><td class="samp-col-source">' + totals.source.toLocaleString() + '</td><td class="samp-col-source">100%</td><td class="samp-col-planned">' + totals.planned.toLocaleString() + '</td><td class="samp-col-sample">' + (indices ? totals.got.toLocaleString() : '—') + '</td></tr>';
     var windowRows = plan.rows.length > 8 ? plan.rows.length : 0;
     board.innerHTML = '<p class="samp-help">' + esc(names.join(' × ')) + '</p><p class="samp-note">' + esc(note) + '</p>'
       + (windowRows ? '<p class="samp-note">All ' + plan.rows.length + ' cells are listed. Totals cover every cell.</p>' : '')
-      + '<div class="samp-preview"><table class="samp-table"><thead><tr><th>Group</th><th>Source</th><th>Source %</th><th>Planned n</th><th>Drawn n</th></tr></thead><tbody>'
+      + '<div class="samp-preview"><table class="samp-table"><thead><tr><th>Group</th><th class="samp-col-source">Source</th><th class="samp-col-source">Source %</th><th class="samp-col-planned">Planned n</th><th class="samp-col-sample">Drawn n</th></tr></thead><tbody>'
       + body + '</tbody></table></div>';
   }
   function renderPreview(indices) {
@@ -454,6 +454,7 @@
     qs('countInput').value = draft().count;
     qs('percentInput').value = draft().percent;
     qs('seedInput').value = draft().seed;
+    if (qs('seedCaption')) qs('seedCaption').textContent = 'Seed ' + (draft().seed === '' ? '—' : draft().seed);
     qs('countInput').max = state.rows.length || 1;
     document.querySelectorAll('input[name="sizeMode"]').forEach(function (input) {
       input.checked = input.value === draft().sizeMode;
@@ -469,12 +470,10 @@
     var sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + (size.ok ? ' · n=' + size.n.toLocaleString() : '')) : '';
     qs('sourceLine').textContent = state.rows.length
       ? (sizeLabel + ' · ' + columnLabel + ' · ' + (state.address || 'Active Range'))
-      : 'No source loaded. Load demo data, or open this module from a worksheet range.';
+      : 'No source loaded. Open this module from a worksheet range.';
     qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
-    qs('sampleCount').textContent = indices
-      ? indices.length.toLocaleString()
-      : (size.ok ? size.n.toLocaleString() : '—');
-    qs('fraction').textContent = size.ok ? size.fractionText : '—';
+    qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
+    qs('fraction').textContent = indices && size.ok ? size.fractionText : '—';
     var diag = columnIndex(state.diagnostic);
     var sourceStats = diag >= 0 ? Engine.numericSummary(state.rows, null, diag) : null;
     var sampleStats = diag >= 0 && indices ? Engine.numericSummary(state.rows, indices, diag) : null;
@@ -511,8 +510,8 @@
     qs('reviewActions').hidden = state.view !== 'review';
     qs('inspectTitle').textContent = 'Inspect sample';
     qs('footerStatus').textContent = state.view === 'review'
-      ? 'Export uses this generated sample. It does not draw again.'
-      : 'Generate updates the preview only.';
+      ? 'Export writes this sample. It does not draw again.'
+      : 'Preview only. The worksheet is not changed.';
     qs('btnResample').disabled = !check.ok;
     qs('btnExport').disabled = !check.ok || state.pendingWrite;
     qs('btnRange').hidden = !(state.demo && state.office);
@@ -523,7 +522,7 @@
       qs('reviewSeed').textContent = String(draft().seed);
       qs('reviewMethod').textContent = methodLabel;
     } else {
-      qs('reviewState').textContent = 'Generate a current sample first.';
+      qs('reviewState').textContent = 'The sample is not ready.';
       qs('reviewCount').textContent = '—';
       qs('reviewSeed').textContent = '—';
       qs('reviewMethod').textContent = '—';
@@ -540,57 +539,13 @@
     paintNav();
     syncHeader();
   }
-  function markStale(message) {
-    clearDrawReady(message || 'Settings changed. Generate a new sample before exporting.', true);
-    setStatus('');
-    render();
-  }
-  function noteStale() {
-    var size = readSize();
-    if (!size.ok) markStale(size.message);
-    else if (state.method === 'strat' && !activeStrata().length) markStale('Choose a stratification variable.');
-    else markStale();
-  }
-  function showView(view) {
-    if (view === 'review') {
-      var check = exportCheck();
-      if (!check.ok) {
-        clearDrawReady(check.message, true);
-        setStatus('');
-        render();
-        return;
-      }
-      state.view = 'review';
-      render();
-      return;
-    }
-    var previous = state.method;
-    var previousDraft = state.drafts[previous];
-    var hadSample = !!(previousDraft && previousDraft.generated);
-    state.method = view;
-    state.view = view;
-    var nextReady = exportCheck().ok;
-    render();
-    if (previous !== view && hadSample && !nextReady) {
-      clearDrawReady('The preview now follows ' + TITLES[view] + '. The ' + TITLES[previous] + ' sample stays on that method. Generate a new sample before exporting.', true);
-      setStatus('');
-    } else if (previous !== view && nextReady && draft().generated) {
-      cancelDrawCue();
-      drawSerial += 1;
-      paintDraw('ready', readyLabel(draft().generated), false);
-    } else if (previous !== view) {
-      cancelDrawCue();
-      drawSerial += 1;
-      paintDraw('', '', false);
-    }
-  }
-  function finishDraw(id, request, method) {
-    if (id !== drawSerial) return;
+  function finishDraw(id, request, method, version) {
+    if (id !== drawSerial || version !== state.sourceVersion) return;
     var result = Engine.sample(request);
-    if (id !== drawSerial) return;
+    if (id !== drawSerial || version !== state.sourceVersion) return;
     if (!result.ok) {
-      clearDrawReady(result.message, true);
-      setStatus('');
+      if (state.drafts[method]) state.drafts[method].generated = null;
+      paintDraw('warn', result.message, true);
       render();
       return;
     }
@@ -599,36 +554,72 @@
     if (state.method !== method) return;
     setStatus('');
     render();
-    showReady(id, result);
-  }
-  function generate() {
-    var size = readSize();
-    if (!size.ok) {
-      markStale(size.message);
+    var wait = reducedMotion() ? 0 : Math.max(0, 700 - (Date.now() - ringStartedAt));
+    if (wait === 0) {
+      paintDraw('ready', 'Sample ready', true);
       return;
     }
+    paintDraw('committed', 'Sample ready', false);
+    ringSettleTimer = setTimeout(function () {
+      ringSettleTimer = 0;
+      if (id !== drawSerial) return;
+      paintDraw('ready', 'Sample ready', true);
+    }, wait);
+  }
+  function scheduleDraw(delay) {
     if (!state.rows.length) {
-      markStale('Load demo data or open this module with a worksheet range.');
+      rejectDraw('Open this module from a worksheet range.');
+      return;
+    }
+    var size = readSize();
+    if (!size.ok) {
+      rejectDraw(size.message);
       return;
     }
     if (state.method === 'strat' && !activeStrata().length) {
-      markStale('Choose a stratification variable.');
+      rejectDraw('Choose a stratification variable.');
       return;
     }
-    var request = currentRequest(size);
+    if (exportCheck().ok) {
+      quietReady();
+      return;
+    }
+    cancelPendingDraw();
+    var id = drawSerial;
+    draft().generated = null;
+    paintDraw('busy', 'Drawing sample…', false);
+    ringStartedAt = Date.now();
+    render();
+    var request = currentRequest(readSize());
     var method = state.method;
-    var id = beginDraw();
-    if (drawDelayMs > 0) {
-      setTimeout(function () { finishDraw(id, request, method); }, drawDelayMs);
+    var version = state.sourceVersion;
+    drawDebounce = setTimeout(function () {
+      drawDebounce = 0;
+      if (id !== drawSerial || version !== state.sourceVersion) return;
+      requestAnimationFrame(function () {
+        setTimeout(function () { finishDraw(id, request, method, version); }, 0);
+      });
+    }, delay);
+  }
+  function showView(view) {
+    if (view === 'review') {
+      if (!exportCheck().ok) return;
+      state.view = 'review';
+      render();
       return;
     }
-    finishDraw(id, request, method);
+    var previous = state.method;
+    state.method = view;
+    state.view = view;
+    render();
+    if (previous === view) return;
+    if (exportCheck().ok) quietReady();
+    else scheduleDraw(0);
   }
   function resample() {
     if (!exportCheck().ok) return;
-    var next = (Number(draft().seed) + 1) >>> 0;
-    draft().seed = String(next);
-    generate();
+    draft().seed = String((Number(draft().seed) + 1) >>> 0);
+    scheduleDraw(0);
   }
   function configObject() {
     var size = readSize();
@@ -706,8 +697,8 @@
     if (parsed.groupVariable && state.headers.indexOf(parsed.groupVariable) >= 0) state.group = parsed.groupVariable;
     if (parsed.sheetName) state.sheetName = parsed.sheetName;
     qs('sheetName').value = state.sheetName;
-    setStatus('Configuration loaded. Generate a sample before exporting. Nothing was written.');
-    render();
+    setStatus('Configuration loaded. Nothing was written.');
+    scheduleDraw(0);
     state.savedText = JSON.stringify(configObject());
   }
   function selectedMatrix() {
@@ -748,10 +739,9 @@
     state.group = '';
     state.method = 'random';
     state.view = 'random';
-    setStatus(demo
-      ? 'Demo data loaded. Generate sample updates the preview only. The worksheet is not changed.'
-      : 'Active Range loaded. Generate sample updates the preview only. The worksheet is not changed.');
-    render();
+    state.sourceVersion += 1;
+    setStatus('');
+    scheduleDraw(0);
     state.savedText = JSON.stringify(configObject());
     state.writtenSignature = '';
   }
@@ -797,11 +787,10 @@
     document.querySelectorAll('#sidebarNav [data-view]').forEach(function (button) {
       button.addEventListener('click', function () { showView(button.getAttribute('data-view')); });
     });
-    qs('reviewNext').addEventListener('click', function () { showView('review'); });
     qs('backMethod').addEventListener('click', function () { showView(state.method); });
-    qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); noteStale(); });
-    qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); noteStale(); });
-    qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; noteStale(); });
+    qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); scheduleDraw(250); });
+    qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); scheduleDraw(250); });
+    qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; scheduleDraw(250); });
     qs('stratumChips').addEventListener('click', function (event) {
       var button = event.target.closest ? event.target.closest('button[data-stratum]') : null;
       if (!button) return;
@@ -811,11 +800,11 @@
       if (at >= 0) list.splice(at, 1);
       else list.push(name);
       draft().strataList = list;
-      noteStale();
+      scheduleDraw(0);
     });
     qs('stratumClear').addEventListener('click', function () {
       draft().strataList = [];
-      markStale('Choose a stratification variable.');
+      scheduleDraw(0);
     });
     qs('stratumSearch').addEventListener('input', function () { renderStratumChips(); });
     qs('tabNum').addEventListener('click', function () { state.inspectTab = 'num'; render(); });
@@ -824,7 +813,7 @@
       input.addEventListener('change', function () {
         if (!input.checked) return;
         adoptSize('sizeMode', input.value);
-        noteStale();
+        scheduleDraw(0);
       });
     });
     qs('diagnosticInput').addEventListener('change', function () {
@@ -836,11 +825,10 @@
       render();
     });
     qs('sheetName').addEventListener('input', function () { state.sheetName = qs('sheetName').value; });
-    qs('btnGenerate').addEventListener('click', generate);
+    qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);
     qs('btnSave').addEventListener('click', saveConfig);
     qs('btnExport').addEventListener('click', exportSample);
-    qs('btnDemo').addEventListener('click', loadDemo);
     qs('btnRange').addEventListener('click', function () {
       state.acceptSheet = true;
       state.demo = false;
@@ -871,7 +859,7 @@
             title: 'What it does',
             paragraphs: [
               'Simple random selects distinct rows with equal probability. Stratified random splits the rows by a column you choose, allocates the sample in proportion to those groups, and draws at random inside each group. Systematic sampling steps through the current row order from a random start.',
-              'Generate sample updates the preview only. Create sample worksheet writes that same preview to a new worksheet.'
+              'A ready range draws on its own. Review & export writes that same sample to a new worksheet. The original worksheet is not changed.'
             ]
           },
           {

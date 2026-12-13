@@ -134,6 +134,7 @@ describe('data sampling engine', () => {
     expect(wide.indices.length).toBe(200);
     expect(distinct(wide.indices)).toBe(true);
     expect(demo.rows.length).toBe(1000);
+    expect(demo.headers).toEqual(['Row ID', 'Group', 'Site', 'Score']);
   });
 
   test('refuses a stale export and writes the previewed rows, not a new draw', () => {
@@ -166,6 +167,24 @@ describe('data sampling engine', () => {
     expect(S.worksheetNameProblem('Sample_Data', ['sample_data'])).toMatch(/already exists/);
     expect(S.worksheetNameProblem('Bad:Name', [])).toMatch(/cannot contain/);
     expect(S.worksheetNameProblem('', [])).toMatch(/Enter a worksheet name/);
+  });
+
+  test('demo Site crosses Group at the stated cell sizes', () => {
+    var table = S.demoTable();
+    var counts = {};
+    table.rows.forEach(function (row) {
+      var key = row[1] + '|' + row[2];
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    expect(counts).toEqual({
+      'A|East': 300,
+      'A|West': 200,
+      'B|East': 180,
+      'B|West': 120,
+      'C|East': 120,
+      'C|West': 80
+    });
+    expect(table.address).toBe('Demo data · 1,000 × 4');
   });
 
   test('keeps every column by default and drops only the ones left out', () => {

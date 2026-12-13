@@ -357,16 +357,19 @@
 
   function demoTable() {
     var rng = createRng(321);
-    var headers = ['Row ID', 'Group', 'Score'];
+    var headers = ['Row ID', 'Group', 'Site', 'Score'];
     var rows = [];
     var i;
     for (i = 0; i < 1000; i++) {
       var group = i < 500 ? 'A' : (i < 800 ? 'B' : 'C');
       var shift = i < 500 ? 0 : (i < 800 ? 10 : 20);
+      var within = i < 500 ? i : (i < 800 ? i - 500 : i - 800);
+      var siteCut = i < 500 ? 300 : (i < 800 ? 180 : 120);
+      var site = within < siteCut ? 'East' : 'West';
       var score = Math.round((30 + shift + rng() * 30) * 10) / 10;
-      rows.push([i + 1, group, score]);
+      rows.push([i + 1, group, site, score]);
     }
-    return { headers: headers, rows: rows, address: 'Demo data · 1,000 × 3' };
+    return { headers: headers, rows: rows, address: 'Demo data · 1,000 × 4' };
   }
 
   function columnProfile(rows, column) {

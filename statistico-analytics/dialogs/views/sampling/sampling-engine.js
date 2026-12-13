@@ -49,6 +49,15 @@
     return text === '' ? MISSING : text;
   }
 
+  function defaultSampleSize(rowCount) {
+    var N = rowCount;
+    if (!Number.isInteger(N) || N < 1) return 1;
+    var n = Math.round(0.2 * N);
+    if (n < 1) n = 1;
+    if (n > N) n = N;
+    return n;
+  }
+
   function resolveSampleSize(spec) {
     var N = spec && spec.rowCount;
     if (!Number.isInteger(N) || N < 1) {
@@ -63,7 +72,7 @@
         return { ok: false, message: 'Enter a percentage from just above 0 through 100.' };
       }
       n = Math.round((percent / 100) * N);
-      note = percent + '% of ' + N.toLocaleString() + ' rows rounds to ' + n + '.';
+      note = percent + '% of N=' + N.toLocaleString() + ' rounds to n=' + n.toLocaleString() + '.';
       if (n < 1 || n > N) {
         return { ok: false, message: note + ' That is outside 1 to ' + N.toLocaleString() + ' rows.' };
       }
@@ -385,6 +394,7 @@
     MISSING: MISSING,
     createRng: createRng,
     stratumKey: stratumKey,
+    defaultSampleSize: defaultSampleSize,
     resolveSampleSize: resolveSampleSize,
     requestSignature: requestSignature,
     allocateProportional: allocateProportional,

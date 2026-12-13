@@ -44,6 +44,11 @@
   };
 
   function draft() { return state.drafts[state.method]; }
+  function adoptSize(field, value) {
+    ['random', 'strat', 'sys'].forEach(function (key) {
+      state.drafts[key][field] = value;
+    });
+  }
   function sourceKey() {
     return [state.address, state.rows.length, state.headers.join('\t')].join('|');
   }
@@ -172,8 +177,17 @@
   function syncHeader() {
     if (!window.StatisticoHeader) return;
     try {
+      var size = readSize();
+      var sourceN = state.rows.length;
+      var sampleN = size.ok ? size.n : 0;
       StatisticoHeader.updateTitle(TITLES[state.view] || 'Data Sampling');
-      StatisticoHeader.updateVariable(state.demo ? 'Demo data' : (state.address || 'Active Range'), state.rows.length);
+      StatisticoHeader.updateVariable(state.demo ? 'Demo data' : (state.address || 'Active Range'), sampleN || sourceN);
+      var nEl = document.getElementById('headerSampleSize');
+      if (nEl && sourceN) {
+        nEl.textContent = sampleN
+          ? '(N=' + sourceN.toLocaleString() + ', n=' + sampleN.toLocaleString() + ')'
+          : '(N=' + sourceN.toLocaleString() + ')';
+      }
       if (typeof StatisticoHeader.setDemoRun === 'function') StatisticoHeader.setDemoRun(state.demo);
       if (typeof StatisticoHeader.showDemoFlag === 'function') StatisticoHeader.showDemoFlag();
     } catch (e) {}
@@ -245,9 +259,14 @@
     qs('stratumField').hidden = state.method !== 'strat';
     qs('systematicNote').hidden = state.method !== 'sys';
     qs('methodHint').textContent = HINTS[state.method] || '';
-    qs('sizeNote').textContent = size.ok ? (size.note || (size.n + ' rows · ' + size.fractionText + ' of the source.')) : (state.rows.length ? size.message : '');
+    qs('sizeNote').textContent = size.ok
+      ? (size.note || ('n=' + size.n.toLocaleString() + ' · ' + size.fractionText + ' of N=' + state.rows.length.toLocaleString() + '.'))
+      : (state.rows.length ? size.message : '');
+    var columnCount = state.headers.length;
+    var columnLabel = columnCount + (columnCount === 1 ? ' variable' : ' variables');
+    var sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + (size.ok ? ' · n=' + size.n.toLocaleString() : '')) : '';
     qs('sourceLine').textContent = state.rows.length
-      ? (state.rows.length.toLocaleString() + ' rows · ' + state.headers.length + ' variables · ' + (state.address || 'Active Range'))
+      ? (sizeLabel + ' · ' + columnLabel + ' · ' + (state.address || 'Active Range'))
       : 'No source loaded. Load demo data, or open this module from a worksheet range.';
     qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
     qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
@@ -277,7 +296,7 @@
     qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
     if (check.ok) {
-      qs('reviewState').textContent = indices.length + ' selected rows · seed ' + draft().seed + ' · ' + methodLabel + '. Source order is preserved.';
+      qs('reviewState').textContent = 'n=' + indices.length.toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + ' · seed ' + draft().seed + ' · ' + methodLabel + '. Source order is preserved.';
       qs('reviewCount').textContent = String(indices.length);
       qs('reviewSeed').textContent = String(draft().seed);
       qs('reviewMethod').textContent = methodLabel;
@@ -353,7 +372,7 @@
     draft().generated = result;
     var warning = result.warnings && result.warnings.length ? ' Warning: at least one group received no sampled rows.' : '';
     var interval = result.interval != null ? ' Interval ' + result.interval.toFixed(3) + '.' : '';
-    setStatus('Sample generated: ' + result.n.toLocaleString() + ' distinct rows · ' + TITLES[state.method] + ' · seed ' + result.seed + '.' + interval + ' No data written.' + warning, !!warning);
+    setStatus('Sample generated: n=' + result.n.toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + ' · ' + TITLES[state.method] + ' · seed ' + result.seed + '.' + interval + ' No data written.' + warning, !!warning);
     render();
   }
   function resample() {
@@ -424,9 +443,9 @@
       return;
     }
     var target = state.drafts[parsed.method];
-    target.sizeMode = parsed.sizeMode === 'percent' ? 'percent' : 'count';
-    if (parsed.count != null) target.count = String(parsed.count);
-    if (parsed.percent != null) target.percent = String(parsed.percent);
+    adoptSize('sizeMode', parsed.sizeMode === 'percent' ? 'percent' : 'count');
+    if (parsed.count != null) adoptSize('count', String(parsed.count));
+    if (parsed.percent != null) adoptSize('percent', String(parsed.percent));
     if (parsed.seed != null) target.seed = String(parsed.seed);
     if (parsed.stratumVariable) target.stratum = parsed.stratumVariable;
     target.generated = null;
@@ -469,8 +488,11 @@
     state.address = address || '';
     state.demo = !!demo;
     state.drafts = { random: blankDraft(), strat: blankDraft(), sys: blankDraft() };
-    if (state.rows.length && state.rows.length < 200) state.drafts.random.count = String(state.rows.length);
-    ['strat', 'sys'].forEach(function (key) { state.drafts[key].count = state.drafts.random.count; });
+    var nDefault = Engine.defaultSampleSize(state.rows.length);
+    ['random', 'strat', 'sys'].forEach(function (key) {
+      state.drafts[key].count = String(nDefault);
+      state.drafts[key].percent = '20';
+    });
     state.diagnostic = '';
     state.group = '';
     state.method = 'random';
@@ -513,7 +535,7 @@
       state.pendingWrite = false;
       if (msg.ok) {
         if (draft().generated) state.writtenSignature = draft().generated.signature;
-        setStatus('Created worksheet "' + msg.sheetName + '" with ' + msg.nRows + ' rows. The original worksheet was not changed.');
+        setStatus('Created worksheet "' + msg.sheetName + '" with n=' + Number(msg.nRows).toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + '. The original worksheet was not changed.');
       } else {
         setStatus(msg.error || 'The worksheet was not created.', true);
       }
@@ -526,14 +548,14 @@
     });
     qs('reviewNext').addEventListener('click', function () { showView('review'); });
     qs('backMethod').addEventListener('click', function () { showView(state.method); });
-    qs('countInput').addEventListener('input', function () { draft().count = qs('countInput').value; markStale(); });
-    qs('percentInput').addEventListener('input', function () { draft().percent = qs('percentInput').value; markStale(); });
+    qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); markStale(); });
+    qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); markStale(); });
     qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; markStale(); });
     qs('stratumInput').addEventListener('change', function () { draft().stratum = qs('stratumInput').value; markStale(); });
     document.querySelectorAll('input[name="sizeMode"]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.checked) return;
-        draft().sizeMode = input.value;
+        adoptSize('sizeMode', input.value);
         markStale();
       });
     });

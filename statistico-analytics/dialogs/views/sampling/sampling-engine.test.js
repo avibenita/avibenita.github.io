@@ -103,10 +103,17 @@ describe('data sampling engine', () => {
     var rounded = S.resolveSampleSize({ sizeMode: 'percent', percent: 33.3, seed: 1, rowCount: 10 });
     expect(rounded.ok).toBe(true);
     expect(rounded.n).toBe(3);
-    expect(rounded.note).toContain('rounds to 3');
+    expect(rounded.note).toContain('N=10');
+    expect(rounded.note).toContain('n=3');
     var tiny = S.resolveSampleSize({ sizeMode: 'percent', percent: 0.04, seed: 1, rowCount: 1000 });
     expect(tiny.ok).toBe(false);
-    expect(tiny.message).toContain('rounds to 0');
+    expect(tiny.message).toContain('n=0');
+    var sheet = S.resolveSampleSize({ sizeMode: 'percent', percent: 20, seed: 42, rowCount: 178 });
+    expect(sheet.ok).toBe(true);
+    expect(sheet.n).toBe(36);
+    expect(sheet.note).toContain('N=178');
+    expect(sheet.note).toContain('n=36');
+    expect(S.defaultSampleSize(178)).toBe(36);
   });
 
   test('systematic sampling uses a non-integer interval without repeated or out-of-range rows', () => {

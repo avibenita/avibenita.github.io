@@ -12,7 +12,7 @@
       ['themes', 'Key Themes', 'fa-tags'],
       ['groups', 'By Group', 'fa-layer-group'],
       ['score', 'By Score', 'fa-scale-balanced'],
-      ['insights', 'AI Insights', 'fa-wand-magic-sparkles']
+      ['insights', 'AI Insights', 'ai']
     ] },
     { title: 'Utilities', items: [
       ['terms', 'Manage Terms', 'fa-list-check'],
@@ -43,6 +43,9 @@
   var pageSize = 30;
   var showHeat = false;
   var aiToken = 0;
+  var aiBusy = '';
+  var insightFocus = 'all';
+  var insightNote = '';
   var preview = null;
   var statusNote = '';
   var booted = false;
@@ -183,50 +186,92 @@
       return '<div class="sb-group is-open"><div class="sb-group-title">' + group.title + '</div><div class="sb-items-rail">' +
         group.items.map(function (item) {
           var current = item[0] === view;
+          var icon = item[2] === 'ai'
+            ? '<i class="st-ai-icon sb-item-icon" aria-hidden="true"></i>'
+            : '<i class="fa-solid ' + item[2] + ' sb-item-icon" aria-hidden="true"></i>';
           return '<button type="button" class="sb-item' + (current ? ' active' : '') + '" data-view="' + item[0] + '"' +
-            (current ? ' aria-current="page"' : '') + '><i class="fa-solid ' + item[2] + ' sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">' + item[1] + '</span></button>';
+            (current ? ' aria-current="page"' : '') + '>' + icon + '<span class="sb-item-label">' + item[1] + '</span></button>';
         }).join('') + '</div></div>';
     }).join('');
   }
 
   function renderInterpretation() {
-    if (view === 'score') { qs('txInterpret').innerHTML = ''; return; }
-    var slot = session.interpretation;
-    var stale = slot.status === 'out-of-date';
-    var pending = slot.status === 'pending';
-    var kind = interpretKind();
-    var blocked = kind !== 'words' && kind !== 'score' && (!session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding));
-    qs('txInterpret').innerHTML =
-      '<div class="tx-card">' +
-      '<div class="tx-row"><strong>Interpretation</strong>' +
-      '<button type="button" class="tx-btn" data-act="interpret" data-kind="' + kind + '"' + (blocked ? ' disabled' : '') + '>' + esc(interpretLabel()) + '</button>' +
-      (pending ? '<span class="tx-status">Writing interpretation…</span>' : '') +
-      (stale ? '<span class="tx-status stale">Out of date — refresh interpretation</span>' : '') +
-      '</div>' +
-      (slot.text ? '<div class="tx-comment" dir="auto">' + formatInsight(slot.text) + '</div>' : '') +
-      scopeLine() +
-      '<p class="tx-sub">Quotations are examples and do not establish prevalence. Differences are descriptive, not significance tests, and do not show that a theme causes a rating.</p>' +
+    var host = qs('txInterpret');
+    var scroll = document.querySelector('.tx-scroll');
+    if (scroll) scroll.classList.toggle('is-insights', view === 'insights');
+    if (view !== 'insights') { host.innerHTML = ''; return; }
+    var id = insightFocus || 'all';
+    var slot = insightSlot(id);
+    var busy = aiBusy === id;
+    var titles = { all: 'All', score: 'By Score', groups: 'By Group', themes: 'Key Themes' };
+    var stale = !busy && slot.status === 'out-of-date';
+    var failed = !busy && slot.status === 'failed';
+    var note = id === 'score' ? scoreNote : insightNote;
+    var body;
+    if (busy && !slot.text) {
+      body = '<div class="tx-report-wait"><span class="tx-spin" aria-hidden="true"></span><p>Writing the summary…</p></div>';
+    } else if (slot.text) {
+      body = '<div class="tx-report-body" dir="auto">' + formatInsight(slot.text) + '</div>';
+    } else {
+      body = '<div class="tx-report-wait"><i class="st-ai-icon" aria-hidden="true"></i><p>Choose a summary above. Opening this view does not call the model.</p></div>';
+    }
+    host.innerHTML =
+      '<article class="tx-report">' +
+      '<header class="tx-report-head">' +
+      '<i class="st-ai-icon" aria-hidden="true"></i>' +
+      '<div><h2>' + esc(titles[id] || 'All') + '</h2>' + reportMeta() + '</div>' +
+      (busy ? '<span class="tx-spin" role="status" aria-label="Writing the summary"></span>' : '') +
+      (stale ? '<span class="tx-status stale">Out of date</span>' : '') +
+      '</header>' +
+      body +
+      (failed && note ? '<p class="tx-report-status">' + esc(note) + '</p>' : '') +
+      (!failed && !busy && note ? '<p class="tx-report-status">' + esc(note) + '</p>' : '') +
+      '<p class="tx-report-note">Quotations are examples and do not establish prevalence. Differences are descriptive, not significance tests, and do not show that a theme causes a rating.</p>' +
       evidenceButtons() +
-      '</div>';
+      '</article>';
   }
 
-  function interpretKind() {
-    if (view === 'groups') return 'groups';
-    if (view === 'score') return 'score';
-    if (view === 'insights') return session.taxonomy ? 'overall' : 'words';
-    if (view === 'words' || view === 'terms') return 'words';
-    if (view === 'responses') return 'selection';
-    return 'overall';
+  function insightKind(id) {
+    if (id === 'score') return 'score';
+    if (id === 'groups') return 'groups';
+    if (id === 'themes') return 'themes';
+    if (session.taxonomy && !codingBusy() && ST.themePercentsAllowed(session.coding)) return 'overall';
+    return 'words';
   }
 
-  function interpretLabel() {
-    if (view === 'groups') return 'Interpret group comparison';
-    if (view === 'score') return 'Interpret score comparison';
-    if (view === 'words' || view === 'terms') return 'Interpret these words';
-    if (view === 'responses') return 'Interpret selection';
-    if (view === 'themes') return 'Interpret themes';
-    if (view === 'insights') return 'Interpret this survey';
-    return 'Interpret these words';
+  function insightBlocked(id) {
+    if (id === 'score') {
+      var meta = session.prepared.ratingMeta;
+      var scoreQuestion = session.prepared.spec && session.prepared.spec.ratingColumn;
+      return !scoreQuestion || !meta || (meta.kind !== 'numeric' && meta.kind !== 'mixed');
+    }
+    if (id === 'groups') return !session.groupColumn || !session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding);
+    if (id === 'themes') return !session.taxonomy || codingBusy() || !ST.themePercentsAllowed(session.coding);
+    return false;
+  }
+
+  function insightSlot(id) {
+    if (id === 'score') return session.scoreInsight || { text: '', status: 'empty', scope: 'score' };
+    return session.interpretation;
+  }
+
+  function finishInsightBusy(id) {
+    if (aiBusy === id) aiBusy = '';
+  }
+
+  function focusForKind(kind) {
+    if (kind === 'score') return 'score';
+    if (kind === 'groups') return 'groups';
+    if (kind === 'themes') return 'themes';
+    return 'all';
+  }
+
+  function requestInsight(id) {
+    if (insightBlocked(id)) return;
+    insightFocus = id;
+    aiBusy = id;
+    if (id === 'score') updateScoreInsight();
+    else interpret(insightKind(id));
   }
 
   function formatInsight(text) {
@@ -253,7 +298,7 @@
         continue;
       }
       var heading = /^(#{1,3})\s+(.*)$/.exec(line);
-      if (heading) { html += '<p dir="auto"><strong>' + inline(heading[2]) + '</strong></p>'; i += 1; continue; }
+      if (heading) { html += '<h3 dir="auto">' + inline(heading[2]) + '</h3>'; i += 1; continue; }
       if (/^\s*[-*]\s+/.test(line)) {
         var items = [];
         while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
@@ -279,16 +324,15 @@
       });
     });
     if (!buttons.length) return '';
-    return '<div class="tx-row"><span class="tx-sub">Verified examples from the saved coding. An example does not establish prevalence.</span>' + buttons.join('') + '</div>';
+    return '<div class="tx-report-examples"><span>Verified examples from the saved coding. An example does not establish prevalence.</span>' + buttons.join('') + '</div>';
   }
 
-  function scopeLine() {
+  function reportMeta() {
     var scope = ST.scopeMetadata(session);
-    return '<p class="tx-sub">Question: ' + esc(scope.question) + ' · ' + esc(scope.filters) +
+    return '<p class="tx-report-meta">' + esc(scope.question) + ' · ' + esc(scope.filters) +
       ' · Answered ' + scope.answered + ' of ' + scope.eligible +
-      ' · Taxonomy ' + (scope.taxonomyVersion == null ? 'not generated' : ('v' + scope.taxonomyVersion + ' ' + scope.taxonomyStatus)) +
-      (scope.partial ? ' · Partial coding' : '') +
-      '<br>' + esc(scope.language) + '</p>';
+      (scope.taxonomyVersion == null ? '' : (' · Themes v' + scope.taxonomyVersion)) +
+      '</p>';
   }
 
   function coverageStrip() {
@@ -889,20 +933,14 @@
     var more = rows.length > 8
       ? '<button type="button" class="tx-btn" data-act="toggle-score-rows">' + (scoreExpanded ? 'Show the largest differences' : 'Show all ' + rows.length + ' terms') + '</button>'
       : '';
-    var slot = session.scoreInsight || { text: '', status: 'empty' };
-    var insight = slot.text
-      ? '<div class="tx-comment" dir="auto">' + formatInsight(slot.text) + '</div>'
-      : '<p class="tx-sub">' + esc(scoreNote || 'Update insights when you want a description of this threshold. Moving the threshold does not call the model.') + '</p>';
     return '<p class="tx-sub">' + result.missing + ' missing or non-numeric score' + (result.missing === 1 ? '' : 's') + ', excluded from this comparison only. Denominator: answered comments in each cohort. Both clouds use the same size scale.</p>' +
       '<div class="tx-split is-even">' + oneCloud(0) + oneCloud(1) + '</div>' +
       '<div class="tx-card"><strong>Term contrast</strong> <span class="tx-sub">High minus Not high</span>' +
       '<table class="tx-table"><thead><tr><th>Term</th><th class="tx-num">Not high · n (%)</th><th class="tx-num">High · n (%)</th><th class="tx-num">Difference</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="4">No terms in these cohorts.</td></tr>') + '</tbody></table>' + more +
       '<details' + (selected ? ' open' : '') + '><summary>' + (selected ? 'Supporting responses: ' + esc(selected) : 'Supporting responses') + '</summary>' +
-      '<div class="tx-split is-even"><div><strong>Not high score</strong><ul>' + comments(0) + '</ul></div><div><strong>High score</strong><ul>' + comments(1) + '</ul></div></div></details></div>' +
-      '<div class="tx-card"><div class="tx-row"><strong>AI — What distinguishes these groups?</strong>' +
-      '<button type="button" class="tx-btn" data-act="score-insight"' + (slot.status === 'pending' ? ' disabled' : '') + '>Update insights</button>' +
-      (slot.status === 'pending' ? '<span class="tx-status">Writing interpretation…</span>' : '') + '</div>' + insight +
+      '<div class="tx-split is-even"><div><strong>Not high score</strong><ul>' + comments(0) + '</ul></div><div><strong>High score</strong><ul>' + comments(1) + '</ul></div></div></details>' +
+      (scoreNote ? '<p class="tx-sub">' + esc(scoreNote) + '</p>' : '') +
       '<p class="tx-sub">Differences are descriptive. They are not a significance test, and they do not show that the score caused the wording.</p></div>';
   }
 
@@ -912,8 +950,25 @@
   }
 
   function viewInsights() {
-    return '<div class="tx-card"><strong>AI Insights</strong><p class="tx-sub">Request a summary from the panel below. Opening this page does not call the model. The summary uses counts already computed. It can describe a difference. It does not test whether that difference is significant, and it does not say a score caused the wording.</p>' +
-      '<div class="tx-row"><button type="button" class="tx-btn" data-view-jump="score">By Score</button><button type="button" class="tx-btn" data-view-jump="groups">By Group</button><button type="button" class="tx-btn" data-view-jump="themes">Key Themes</button></div></div>';
+    var actions = [
+      { id: 'all', label: 'All' },
+      { id: 'score', label: 'By Score', icon: 'fa-scale-balanced' },
+      { id: 'groups', label: 'By Group', icon: 'fa-layer-group' },
+      { id: 'themes', label: 'Key Themes', icon: 'fa-tags' }
+    ];
+    return '<div class="tx-ai-row" role="group" aria-label="AI summaries">' + actions.map(function (action) {
+      var blocked = insightBlocked(action.id);
+      var busy = aiBusy === action.id;
+      var current = insightFocus === action.id;
+      var icon = busy
+        ? '<span class="tx-spin" aria-hidden="true"></span>'
+        : (action.id === 'all'
+          ? '<i class="st-ai-icon" aria-hidden="true"></i>'
+          : '<i class="fa-solid ' + action.icon + '" aria-hidden="true"></i>');
+      return '<button type="button" class="tx-ai-btn' + (current ? ' is-current' : '') + '" data-act="insight" data-kind="' + action.id + '"' +
+        (blocked || busy ? ' disabled' : '') + (busy ? ' aria-busy="true"' : '') + '>' +
+        icon + '<span>' + esc(action.label) + '</span></button>';
+    }).join('') + '</div>';
   }
 
   function viewGroups() {
@@ -1251,7 +1306,8 @@
       return;
     }
     if (name === 'open-word-responses') { view = 'responses'; responseMode = 'matching'; responsePage = 0; render(); return; }
-    if (name === 'interpret-words') { interpret('words'); return; }
+    if (name === 'insight') { requestInsight(node.getAttribute('data-kind')); return; }
+    if (name === 'interpret-words') { view = 'insights'; requestInsight('all'); return; }
     if (name === 'reset-exclusions') {
       ST.resetExclusions(session);
       statusNote = 'Manual exclusions restored. Response filters are unchanged.';
@@ -1281,7 +1337,7 @@
     if (name === 'compare-terms') { compareFocus = 'terms'; render(); return; }
     if (name === 'compare-themes') { compareFocus = 'themes'; render(); return; }
     if (name === 'toggle-score-rows') { scoreExpanded = !scoreExpanded; var host = qs('txScoreResults'); if (host) { host.innerHTML = scoreResults(); bindView(); } else render(); return; }
-    if (name === 'score-insight') { updateScoreInsight(); return; }
+    if (name === 'score-insight') { view = 'insights'; requestInsight('score'); return; }
     if (name === 'generate') { generateThemes(); return; }
     if (name === 'cancel-coding') { cancelCoding(); return; }
     if (name === 'example') { loadExample(); return; }
@@ -1312,7 +1368,7 @@
     }
     if (name === 'apply-preview') { applyPreview(); return; }
     if (name === 'discard-preview') { preview = null; render(); return; }
-    if (name === 'interpret') { interpret(node.getAttribute('data-kind')); return; }
+    if (name === 'interpret') { view = 'insights'; requestInsight(focusForKind(node.getAttribute('data-kind'))); return; }
     if (name === 'open-response') { ST.selectResponse(session, node.getAttribute('data-id')); render(); return; }
     if (name === 'page') { responsePage += Number(node.getAttribute('data-dir')); render(); return; }
     if (name === 'trace') { send('traceRow', { excelRow: Number(node.getAttribute('data-row')) }); return; }
@@ -1494,8 +1550,7 @@
     var requestId = ST.beginInterpretation(slot, key, 'score');
     var facts = scoreFacts();
     scoreNote = '';
-    var host = qs('txScoreResults');
-    if (host) { host.innerHTML = scoreResults(); bindView(); }
+    render();
     callAi({
       model: AI_MODELS[0],
       temperature: 0.2,
@@ -1514,22 +1569,28 @@
       });
       if (!applied.applied && applied.reason === 'inconsistent-claims') scoreNote = 'The interpretation was discarded because a figure did not match the computed results.';
       else if (!applied.applied) scoreNote = 'The threshold changed before the summary returned. It was not shown.';
-      if (view === 'score') { var again = qs('txScoreResults'); if (again) { again.innerHTML = scoreResults(); bindView(); } }
+      else scoreNote = '';
+      finishInsightBusy('score');
+      render();
     }).catch(function () {
       ST.failInterpretation(slot, requestId);
       scoreNote = 'Insights could not be updated. The comparison is unchanged.';
-      if (view === 'score') { var again = qs('txScoreResults'); if (again) { again.innerHTML = scoreResults(); bindView(); } }
+      finishInsightBusy('score');
+      render();
     });
   }
 
   function interpret(kind) {
     if (kind === 'score') { updateScoreInsight(); return; }
-    if (kind !== 'words' && (!session.taxonomy || !ST.themePercentsAllowed(session.coding))) return;
+    if (kind !== 'words' && (!session.taxonomy || !ST.themePercentsAllowed(session.coding))) {
+      finishInsightBusy(focusForKind(kind));
+      return;
+    }
     var key = ST.contextKey(session);
     var requestId = ST.beginInterpretation(session.interpretation, key, kind);
-    var facts = kind === 'score' ? scoreFacts() : (kind === 'words' ? ST.wordFacts(session) : ST.collectedFacts(session));
+    var facts = kind === 'words' ? ST.wordFacts(session) : ST.collectedFacts(session);
     var prompt = interpretationPrompt(kind, facts);
-    statusNote = 'Interpretation requested.';
+    insightNote = '';
     render();
     callAi({
       model: AI_MODELS[0],
@@ -1548,14 +1609,16 @@
         evidence: []
       });
       if (!applied.applied && applied.reason === 'inconsistent-claims') {
-        statusNote = 'The interpretation was discarded because a figure did not match the computed results.';
+        insightNote = 'The interpretation was discarded because a figure did not match the computed results.';
       } else if (!applied.applied) {
-        statusNote = 'A previous interpretation arrived after the context changed and was ignored.';
-      }
+        insightNote = 'A previous interpretation arrived after the context changed and was ignored.';
+      } else insightNote = '';
+      finishInsightBusy(focusForKind(kind));
       render();
     }).catch(function () {
       ST.failInterpretation(session.interpretation, requestId);
-      statusNote = 'Interpretation could not be refreshed. The previous text is unchanged.';
+      insightNote = 'Interpretation could not be refreshed. The previous text is unchanged.';
+      finishInsightBusy(focusForKind(kind));
       render();
     });
   }

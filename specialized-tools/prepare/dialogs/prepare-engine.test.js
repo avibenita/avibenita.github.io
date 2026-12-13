@@ -543,6 +543,46 @@ describe('Statistico Prepare Data engine', () => {
     expect(out.headers).toEqual(['ID', 'ItemName', 'Value']);
   });
 
+  test('mixed type blocks numeric analysis only when the column is clearly numeric', () => {
+    const comments = [['ok']];
+    for (let i = 0; i < 108; i++) comments.push(['see the note']);
+    comments[0] = [10];
+    const commentScan = Prep.scanQuality(['Comment10'], comments);
+    expect(commentScan.issues.some((i) => i.kind === 'mixed_type')).toBe(false);
+    expect(Prep.profileVariable(['Comment10'], comments, 0).numericIntent).toBe(false);
+
+    const half = Prep.scanQuality(['Score'], [[1], [2], [3], ['a'], ['b']]);
+    expect(half.issues.some((i) => i.kind === 'mixed_type')).toBe(false);
+
+    const oneEach = Prep.scanQuality(['Score'], [[1], ['note']]);
+    expect(oneEach.issues.some((i) => i.kind === 'mixed_type')).toBe(false);
+
+    const numeric = [];
+    for (let i = 0; i < 9; i++) numeric.push([i + 1]);
+    numeric.push(['unknown']);
+    const numericScan = Prep.scanQuality(['Score'], numeric);
+    const mixed = numericScan.issues.filter((i) => i.kind === 'mixed_type');
+    expect(mixed.length).toBe(1);
+    expect(mixed[0].severity).toBe('required');
+    expect(mixed[0].affected).toBe(1);
+    expect(mixed[0].numeric).toBe(9);
+    expect(numericScan.errors).toBe(1);
+
+    const exact = Prep.scanQuality(['Score'], [[1], [2], [3], [4], ['x']]);
+    expect(exact.issues.filter((i) => i.kind === 'mixed_type').length).toBe(1);
+
+    const below = Prep.scanQuality(['Score'], [[1], [2], [3], ['x']]);
+    expect(below.issues.some((i) => i.kind === 'mixed_type')).toBe(false);
+
+    const blanks = [[''], [''], [1], [2], [3], [4], ['n/a']];
+    const blankScan = Prep.scanQuality(['Score'], blanks);
+    expect(blankScan.issues.filter((i) => i.kind === 'mixed_type').length).toBe(1);
+
+    const coded = Prep.scanQuality(['Score'], [[1], [2], [3], [99], ['note'], ['see note']], { missingCodes: [99] });
+    expect(coded.issues.some((i) => i.kind === 'mixed_type')).toBe(false);
+    expect(coded.issues.some((i) => i.kind === 'missing_codes')).toBe(true);
+  });
+
   test('compute supports mean, if, and arithmetic', () => {
     const out = Prep.applyRecipe(['Q1', 'Q2'], [[2, 4], [10, 0]], [{
       type: 'compute',

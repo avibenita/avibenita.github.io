@@ -16,6 +16,7 @@
   var SMALL_CATEGORY_SHARE = 0.05;
   var ID_UNIQUE_SHARE = 0.8;
   var ID_UNIQUE_MIN = 8;
+  var NUMERIC_INTENT_SHARE = 0.8;
   var PREVIEW_ROW_CAP = 40;
   var EXCEL_NAME_MAX = 31;
   var EXCEL_MAX_ROWS = 1048575;
@@ -234,6 +235,7 @@
       constant: uniqueKeys.length === 1 && valid >= 2,
       nearlyConstant: uniqueKeys.length > 1 && maxShare >= NEAR_CONSTANT_SHARE,
       mixedType: numeric > 0 && text > 0,
+      numericIntent: numeric >= 2 && text > 0 && valid > 0 && (numeric / valid) >= NUMERIC_INTENT_SHARE,
       modeKey: modeKey,
       maxShare: maxShare
     };
@@ -598,16 +600,18 @@
           });
         }
       }
-      if (p.mixedType) {
+      if (p.numericIntent) {
         issues.push({
           id: 'mixed-' + col,
           variable: p.name,
           issue: 'Mixed numeric and text values',
           affected: p.text,
           severity: 'required',
-          suggested: 'Review and recode text codes, or split the variable before numeric analyses.',
+          suggested: 'Most observed values are numeric. Review or recode the text cells before a numeric analysis.',
           kind: 'mixed_type',
           fixOp: 'recode',
+          numeric: p.numeric,
+          valid: p.valid,
           inspect: Object.keys(p.freq).filter(function (k) { return asNumber(k) == null; }).slice(0, 8)
             .map(function (k) { return { row: '', value: k + ' (' + p.freq[k] + ')' }; })
         });

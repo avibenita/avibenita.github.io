@@ -357,4 +357,76 @@ describe('data sampling engine', () => {
     expect(S.referenceSeed(0)).toBe(S.referenceSeed(0));
     expect(S.referenceSeed(0)).not.toBe(S.referenceSeed(1));
   });
+
+  test('compares numerical means within allocation strata', () => {
+    function expand(means, counts, keys) {
+      var values = [];
+      var labels = [];
+      keys.forEach(function (key, index) {
+        var i;
+        for (i = 0; i < counts[index]; i++) {
+          values.push(means[index]);
+          labels.push(key);
+        }
+      });
+      return { values: values, labels: labels };
+    }
+    var keys = ['A\u001fEast', 'A\u001fWest', 'B\u001fEast', 'B\u001fWest', 'C\u001fEast', 'C\u001fWest'];
+    var source = expand([50, 50, 52, 48, 55, 45], [300, 200, 180, 120, 120, 80], keys);
+    var sample = expand([52, 47, 52, 48, 55, 45], [60, 40, 36, 24, 24, 16], keys);
+    var compared = S.stratumMeanComparison(source.labels, source.values, sample.labels, sample.values, keys);
+    expect(compared.ok).toBe(true);
+    expect(compared.overall.sourceMean).toBeCloseTo(50.32, 8);
+    expect(compared.overall.sampleMean).toBeCloseTo(50.32, 8);
+    expect(compared.overall.gap).toBeCloseTo(0, 8);
+    expect(compared.overall.sourceValid).toBe(1000);
+    expect(compared.overall.sampleValid).toBe(200);
+    expect(compared.rows.map(function (row) { return row.gap; })).toEqual([2, -3, 0, 0, 0, 0]);
+    expect(compared.rows[0].sourceValid).toBe(300);
+    expect(compared.rows[0].sampleValid).toBe(60);
+    expect(compared.largest.key).toBe('A\u001fWest');
+    expect(compared.largest.gap).toBe(-3);
+    expect(compared.comparable).toBe(6);
+    expect(compared.strata).toBe(6);
+    var unweighted = (50 + 50 + 52 + 48 + 55 + 45) / 6;
+    expect(compared.overall.sourceMean).not.toBeCloseTo(unweighted, 2);
+
+    var tied = S.stratumMeanComparison(['A', 'B', 'C'], [1, 2, 3], ['A', 'B'], [3, 0], ['A', 'B', 'C']);
+    expect(tied.rows[2].reason).toBe('No sampled rows');
+    expect(tied.rows[2].gap).toBeNull();
+    expect(tied.comparable).toBe(2);
+    expect(tied.ties.map(function (row) { return row.key; })).toEqual(['A', 'B']);
+
+    var missing = S.stratumMeanComparison(
+      ['A', 'A', 'B'],
+      [10, null, 4],
+      ['A', 'B'],
+      [null, 4],
+      ['A', 'B']
+    );
+    expect(missing.rows[0].sourceValid).toBe(1);
+    expect(missing.rows[0].sourceMissing).toBe(1);
+    expect(missing.rows[0].sampleValid).toBe(0);
+    expect(missing.rows[0].sampleMissing).toBe(1);
+    expect(missing.rows[0].reason).toBe('No valid sample values');
+    expect(missing.rows[1].gap).toBe(0);
+    expect(missing.overall.sourceMean).toBeCloseTo(7, 8);
+    expect(missing.overall.sampleMean).toBe(4);
+
+    var single = S.stratumMeanComparison(['Only'], [8], ['Only'], [8], ['Only']);
+    expect(single.rows[0].sourceMean).toBe(8);
+    expect(single.rows[0].gap).toBe(0);
+    var triple = S.stratumMeanComparison(
+      ['A\u001fE\u001f1', 'A\u001fE\u001f2'],
+      [1, 5],
+      ['A\u001fE\u001f1'],
+      [3],
+      ['A\u001fE\u001f1', 'A\u001fE\u001f2']
+    );
+    expect(triple.rows.map(function (row) { return row.key; })).toEqual(['A\u001fE\u001f1', 'A\u001fE\u001f2']);
+    expect(triple.rows[0].gap).toBe(2);
+    expect(triple.rows[1].reason).toBe('No sampled rows');
+    expect(S.stratumMeanComparison(['A'], [1], [], []).rows[0].reason).toBe('No sampled rows');
+    expect(S.stratumMeanComparison(['A'], [1, 2], [], []).ok).toBe(false);
+  });
 });

@@ -284,18 +284,22 @@
     return { ok: true, indices: generated.indices.slice() };
   }
 
+  function numericCell(value) {
+    if (typeof value === 'number' && isFinite(value)) return value;
+    if (typeof value !== 'string') return null;
+    var text = value.trim();
+    if (!text || !/^[-+]?\d/.test(text)) return null;
+    var parsed = Number(text.replace(/,/g, ''));
+    return isFinite(parsed) ? parsed : null;
+  }
+
   function numericValues(rows, indices, column) {
     var values = [];
     var list = indices || rows.map(function (_, i) { return i; });
     list.forEach(function (index) {
       var cell = rows[index] ? rows[index][column] : null;
-      if (typeof cell === 'number' && isFinite(cell)) values.push(cell);
-      else if (typeof cell === 'string' && cell.trim() !== '') {
-        var parsed = Number(cell.replace(/,/g, ''));
-        if (isFinite(parsed) && String(parsed) !== '' && cell.trim() !== '') {
-          if (/^[-+]?\d/.test(cell.trim())) values.push(parsed);
-        }
-      }
+      var parsed = numericCell(cell);
+      if (parsed != null) values.push(parsed);
     });
     return values;
   }
@@ -333,6 +337,135 @@
       mean: stats.mean,
       sd: stats.sd,
       median: median(values)
+    };
+  }
+
+  function stratumMeanComparison(sourceKeys, sourceValues, sampleKeys, sampleValues, order) {
+    if (!sourceKeys || !sourceValues || sourceKeys.length !== sourceValues.length || !sampleKeys || !sampleValues || sampleKeys.length !== sampleValues.length) {
+      return { ok: false, message: 'Stratum means are unavailable.' };
+    }
+    var buckets = Object.create(null);
+    var seen = [];
+    function bucket(key) {
+      var name = String(key);
+      if (!buckets[name]) {
+        buckets[name] = {
+          key: name,
+          sourceSum: 0,
+          sourceValid: 0,
+          sourceMissing: 0,
+          sampleSum: 0,
+          sampleValid: 0,
+          sampleMissing: 0,
+          sampleRows: 0
+        };
+        seen.push(name);
+      }
+      return buckets[name];
+    }
+    function add(keys, values, side) {
+      var i;
+      for (i = 0; i < keys.length; i++) {
+        var row = bucket(keys[i]);
+        var value = values[i];
+        var valid = typeof value === 'number' && isFinite(value);
+        if (side === 'source') {
+          if (valid) { row.sourceSum += value; row.sourceValid += 1; }
+          else row.sourceMissing += 1;
+        } else {
+          row.sampleRows += 1;
+          if (valid) { row.sampleSum += value; row.sampleValid += 1; }
+          else row.sampleMissing += 1;
+        }
+      }
+    }
+    add(sourceKeys, sourceValues, 'source');
+    add(sampleKeys, sampleValues, 'sample');
+    var sequence = [];
+    var listed = Object.create(null);
+    var list = order && order.length ? order : seen;
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var key = String(list[i]);
+      if (listed[key]) continue;
+      listed[key] = true;
+      sequence.push(key);
+    }
+    for (i = 0; i < seen.length; i++) {
+      if (!listed[seen[i]]) sequence.push(seen[i]);
+    }
+    function meanOf(sum, count) { return count > 0 ? sum / count : null; }
+    function gapReason(row) {
+      if (!row.sampleRows) return 'No sampled rows';
+      if (!row.sourceValid && !row.sampleValid) return 'No valid values';
+      if (!row.sourceValid) return 'No valid source values';
+      if (!row.sampleValid) return 'No valid sample values';
+      return '';
+    }
+    var rows = sequence.map(function (key) {
+      var row = buckets[key] || {
+        key: key, sourceSum: 0, sourceValid: 0, sourceMissing: 0,
+        sampleSum: 0, sampleValid: 0, sampleMissing: 0, sampleRows: 0
+      };
+      var sourceMean = meanOf(row.sourceSum, row.sourceValid);
+      var sampleMean = meanOf(row.sampleSum, row.sampleValid);
+      return {
+        key: key,
+        sourceValid: row.sourceValid,
+        sourceMissing: row.sourceMissing,
+        sampleValid: row.sampleValid,
+        sampleMissing: row.sampleMissing,
+        sourceMean: sourceMean,
+        sampleMean: sampleMean,
+        gap: sourceMean != null && sampleMean != null ? sampleMean - sourceMean : null,
+        reason: gapReason(row)
+      };
+    });
+    var sourceSum = 0;
+    var sourceValid = 0;
+    var sourceMissing = 0;
+    var sampleSum = 0;
+    var sampleValid = 0;
+    var sampleMissing = 0;
+    for (i = 0; i < sourceValues.length; i++) {
+      if (typeof sourceValues[i] === 'number' && isFinite(sourceValues[i])) { sourceSum += sourceValues[i]; sourceValid += 1; }
+      else sourceMissing += 1;
+    }
+    for (i = 0; i < sampleValues.length; i++) {
+      if (typeof sampleValues[i] === 'number' && isFinite(sampleValues[i])) { sampleSum += sampleValues[i]; sampleValid += 1; }
+      else sampleMissing += 1;
+    }
+    var sourceMean = meanOf(sourceSum, sourceValid);
+    var sampleMean = meanOf(sampleSum, sampleValid);
+    var largest = null;
+    var ties = [];
+    var comparable = 0;
+    rows.forEach(function (row) {
+      if (row.gap == null) return;
+      comparable += 1;
+      var magnitude = Math.abs(row.gap);
+      if (!largest || magnitude > Math.abs(largest.gap) + 1e-9) {
+        largest = row;
+        ties = [row];
+      } else if (Math.abs(magnitude - Math.abs(largest.gap)) <= 1e-9) ties.push(row);
+    });
+    return {
+      ok: true,
+      rows: rows,
+      overall: {
+        sourceValid: sourceValid,
+        sourceMissing: sourceMissing,
+        sampleValid: sampleValid,
+        sampleMissing: sampleMissing,
+        sourceMean: sourceMean,
+        sampleMean: sampleMean,
+        gap: sourceMean != null && sampleMean != null ? sampleMean - sourceMean : null,
+        reason: sourceMean == null ? 'No valid source values' : (sampleMean == null ? 'No valid sample values' : '')
+      },
+      largest: largest,
+      ties: ties,
+      comparable: comparable,
+      strata: rows.length
     };
   }
 
@@ -839,10 +972,12 @@
     stratumLabel: stratumLabel,
     sample: sample,
     canExport: canExport,
+    numericCell: numericCell,
     numericValues: numericValues,
     meanSd: meanSd,
     median: median,
     numericSummary: numericSummary,
+    stratumMeanComparison: stratumMeanComparison,
     groupShares: groupShares,
     categoryBalance: categoryBalance,
     meanGap: meanGap,

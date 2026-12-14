@@ -40,6 +40,7 @@
     group: '',
     groupPicked: false,
     inspectTab: 'num',
+    meanMode: 'overall',
     roles: {},
     sheetName: 'Sample_Data',
     savedText: '',
@@ -299,11 +300,12 @@
     var design = categoryDesign(keys, balance);
     var represented = 0;
     balance.shares.forEach(function (row) { if (row.sample > 0) represented += 1; });
+    var overlapName = state.group === JOINT ? 'Stratum share overlap' : 'Distribution overlap';
     var metric = (design.strata || state.group === JOINT)
-      ? 'Distribution overlap · ' + represented + ' of ' + balance.levels + ' strata represented'
+      ? overlapName + ' · ' + represented + ' of ' + balance.levels + ' strata represented'
       : (balance.distance === 0
-        ? 'Distribution overlap · All proportions match'
-        : 'Distribution overlap · <bdi>' + esc(Engine.stratumLabel(balance.largest.key)) + '</bdi> ' + Engine.formatSigned(balance.largest.pp, 1) + ' percentage points');
+        ? overlapName + ' · All proportions match'
+        : overlapName + ' · <bdi>' + esc(Engine.stratumLabel(balance.largest.key)) + '</bdi> ' + Engine.formatSigned(balance.largest.pp, 1) + ' percentage points');
     showKind('cat', groupLabel(), Engine.formatSimilarity(balance.overlap, balance.distance === 0), metric, categoryExplain(balance), design.block);
   }
   function categoryExplain(balance) {
@@ -799,6 +801,109 @@
       return '<tr><td>' + esc(row.key) + '</td><td>' + row.source + '</td><td>' + row.allocated + '</td><td>' + row.selected + '</td></tr>';
     }).join('');
   }
+  function parsedCells(indices) {
+    var col = columnIndex(state.diagnostic);
+    var list = indices || state.rows.map(function (_, index) { return index; });
+    return list.map(function (index) {
+      var cell = state.rows[index] ? state.rows[index][col] : null;
+      return Engine.numericCell(cell);
+    });
+  }
+  function shownMean(value, reason) {
+    if (value == null || !isFinite(value)) return { text: '—', reason: reason || 'Mean unavailable' };
+    return { text: formatStat(value), reason: '' };
+  }
+  function taggedCell(tag, text, reason, cls) {
+    var klass = cls ? ' class="' + cls + '"' : '';
+    var label = reason ? ' title="' + esc(reason) + '" aria-label="' + esc(reason) + '"' : '';
+    return '<' + tag + klass + label + '>' + esc(text) + '</' + tag + '>';
+  }
+  function largestGapText(compared) {
+    if (!compared.largest) {
+      return 'No stratum has a comparable mean gap. ' + compared.comparable + ' of ' + compared.strata + ' strata are comparable.';
+    }
+    var parts = compared.ties.map(function (row) {
+      return '<bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi> ' + esc(Engine.formatSigned(row.gap, 2));
+    });
+    var line = 'Largest gap · ' + parts.join(' · tied with ');
+    if (compared.comparable < compared.strata) line += ' · ' + compared.comparable + ' of ' + compared.strata + ' strata are comparable';
+    return line;
+  }
+  function paintStratumMeans(indices, generated) {
+    var available = state.method === 'strat' && activeStrata().length && columnIndex(state.diagnostic) >= 0;
+    qs('meanModeSwitch').hidden = !available;
+    var byStratum = available && state.meanMode === 'stratum';
+    qs('meanOverall').setAttribute('aria-selected', byStratum ? 'false' : 'true');
+    qs('meanStratum').setAttribute('aria-selected', byStratum ? 'true' : 'false');
+    qs('numOverall').hidden = byStratum;
+    var panel = qs('stratumMeans');
+    if (!byStratum || !indices) {
+      panel.hidden = true;
+      if (!indices) {
+        qs('stratumMeansBody').innerHTML = '';
+        qs('stratumMeansFoot').innerHTML = '';
+        qs('stratumOverallGap').textContent = '';
+        qs('stratumLargestGap').textContent = '';
+      }
+      return;
+    }
+    var names = activeStrata();
+    var keys = strataKeys(names);
+    var order = generated && generated.allocation ? generated.allocation.map(function (row) { return row.key; }) : [];
+    var sampleKeys = indices.map(function (index) { return keys[index]; });
+    var compared = Engine.stratumMeanComparison(keys, parsedCells(null), sampleKeys, parsedCells(indices), order);
+    panel.hidden = false;
+    qs('stratumMeansTitle').innerHTML = '<bdi>' + esc(state.diagnostic || 'Field') + '</bdi> by <bdi>' + esc(names.join(' × ')) + '</bdi>';
+    if (!compared.ok) {
+      qs('stratumOverallGap').textContent = 'Overall gap —';
+      qs('stratumLargestGap').textContent = compared.message || 'Stratum means are unavailable.';
+      qs('stratumMeansStatus').textContent = '';
+      qs('stratumMeansBody').innerHTML = '';
+      qs('stratumMeansFoot').innerHTML = '';
+      qs('stratumMissingBody').textContent = '';
+      return;
+    }
+    var overall = compared.overall;
+    qs('stratumOverallGap').textContent = overall.gap == null ? 'Overall gap —' : ('Overall gap ' + Engine.formatSigned(overall.gap, 2));
+    if (overall.gap == null && overall.reason) qs('stratumOverallGap').setAttribute('title', overall.reason);
+    else qs('stratumOverallGap').removeAttribute('title');
+    qs('stratumLargestGap').innerHTML = largestGapText(compared);
+    qs('stratumMeansStatus').textContent = overall.sourceMissing || overall.sampleMissing
+      ? (overall.sourceMissing.toLocaleString() + ' source values are missing and ' + overall.sampleMissing.toLocaleString() + ' sample values are missing.')
+      : 'All rows valid.';
+    var tieKeys = Object.create(null);
+    compared.ties.forEach(function (row) { tieKeys[row.key] = true; });
+    qs('stratumMeansBody').innerHTML = compared.rows.map(function (row) {
+      var source = shownMean(row.sourceMean, row.reason);
+      var sample = shownMean(row.sampleMean, row.reason);
+      var gapText = row.gap == null ? '—' : Engine.formatSigned(row.gap, 2);
+      var gapReason = row.gap == null ? row.reason : '';
+      return '<tr' + (tieKeys[row.key] ? ' class="is-largest"' : '') + '>'
+        + '<td><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></td>'
+        + '<td>' + row.sourceValid.toLocaleString() + ' / ' + row.sampleValid.toLocaleString() + '</td>'
+        + taggedCell('td', source.text, source.reason, 'samp-col-source')
+        + taggedCell('td', sample.text, sample.reason, 'samp-col-sample')
+        + taggedCell('td', gapText, gapReason, '')
+        + '</tr>';
+    }).join('');
+    var overallSource = shownMean(overall.sourceMean, overall.reason);
+    var overallSample = shownMean(overall.sampleMean, overall.reason);
+    var overallGap = overall.gap == null ? '—' : Engine.formatSigned(overall.gap, 2);
+    qs('stratumMeansFoot').innerHTML = '<tr><th>Overall</th><th>'
+      + overall.sourceValid.toLocaleString() + ' / ' + overall.sampleValid.toLocaleString() + '</th>'
+      + taggedCell('th', overallSource.text, overallSource.reason, 'samp-col-source')
+      + taggedCell('th', overallSample.text, overallSample.reason, 'samp-col-sample')
+      + taggedCell('th', overallGap, overall.gap == null ? overall.reason : '', '')
+      + '</tr>';
+    var notes = compared.rows.filter(function (row) { return row.sourceMissing || row.sampleMissing; });
+    qs('stratumMissingBody').innerHTML = notes.length
+      ? notes.map(function (row) {
+        return '<p><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi>: '
+          + row.sourceMissing.toLocaleString() + ' source missing, '
+          + row.sampleMissing.toLocaleString() + ' sample missing.</p>';
+      }).join('')
+      : '<p>All rows valid.</p>';
+  }
   function render() {
     var size = readSize();
     var check = exportCheck();
@@ -851,6 +956,8 @@
     qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
     qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
     paintBalance(indices, generated);
+    paintStratumMeans(indices, generated);
+    qs('compareStratumMeans').hidden = !(state.method === 'strat' && activeStrata().length && numericNames().length && indices);
     renderChart(inspectKeys(), indices);
     renderDesign(size, indices, generated);
     renderPreview(indices);
@@ -1098,6 +1205,7 @@
     state.diagnostic = '';
     state.group = '';
     state.groupPicked = false;
+    state.meanMode = 'overall';
     state.method = 'random';
     state.view = 'random';
     state.sourceVersion += 1;
@@ -1170,6 +1278,20 @@
     qs('stratumSearch').addEventListener('input', function () { renderStratumChips(); });
     qs('tabNum').addEventListener('click', function () { state.inspectTab = 'num'; render(); });
     qs('tabCat').addEventListener('click', function () { state.inspectTab = 'cat'; render(); });
+    qs('meanOverall').addEventListener('click', function () {
+      state.meanMode = 'overall';
+      render();
+    });
+    qs('meanStratum').addEventListener('click', function () {
+      state.meanMode = 'stratum';
+      render();
+    });
+    qs('compareStratumMeans').addEventListener('click', function () {
+      if (numericNames().indexOf(state.diagnostic) < 0) state.diagnostic = numericNames()[0] || '';
+      state.inspectTab = 'num';
+      state.meanMode = 'stratum';
+      render();
+    });
     document.querySelectorAll('input[name="sizeMode"]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.checked) return;

@@ -779,6 +779,13 @@
   function renderPreview(indices) {
     var headers = state.headers;
     qs('previewHead').innerHTML = '<tr>' + headers.map(function (name) { return '<th>' + esc(name) + '</th>'; }).join('') + '</tr>';
+    var total = (indices || []).length;
+    var summary = qs('previewSummary');
+    if (summary) {
+      summary.textContent = total > 8
+        ? ('Preview of the first 8 of ' + total.toLocaleString() + ' rows')
+        : ('Preview of all ' + total.toLocaleString() + ' rows');
+    }
     var shown = (indices || []).slice(0, 8);
     qs('previewBody').innerHTML = shown.map(function (index) {
       var row = state.rows[index] || [];
@@ -974,10 +981,12 @@
     qs('reviewActions').hidden = state.view !== 'review';
     qs('inspectTitle').textContent = 'Inspect sample';
     qs('footerStatus').textContent = state.view === 'review'
-      ? 'Export writes this sample. It does not draw again.'
+      ? 'Export sample writes this draw. It does not draw again.'
       : 'Preview only. The worksheet is not changed.';
     qs('btnResample').disabled = !check.ok;
-    qs('btnExport').disabled = !check.ok || state.pendingWrite;
+    var exportReady = check.ok && !state.pendingWrite;
+    qs('btnExport').disabled = !exportReady;
+    if (qs('btnExportHere')) qs('btnExportHere').disabled = !exportReady;
     qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
     if (check.ok) {
@@ -991,14 +1000,17 @@
       qs('reviewSeed').textContent = '—';
       qs('reviewMethod').textContent = '—';
     }
+    var exportCount = indices ? indices.length : 0;
+    var exportLabel = state.office ? 'Export sample' : 'Export sample (CSV)';
+    qs('btnExport').textContent = exportLabel;
+    if (qs('btnExportHere')) qs('btnExportHere').textContent = exportLabel;
     if (state.office) {
-      qs('btnExport').textContent = 'Create sample worksheet';
+      var sheet = String(qs('sheetName').value || '').trim() || 'Sample_Data';
       qs('btnSave').textContent = 'Save configuration';
-      qs('exportNote').textContent = 'Create sample worksheet writes these rows to a new sheet. Save configuration does not write data. The original worksheet stays unchanged.';
+      qs('exportNote').textContent = 'Export sample writes all ' + exportCount.toLocaleString() + ' rows to a new worksheet named ' + sheet + '. ' + (exportCount > 8 ? 'The list is the first 8 rows.' : 'The list shows every selected row.') + ' The original worksheet stays unchanged.';
     } else {
-      qs('btnExport').textContent = 'Export demo sample (CSV)';
       qs('btnSave').textContent = 'Save configuration (JSON)';
-      qs('exportNote').textContent = 'This browser preview is not connected to Excel. CSV is the selected rows. JSON is the configuration only.';
+      qs('exportNote').textContent = 'Export sample downloads all ' + exportCount.toLocaleString() + ' rows as a CSV file. This preview is not connected to Excel.';
     }
     paintNav();
     syncHeader();
@@ -1257,6 +1269,7 @@
       button.addEventListener('click', function () { showView(button.getAttribute('data-view')); });
     });
     qs('backMethod').addEventListener('click', function () { showView(state.method); });
+    qs('btnExportHere').addEventListener('click', exportSample);
     qs('countInput').addEventListener('input', function () { adoptSize('count', qs('countInput').value); scheduleDraw(250); });
     qs('percentInput').addEventListener('input', function () { adoptSize('percent', qs('percentInput').value); scheduleDraw(250); });
     qs('seedInput').addEventListener('input', function () { draft().seed = qs('seedInput').value; scheduleDraw(250); });
@@ -1310,7 +1323,14 @@
     });
     qs('numFit').addEventListener('toggle', function () { onFitToggle('num'); });
     qs('catFit').addEventListener('toggle', function () { onFitToggle('cat'); });
-    qs('sheetName').addEventListener('input', function () { state.sheetName = qs('sheetName').value; });
+    qs('sheetName').addEventListener('input', function () {
+      state.sheetName = qs('sheetName').value;
+      if (state.view !== 'review' || !state.office) return;
+      var sheet = String(qs('sheetName').value || '').trim() || 'Sample_Data';
+      var ready = exportCheck();
+      var count = ready.ok ? ready.indices.length : 0;
+      qs('exportNote').textContent = 'Export sample writes all ' + count.toLocaleString() + ' rows to a new worksheet named ' + sheet + '. ' + (count > 8 ? 'The list is the first 8 rows.' : 'The list shows every selected row.') + ' The original worksheet stays unchanged.';
+    });
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);
     qs('btnSave').addEventListener('click', saveConfig);

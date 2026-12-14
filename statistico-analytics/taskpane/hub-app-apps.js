@@ -4935,15 +4935,24 @@ function attachMapNumberFormats(payload) {
   }).catch(function () { return payload; });
 }
 
+function mapChartsLocale() {
+  try {
+    if (typeof Office === "undefined" || !Office.context) return "";
+    return Office.context.contentLanguage || Office.context.displayLanguage || "";
+  } catch (e) { return ""; }
+}
+
 function mapChartsPayload() {
   var gr = getGlobalRangePayload();
   var values = gr && gr.values;
+  var locale = mapChartsLocale();
   if (!values || values.length < 2) {
     return {
       headers: [],
       rows: [],
       address: "",
       source: "empty",
+      locale: locale,
       assignment: hubMapModel && hubMapModel.assignment
     };
   }
@@ -4952,6 +4961,7 @@ function mapChartsPayload() {
     rows: values.slice(1),
     address: gr.address || "",
     source: "excel",
+    locale: locale,
     numberFormats: hubMapFormats || null,
     assignment: hubMapModel && hubMapModel.assignment
   };

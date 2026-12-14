@@ -121,6 +121,7 @@
       address: address,
       source: table.source || '',
       numberFormats: table.numberFormats || null,
+      locale: table.locale || '',
       headerRow: headerRowNumber(address)
     };
   }
@@ -272,48 +273,120 @@
     return Number(value).toFixed(1);
   }
 
-  function parseCount(value) {
-    if (value == null || value === '') return { missing: true };
-    if (typeof value === 'object') return { missing: true };
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (!text || text.charAt(0) === '#') return { missing: true };
-      if (!Number.isFinite(Number(text.replace(/,/g, '')))) return { invalid: true };
-      value = Number(text.replace(/,/g, ''));
-    }
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
-      return { invalid: true };
-    }
-    return { value: value };
+  function isSpaceSeparator(ch) {
+    return ch === ' ' || ch === '\u00a0' || ch === '\u202f';
   }
 
-  function parsePopulation(value) {
-    if (value == null || value === '') return { missing: true };
-    if (typeof value === 'object') return { missing: true };
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (!text || text.charAt(0) === '#') return { missing: true };
-      value = Number(text.replace(/,/g, ''));
-    }
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return { invalid: true };
-    return { value: value };
+  function localeSeparators(locale) {
+    var tag = String(locale || '').trim();
+    if (!tag) return null;
+    var parts;
+    try { parts = new Intl.NumberFormat(tag).formatToParts(1234567.89); }
+    catch (err) { return null; }
+    var group = '';
+    var decimal = '';
+    parts.forEach(function (part) {
+      if (part.type === 'group' && !group) group = part.value;
+      if (part.type === 'decimal') decimal = part.value;
+    });
+    if (!decimal) return null;
+    return { group: group, decimal: decimal };
   }
 
-  function parseSupplied(value) {
-    if (value == null || value === '') return { missing: true };
-    if (typeof value === 'object') return { missing: true };
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (!text || text.charAt(0) === '#') return { missing: true };
-      if (/%$/.test(text)) {
-        var points = Number(text.slice(0, -1).replace(/,/g, ''));
-        if (!Number.isFinite(points)) return { missing: true };
-        return { value: points, unit: '%' };
+  function punctuationOnly(text) {
+    return !/\d/.test(text);
+  }
+
+  function splitGroups(integer, group) {
+    if (!group || integer.indexOf(group) < 0) {
+      if (group && isSpaceSeparator(group) && /[\s\u00a0\u202f]/.test(integer)) {
+        return integer.split(/[\s\u00a0\u202f]+/);
       }
-      value = Number(text.replace(/,/g, ''));
+      return [integer];
     }
-    if (typeof value !== 'number' || !Number.isFinite(value)) return { missing: true };
-    return { value: value, unit: '' };
+    return integer.split(group);
+  }
+
+  function parsePlainToken(body, separators) {
+    if (!body || punctuationOnly(body)) return { invalid: true, reason: 'Not a usable number' };
+    if (!separators) {
+      if (/^[0-9]+$/.test(body)) return { value: Number(body) };
+      if (/^[0-9]+\.[0-9]{1,2}$/.test(body)) return { value: Number(body) };
+      if (/^[0-9]+([.,\s\u00a0\u202f'][0-9]+)+$/.test(body)) {
+        return { ambiguous: true, reason: 'Ambiguous number. The workbook locale is unknown, so this text was not converted.' };
+      }
+      return { invalid: true, reason: 'Not a usable number' };
+    }
+    var decimal = separators.decimal;
+    var group = separators.group;
+    var decimalAt = -1;
+    var seen = 0;
+    var i;
+    if (!group || decimal !== group) {
+      for (i = 0; i < body.length; i++) {
+        if (body.charAt(i) === decimal) { seen += 1; decimalAt = i; }
+      }
+      if (seen > 1) return { invalid: true, reason: 'Not a usable number' };
+    }
+    var integer = decimalAt >= 0 ? body.slice(0, decimalAt) : body;
+    var fraction = decimalAt >= 0 ? body.slice(decimalAt + 1) : '';
+    if (decimalAt >= 0 && !/^[0-9]+$/.test(fraction)) return { invalid: true, reason: 'Not a usable number' };
+    if (!integer) return { invalid: true, reason: 'Not a usable number' };
+    var groups = splitGroups(integer, group);
+    if (groups.length > 1) {
+      if (!/^[0-9]{1,3}$/.test(groups[0])) return { invalid: true, reason: 'Not a usable number' };
+      for (i = 1; i < groups.length; i++) {
+        if (!/^[0-9]{3}$/.test(groups[i])) return { invalid: true, reason: 'Not a usable number' };
+      }
+      integer = groups.join('');
+    } else if (!/^[0-9]+$/.test(integer)) {
+      return { invalid: true, reason: 'Not a usable number' };
+    }
+    var numeric = Number(integer + (fraction ? '.' + fraction : ''));
+    if (!Number.isFinite(numeric)) return { invalid: true, reason: 'Not a usable number' };
+    return { value: numeric };
+  }
+
+  function readNumber(value, locale, kind) {
+    if (value == null || value === '') return { missing: true };
+    if (typeof value === 'object') return { missing: true };
+    var unit = '';
+    var numeric = value;
+    if (typeof value === 'string') {
+      var text = value.trim();
+      if (!text || text.charAt(0) === '#') return { missing: true };
+      if (text.charAt(text.length - 1) === '%') {
+        text = text.slice(0, -1).trim();
+        unit = '%';
+        if (!text) return { invalid: true, reason: 'Not a usable number' };
+      }
+      var sign = 1;
+      if (text.charAt(0) === '+' || text.charAt(0) === '-') {
+        sign = text.charAt(0) === '-' ? -1 : 1;
+        text = text.slice(1).trim();
+      }
+      var parsed = parsePlainToken(text, localeSeparators(locale));
+      if (parsed.ambiguous || parsed.invalid || parsed.value == null) return parsed;
+      numeric = sign * parsed.value;
+    }
+    if (typeof numeric !== 'number' || !Number.isFinite(numeric)) return { invalid: true, reason: 'Not a usable number' };
+    if (kind === 'count' && (numeric < 0 || !Number.isInteger(numeric))) {
+      return { invalid: true, reason: 'Not a nonnegative whole number' };
+    }
+    if (kind === 'population' && numeric <= 0) return { invalid: true, reason: 'Not a usable number' };
+    return { value: numeric, unit: unit };
+  }
+
+  function parseCount(value, locale) {
+    return readNumber(value, locale, 'count');
+  }
+
+  function parsePopulation(value, locale) {
+    return readNumber(value, locale, 'population');
+  }
+
+  function parseSupplied(value, locale) {
+    return readNumber(value, locale, 'supplied');
   }
 
   function inspectAssignment(table, assignment) {
@@ -374,12 +447,18 @@
       rate: null,
       supplied: null,
       unit: '',
-      populationNote: ''
+      populationNote: '',
+      note: ''
     };
+    var locale = table && table.locale;
     if (measure.type === 'supplied') {
       var format = cellFormat(table, rowIndex, measure.index);
-      var supplied = parseSupplied(raw[measure.index]);
-      if (supplied.missing || supplied.invalid || supplied.value == null) return result;
+      var supplied = parseSupplied(raw[measure.index], locale);
+      if (supplied.missing) return result;
+      if (supplied.ambiguous || supplied.invalid || supplied.value == null) {
+        result.note = supplied.reason || 'Not a usable number';
+        return result;
+      }
       var shown = supplied.value;
       var unit = supplied.unit || '';
       if (!unit && isPercentFormat(format)) {
@@ -391,18 +470,20 @@
       result.unit = unit;
       return result;
     }
-    var count = parseCount(raw[measure.index]);
+    var count = parseCount(raw[measure.index], locale);
     if (count.missing) return result;
-    if (count.invalid) {
-      result.populationNote = 'Not a nonnegative whole number';
+    if (count.ambiguous || count.invalid || count.value == null) {
+      result.note = count.reason || 'Not a nonnegative whole number';
       return result;
     }
     result.usable = true;
     result.count = count.value;
     if (!measure.population) return result;
-    var population = parsePopulation(raw[measure.populationIndex]);
+    var population = parsePopulation(raw[measure.populationIndex], locale);
     if (population.value == null) {
-      result.populationNote = 'Count kept. Population cannot be used for a rate.';
+      result.populationNote = population.ambiguous
+        ? 'Count kept. ' + population.reason
+        : 'Count kept. Population cannot be used for a rate.';
       return result;
     }
     result.population = population.value;
@@ -447,11 +528,13 @@
     rows.forEach(function (row) {
       if (row.regionId && duplicateIds[row.regionId]) {
         row.status = 'duplicate';
-        row.reason = 'Duplicate of ' + row.regionName;
+        row.reason = 'One row per region. ' + row.regionName + ' is already in this range.';
+      } else if (row.status === 'matched' && row.values[0].note) {
+        row.reason = 'Row ' + row.sourceRow + ': ' + row.values[0].note;
       } else if (row.status === 'matched' && row.values[0].populationNote && !row.values[0].usable) {
-        row.reason = row.values[0].populationNote;
+        row.reason = 'Row ' + row.sourceRow + ': ' + row.values[0].populationNote;
       } else if (row.status === 'matched' && !row.values[0].usable) {
-        row.reason = 'Missing value';
+        row.reason = 'Row ' + row.sourceRow + ': Missing value';
       }
     });
 
@@ -516,7 +599,8 @@
     if (!snapshot || !snapshot.rows) return [];
     return snapshot.rows.map(function (row) {
       var note = row.reason;
-      if (!note && row.values && row.values[0] && row.values[0].populationNote) note = row.values[0].populationNote;
+      if (!note && row.values && row.values[0] && row.values[0].note) note = 'Row ' + row.sourceRow + ': ' + row.values[0].note;
+      if (!note && row.values && row.values[0] && row.values[0].populationNote) note = 'Row ' + row.sourceRow + ': ' + row.values[0].populationNote;
       return {
         sourceRow: row.sourceRow,
         locationText: row.locationText,
@@ -595,19 +679,34 @@
         entry.item.name,
         'Rank ' + entry.rank + ' of ' + total + ' among displayed regions'
       ];
+      var countLabel = '';
+      var rateLabel = '';
+      var rateNote = '';
       if (measure.type === 'count') {
-        lines.push(formatCount(entry.item.count) + ' ' + measure.column);
+        countLabel = formatCount(entry.item.count) + ' ' + measure.column;
+        lines.push(countLabel);
         if (entry.item.population != null) lines.push(formatPlain(entry.item.population) + ' ' + measure.population);
-        if (useRate) lines.push(formatRate(entry.item.rate) + ' per 100,000');
+        if (entry.item.rate != null) {
+          rateLabel = formatRate(entry.item.rate) + ' per 100,000';
+          if (useRate) lines.push(rateLabel);
+        } else {
+          rateNote = 'No usable population, so a rate per 100,000 is unavailable.';
+        }
       } else {
         lines.push(primary + (entry.item.unit && entry.item.unit !== '%' ? ' ' + entry.item.unit : ''));
       }
+      var emphasis = measure.type === 'count' ? (useRate ? rateLabel : countLabel) : primary;
+      var aside = measure.type === 'count' ? (useRate ? countLabel : rateLabel) : '';
       return {
         id: entry.item.id,
         name: entry.item.name,
         rank: entry.rank,
         primary: primary,
         lines: lines,
+        emphasis: emphasis,
+        aside: aside,
+        rateNote: rateNote,
+        rankLabel: 'Rank ' + entry.rank + ' of ' + total + ' among displayed regions',
         selected: entry.item.id === selectedId
       };
     });
@@ -641,7 +740,18 @@
     var selected = null;
     if (selectedId) {
       var selectedRow = rows.filter(function (row) { return row.id === selectedId; })[0];
-      if (selectedRow) selected = { ranked: true, id: selectedId, lines: selectedRow.lines };
+      if (selectedRow) {
+        selected = {
+          ranked: true,
+          id: selectedId,
+          lines: selectedRow.lines,
+          name: selectedRow.name,
+          emphasis: selectedRow.emphasis,
+          aside: selectedRow.aside,
+          rateNote: selectedRow.rateNote,
+          rankLabel: selectedRow.rankLabel
+        };
+      }
       else {
         var feature = snapshot.features.filter(function (item) { return item.id === selectedId; })[0];
         var name = feature ? feature.name : 'This region';
@@ -688,8 +798,38 @@
         sized: sized,
         hollow: hollow,
         areas: areas,
-        scale: scale
+        scale: scale,
+        colorAxis: colorAxisSpec(measure.type === 'count' && !useRate ? 'bubbles' : 'choropleth', scale, rows)
       }
+    };
+  }
+
+  function colorAxisSpec(kind, scale, rows) {
+    if (kind !== 'choropleth' || !scale || scale.mode === 'empty') {
+      return { showInLegend: false, min: 0, max: 1, stops: null, dataClasses: null };
+    }
+    if (scale.mode === 'swatch') {
+      return {
+        showInLegend: true,
+        min: scale.min,
+        max: scale.max,
+        stops: null,
+        dataClasses: [{
+          from: scale.min,
+          to: scale.max,
+          color: scale.swatch,
+          name: rows && rows.length ? rows[0].primary : ''
+        }]
+      };
+    }
+    return {
+      showInLegend: true,
+      min: scale.min,
+      max: scale.max,
+      stops: scale.stops,
+      dataClasses: null,
+      startOnTick: false,
+      endOnTick: false
     };
   }
 
@@ -782,6 +922,7 @@
     bubbleAreaRatio: bubbleAreaRatio,
     geometryFailure: geometryFailure,
     replyIsCurrent: replyIsCurrent,
+    readNumber: readNumber,
     formatCount: formatCount,
     formatRate: formatRate,
     isPercentFormat: isPercentFormat,

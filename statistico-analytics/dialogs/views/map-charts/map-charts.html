@@ -39,6 +39,8 @@
     select, button { font: inherit; }
     select { min-height: 34px; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.32); background: var(--surface-0, #1b2430); color: inherit; }
     .map-review { margin: 12px; padding: 12px; border-radius: 10px; background: var(--surface-1, #242C37); border: 1px solid rgba(255,255,255,.14); }
+    .map-review-bar { display: flex; gap: 12px; align-items: center; }
+    .map-review-bar #review { flex: 1 1 auto; margin: 0; }
     #review { margin: 0; font-weight: 650; }
     #range-summary, .map-note { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary, rgba(255,255,255,.72)); }
     .map-table-wrap { overflow: auto; max-height: 220px; margin-top: 8px; }
@@ -62,8 +64,11 @@
     #map-rows { overflow: auto; padding: 8px; }
     .map-row { width: 100%; display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 8px; }
     .map-row.is-selected { border-color: #ffa578; color: #ffd7bf; }
-    #map-preview, #map-info { margin: 0; padding: 8px 10px; font-size: 13px; }
-    #map-info { border-top: 1px solid rgba(255,255,255,.1); }
+    #map-list-label { margin: 0; padding: 8px 10px 0; font-size: 12px; }
+    #map-info { margin: 0; padding: 8px 10px; font-size: 13px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 2px; }
+    #map-info strong { font-size: 1.05rem; }
+    .map-card-name { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+    .map-row.is-hover { background: rgba(255,255,255,.06); }
     button:focus-visible, select:focus-visible { outline: 2px solid #78c8ff; outline-offset: 2px; }
     .extra { margin-top: 8px; }
     html[data-theme="light"] .map-review,
@@ -73,6 +78,7 @@
     html[data-theme="light"] select { background: #fff; color: #0D2137; border-color: #cbd5e1; }
     html[data-theme="light"] .map-row.is-selected { color: #9a3412; }
     html[data-theme="light"] #map-info { border-top-color: #e2e8f0; }
+    html[data-theme="light"] .map-row.is-hover { background: rgba(13,33,55,.06); }
     html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
     @media (max-width: 860px) {
       .map-layout { flex-direction: column; }
@@ -109,6 +115,8 @@
         <label class="field">Value
           <select id="value"></select>
         </label>
+      </div>
+      <div class="map-fields">
         <label class="field">Measure type
           <select id="measure-type">
             <option value="count">Count</option>
@@ -124,7 +132,10 @@
         <button type="button" class="cfg-btn" id="add-measure">Add measure</button>
       </div>
       <div class="map-review">
-        <p id="review">Choose a location and a value.</p>
+        <div class="map-review-bar">
+          <p id="review">Choose a location and a value.</p>
+          <button type="button" class="cfg-btn" id="open-map" disabled>Open map</button>
+        </div>
         <p id="geometry-note" class="map-note"></p>
         <button type="button" class="cfg-btn" id="retry" hidden>Retry</button>
         <details>
@@ -139,7 +150,6 @@
       </div>
       <div class="cfg-footer">
         <p class="map-note">One row per region. The worksheet is not changed.</p>
-        <button type="button" class="cfg-btn" id="open-map" disabled>Open map</button>
       </div>
     </section>
     <section id="view-results" hidden aria-labelledby="results-title">
@@ -153,6 +163,7 @@
         </div>
         <span id="supplied-unit" hidden></span>
         <button type="button" class="cfg-btn" id="reset-zoom">Reset zoom</button>
+        <button type="button" class="cfg-btn" id="full-map">Full map</button>
       </div>
       <div class="map-layout">
         <div class="map-stage">
@@ -160,9 +171,9 @@
           <div id="map-notes"></div>
         </div>
         <aside class="map-list">
+          <p id="map-list-label"></p>
           <div id="map-rows"></div>
-          <p id="map-preview"></p>
-          <p id="map-info" aria-live="polite"></p>
+          <div id="map-info" aria-live="polite">Select a region.</div>
         </aside>
       </div>
     </section>
@@ -179,6 +190,8 @@
   var chart = null;
   var chartMapId = '';
   var initialView = null;
+  var fullView = null;
+  var chartSignature = '';
   var selectedId = null;
   var measureIndex = 0;
   var mode = 'count';
@@ -468,7 +481,35 @@
     });
   }
 
+  function renderCard(view) {
+    var node = el('map-info');
+    node.textContent = '';
+    if (!view || !view.selected) {
+      node.textContent = 'Select a region.';
+      return;
+    }
+    var selected = view.selected;
+    if (!selected.ranked) {
+      linesInto(node, selected.lines);
+      return;
+    }
+    function line(className, text, strong) {
+      if (!text) return;
+      var item = document.createElement(strong ? 'strong' : 'span');
+      if (className) item.className = className;
+      item.textContent = text;
+      node.appendChild(item);
+    }
+    line('map-card-name', selected.name, false);
+    line('', selected.emphasis, true);
+    line('', selected.aside, false);
+    line('', selected.rateNote, false);
+    line('', selected.rankLabel, false);
+  }
+
   function renderList(view) {
+    var label = el('map-list-label');
+    label.textContent = view.heading;
     var host = el('map-rows');
     host.textContent = '';
     view.rows.forEach(function (row) {
@@ -483,23 +524,42 @@
       button.appendChild(name);
       button.appendChild(value);
       button.addEventListener('click', function () { pin(row.id); });
-      button.addEventListener('mouseenter', function () { preview(row.id); });
-      button.addEventListener('focus', function () { preview(row.id); });
-      button.addEventListener('mouseleave', clearPreview);
-      button.addEventListener('blur', clearPreview);
+      button.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        pin(row.id);
+      });
+      button.addEventListener('mouseenter', function () { hoverRegion(row.id); });
+      button.addEventListener('focus', function () { hoverRegion(row.id); });
+      button.addEventListener('mouseleave', clearHover);
+      button.addEventListener('blur', clearHover);
       host.appendChild(button);
     });
   }
 
-  function preview(id) {
-    if (!currentView) return;
-    var row = null;
-    currentView.rows.forEach(function (item) { if (item.id === id) row = item; });
-    el('map-preview').textContent = row ? row.lines.join(' · ') : '';
+  function hoverRegion(id) {
+    document.querySelectorAll('.map-row').forEach(function (row) {
+      row.classList.toggle('is-hover', row.getAttribute('data-region') === id && id !== selectedId);
+    });
+    if (!chart || !chart.series || !chart.series[0]) return;
+    var target = null;
+    chart.series[0].points.forEach(function (point) {
+      if (pointKey(point) === id) target = point;
+      else if (point.setState) point.setState(point.selected ? 'select' : '');
+    });
+    if (target && target.setState) target.setState('hover');
+    if (target && chart.tooltip && chart.tooltip.refresh) {
+      try { chart.tooltip.refresh(target); } catch (err) {}
+    }
   }
 
-  function clearPreview() {
-    el('map-preview').textContent = '';
+  function clearHover() {
+    document.querySelectorAll('.map-row.is-hover').forEach(function (row) { row.classList.remove('is-hover'); });
+    if (chart && chart.tooltip && chart.tooltip.hide) chart.tooltip.hide();
+    if (!chart || !chart.series || !chart.series[0]) return;
+    chart.series[0].points.forEach(function (point) {
+      if (point.setState) point.setState(point.selected ? 'select' : '');
+    });
   }
 
   function renderNotes(view) {
@@ -544,21 +604,13 @@
   function chartOptions(view, topology) {
     var dark = document.documentElement.getAttribute('data-theme') !== 'light';
     var spec = view.chart;
-    var colorAxis;
-    if (spec.kind === 'choropleth' && (spec.scale.mode === 'sequential' || spec.scale.mode === 'diverging')) {
-      colorAxis = { min: spec.scale.min, max: spec.scale.max, stops: spec.scale.stops, startOnTick: false, endOnTick: false };
-    } else if (spec.kind === 'choropleth' && spec.scale.mode === 'swatch') {
-      colorAxis = { dataClasses: [{ from: spec.scale.min, to: spec.scale.max, color: spec.scale.swatch, name: view.rows.length ? view.rows[0].primary : '' }] };
-    } else {
-      colorAxis = { showInLegend: false, min: 0, max: 1 };
-    }
     return {
       chart: { map: topology, backgroundColor: 'transparent', animation: false, spacing: [8, 8, 8, 8] },
       title: { text: null },
       credits: { enabled: true },
       mapNavigation: { enabled: true, enableButtons: true, enableDoubleClickZoom: true },
-      colorAxis: colorAxis,
-      legend: { enabled: spec.kind === 'choropleth' && spec.scale.mode !== 'empty' },
+      colorAxis: spec.colorAxis,
+      legend: { enabled: !!(spec.colorAxis && spec.colorAxis.showInLegend) },
       tooltip: {
         useHTML: false,
         headerFormat: '',
@@ -576,8 +628,8 @@
           point: {
             events: {
               click: function () { pin(pointKey(this)); },
-              mouseOver: function () { preview(pointKey(this)); },
-              mouseOut: function () { clearPreview(); }
+              mouseOver: function () { hoverRegion(pointKey(this)); },
+              mouseOut: function () { clearHover(); }
             }
           }
         },
@@ -662,8 +714,46 @@
     updateHeader(view);
   }
 
+  function matchedKeys(view) {
+    var keys = {};
+    (view.chart.sized || []).forEach(function (point) { keys[point['hc-key']] = true; });
+    (view.chart.hollow || []).forEach(function (point) { keys[point['hc-key']] = true; });
+    (view.rows || []).forEach(function (row) { keys[row.id] = true; });
+    return Object.keys(keys);
+  }
+
+  function fitMatched(view) {
+    if (!chart || !chart.mapView || !chart.series || !chart.series[0]) return;
+    var wanted = {};
+    matchedKeys(view).forEach(function (key) { wanted[key] = true; });
+    var bounds = null;
+    var count = 0;
+    chart.series[0].points.forEach(function (point) {
+      if (!wanted[pointKey(point)] || !point.bounds) return;
+      count += 1;
+      var box = point.bounds;
+      if (!bounds) bounds = { x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2 };
+      else {
+        bounds.x1 = Math.min(bounds.x1, box.x1);
+        bounds.y1 = Math.min(bounds.y1, box.y1);
+        bounds.x2 = Math.max(bounds.x2, box.x2);
+        bounds.y2 = Math.max(bounds.y2, box.y2);
+      }
+    });
+    if (!bounds || count < 1) return;
+    try { chart.mapView.fitToBounds(bounds, count === 1 ? 140 : 64, true); } catch (err) {}
+  }
+
+  function scrollSelected() {
+    var list = el('map-rows');
+    var active = list.querySelector('.is-selected');
+    if (!active || list.scrollHeight <= list.clientHeight) return;
+    var top = active.offsetTop - list.offsetTop;
+    list.scrollTop = Math.max(0, top - (list.clientHeight - active.offsetHeight) / 2);
+  }
+
   function draw(keepZoom) {
-    clearPreview();
+    clearHover();
     if (!snapshot || !snapshot.canOpen || typeof Highcharts === 'undefined' || typeof Highcharts.mapChart !== 'function') return;
     var theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     var measure = snapshot.measures[measureIndex];
@@ -674,16 +764,24 @@
     currentView = view;
     renderChrome(view);
     renderList(view);
-    linesInto(el('map-info'), view.selected ? view.selected.lines : ['Select a region.']);
+    renderCard(view);
     renderNotes(view);
     var topology = topologies[snapshot.mapId];
     var saved = keepZoom ? readView() : null;
     var options = chartOptions(view, topology);
-    if (!chart || chartMapId !== snapshot.mapId) {
+    var signature = view.chart.kind + ':' + view.chart.scale.mode;
+    var rebuild = !chart || chartMapId !== snapshot.mapId || chartSignature !== signature;
+    if (rebuild) {
       if (chart) chart.destroy();
       chart = Highcharts.mapChart('chart', options);
       chartMapId = snapshot.mapId;
-      initialView = readView();
+      chartSignature = signature;
+      if (saved) writeView(saved);
+      else {
+        fullView = readView();
+        fitMatched(view);
+        initialView = readView();
+      }
     } else {
       chart.update({ colorAxis: options.colorAxis, legend: options.legend, plotOptions: { map: options.plotOptions.map } }, false);
       chart.series[0].update({
@@ -707,8 +805,7 @@
       if (saved) writeView(saved);
     }
     markSelected();
-    var active = el('map-rows').querySelector('.is-selected');
-    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+    scrollSelected();
   }
 
   function pin(id) {
@@ -716,9 +813,10 @@
       selectedId = id;
       if (currentView) {
         renderList(currentView);
-        linesInto(el('map-info'), currentView.selected && currentView.selected.id === id ? currentView.selected.lines : ['Select a region.']);
+        renderCard(currentView);
       }
       markSelected();
+      scrollSelected();
       return;
     }
     selectedId = id;
@@ -762,6 +860,8 @@
       if (previousMap && previousMap !== next.mapId) {
         selectedId = null;
         initialView = null;
+        fullView = null;
+        chartSignature = '';
         if (chart) { chart.destroy(); chart = null; chartMapId = ''; }
       }
       snapshot = next;
@@ -788,7 +888,8 @@
           address: payload.address || Engine.demoTable().address,
           headers: payload.headers,
           rows: payload.rows,
-          numberFormats: payload.numberFormats || null
+          numberFormats: payload.numberFormats || null,
+          locale: payload.locale || ''
         }, payload.assignment || Engine.demoAssignment());
         return;
       }
@@ -805,7 +906,8 @@
         address: payload.address || '',
         headers: payload.headers,
         rows: payload.rows || [],
-        numberFormats: payload.numberFormats || null
+        numberFormats: payload.numberFormats || null,
+        locale: payload.locale || ''
       }, payload.assignment || null);
       return;
     }
@@ -862,7 +964,8 @@
       draw(true);
     });
     el('reset-zoom').addEventListener('click', function () { writeView(initialView); });
-    el('map-rows').addEventListener('mouseleave', clearPreview);
+    el('full-map').addEventListener('click', function () { writeView(fullView); });
+    el('map-rows').addEventListener('mouseleave', clearHover);
     window.addEventListener('resize', function () { if (chart && chart.reflow) chart.reflow(); });
     new MutationObserver(function () {
       if (!el('view-results').hidden) draw(true);

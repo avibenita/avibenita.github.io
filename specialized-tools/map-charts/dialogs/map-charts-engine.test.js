@@ -1,5 +1,7 @@
 /** @jest-environment node */
+const fs = require('fs');
 const https = require('https');
+const path = require('path');
 const Engine = require('./map-charts-engine.js');
 
 function topo(properties, copyright) {
@@ -93,7 +95,7 @@ describe('map charts matching and rates', () => {
       ['California', 12, 1000]
     ], Engine.demoAssignment());
     expect(duplicate.canOpen).toBe(false);
-    expect(duplicate.rows.every(function (row) { return row.reason === 'Duplicate of California'; })).toBe(true);
+    expect(duplicate.rows.every(function (row) { return row.reason === 'One row per region. California is already in this range.'; })).toBe(true);
     expect(Engine.reviewLine(duplicate)).toContain('duplicate regions');
 
     const forward = demoSnapshot();
@@ -262,6 +264,90 @@ describe('map charts matching and rates', () => {
     expect(view.chart.hollow).toHaveLength(2);
     expect(view.legend).toBe('All displayed counts are zero.');
     expect(view.rows.map(function (row) { return row.rank; })).toEqual([1, 1]);
+  });
+
+  test('text numbers follow one workbook locale and never drop separators', () => {
+    expect(Engine.readNumber(',', '', 'count')).toMatchObject({ invalid: true });
+    expect(Engine.readNumber(',', '', 'count').value).toBeUndefined();
+    expect(Engine.readNumber('%', '', 'supplied')).toMatchObject({ invalid: true });
+    expect(Engine.readNumber('1,5', '', 'supplied')).toMatchObject({ ambiguous: true });
+    expect(Engine.readNumber('1,560', '', 'count')).toMatchObject({ ambiguous: true });
+    expect(Engine.readNumber('1,2,3', 'en-US', 'count')).toMatchObject({ invalid: true });
+    expect(Engine.readNumber('0', 'en-US', 'count')).toEqual({ value: 0, unit: '' });
+    expect(Engine.readNumber('1,560', 'en-US', 'count')).toEqual({ value: 1560, unit: '' });
+    expect(Engine.readNumber('1,5', 'de-DE', 'supplied')).toEqual({ value: 1.5, unit: '' });
+    expect(Engine.readNumber('1,5', 'de-DE', 'count')).toMatchObject({ invalid: true, reason: 'Not a nonnegative whole number' });
+    expect(Engine.readNumber('12%', '', 'supplied')).toEqual({ value: 12, unit: '%' });
+    expect(Engine.readNumber('4,5%', 'de-DE', 'supplied')).toEqual({ value: 4.5, unit: '%' });
+
+    const ambiguous = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B3',
+      headers: ['State', 'Requests'],
+      rows: [['CA', '1,5'], ['WY', ',']],
+      locale: ''
+    }, { mapId: 'us', location: 'State', measures: [{ column: 'Requests', type: 'count', population: '' }] }, usCatalog());
+    expect(ambiguous.rows[0].values[0].count).toBeNull();
+    expect(ambiguous.rows[0].reason).toContain('Row ' + ambiguous.rows[0].sourceRow);
+    expect(ambiguous.rows[0].reason).toContain('Ambiguous number');
+    expect(ambiguous.rows[1].reason).toContain('Not a usable number');
+    expect(ambiguous.rows[1].values[0].count).not.toBe(0);
+
+    const grouped = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B2',
+      headers: ['State', 'Requests'],
+      rows: [['CA', '1,560']],
+      locale: 'en-US'
+    }, { mapId: 'us', location: 'State', measures: [{ column: 'Requests', type: 'count', population: '' }] }, usCatalog());
+    expect(grouped.rows[0].values[0].count).toBe(1560);
+
+    const average = Engine.buildSnapshot({
+      address: 'Sheet1!A1:B2',
+      headers: ['State', 'Score'],
+      rows: [['CA', '1,5']],
+      locale: 'de-DE'
+    }, { mapId: 'us', location: 'State', measures: [{ column: 'Score', type: 'supplied' }] }, usCatalog());
+    expect(average.rows[0].values[0].supplied).toBe(1.5);
+  });
+
+  test('the selected card keeps the count beside the rate, and the legend is explicit', () => {
+    const built = demoSnapshot();
+    const count = Engine.viewModel(built, 0, 'count', 'dark', 'us-ca');
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-ca');
+    expect(count.selected.emphasis).toBe('1,560 Requests');
+    expect(count.selected.aside).toBe('4.0 per 100,000');
+    expect(rate.selected.emphasis).toBe('4.0 per 100,000');
+    expect(rate.selected.aside).toBe('1,560 Requests');
+    expect(count.chart.colorAxis.showInLegend).toBe(false);
+    expect(count.chart.colorAxis.dataClasses).toBeNull();
+    expect(rate.chart.colorAxis.showInLegend).toBe(true);
+    expect(rate.chart.colorAxis.dataClasses).toBeNull();
+    expect(rate.chart.colorAxis.stops.length).toBeGreaterThan(0);
+    const flat = snapshot([['CA', 3, 100], ['WY', 3, 100]], Engine.demoAssignment());
+    const swatch = Engine.viewModel(flat, 0, 'rate', 'dark');
+    expect(swatch.chart.scale.mode).toBe('swatch');
+    expect(swatch.chart.colorAxis.dataClasses).toHaveLength(1);
+    expect(swatch.chart.colorAxis.stops).toBeNull();
+    const bare = snapshot([['WY', 90, -1]], Engine.demoAssignment());
+    const pinned = Engine.viewModel(bare, 0, 'count', 'dark', 'us-wy');
+    expect(pinned.selected.aside).toBe('');
+    expect(pinned.selected.rateNote).toContain('unavailable');
+  });
+});
+
+describe('shipped map files', () => {
+  test('local US and world TopoJSON join the verified keys', () => {
+    const us = JSON.parse(fs.readFileSync(path.join(__dirname, 'mapdata', 'us-all.topo.json'), 'utf8'));
+    const world = JSON.parse(fs.readFileSync(path.join(__dirname, 'mapdata', 'world.topo.json'), 'utf8'));
+    const states = Engine.catalogFromTopology(us, 'us');
+    const countries = Engine.catalogFromTopology(world, 'world');
+    expect(Engine.matchToken(states, 'CA').id).toBe('us-ca');
+    expect(Engine.matchToken(states, 'Wyoming').id).toBe('us-wy');
+    expect(Engine.matchToken(states, 'DC').name).toBe('District of Columbia');
+    expect(Engine.matchToken(countries, 'CAN').name).toBe('Canada');
+    expect(Engine.matchToken(countries, 'CA').name).toBe('Canada');
+    expect(Engine.matchToken(countries, 'CHN').name).toBe('China');
+    expect(us.copyright).toContain('Natural Earth');
+    expect(world.copyright).toContain('Natural Earth');
   });
 });
 

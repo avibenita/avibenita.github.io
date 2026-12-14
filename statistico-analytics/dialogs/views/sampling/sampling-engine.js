@@ -922,6 +922,326 @@
     return '';
   }
 
+  var SAMPLER_VERSION = 'sampling-906-1';
+  var SHEET_TITLES = {
+    sample: 'Sample',
+    report: 'Sampling report',
+    remainder: 'Remaining rows'
+  };
+
+  function sourceFingerprint(headers, rows) {
+    var h = 2166136261;
+    function mix(part) {
+      var text = part == null ? '' : String(part);
+      var i;
+      h ^= 124;
+      for (i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+    }
+    (headers || []).forEach(mix);
+    mix('#');
+    (rows || []).forEach(function (row, index) {
+      mix(index);
+      (row || []).forEach(mix);
+    });
+    return (h >>> 0).toString(16);
+  }
+
+  function excelCell(value, asText) {
+    if (value == null || value === '') return '';
+    if (Object.prototype.toString.call(value) === '[object Date]' && !isNaN(value.getTime())) {
+      function pad(n) { return n < 10 ? '0' + n : String(n); }
+      var date = value.getFullYear() + '-' + pad(value.getMonth() + 1) + '-' + pad(value.getDate());
+      if (value.getHours() || value.getMinutes() || value.getSeconds()) {
+        date += ' ' + pad(value.getHours()) + ':' + pad(value.getMinutes());
+      }
+      return date;
+    }
+    if (typeof value === 'number' && isFinite(value)) return asText ? String(value) : value;
+    var text = String(value);
+    if (asText || /^[=+\-@\t\r]/.test(text)) return "'" + text;
+    return text;
+  }
+
+  function excelMatrix(headers, rows, indices, textColumns) {
+    var text = {};
+    (textColumns || []).forEach(function (index) { text[index] = true; });
+    var head = (headers || []).map(function (name) { return excelCell(name, false); });
+    var body = (indices || []).map(function (index) {
+      var row = rows[index] || [];
+      return head.map(function (_, column) { return excelCell(row[column], !!text[column]); });
+    });
+    return [head].concat(body);
+  }
+
+  function complementIndices(rowCount, selected) {
+    var mark = Object.create(null);
+    (selected || []).forEach(function (index) { mark[index] = true; });
+    var out = [];
+    var i;
+    for (i = 0; i < rowCount; i++) if (!mark[i]) out.push(i);
+    return out;
+  }
+
+  function namesCollide(names, existing) {
+    var seen = Object.create(null);
+    var i;
+    for (i = 0; i < names.length; i++) {
+      var name = String(names[i] || '');
+      if (worksheetNameProblem(name, existing)) return true;
+      var key = name.toLowerCase();
+      if (seen[key]) return true;
+      seen[key] = true;
+    }
+    return false;
+  }
+
+  function proposeWorkbookNames(roles, existing) {
+    var bases = (roles || []).map(function (role) { return SHEET_TITLES[role] || String(role); });
+    if (!bases.length) return { ok: false, message: 'There is no worksheet to create.' };
+    if (!namesCollide(bases, existing)) return { ok: true, suffix: '', names: bases.slice() };
+    var n = 2;
+    while (n < 10000) {
+      var suffix = String(n);
+      var names = bases.map(function (base) {
+        var room = SHEET_NAME_MAX - suffix.length - 1;
+        var stem = base.length > room ? base.slice(0, room).trim() : base;
+        return stem + ' ' + suffix;
+      });
+      if (!namesCollide(names, existing)) return { ok: true, suffix: suffix, names: names };
+      n += 1;
+    }
+    return { ok: false, message: 'Every generated worksheet name is already in use. Nothing was written.' };
+  }
+
+  function headerRowFromAddress(address) {
+    var text = String(address || '');
+    var match = text.match(/![A-Za-z]+(\d+)\s*:/);
+    if (!match) match = text.match(/^[A-Za-z]+(\d+)\s*:/);
+    if (!match) return null;
+    var row = Number(match[1]);
+    return Number.isInteger(row) && row >= 1 ? row : null;
+  }
+
+  function makeRunId(seed, timeMs) {
+    var x = ((Number(seed) >>> 0) ^ (Number(timeMs) >>> 0)) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x7FEB352D);
+    return (x >>> 0).toString(16).padStart(8, '0').slice(0, 4);
+  }
+
+  function padReportRow(cells, width) {
+    var row = cells.slice();
+    while (row.length < width) row.push('');
+    return row;
+  }
+
+  function buildReport(spec) {
+    spec = spec || {};
+    var lines = [];
+    var bold = [];
+    function section(title) {
+      bold.push(lines.length);
+      lines.push([title]);
+    }
+    function pair(label, value) {
+      lines.push([label, value == null ? '' : value]);
+    }
+    section('Sampling report');
+    pair('Run ID', spec.runId || '');
+    pair('Time', spec.time || '');
+    pair('Sampler', SAMPLER_VERSION);
+    pair('Replacement', 'Without replacement');
+    pair('Worksheets', (spec.sheetNames || []).join(', '));
+    pair('Note', 'A seed repeats a draw only while the source rows are unchanged. A seed alone cannot restore changed data.');
+    section('Source');
+    pair('Location', spec.location || '');
+    pair('Eligible rows (N)', spec.rowCount);
+    pair('Filters', 'None. Every loaded row is eligible.');
+    pair('Ordering', 'Rows are written in source order.');
+    section('Design');
+    pair('Method', spec.methodLabel || spec.method || '');
+    pair('Requested', spec.requested || '');
+    pair('Achieved (n)', spec.n);
+    pair('Fraction', spec.fraction || '');
+    pair('Seed', spec.seed);
+    if (spec.method === 'sys') {
+      section('Systematic');
+      pair('Interval (N/n)', spec.interval);
+      pair('Random start', spec.start);
+    }
+    if (spec.method === 'strat' && spec.allocation && spec.allocation.length) {
+      section('Stratification');
+      pair('Fields', spec.stratumLabel || '');
+      lines.push(['Stratum', 'Source', 'Planned', 'Actual']);
+      bold.push(lines.length - 1);
+      spec.allocation.forEach(function (item) {
+        lines.push([item.label, item.source, item.allocated, item.selected]);
+      });
+    }
+    if (spec.balance) {
+      var balance = spec.balance;
+      section('Balance');
+      pair('Field', balance.field || '');
+      pair('Scope', balance.scope || 'This field and the loaded source only.');
+      pair('Metric', balance.metric || '');
+      pair('Definition', balance.definition || '');
+      pair('Result', balance.result || '');
+      pair('Source valid', balance.sourceValid);
+      pair('Source missing', balance.sourceMissing);
+      pair('Sample valid', balance.sampleValid);
+      pair('Sample missing', balance.sampleMissing);
+      if (balance.support) pair('Support', balance.support);
+    }
+    if (spec.means && spec.means.rows) {
+      section('Within-stratum means');
+      pair('Field', spec.means.field || '');
+      pair('Strata', spec.means.strata || '');
+      pair('Scope', 'Descriptive gaps in field units. Not a fit percentage.');
+      lines.push(['Stratum', 'Source valid', 'Sample valid', 'Source mean', 'Sample mean', 'Gap']);
+      bold.push(lines.length - 1);
+      spec.means.rows.forEach(function (item) {
+        lines.push([item.label, item.sourceValid, item.sampleValid, item.sourceMean, item.sampleMean, item.gap]);
+      });
+    }
+    if (spec.fit) {
+      section('Reference draws');
+      pair('Scope', 'Computed earlier for the inspected field. Export did not run a new simulation.');
+      pair('Draws requested', spec.fit.draws);
+      pair('Draws used', spec.fit.used);
+      pair('Left out', spec.fit.leftOut || '');
+      pair('Result', spec.fit.result || '');
+    }
+    section('Row mapping');
+    pair('Scope', 'Output rows on the Sample sheet map to positions in the eligible frame.');
+    lines.push(['Output row', 'Eligible position', 'Source row']);
+    bold.push(lines.length - 1);
+    (spec.mapping || []).forEach(function (item) {
+      lines.push([item.outputRow, item.position, item.sourceRow]);
+    });
+    var width = 1;
+    lines.forEach(function (line) { if (line.length > width) width = line.length; });
+    return {
+      values: lines.map(function (line) { return padReportRow(line, width); }),
+      boldRows: bold
+    };
+  }
+
+  function sourceRowLabel(index, address, demo) {
+    var position = index + 1;
+    if (demo) return 'Demo row ' + position;
+    var header = headerRowFromAddress(address);
+    if (header) return String(header + position);
+    return 'Eligible position ' + position;
+  }
+
+  function exportWorkbook(spec) {
+    spec = spec || {};
+    var headers = spec.headers || [];
+    var rows = spec.rows || [];
+    var indices = (spec.indices || []).filter(function (index) {
+      return Number.isInteger(index) && index >= 0 && index < rows.length;
+    }).slice().sort(function (a, b) { return a - b; });
+    if (!headers.length || !indices.length) return { ok: false, message: 'The sample is not ready to export.' };
+    var seen = Object.create(null);
+    var i;
+    for (i = 0; i < indices.length; i++) {
+      if (seen[indices[i]]) return { ok: false, message: 'The sample has a repeated row. Nothing was written.' };
+      seen[indices[i]] = true;
+    }
+    var census = indices.length === rows.length;
+    var roles = ['sample'];
+    if (spec.includeReport !== false) roles.push('report');
+    if (spec.includeRemainder && !census) roles.push('remainder');
+    var proposed = proposeWorkbookNames(roles, spec.existing || []);
+    if (!proposed.ok) return proposed;
+    var textColumns = (spec.textColumns || []).filter(function (index) {
+      return Number.isInteger(index) && index >= 0 && index < headers.length;
+    });
+    var byRole = {};
+    roles.forEach(function (role, index) { byRole[role] = proposed.names[index]; });
+    var sampleValues = excelMatrix(headers, rows, indices, textColumns);
+    var sheets = [{
+      role: 'sample',
+      name: byRole.sample,
+      values: sampleValues,
+      rows: indices.length,
+      boldHeader: true,
+      textColumns: textColumns,
+      idColumn: textColumns.length ? textColumns[0] : -1
+    }];
+    if (byRole.report) {
+      var mapping = indices.map(function (index, offset) {
+        return {
+          outputRow: offset + 2,
+          position: index + 1,
+          sourceRow: sourceRowLabel(index, spec.address, !!spec.demo)
+        };
+      });
+      var report = buildReport({
+        runId: spec.runId,
+        time: spec.time,
+        sheetNames: proposed.names,
+        location: spec.location,
+        rowCount: rows.length,
+        method: spec.method,
+        methodLabel: spec.methodLabel,
+        requested: spec.requested,
+        n: indices.length,
+        fraction: spec.fraction,
+        seed: spec.seed,
+        interval: spec.interval,
+        start: spec.start,
+        stratumLabel: spec.stratumLabel,
+        allocation: spec.allocation,
+        balance: spec.balance,
+        means: spec.means,
+        fit: spec.fit,
+        mapping: mapping
+      });
+      sheets.push({
+        role: 'report',
+        name: byRole.report,
+        values: report.values,
+        rows: null,
+        boldHeader: false,
+        boldRows: report.boldRows,
+        textColumns: [],
+        idColumn: -1
+      });
+    }
+    var remainder = [];
+    if (byRole.remainder) {
+      remainder = complementIndices(rows.length, indices);
+      sheets.push({
+        role: 'remainder',
+        name: byRole.remainder,
+        values: excelMatrix(headers, rows, remainder, textColumns),
+        rows: remainder.length,
+        boldHeader: true,
+        textColumns: textColumns,
+        idColumn: textColumns.length ? textColumns[0] : -1
+      });
+    }
+    return {
+      ok: true,
+      census: census,
+      remainderDisabled: census,
+      suffix: proposed.suffix,
+      names: proposed.names.slice(),
+      sheets: sheets,
+      selected: indices,
+      remainder: remainder
+    };
+  }
+
+  function exportRecovery(names) {
+    if (!names || !names.length) return 'Nothing was written. The source was not changed.';
+    var list = names.map(function (name) { return '"' + name + '"'; }).join(', ');
+    return 'Sheets created by this export and left in the workbook: ' + list + '. Delete those sheets if you do not want them. The source was not changed.';
+  }
+
   function demoTable() {
     var rng = createRng(321);
     var headers = ['Row ID', 'Group', 'Site', 'Score'];
@@ -995,6 +1315,16 @@
     sheetValues: sheetValues,
     toCsv: toCsv,
     worksheetNameProblem: worksheetNameProblem,
+    SAMPLER_VERSION: SAMPLER_VERSION,
+    sourceFingerprint: sourceFingerprint,
+    excelCell: excelCell,
+    excelMatrix: excelMatrix,
+    complementIndices: complementIndices,
+    proposeWorkbookNames: proposeWorkbookNames,
+    makeRunId: makeRunId,
+    buildReport: buildReport,
+    exportWorkbook: exportWorkbook,
+    exportRecovery: exportRecovery,
     demoTable: demoTable,
     columnProfile: columnProfile
   };

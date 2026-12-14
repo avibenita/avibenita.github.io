@@ -898,14 +898,14 @@ const PREPARE_CATEGORY_TILES = [
     color: "#14b8a6",
     colorDark: "#0f766e",
     subtitle: "Draw a reproducible sample into a new worksheet.",
-    desc: "Simple random, proportional stratified, or systematic sampling from the Active Range. The preview is the sample that gets written. The original range is not changed.",
+    desc: "Simple random, proportional stratified, or systematic sampling from the Active Range. Review confirms the sample before any worksheet is created. The original range is not changed.",
     info: [
       "Same rows, options, and seed select the same rows",
-      "Generate sample does not write to Excel",
-      "Create sample worksheet writes that preview to a new sheet"
+      "The preview does not write to Excel",
+      "Review & export creates Sample and a Sampling report. Remaining rows is optional."
     ],
     modules: [
-      { id: "data-sampling", label: "Data Sampling", tip: "Draw a reproducible sample from the Active Range and write it to a new worksheet." }
+      { id: "data-sampling", label: "Data Sampling", tip: "Draw a reproducible sample from the Active Range and review it before writing worksheets." }
     ]
   }
 ];

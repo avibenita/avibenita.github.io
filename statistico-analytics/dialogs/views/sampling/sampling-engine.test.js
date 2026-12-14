@@ -429,4 +429,135 @@ describe('data sampling engine', () => {
     expect(S.stratumMeanComparison(['A'], [1], [], []).rows[0].reason).toBe('No sampled rows');
     expect(S.stratumMeanComparison(['A'], [1, 2], [], []).ok).toBe(false);
   });
+
+  test('default export is the sample plus a report, and the remainder is disjoint', () => {
+    var table = S.demoTable();
+    var request = { method: 'random', seed: 42, n: 200, rowCount: 1000, sizeMode: 'count', sourceKey: 'demo' };
+    var draw = S.sample(request);
+    var book = S.exportWorkbook({
+      headers: table.headers,
+      rows: table.rows,
+      indices: draw.indices,
+      textColumns: [0],
+      existing: [],
+      includeReport: true,
+      includeRemainder: false,
+      demo: true,
+      address: table.address,
+      location: table.address,
+      method: 'random',
+      methodLabel: 'Simple random',
+      requested: '200 rows',
+      fraction: '20.0%',
+      seed: 42,
+      runId: S.makeRunId(42, 1000),
+      time: '2026-12-14T19:00:00.000Z'
+    });
+    expect(book.ok).toBe(true);
+    expect(book.names).toEqual(['Sample', 'Sampling report']);
+    expect(book.sheets[0].values).toHaveLength(201);
+    expect(book.sheets[0].values[1][0]).toBe(String(table.rows[draw.indices[0]][0]));
+    expect(book.sheets[0].values[1][1]).toBe(table.rows[draw.indices[0]][1]);
+    expect(book.sheets[0].values[0]).toEqual(table.headers);
+    var report = book.sheets[1].values.map(function (row) { return row.join('|'); }).join('\n');
+    expect(report).toContain('Without replacement');
+    expect(report).toContain('sampling-906-1');
+    expect(report).toContain('Seed|42');
+    expect(report).toContain('A seed alone cannot restore changed data.');
+    expect(report).toContain('Demo row ' + (draw.indices[0] + 1));
+    var mapHeader = book.sheets[1].values.findIndex(function (row) { return row[0] === 'Output row'; });
+    expect(book.sheets[1].values.length - mapHeader - 1).toBe(200);
+
+    var withRest = S.exportWorkbook(Object.assign({}, {
+      headers: table.headers,
+      rows: table.rows,
+      indices: draw.indices,
+      includeReport: true,
+      includeRemainder: true
+    }));
+    expect(withRest.names).toEqual(['Sample', 'Sampling report', 'Remaining rows']);
+    expect(withRest.sheets[2].values).toHaveLength(801);
+    var chosen = {};
+    draw.indices.forEach(function (index) { chosen[index] = true; });
+    expect(withRest.remainder.length).toBe(800);
+    withRest.remainder.forEach(function (index) { expect(chosen[index]).toBeUndefined(); });
+    expect(draw.indices.length + withRest.remainder.length).toBe(1000);
+
+    var one = S.exportWorkbook({
+      headers: table.headers,
+      rows: table.rows,
+      indices: draw.indices,
+      includeReport: false,
+      includeRemainder: false
+    });
+    expect(one.names).toEqual(['Sample']);
+
+    var census = S.exportWorkbook({
+      headers: table.headers,
+      rows: table.rows,
+      indices: table.rows.map(function (_, index) { return index; }),
+      includeReport: false,
+      includeRemainder: true
+    });
+    expect(census.remainderDisabled).toBe(true);
+    expect(census.names).toEqual(['Sample']);
+  });
+
+  test('keeps duplicate values, blanks, and formula text safe, and suffixes colliding names together', () => {
+    var headers = ['Note', 'Row ID', 'When'];
+    var rows = [
+      ['=1+1', 7, new Date(2020, 0, 2)],
+      ['=1+1', 8, ''],
+      ['plain', 9, null]
+    ];
+    var book = S.exportWorkbook({
+      headers: headers,
+      rows: rows,
+      indices: [0, 1],
+      textColumns: [1],
+      includeReport: false,
+      includeRemainder: true,
+      address: 'Service!A2:C5'
+    });
+    expect(book.sheets[0].values[1]).toEqual(["'=1+1", '7', '2020-01-02']);
+    expect(book.sheets[0].values[2][0]).toBe("'=1+1");
+    expect(book.sheets[0].values[2][2]).toBe('');
+    expect(book.sheets[1].values).toHaveLength(2);
+    expect(book.sheets[1].values[1][0]).toBe('plain');
+    var report = S.exportWorkbook({
+      headers: headers,
+      rows: rows,
+      indices: [0],
+      includeReport: true,
+      address: 'Service!A2:C5'
+    });
+    var mapping = report.sheets[1].values.filter(function (row) { return row[0] === 2; });
+    expect(mapping[0][2]).toBe('3');
+
+    var named = S.proposeWorkbookNames(['sample', 'report', 'remainder'], ['Sample']);
+    expect(named.names).toEqual(['Sample 2', 'Sampling report 2', 'Remaining rows 2']);
+    var taken = S.proposeWorkbookNames(['sample', 'report'], ['Sample', 'Sample 2', 'Sampling report 2']);
+    expect(taken.names).toEqual(['Sample 3', 'Sampling report 3']);
+
+    var finger = S.sourceFingerprint(headers, rows);
+    rows[2][0] = 'changed';
+    expect(S.sourceFingerprint(headers, rows)).not.toBe(finger);
+    expect(S.exportRecovery([])).toMatch(/Nothing was written/);
+    expect(S.exportRecovery(['Sample'])).toMatch(/Delete those sheets/);
+
+    var strata = ['A', 'A', 'B'];
+    var draw = S.sample({ method: 'strat', seed: 1, n: 1, rowCount: 3, strata: strata, stratumName: 'Group' });
+    var stratified = S.exportWorkbook({
+      headers: ['Group'],
+      rows: strata.map(function (value) { return [value]; }),
+      indices: draw.indices,
+      method: 'strat',
+      allocation: draw.allocation,
+      stratumLabel: 'Group',
+      includeReport: true
+    });
+    var text = stratified.sheets[1].values.map(function (row) { return row.join('|'); }).join('\n');
+    expect(text).toContain('B|1|0|0');
+    expect(text).not.toContain('test set');
+  });
 });

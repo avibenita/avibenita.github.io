@@ -42,7 +42,10 @@
     inspectTab: 'num',
     meanMode: 'overall',
     roles: {},
-    sheetName: 'Sample_Data',
+    exportReport: true,
+    exportRemainder: false,
+    existingSheets: [],
+    drawnFingerprint: '',
     savedText: '',
     writtenSignature: '',
     office: false,
@@ -981,37 +984,20 @@
     qs('reviewActions').hidden = state.view !== 'review';
     qs('inspectTitle').textContent = 'Inspect sample';
     qs('footerStatus').textContent = state.view === 'review'
-      ? 'Export sample writes this draw. It does not draw again.'
+      ? 'Creating worksheets writes this draw. It does not draw again.'
       : 'Preview only. The worksheet is not changed.';
     qs('btnResample').disabled = !check.ok;
     var exportReady = check.ok && !state.pendingWrite;
-    qs('btnExport').disabled = !exportReady;
-    if (qs('btnExportHere')) qs('btnExportHere').disabled = !exportReady;
     qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
     if (check.ok) {
-      qs('reviewState').textContent = 'n=' + indices.length.toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + ' · seed ' + draft().seed + ' · ' + methodLabel + '. Source order is preserved.';
-      qs('reviewCount').textContent = String(indices.length);
-      qs('reviewSeed').textContent = String(draft().seed);
-      qs('reviewMethod').textContent = methodLabel;
+      var sourceLabel = state.address || (state.demo ? 'Demo' : 'Active Range');
+      qs('reviewState').textContent = methodLabel + ' · ' + sourceLabel + ' · N=' + state.rows.length.toLocaleString() + ' · n=' + indices.length.toLocaleString() + ' · Seed ' + draft().seed;
     } else {
       qs('reviewState').textContent = 'The sample is not ready.';
-      qs('reviewCount').textContent = '—';
-      qs('reviewSeed').textContent = '—';
-      qs('reviewMethod').textContent = '—';
     }
-    var exportCount = indices ? indices.length : 0;
-    var exportLabel = state.office ? 'Export sample' : 'Export sample (CSV)';
-    qs('btnExport').textContent = exportLabel;
-    if (qs('btnExportHere')) qs('btnExportHere').textContent = exportLabel;
-    if (state.office) {
-      var sheet = String(qs('sheetName').value || '').trim() || 'Sample_Data';
-      qs('btnSave').textContent = 'Save configuration';
-      qs('exportNote').textContent = 'Export sample writes all ' + exportCount.toLocaleString() + ' rows to a new worksheet named ' + sheet + '. ' + (exportCount > 8 ? 'The list is the first 8 rows.' : 'The list shows every selected row.') + ' The original worksheet stays unchanged.';
-    } else {
-      qs('btnSave').textContent = 'Save configuration (JSON)';
-      qs('exportNote').textContent = 'Export sample downloads all ' + exportCount.toLocaleString() + ' rows as a CSV file. This preview is not connected to Excel.';
-    }
+    paintExportChoices(indices, check, exportReady);
+    qs('btnSave').textContent = state.office ? 'Save configuration' : 'Save configuration (JSON)';
     paintNav();
     syncHeader();
   }
@@ -1027,6 +1013,7 @@
     }
     if (!state.drafts[method]) return;
     state.drafts[method].generated = result;
+    state.drawnFingerprint = Engine.sourceFingerprint(state.headers, state.rows);
     if (state.method !== method) return;
     setStatus('');
     render();
@@ -1082,6 +1069,7 @@
       if (!exportCheck().ok) return;
       state.view = 'review';
       render();
+      requestSheetNames();
       return;
     }
     var previous = state.method;
@@ -1112,7 +1100,6 @@
       stratumVariables: activeStrata().slice(),
       diagnosticVariable: state.diagnostic,
       groupVariable: state.group,
-      sheetName: state.sheetName,
       source: {
         address: state.address,
         rows: state.rows.length,
@@ -1174,34 +1161,244 @@
       state.group = parsed.groupVariable;
       state.groupPicked = true;
     }
-    if (parsed.sheetName) state.sheetName = parsed.sheetName;
-    qs('sheetName').value = state.sheetName;
     setStatus('Configuration loaded. Nothing was written.');
     scheduleDraw(0);
     state.savedText = JSON.stringify(configObject());
   }
-  function selectedMatrix() {
-    var check = exportCheck();
-    if (!check.ok) return null;
-    return Engine.sheetValues(state.headers, state.rows, check.indices);
+  function textColumns() {
+    var columns = [];
+    state.headers.forEach(function (name, index) {
+      if (isIdentifierName(name)) columns.push(index);
+    });
+    return columns;
+  }
+  function exportRoles(indices) {
+    var roles = ['sample'];
+    if (state.exportReport) roles.push('report');
+    if (state.exportRemainder && indices && indices.length !== state.rows.length) roles.push('remainder');
+    return roles;
+  }
+  function worksheetActionLabel(count) {
+    if (!state.office) return 'Download ' + count + ' CSV file' + (count === 1 ? '' : 's');
+    return 'Create ' + count + ' worksheet' + (count === 1 ? '' : 's');
+  }
+  function paintExportChoices(indices, check, exportReady) {
+    var roles = exportRoles(indices);
+    var proposed = Engine.proposeWorkbookNames(roles, state.existingSheets || []);
+    var names = proposed.ok ? proposed.names : [];
+    function nameFor(role, fallback) {
+      var index = roles.indexOf(role);
+      return index >= 0 && names[index] ? names[index] : fallback;
+    }
+    var census = !!(indices && indices.length === state.rows.length);
+    if (qs('exportReport')) qs('exportReport').checked = !!state.exportReport;
+    if (qs('exportRemainder')) {
+      qs('exportRemainder').disabled = census || !check.ok;
+      qs('exportRemainder').checked = !!state.exportRemainder && !census;
+    }
+    var countLabel = indices ? indices.length.toLocaleString() : '0';
+    qs('exportSampleTitle').textContent = nameFor('sample', 'Sample') + ' · Required';
+    qs('exportSampleDetail').textContent = countLabel + ' selected rows with the original columns';
+    qs('exportReportTitle').textContent = state.exportReport ? nameFor('report', 'Sampling report') : 'Sampling report';
+    qs('exportReportDetail').textContent = 'Method, seed, balance, and source row numbers';
+    if (census) {
+      qs('exportRemainderTitle').textContent = 'Remaining rows';
+      qs('exportRemainderDetail').textContent = 'Unavailable. This sample includes every eligible row.';
+    } else {
+      qs('exportRemainderTitle').textContent = state.exportRemainder ? nameFor('remainder', 'Remaining rows') : 'Remaining rows';
+      var outside = indices ? Math.max(0, state.rows.length - indices.length) : 0;
+      qs('exportRemainderDetail').textContent = outside.toLocaleString() + ' eligible rows outside this sample';
+    }
+    var action = proposed.ok ? worksheetActionLabel(names.length) : 'Create worksheets';
+    qs('btnExport').textContent = action;
+    qs('btnExport').disabled = !exportReady || !proposed.ok;
+    if (qs('btnExportHere')) {
+      qs('btnExportHere').textContent = action;
+      qs('btnExportHere').disabled = !exportReady || !proposed.ok;
+    }
+    var place = state.office
+      ? 'New worksheets in this workbook.'
+      : 'This preview downloads CSV files. It is not connected to Excel.';
+    var suffix = proposed.ok && proposed.suffix ? ' A shared suffix was added because a worksheet name was already in use.' : '';
+    qs('exportNote').textContent = place + ' The source stays unchanged.' + suffix;
+  }
+  function balanceSnapshot(indices) {
+    var scope = 'This field and the loaded source only. This is not the percent of rows matched and not a probability that the sample is representative.';
+    if (state.inspectTab !== 'cat') {
+      var col = columnIndex(state.diagnostic);
+      if (col < 0 || !state.diagnostic) return null;
+      var sourceStats = Engine.numericSummary(state.rows, null, col);
+      var sampleStats = Engine.numericSummary(state.rows, indices, col);
+      var sim = Engine.cumulativeSimilarity(Engine.numericValues(state.rows, null, col), Engine.numericValues(state.rows, indices, col));
+      return {
+        field: state.diagnostic,
+        scope: scope,
+        metric: 'Cumulative similarity',
+        definition: '100 × (1 − D), where D is the largest absolute gap between the source and sample cumulative shares.',
+        result: sim.ok ? Engine.formatSimilarity(sim.similarity) : 'Unavailable',
+        sourceValid: sourceStats ? sourceStats.valid : '',
+        sourceMissing: sourceStats ? sourceStats.missing : '',
+        sampleValid: sampleStats ? sampleStats.valid : '',
+        sampleMissing: sampleStats ? sampleStats.missing : '',
+        support: sim.ok ? ('Maximum cumulative gap ' + Engine.formatSigned(sim.gapPp, 1) + ' percentage points.') : ''
+      };
+    }
+    if (!state.group) return null;
+    var shares = Engine.groupShares(inspectKeys(), indices);
+    if (!shares.length) return null;
+    var balance = Engine.categoryBalance(
+      shares.map(function (row) { return row.source; }),
+      shares.map(function (row) { return row.sample; }),
+      shares.map(function (row) { return row.key; })
+    );
+    var missing = shares.filter(function (row) { return row.key === Engine.MISSING; })[0];
+    return {
+      field: groupLabel(),
+      scope: scope,
+      metric: state.group === JOINT ? 'Stratum share overlap' : 'Distribution overlap',
+      definition: '100 × the sum of the smaller source and sample share at each level, including missing levels.',
+      result: balance.ok ? Engine.formatSimilarity(balance.overlap) : 'Unavailable',
+      sourceValid: state.rows.length - (missing ? missing.source : 0),
+      sourceMissing: missing ? missing.source : 0,
+      sampleValid: indices.length - (missing ? missing.sample : 0),
+      sampleMissing: missing ? missing.sample : 0,
+      support: balance.ok && balance.largest ? ('Largest absolute share gap ' + Engine.formatSigned(balance.largest.pp, 1) + ' percentage points at ' + balance.largest.key + '.') : ''
+    };
+  }
+  function meansSnapshot(indices) {
+    if (state.meanMode !== 'stratum' || state.method !== 'strat' || state.inspectTab === 'cat') return null;
+    var names = activeStrata();
+    var col = columnIndex(state.diagnostic);
+    var generated = draft().generated;
+    if (!names.length || col < 0 || !generated || !generated.allocation) return null;
+    var allKeys = strataKeys(names);
+    var comparison = Engine.stratumMeanComparison(
+      allKeys,
+      parsedCells(null),
+      indices.map(function (index) { return allKeys[index]; }),
+      parsedCells(indices),
+      generated.allocation.map(function (row) { return row.key; })
+    );
+    if (!comparison.ok) return null;
+    return {
+      field: state.diagnostic,
+      strata: names.join(' × '),
+      rows: comparison.rows.map(function (row) {
+        return {
+          label: Engine.stratumLabel(row.key),
+          sourceValid: row.sourceValid,
+          sampleValid: row.sampleValid,
+          sourceMean: formatStat(row.sourceMean),
+          sampleMean: formatStat(row.sampleMean),
+          gap: row.gap == null ? '—' : signedFixed(row.gap, 2)
+        };
+      })
+    };
+  }
+  function fitSnapshot() {
+    var kind = state.inspectTab === 'cat' ? 'cat' : 'num';
+    var cached = state.fitCache[kind];
+    if (!cached || cached.key !== fitCacheKey(kind) || !cached.scores) return null;
+    var observed = observedUnit(kind);
+    if (observed == null) return null;
+    var report = Engine.compareSimilarities(observed, cached.scores);
+    if (!report.ok) return null;
+    var left = [];
+    if (cached.failed) left.push(cached.failed.toLocaleString() + ' draws could not be formed');
+    if (cached.excluded) left.push(cached.excluded.toLocaleString() + ' draws had no valid value');
+    return {
+      draws: FIT_DRAWS,
+      used: cached.scores.length,
+      leftOut: left.join('. '),
+      result: report.variation
+        ? ('Midrank percentile ' + report.percentile.toFixed(1) + '. Less similar ' + report.lowerPct.toFixed(1) + '%, tied ' + report.tiePct.toFixed(1) + '%, more similar ' + report.morePct.toFixed(1) + '%.')
+        : 'No variation across the draws used. A percentile is omitted.'
+    };
+  }
+  function workbookSpec(indices) {
+    var size = readSize();
+    var generated = draft().generated;
+    var now = Date.now();
+    return {
+      headers: state.headers,
+      rows: state.rows,
+      indices: indices,
+      textColumns: textColumns(),
+      existing: state.existingSheets || [],
+      includeReport: !!state.exportReport,
+      includeRemainder: !!state.exportRemainder,
+      demo: !!state.demo,
+      address: state.address,
+      location: state.address || (state.demo ? 'Demo' : 'Active Range'),
+      method: state.method,
+      methodLabel: TITLES[state.method],
+      requested: draft().sizeMode === 'percent'
+        ? (draft().percent + '% of N=' + state.rows.length.toLocaleString())
+        : ((size.ok ? size.n : indices.length).toLocaleString() + ' rows'),
+      fraction: size.ok ? size.fractionText : '',
+      seed: draft().seed,
+      interval: generated && generated.interval != null ? String(Math.round(generated.interval * 1e6) / 1e6) : '',
+      start: generated && generated.start != null ? String(Math.round(generated.start * 1e6) / 1e6) : '',
+      stratumLabel: activeStrata().join(' × '),
+      allocation: generated && generated.allocation ? generated.allocation : null,
+      balance: balanceSnapshot(indices),
+      means: meansSnapshot(indices),
+      fit: fitSnapshot(),
+      runId: Engine.makeRunId(Number(draft().seed) || 0, now),
+      time: new Date(now).toISOString()
+    };
+  }
+  function requestSheetNames() {
+    if (!state.office) {
+      state.existingSheets = [];
+      return;
+    }
+    send('listSheetNames');
   }
   function exportSample() {
-    var matrix = selectedMatrix();
-    if (!matrix) {
-      setStatus(exportCheck().message, true);
+    if (state.pendingWrite) return;
+    var check = exportCheck();
+    if (!check.ok) {
+      setStatus(check.message, true);
+      return;
+    }
+    if (Engine.sourceFingerprint(state.headers, state.rows) !== state.drawnFingerprint) {
+      setStatus('The source changed after this review. Return to the sample and review it again. Nothing was written.', true);
+      return;
+    }
+    var book = Engine.exportWorkbook(workbookSpec(check.indices));
+    if (!book.ok) {
+      setStatus(book.message || 'The sample is not ready to export.', true);
       return;
     }
     if (!state.office) {
-      download('sampling-demo.csv', 'text/csv', Engine.toCsv(matrix));
-      setStatus('Downloaded sampling-demo.csv with ' + (matrix.length - 1) + ' rows. This is not an Excel worksheet.');
+      book.sheets.forEach(function (sheet) {
+        download(sheet.name + '.csv', 'text/csv', Engine.toCsv(sheet.values));
+      });
+      setStatus('Downloaded ' + book.names.join(', ') + '. This is not an Excel workbook.');
       return;
     }
-    var name = qs('sheetName').value;
-    state.sheetName = name;
+    var signature = draft().generated.signature;
     state.pendingWrite = true;
     render();
-    setStatus('Creating worksheet "' + String(name).trim() + '"…');
-    send('createSampleSheet', { sheetName: name, values: matrix });
+    setStatus('Creating ' + book.sheets.length + ' worksheet' + (book.sheets.length === 1 ? '' : 's') + '…');
+    send('createSampleWorkbook', {
+      demo: !!state.demo,
+      address: state.address,
+      fingerprint: state.drawnFingerprint,
+      rowCount: state.rows.length,
+      signature: signature,
+      sheets: book.sheets.map(function (sheet) {
+        return {
+          role: sheet.role,
+          values: sheet.values,
+          boldHeader: !!sheet.boldHeader,
+          boldRows: sheet.boldRows || [],
+          textColumns: sheet.textColumns || [],
+          idColumn: sheet.idColumn
+        };
+      })
+    });
   }
   function applySource(headers, rows, address, demo) {
     state.headers = headers || [];
@@ -1253,13 +1450,22 @@
       applySource(payload.headers || [], payload.rows || [], payload.address || '', !!payload.demo);
       return;
     }
+    if (msg.type === 'SAMPLING_SHEET_NAMES') {
+      state.existingSheets = msg.names || [];
+      if (state.view === 'review') render();
+      return;
+    }
     if (msg.type === 'SAMPLING_WRITE_RESULT') {
       state.pendingWrite = false;
       if (msg.ok) {
-        if (draft().generated) state.writtenSignature = draft().generated.signature;
-        setStatus('Created worksheet "' + msg.sheetName + '" with n=' + Number(msg.nRows).toLocaleString() + ' of N=' + state.rows.length.toLocaleString() + '. The original worksheet was not changed.');
+        if (draft().generated && draft().generated.signature === msg.signature) state.writtenSignature = msg.signature;
+        var parts = (msg.sheets || []).map(function (sheet) {
+          if (sheet.role === 'report' || sheet.rows == null) return sheet.name;
+          return sheet.name + ' (' + Number(sheet.rows).toLocaleString() + ' rows)';
+        });
+        setStatus('Created ' + (parts.join(', ') || 'the worksheets') + '. ' + (msg.activated || 'Sample') + ' is active. The original worksheet was not changed.');
       } else {
-        setStatus(msg.error || 'The worksheet was not created.', true);
+        setStatus(msg.error || 'The worksheets were not created.', true);
       }
       render();
     }
@@ -1323,13 +1529,14 @@
     });
     qs('numFit').addEventListener('toggle', function () { onFitToggle('num'); });
     qs('catFit').addEventListener('toggle', function () { onFitToggle('cat'); });
-    qs('sheetName').addEventListener('input', function () {
-      state.sheetName = qs('sheetName').value;
-      if (state.view !== 'review' || !state.office) return;
-      var sheet = String(qs('sheetName').value || '').trim() || 'Sample_Data';
-      var ready = exportCheck();
-      var count = ready.ok ? ready.indices.length : 0;
-      qs('exportNote').textContent = 'Export sample writes all ' + count.toLocaleString() + ' rows to a new worksheet named ' + sheet + '. ' + (count > 8 ? 'The list is the first 8 rows.' : 'The list shows every selected row.') + ' The original worksheet stays unchanged.';
+    qs('exportReport').addEventListener('change', function () {
+      state.exportReport = qs('exportReport').checked;
+      render();
+    });
+    qs('exportRemainder').addEventListener('change', function () {
+      if (qs('exportRemainder').disabled) return;
+      state.exportRemainder = qs('exportRemainder').checked;
+      render();
     });
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);
@@ -1365,7 +1572,7 @@
             title: 'What it does',
             paragraphs: [
               'Simple random selects distinct rows with equal probability. Stratified random splits the rows by a column you choose, allocates the sample in proportion to those groups, and draws at random inside each group. Systematic sampling steps through the current row order from a random start.',
-              'A ready range draws on its own. Review & export writes that same sample to a new worksheet. The original worksheet is not changed.'
+              'A ready range draws on its own. Review & export lists the worksheets and writes them only after you confirm. Sample is required. A Sampling report is included unless you clear it. Remaining rows is optional and is unavailable when the sample already includes every row. The original worksheet is not changed, and the write does not draw again.'
             ]
           },
           {

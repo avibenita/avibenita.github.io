@@ -36,7 +36,7 @@
     'prepare-quality': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js'],
     'prepare-dataset': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js'],
     'prepare-data': ['prepare/prepare-intent.js', 'prepare/prepare-input-panel-v22.js'],
-    'data-sampling': ['../dialogs/views/sampling/sampling-engine.js', 'sampling/sampling-host.js']
+    'data-sampling': ['../dialogs/views/sampling/sampling-engine.js?v=20261214exp2', 'sampling/sampling-host.js?v=20261214exp2']
   };
 
   /* Timestamp buster: Office webviews cache ?v= URLs too aggressively across deploys. */

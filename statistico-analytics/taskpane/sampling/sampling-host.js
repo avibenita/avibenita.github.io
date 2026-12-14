@@ -1,5 +1,5 @@
 /**
- * Opens Data Sampling from the hub and writes the previewed rows to a new worksheet.
+ * Opens Data Sampling from the hub and writes the reviewed worksheets.
  * The dialog does the draw. This host does not draw again.
  */
 (function () {
@@ -38,38 +38,119 @@
     try { dlg.messageChild(JSON.stringify(message)); } catch (e) {}
   }
 
-  function writeSheet(payload) {
+  var writing = false;
+
+  function sameWritten(expected, actual) {
+    if (expected == null || expected === '') return actual == null || actual === '';
+    var left = typeof expected === 'string' && expected.charAt(0) === "'" ? expected.slice(1) : expected;
+    if (left === actual) return true;
+    return String(left) === String(actual);
+  }
+
+  function columnTextFormat(rowCount) {
+    var format = [];
+    var i;
+    for (i = 0; i < rowCount; i++) format.push(['@']);
+    return format;
+  }
+
+  function writeWorkbook(payload) {
     payload = payload || {};
-    var values = payload.values;
-    if (!values || !values.length || !values[0] || !values[0].length) {
-      return Promise.resolve({ ok: false, error: 'There is no sample to write.' });
-    }
-    if (typeof Excel === 'undefined') {
-      return Promise.resolve({ ok: false, error: 'Excel is not available. Nothing was written.' });
-    }
+    var requested = payload.sheets || [];
+    if (!requested.length) return Promise.resolve({ ok: false, error: 'There is no sample to write.' });
+    if (writing) return Promise.resolve({ ok: false, error: 'A worksheet export is already running. Nothing else was written.' });
+    if (typeof Excel === 'undefined') return Promise.resolve({ ok: false, error: 'Excel is not available. Nothing was written.' });
     var engine = window.StatisticoSampling;
+    if (!engine || typeof engine.proposeWorkbookNames !== 'function' || typeof engine.sourceFingerprint !== 'function') {
+      return Promise.resolve({ ok: false, error: 'The sampling writer is not available. Nothing was written.' });
+    }
+    if (!payload.demo) {
+      var live = sourcePayload();
+      if (engine.sourceFingerprint(live.headers, live.rows) !== payload.fingerprint || live.rows.length !== payload.rowCount || (live.address || '') !== (payload.address || '')) {
+        return Promise.resolve({ ok: false, error: 'The source changed after this review. Return to the sample and review it again. Nothing was written.' });
+      }
+    }
+    writing = true;
     return Excel.run(function (ctx) {
-      var sheets = ctx.workbook.worksheets;
-      sheets.load('items/name');
+      var worksheets = ctx.workbook.worksheets;
+      worksheets.load('items/name');
       return ctx.sync().then(function () {
-        var existing = sheets.items.map(function (sheet) { return sheet.name; });
-        var problem = engine && engine.worksheetNameProblem
-          ? engine.worksheetNameProblem(payload.sheetName, existing)
-          : '';
-        if (problem) return { ok: false, error: problem };
-        var name = String(payload.sheetName).trim();
-        var sheet = sheets.add(name);
-        var range = sheet.getRangeByIndexes(0, 0, values.length, values[0].length);
-        range.values = values;
-        range.getRow(0).format.font.bold = true;
-        range.format.autofitColumns();
-        sheet.activate();
-        return ctx.sync().then(function () {
-          return { ok: true, sheetName: name, nRows: values.length - 1 };
-        });
+        var existing = worksheets.items.map(function (sheet) { return sheet.name; });
+        var proposed = engine.proposeWorkbookNames(requested.map(function (sheet) { return sheet.role; }), existing);
+        if (!proposed.ok) return { ok: false, error: proposed.message || 'The worksheet names could not be reserved. Nothing was written.' };
+        var created = [];
+        function fail(message) {
+          return { ok: false, error: message + ' ' + engine.exportRecovery(created.map(function (item) { return item.name; })) };
+        }
+        function writeAt(index) {
+          if (index >= requested.length) {
+            var sample = null;
+            created.forEach(function (item) { if (item.role === 'sample') sample = item; });
+            if (sample) sample.sheet.activate();
+            return ctx.sync().then(function () {
+              return {
+                ok: true,
+                signature: payload.signature || '',
+                activated: sample ? sample.name : created[0].name,
+                sheets: created.map(function (item) { return { name: item.name, role: item.role, rows: item.rows }; })
+              };
+            });
+          }
+          var spec = requested[index];
+          var values = spec.values;
+          var name = proposed.names[index];
+          if (!values || !values.length || !values[0] || !values[0].length) return fail('A worksheet was empty.');
+          if (values.length > 1048576 || values[0].length > 16384) return fail('A worksheet would exceed Excel’s size limit.');
+          var sheet = worksheets.add(name);
+          var range = sheet.getRangeByIndexes(0, 0, values.length, values[0].length);
+          (spec.textColumns || []).forEach(function (col) {
+            if (col >= 0 && col < values[0].length) {
+              sheet.getRangeByIndexes(0, col, values.length, 1).numberFormat = columnTextFormat(values.length);
+            }
+          });
+          return ctx.sync().then(function () {
+            created.push({
+              name: name,
+              role: spec.role,
+              rows: spec.role === 'report' ? null : values.length - 1,
+              sheet: sheet
+            });
+            range.values = values;
+            if (spec.boldHeader) range.getRow(0).format.font.bold = true;
+            (spec.boldRows || []).forEach(function (rowIndex) {
+              if (rowIndex >= 0 && rowIndex < values.length) range.getRow(rowIndex).format.font.bold = true;
+            });
+            range.format.autofitColumns();
+            return ctx.sync();
+          }).then(function () {
+            var check = sheet.getRangeByIndexes(0, 0, values.length, Math.max(values[0].length, (spec.idColumn || 0) + 1));
+            check.load('values');
+            return ctx.sync().then(function () {
+              if (!check.values || check.values.length !== values.length) return fail('Worksheet "' + name + '" did not keep ' + values.length + ' rows.');
+              var idColumn = spec.idColumn;
+              if (Number.isInteger(idColumn) && idColumn >= 0) {
+                var r;
+                for (r = 0; r < values.length; r++) {
+                  var actual = check.values[r] ? check.values[r][idColumn] : null;
+                  if (!sameWritten(values[r][idColumn], actual)) {
+                    return fail('Worksheet "' + name + '" did not keep the identifier in row ' + (r + 1) + '.');
+                  }
+                }
+              }
+              return writeAt(index + 1);
+            });
+          }).catch(function (err) {
+            return fail((err && err.message) || String(err));
+          });
+        }
+        return writeAt(0);
       });
+    }).then(function (res) {
+      writing = false;
+      return res || { ok: false, error: 'The worksheets were not created. Nothing was written. The source was not changed.' };
     }).catch(function (err) {
-      return { ok: false, error: (err && err.message) || String(err) };
+      writing = false;
+      return { ok: false, error: ((err && err.message) || String(err)) + ' ' + engine.exportRecovery([]) };
     });
   }
 
@@ -105,15 +186,42 @@
           sendSource();
           return;
         }
-        if (msg.action === 'createSampleSheet') {
-          writeSheet(msg.payload || {}).then(function (res) {
+        if (msg.action === 'listSheetNames') {
+          if (typeof Excel === 'undefined') {
+            reply(dialog, { type: 'SAMPLING_SHEET_NAMES', names: [] });
+            return;
+          }
+          Excel.run(function (ctx) {
+            var sheets = ctx.workbook.worksheets;
+            sheets.load('items/name');
+            return ctx.sync().then(function () {
+              return sheets.items.map(function (sheet) { return sheet.name; });
+            });
+          }).then(function (names) {
+            reply(dialog, { type: 'SAMPLING_SHEET_NAMES', names: names || [] });
+          }).catch(function () {
+            reply(dialog, { type: 'SAMPLING_SHEET_NAMES', names: [] });
+          });
+          return;
+        }
+        if (msg.action === 'createSampleWorkbook') {
+          writeWorkbook(msg.payload || {}).then(function (res) {
             reply(dialog, {
               type: 'SAMPLING_WRITE_RESULT',
               ok: !!res.ok,
-              sheetName: res.sheetName || '',
-              nRows: res.nRows || 0,
+              signature: res.signature || '',
+              activated: res.activated || '',
+              sheets: res.sheets || [],
               error: res.error || ''
             });
+          });
+          return;
+        }
+        if (msg.action === 'createSampleSheet') {
+          reply(dialog, {
+            type: 'SAMPLING_WRITE_RESULT',
+            ok: false,
+            error: 'Reopen Data Sampling to write the reviewed worksheets. Nothing was written.'
           });
           return;
         }

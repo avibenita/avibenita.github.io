@@ -16,7 +16,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261213map2"></script>
-  <script src="map-charts-engine.js?v=20261214geo"></script>
+  <script src="map-charts-engine.js?v=20261214polish"></script>
   <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -52,8 +52,13 @@
     #open-map:disabled { opacity: .45; cursor: default; }
     .map-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
     .map-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-    .map-switch { display: flex; gap: 4px; }
-    .map-switch button[aria-pressed="true"] { background: #0E8A8A; color: #042028; border-color: transparent; }
+    .map-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    #map-encoding { margin: 0; font-size: 12px; line-height: 1.3; color: var(--text-secondary, rgba(255,255,255,.78)); }
+    #population-note { font-size: 12px; }
+    #zoom-selection:disabled { opacity: .45; cursor: default; }
+    body.map-demo #headerUniFilterWrap { display: none !important; }
+    .map-missing { display: flex; align-items: center; gap: 6px; }
+    .map-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255,255,255,.35); flex: 0 0 auto; }
     .map-layout { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; padding: 12px; }
     .map-stage, .map-list { min-width: 0; min-height: 0; background: var(--surface-plot, #242C37); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
     .map-stage { flex: 2 1 0; display: flex; flex-direction: column; }
@@ -80,6 +85,8 @@
     html[data-theme="light"] #map-info { border-top-color: #e2e8f0; }
     html[data-theme="light"] .map-row.is-hover { background: rgba(13,33,55,.06); }
     html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
+    html[data-theme="light"] .map-swatch { border-color: rgba(13,33,55,.25); }
+    html[data-theme="light"] #map-encoding { color: #4A5D70; }
     @media (max-width: 860px) {
       .map-layout { flex-direction: column; }
       .map-list { max-height: 280px; }
@@ -125,6 +132,7 @@
         </label>
         <label class="field" id="population-field">Population
           <select id="population"></select>
+          <span id="population-note" class="map-note" hidden></span>
         </label>
       </div>
       <div class="map-fields" id="extras"></div>
@@ -159,11 +167,14 @@
       <div class="map-toolbar">
         <button type="button" class="cfg-btn" id="edit-input">Edit input</button>
         <label>Measure <select id="measure"></select></label>
-        <div class="map-switch" id="mode-switch" role="group" aria-label="Count or rate">
-          <button type="button" id="mode-count" aria-pressed="true">Count</button>
-          <button type="button" id="mode-rate" aria-pressed="false">Per 100,000</button>
+        <div class="map-mode">
+          <div class="hc-theme-switch" id="mode-switch" role="group" aria-label="Count or rate">
+            <button type="button" class="hc-theme-opt" id="mode-count" aria-pressed="true">Count</button>
+            <button type="button" class="hc-theme-opt" id="mode-rate" aria-pressed="false">Per 100,000</button>
+          </div>
+          <p id="map-encoding"></p>
         </div>
-        <span id="supplied-unit" hidden></span>
+        <button type="button" class="cfg-btn" id="zoom-selection" disabled>Zoom to selection</button>
         <button type="button" class="cfg-btn" id="reset-zoom">Reset zoom</button>
         <button type="button" class="cfg-btn" id="full-map">Full map</button>
       </div>
@@ -247,10 +258,28 @@
     var names = headers();
     fillSelect(el('location'), names, 'Choose');
     fillSelect(el('value'), names, 'Choose');
-    fillSelect(el('population'), names, 'None');
+    syncPopulations();
+  }
+
+  function syncPopulationSelect(select, location, value) {
+    var previous = select.value;
+    var options = Engine.populationOptions(headers(), location, value);
+    fillSelect(select, options, 'None');
+    var allowed = !previous || options.indexOf(previous) >= 0;
+    if (!allowed) select.value = '';
+    return allowed ? '' : Engine.clearedDenominator(previous, location, value);
+  }
+
+  function syncPopulations() {
+    var note = syncPopulationSelect(el('population'), el('location').value, el('value').value);
+    var noteEl = el('population-note');
+    noteEl.hidden = !note;
+    noteEl.textContent = note;
     Array.prototype.forEach.call(el('extras').children, function (row) {
-      fillSelect(row.querySelector('.extra-column'), names, 'Choose');
-      fillSelect(row.querySelector('.extra-population'), names, 'None');
+      var column = row.querySelector('.extra-column');
+      var population = row.querySelector('.extra-population');
+      fillSelect(column, headers(), 'Choose');
+      population.title = syncPopulationSelect(population, el('location').value, column.value);
     });
   }
 
@@ -309,14 +338,17 @@
     row.appendChild(remove);
     el('extras').appendChild(row);
     fillSelect(column, headers(), 'Choose');
-    fillSelect(population, headers(), 'None');
     if (extra) {
       column.value = extra.column || '';
       type.value = extra.type === 'supplied' ? 'supplied' : 'count';
       population.value = extra.population || '';
     }
+    population.title = syncPopulationSelect(population, el('location').value, column.value);
     type.addEventListener('change', function () { syncTypeControls(); refreshReview(); });
-    column.addEventListener('change', refreshReview);
+    column.addEventListener('change', function () {
+      population.title = syncPopulationSelect(population, el('location').value, column.value);
+      refreshReview();
+    });
     population.addEventListener('change', refreshReview);
     remove.addEventListener('click', function () { row.remove(); refreshReview(); });
     syncTypeControls();
@@ -363,6 +395,7 @@
     el('population').value = first.population || '';
     measures.slice(1).forEach(addExtra);
     syncTypeControls();
+    syncPopulations();
     priorBinding = assignment.previous || null;
     geographyConfirmed = !!assignment.confirmed;
     rememberBinding();
@@ -377,16 +410,19 @@
     priorBinding = null;
     geographyConfirmed = false;
     rememberBinding();
+    syncPopulations();
   }
 
   function paintSummary() {
     var summary = el('range-summary');
     if (!table) {
       summary.textContent = 'No range is loaded.';
+      document.body.classList.remove('map-demo');
       return;
     }
     var prefix = table.source === 'demo' ? 'Demo · ' : '';
     summary.textContent = prefix + (table.address || 'Range') + ' · ' + table.rows.length + ' data rows';
+    document.body.classList.toggle('map-demo', table.source === 'demo');
   }
 
   function paintReview(built) {
@@ -564,6 +600,7 @@
       button.type = 'button';
       button.className = 'map-row' + (row.id === selectedId ? ' is-selected' : '');
       button.setAttribute('data-region', row.id);
+      if (row.id === selectedId) button.setAttribute('aria-current', 'true');
       var name = document.createElement('span');
       name.textContent = row.rank + '  ' + row.name;
       var value = document.createElement('b');
@@ -612,12 +649,19 @@
   function renderNotes(view) {
     var notes = el('map-notes');
     notes.textContent = '';
-    [view.legend, view.usableCount + ' regions with a usable value', view.missingLabel, view.copyright].forEach(function (text) {
-      if (!text) return;
-      var paragraph = document.createElement('p');
-      paragraph.textContent = text;
-      notes.appendChild(paragraph);
-    });
+    var missing = document.createElement('p');
+    missing.className = 'map-missing';
+    var swatch = document.createElement('span');
+    swatch.className = 'map-swatch';
+    swatch.style.background = view.missingColor || '#2c3644';
+    missing.appendChild(swatch);
+    missing.appendChild(document.createTextNode(view.missingLabel || 'No usable value'));
+    notes.appendChild(missing);
+    if (view.copyright) {
+      var credit = document.createElement('p');
+      credit.textContent = view.copyright;
+      notes.appendChild(credit);
+    }
   }
 
   function updateHeader(view) {
@@ -638,7 +682,18 @@
       var copy = {};
       Object.keys(point).forEach(function (key) { copy[key] = point[key]; });
       copy.display = row ? row.primary : '';
+      if (copy['hc-key'] === selectedId) {
+        var dark = document.documentElement.getAttribute('data-theme') !== 'light';
+        copy.marker = { lineWidth: 3, lineColor: dark ? '#ffffff' : '#0D2137' };
+        copy.className = 'map-selected-bubble';
+      }
       return copy;
+    });
+  }
+
+  function bubblesByArea(points) {
+    return (points || []).slice().sort(function (a, b) {
+      return (a.z || 0) - (b.z || 0);
     });
   }
 
@@ -682,7 +737,7 @@
         },
         map: {
           allowPointSelect: true,
-          nullColor: dark ? '#2c3644' : '#d5dee8',
+          nullColor: view.missingColor || (dark ? '#2c3644' : '#d5dee8'),
           borderColor: dark ? '#0E141B' : '#94a3b8',
           borderWidth: 1,
           states: {
@@ -699,13 +754,13 @@
           data: spec.areas,
           joinBy: spec.joinBy,
           showInLegend: false,
-          nullColor: dark ? '#2c3644' : '#d5dee8',
+          nullColor: view.missingColor || (dark ? '#2c3644' : '#d5dee8'),
           borderColor: dark ? '#0E141B' : '#94a3b8'
         },
         {
           type: 'mapbubble',
           name: view.heading,
-          data: withDisplay(spec.sized, view),
+          data: bubblesByArea(withDisplay(spec.sized, view)),
           joinBy: spec.joinBy,
           sizeBy: spec.sizeBy,
           minSize: spec.minSize,
@@ -719,7 +774,7 @@
         {
           type: 'mapbubble',
           name: 'Zero',
-          data: withDisplay(spec.hollow, view),
+          data: bubblesByArea(withDisplay(spec.hollow, view)),
           joinBy: spec.joinBy,
           minSize: spec.hollowSize,
           maxSize: spec.hollowSize,
@@ -748,6 +803,49 @@
       var on = pointKey(point) === selectedId;
       if (on !== !!point.selected) point.select(on, false);
     });
+    var dark = document.documentElement.getAttribute('data-theme') !== 'light';
+    [1, 2].forEach(function (seriesIndex) {
+      var series = chart.series[seriesIndex];
+      if (!series) return;
+      series.points.forEach(function (point) {
+        var on = pointKey(point) === selectedId;
+        if (!point.graphic) return;
+        var stroke = on ? (dark ? '#ffffff' : '#0D2137') : (seriesIndex === 2 ? (dark ? '#8fd0c4' : '#0f766e') : '#d5f3ee');
+        point.graphic.attr({ stroke: stroke, 'stroke-width': on ? 3 : (seriesIndex === 2 ? 2 : 1) });
+        if (on && point.graphic.toFront) point.graphic.toFront();
+      });
+    });
+    el('zoom-selection').disabled = !selectedId;
+  }
+
+  function zoomToSelection() {
+    if (!chart || !chart.mapView || !selectedId) return;
+    var anchor = null;
+    [1, 2, 0].forEach(function (index) {
+      if (anchor) return;
+      var series = chart.series[index];
+      if (!series) return;
+      series.points.forEach(function (item) {
+        if (!anchor && pointKey(item) === selectedId && isFinite(item.plotX) && isFinite(item.plotY)) anchor = item;
+      });
+    });
+    if (!anchor) return;
+    var projected;
+    try {
+      projected = chart.mapView.pixelsToProjectedUnits({ x: anchor.plotX, y: anchor.plotY });
+    } catch (err) {
+      return;
+    }
+    if (!projected || !isFinite(projected.x) || !isFinite(projected.y)) return;
+    var span = 16;
+    try {
+      chart.mapView.fitToBounds({
+        x1: projected.x - span,
+        y1: projected.y - span,
+        x2: projected.x + span,
+        y2: projected.y + span
+      }, 24, true);
+    } catch (err) {}
   }
 
   function renderChrome(view) {
@@ -756,8 +854,8 @@
     el('mode-rate').disabled = !view.rateEnabled;
     el('mode-rate').title = view.rateReason || 'Per 100,000';
     el('mode-switch').hidden = view.control !== 'count-rate';
-    el('supplied-unit').hidden = view.control === 'count-rate';
-    el('supplied-unit').textContent = view.control === 'count-rate' ? '' : (view.legend || view.heading);
+    el('map-encoding').textContent = view.encoding || '';
+    el('zoom-selection').disabled = !selectedId;
     updateHeader(view);
   }
 
@@ -1024,6 +1122,7 @@
           geographyConfirmed = false;
           el('location').value = '';
           rememberBinding();
+          syncPopulations();
           refreshReview();
           return;
         }
@@ -1031,6 +1130,12 @@
           reviewGeneration += 1;
           geographyConfirmed = false;
           rememberBinding();
+          syncPopulations();
+        }
+        if (id === 'value') syncPopulations();
+        if (id === 'population') {
+          el('population-note').hidden = true;
+          el('population-note').textContent = '';
         }
         if (id === 'measure-type') syncTypeControls();
         refreshReview();
@@ -1047,9 +1152,21 @@
       mode = 'rate';
       draw(true);
     });
+    el('zoom-selection').addEventListener('click', zoomToSelection);
     el('reset-zoom').addEventListener('click', function () { writeView(initialView); });
     el('full-map').addEventListener('click', function () { writeView(fullView); });
     el('map-rows').addEventListener('mouseleave', clearHover);
+    el('map-rows').addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      var buttons = Array.prototype.slice.call(el('map-rows').querySelectorAll('.map-row'));
+      var index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      var next = event.key === 'ArrowDown' ? Math.min(buttons.length - 1, index + 1) : Math.max(0, index - 1);
+      if (next === index) return;
+      event.preventDefault();
+      buttons[next].focus();
+      pin(buttons[next].getAttribute('data-region'));
+    });
     window.addEventListener('resize', function () { if (chart && chart.reflow) chart.reflow(); });
     new MutationObserver(function () {
       if (!el('view-results').hidden) draw(true);

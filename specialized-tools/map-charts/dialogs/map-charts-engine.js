@@ -33,8 +33,8 @@
   };
 
   var COLORS = {
-    dark: { low: '#16383c', high: '#8fd0c4', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A' },
-    light: { low: '#d5f3ee', high: '#0E8A8A', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A' }
+    dark: { low: '#16383c', high: '#8fd0c4', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A', missing: '#2c3644' },
+    light: { low: '#d5f3ee', high: '#0E8A8A', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A', missing: '#d5dee8' }
   };
 
   function normalizeKey(value) {
@@ -132,6 +132,28 @@
       if (headers[i] === name) return i;
     }
     return -1;
+  }
+
+  function populationOptions(headers, location, value) {
+    return (headers || []).filter(function (name) {
+      return name && name !== location && name !== value;
+    });
+  }
+
+  function clearedDenominator(previous, location, value) {
+    if (!previous) return '';
+    if (previous === location) return previous + ' is the location, so the population is None.';
+    if (previous === value) return previous + ' is the value, so the population is None.';
+    return previous + ' is not in this range, so the population is None.';
+  }
+
+  function encodingFor(measure, mode, legend) {
+    if (legend === 'All displayed counts are zero.') return legend;
+    var name = String(measure && measure.column || 'values');
+    if (!measure || measure.type !== 'count') return (measure && measure.unit) || name;
+    if (mode === 'rate') return 'Colour shows ' + name.toLowerCase() + ' per 100,000 residents';
+    if (!(measure.rates > 0)) return 'Select a population column to compare rates.';
+    return 'Circle area shows total ' + name.toLowerCase();
   }
 
   function suggest(headers, mapId) {
@@ -901,8 +923,10 @@
       rows: rows,
       selected: selected,
       legend: legend,
+      encoding: encodingFor(measure, measure.type === 'count' ? (useRate ? 'rate' : 'count') : 'supplied', legend),
       usableCount: total,
       missingLabel: 'No usable value',
+      missingColor: palette.missing,
       copyright: snapshot.copyright || '',
       copyrightShort: snapshot.copyrightShort || '',
       copyrightUrl: snapshot.copyrightUrl || '',
@@ -1061,6 +1085,9 @@
     originalText: originalText,
     inspectTable: inspectTable,
     suggest: suggest,
+    populationOptions: populationOptions,
+    clearedDenominator: clearedDenominator,
+    encodingFor: encodingFor,
     catalogFromTopology: catalogFromTopology,
     matchToken: matchToken,
     buildSnapshot: buildSnapshot,

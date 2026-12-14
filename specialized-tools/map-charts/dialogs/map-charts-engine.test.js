@@ -334,6 +334,61 @@ describe('map charts matching and rates', () => {
   });
 });
 
+describe('population choices and map encoding', () => {
+  test('the demo population list keeps None and excludes the assigned columns', () => {
+    const headers = Engine.demoTable().headers;
+    expect(Engine.populationOptions(headers, 'State', 'Requests')).toEqual(['Population']);
+    expect(Engine.populationOptions(headers, 'State', 'Population')).toEqual(['Requests']);
+    expect(Engine.clearedDenominator('Requests', 'State', 'Requests')).toBe('Requests is the value, so the population is None.');
+    expect(Engine.clearedDenominator('State', 'State', 'Requests')).toBe('State is the location, so the population is None.');
+    expect(Engine.clearedDenominator('', 'State', 'Requests')).toBe('');
+  });
+
+  test('a stale population assignment is still rejected', () => {
+    const built = Engine.buildSnapshot(Engine.demoTable(), {
+      mapId: 'us',
+      location: 'State',
+      measures: [{ column: 'Requests', type: 'count', population: 'Requests' }]
+    }, usCatalog());
+    expect(built.canOpen).toBe(false);
+    expect(built.tableError).toContain('Population must be a different column');
+  });
+
+  test('the switch text follows the active measure', () => {
+    const built = demoSnapshot();
+    const count = Engine.viewModel(built, 0, 'count', 'dark', 'us-ca');
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-ca');
+    expect(count.encoding).toBe('Circle area shows total requests');
+    expect(rate.encoding).toBe('Colour shows requests per 100,000 residents');
+    expect(count.selected.emphasis).toBe('1,560 Requests');
+    expect(count.rows.find(function (row) { return row.id === 'us-ca'; }).rank).toBe(1);
+    expect(rate.selected.emphasis).toBe('4.0 per 100,000');
+    expect(rate.rows.find(function (row) { return row.id === 'us-ca'; }).rank).toBe(11);
+    const again = Engine.viewModel(built, 0, 'count', 'light', 'us-ca');
+    expect(again.selected.emphasis).toBe('1,560 Requests');
+    expect(again.rows.find(function (row) { return row.id === 'us-ca'; }).rank).toBe(1);
+    expect(again.missingColor).toBe('#d5dee8');
+    expect(count.missingColor).toBe('#2c3644');
+
+    const bare = snapshot([['CA', 10]], {
+      mapId: 'us',
+      location: 'State',
+      headers: ['State', 'Requests'],
+      measures: [{ column: 'Requests', type: 'count', population: '' }]
+    });
+    expect(Engine.viewModel(bare, 0, 'count', 'dark').encoding).toBe('Select a population column to compare rates.');
+
+    const supplied = snapshot([['CA', 0.12]], {
+      mapId: 'us',
+      location: 'State',
+      headers: ['State', 'Score'],
+      measures: [{ column: 'Score', type: 'supplied', population: '' }],
+      numberFormats: [['0%', '0%']]
+    });
+    expect(Engine.viewModel(supplied, 0, 'count', 'dark').encoding).toBe('%');
+  });
+});
+
 describe('geography switch', () => {
   function shippedWorld() {
     const world = JSON.parse(fs.readFileSync(path.join(__dirname, 'mapdata', 'world.topo.json'), 'utf8'));

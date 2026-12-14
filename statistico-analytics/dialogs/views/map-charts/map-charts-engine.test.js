@@ -58,7 +58,7 @@ describe('map charts matching and rates', () => {
   test('demo counts and rates, with Wyoming overtaking California', () => {
     const built = demoSnapshot();
     expect(built.canOpen).toBe(true);
-    expect(Engine.reviewLine(built)).toBe('11 matched · 11 usable values · 11 rates');
+    expect(Engine.reviewLine(built)).toBe('11 of 11 matched · 0 unmatched · 11 usable values · 11 rates');
     const count = Engine.viewModel(built, 0, 'count', 'dark', 'us-ca');
     const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-ca');
     const california = rate.rows.find(function (row) { return row.id === 'us-ca'; });
@@ -230,7 +230,7 @@ describe('map charts matching and rates', () => {
     expect(Engine.inspectTable({ headers: ['State', ''], rows: [['CA', 1]] }).message).toContain('blank');
     const none = snapshot([['Atlantis', 5, 10]], Engine.demoAssignment());
     expect(none.canOpen).toBe(false);
-    expect(Engine.reviewLine(none)).toBe('0 matched · 0 usable values · 0 rates');
+    expect(Engine.reviewLine(none)).toBe('0 of 1 matched · 1 unmatched · 0 usable values · 0 rates');
     const same = Engine.buildSnapshot({
       headers: ['State', 'State'],
       rows: [['CA', 'WY']]
@@ -331,6 +331,147 @@ describe('map charts matching and rates', () => {
     const pinned = Engine.viewModel(bare, 0, 'count', 'dark', 'us-wy');
     expect(pinned.selected.aside).toBe('');
     expect(pinned.selected.rateNote).toContain('unavailable');
+  });
+});
+
+describe('geography switch', () => {
+  function shippedWorld() {
+    const world = JSON.parse(fs.readFileSync(path.join(__dirname, 'mapdata', 'world.topo.json'), 'utf8'));
+    return Engine.catalogFromTopology(world, 'world');
+  }
+
+  function stateOnWorld(confirmed) {
+    return Engine.buildSnapshot(Engine.demoTable('us'), {
+      mapId: 'world',
+      location: 'State',
+      previous: { mapId: 'us', location: 'State' },
+      confirmed: !!confirmed,
+      measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+    }, shippedWorld());
+  }
+
+  function countryRow(rows) {
+    return Engine.buildSnapshot({
+      address: 'Sheet1!A1:C' + (rows.length + 1),
+      headers: ['Country', 'Requests', 'Population'],
+      rows: rows
+    }, {
+      mapId: 'world',
+      location: 'Country',
+      measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+    }, shippedWorld());
+  }
+
+  test('the US demo does not open state codes as countries', () => {
+    const blocked = stateOnWorld(false);
+    const expected = {
+      CA: 'Canada',
+      AZ: 'Azerbaijan',
+      CO: 'Colombia',
+      ID: 'Indonesia',
+      MT: 'Malta'
+    };
+    expect(blocked.canOpen).toBe(false);
+    Object.keys(expected).forEach(function (code) {
+      const row = blocked.rows.find(function (item) { return item.locationText === code; });
+      expect(row.regionName).toBe(expected[code]);
+      expect(row.codeMatch).toBe(true);
+    });
+    expect(blocked.rows.find(function (row) { return row.locationText === 'WY'; }).status).toBe('unmatched');
+    expect(blocked.matched).toBe(5);
+    expect(blocked.unmatched).toBe(6);
+    expect(Engine.reviewLine(blocked)).toBe('5 of 11 code matches · 6 unmatched · CA will mean Canada. Are these country codes?');
+    const review = Engine.reviewRows(blocked).find(function (row) { return row.locationText === 'CA'; });
+    expect(review.sourceRow).toBe(4);
+    expect(review.regionName).toBe('Canada');
+    expect(review.reason).toContain('Code match');
+    expect(review.reason).toContain('Not confirmed as Canada');
+  });
+
+  test('clearing the location explains the state column instead of rematching it', () => {
+    const cleared = Engine.buildSnapshot(Engine.demoTable('us'), {
+      mapId: 'world',
+      location: '',
+      previous: { mapId: 'us', location: 'State' },
+      measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+    }, shippedWorld());
+    expect(cleared.canOpen).toBe(false);
+    expect(cleared.tableError).toBe('Choose a location column. State was used for US states. 5 of 11 codes also match countries. CA would change from California to Canada.');
+    expect(Engine.reviewLine(cleared)).toBe(cleared.tableError);
+  });
+
+  test('confirmation allows the partial country matches and still blocks duplicate keys', () => {
+    const partial = stateOnWorld(true);
+    expect(partial.canOpen).toBe(true);
+    expect(partial.matched).toBe(5);
+    expect(partial.unmatched).toBe(6);
+    expect(Engine.reviewLine(partial)).toBe('5 of 11 matched · 6 unmatched · 5 usable values · 5 rates');
+    expect(partial.rows.find(function (row) { return row.locationText === 'CA'; }).regionName).toBe('Canada');
+
+    const aliases = countryRow([['CA', 10, 1000], ['Canada', 12, 1000]]);
+    expect(aliases.canOpen).toBe(false);
+    expect(aliases.duplicateCount).toBe(1);
+    expect(Engine.reviewLine(aliases)).toContain('duplicate regions');
+
+    const codes = countryRow([['CA', 10, 1000], ['CAN', 12, 1000]]);
+    expect(codes.canOpen).toBe(false);
+    expect(codes.rows.every(function (row) { return row.regionName === 'Canada'; })).toBe(true);
+  });
+
+  test('a Country column accepts CA and CAN without a state-code warning', () => {
+    const alpha2 = countryRow([['CA', 1560, 39000000]]);
+    const alpha3 = countryRow([['CAN', 1560, 39000000]]);
+    expect(alpha2.canOpen).toBe(true);
+    expect(alpha3.canOpen).toBe(true);
+    expect(alpha2.rows[0].regionName).toBe('Canada');
+    expect(alpha3.rows[0].regionName).toBe('Canada');
+    expect(Engine.reviewLine(alpha2)).not.toContain('code matches');
+    expect(Engine.reviewLine(alpha2)).toBe('1 of 1 matched · 0 unmatched · 1 usable values · 1 rates');
+  });
+
+  test('CA on the US map stays California, including after a round trip of the demo fixtures', () => {
+    const states = demoSnapshot();
+    expect(states.rows.find(function (row) { return row.locationText === 'CA'; }).regionName).toBe('California');
+    expect(Engine.demoTable('world').headers).toEqual(['Country', 'Requests', 'Population']);
+    expect(Engine.demoTable('world').rows.map(function (row) { return row[0]; })).not.toContain('CA');
+    expect(Engine.demoAssignment('world')).toEqual({
+      mapId: 'world',
+      location: 'Country',
+      measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+    });
+    expect(Engine.demoTable('us').rows).toEqual(Engine.demoTable().rows);
+    expect(Engine.demoAssignment('us').location).toBe('State');
+    const restored = Engine.buildSnapshot(Engine.demoTable('us'), Engine.demoAssignment('us'), usCatalog());
+    expect(restored.rows.find(function (row) { return row.locationText === 'CA'; }).regionName).toBe('California');
+    expect(restored.canOpen).toBe(true);
+  });
+
+  test('world demo ranks come only from the country fixture', () => {
+    const built = Engine.buildSnapshot(Engine.demoTable('world'), Engine.demoAssignment('world'), shippedWorld());
+    expect(built.canOpen).toBe(true);
+    expect(built.rows.map(function (row) { return row.locationText; }).sort()).toEqual(['AUS', 'CAN', 'DEU', 'FRA', 'GBR', 'JPN', 'MEX', 'USA']);
+    expect(built.rows.every(function (row) { return row.regionId.indexOf('us-') !== 0; })).toBe(true);
+    const count = Engine.viewModel(built, 0, 'count', 'dark', 'au');
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'au');
+    expect(rate.rows.find(function (row) { return row.name === 'Canada'; }).primary).toBe('5.0');
+    expect(rate.rows.find(function (row) { return row.name === 'Canada'; }).rank).toBe(1);
+    const australiaCount = count.rows.find(function (row) { return row.name === 'Australia'; });
+    const australiaRate = rate.rows.find(function (row) { return row.name === 'Australia'; });
+    expect(australiaRate.primary).toBe('1.0');
+    expect(australiaCount.rank).toBeGreaterThan(australiaRate.rank);
+    expect(rate.selected.id).toBe(australiaRate.id);
+    expect(count.chart.colorAxis.showInLegend).toBe(false);
+    expect(rate.chart.colorAxis.showInLegend).toBe(true);
+    expect(rate.chart.colorAxis.stops.length).toBeGreaterThan(0);
+    expect(rate.chart.colorAxis.dataClasses).toBe(null);
+  });
+
+  test('a location column with no matches stays closed', () => {
+    const none = countryRow([['Atlantis', 5, 1000]]);
+    expect(none.canOpen).toBe(false);
+    expect(none.matched).toBe(0);
+    expect(none.unmatched).toBe(1);
+    expect(Engine.reviewLine(none)).toBe('0 of 1 matched · 1 unmatched · 0 usable values · 0 rates');
   });
 });
 

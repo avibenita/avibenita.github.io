@@ -235,7 +235,99 @@
     var ids = catalog.owner[key];
     if (!ids || ids.length !== 1) return { status: 'unmatched', reason: 'No matching region' };
     var feature = catalog.byId[ids[0]];
-    return { status: 'matched', id: feature.id, name: feature.name, reason: '' };
+    return {
+      status: 'matched',
+      id: feature.id,
+      name: feature.name,
+      reason: '',
+      byCode: normalizeKey(feature.name) !== key
+    };
+  }
+
+  function isTwoLetterCode(text) {
+    return /^[a-z]{2}$/.test(normalizeKey(text));
+  }
+
+  function headerNamed(headers, names) {
+    var i, n;
+    for (i = 0; i < headers.length; i++) {
+      for (n = 0; n < names.length; n++) {
+        if (normalizeKey(headers[i]) === names[n]) return headers[i];
+      }
+    }
+    return '';
+  }
+
+  function clearedLocationMessage(table, assignment, catalog) {
+    var mapId = assignment && assignment.mapId;
+    var headers = table.headers || [];
+    var offered = mapId === 'world'
+      ? headerNamed(headers, ['state'])
+      : (mapId === 'us' ? headerNamed(headers, ['country', 'countries']) : '');
+    if (!offered) {
+      if (assignment.previous && assignment.previous.location && assignment.previous.mapId && assignment.previous.mapId !== mapId) {
+        return 'Choose a location column. ' + assignment.previous.location + ' is not carried onto this map.';
+      }
+      return 'Choose a location column.';
+    }
+    var index = columnIndex(headers, offered);
+    var hits = [];
+    (table.rows || []).forEach(function (raw) {
+      var token = originalText(raw[index]);
+      if (!isTwoLetterCode(token)) return;
+      var match = matchToken(catalog, token);
+      if (match.status !== 'matched') return;
+      hits.push({ token: token, region: match.name });
+    });
+    var lead = mapId === 'world'
+      ? 'Choose a location column. State was used for US states.'
+      : 'Choose a location column. Country was used for world countries.';
+    if (!hits.length) return lead;
+    var example = hits[0];
+    hits.forEach(function (hit) {
+      if (normalizeKey(hit.token) === 'ca') example = hit;
+    });
+    var from = '';
+    if (normalizeKey(example.token) === 'ca' && mapId === 'world') from = 'California';
+    if (normalizeKey(example.token) === 'ca' && mapId === 'us') from = 'Canada';
+    var change = from
+      ? example.token + ' would change from ' + from + ' to ' + example.region + '.'
+      : example.token + ' would mean ' + example.region + '.';
+    var noun = mapId === 'world' ? 'countries' : 'states';
+    return lead + ' ' + hits.length + ' of ' + table.rows.length + ' codes also match ' + noun + '. ' + change;
+  }
+
+  function geographyStatus(rows, assignment) {
+    var mapId = assignment.mapId;
+    var headerKey = normalizeKey(assignment.location);
+    var previous = assignment.previous || null;
+    var headerConflicts = (mapId === 'world' && headerKey === 'state')
+      || (mapId === 'us' && (headerKey === 'country' || headerKey === 'countries'));
+    var bindingConflicts = !!(previous && previous.mapId && previous.mapId !== mapId
+      && normalizeKey(previous.location) === headerKey && headerKey);
+    var samples = [];
+    if (headerConflicts || bindingConflicts) {
+      rows.forEach(function (row) {
+        if (row.status !== 'matched' || !row.byCode || !isTwoLetterCode(row.locationText)) return;
+        samples.push({ token: row.locationText, region: row.regionName });
+      });
+    }
+    var needsConfirm = samples.length > 0 && !assignment.confirmed;
+    var example = samples[0] || null;
+    samples.forEach(function (sample) {
+      if (normalizeKey(sample.token) === 'ca') example = sample;
+    });
+    var prompt = '';
+    if (needsConfirm && example) {
+      var noun = mapId === 'world' ? 'country codes' : 'state codes';
+      prompt = example.token + ' will mean ' + example.region + '. Are these ' + noun + '?';
+    }
+    return {
+      needsConfirm: needsConfirm,
+      blocked: needsConfirm,
+      prompt: prompt,
+      samples: samples
+    };
   }
 
   function isPercentFormat(format) {
@@ -394,7 +486,7 @@
     if (!PRESETS[mapId]) return { ok: false, message: 'Choose a map.' };
     var location = assignment.location || '';
     var locationIndex = columnIndex(table.headers, location);
-    if (!location) return { ok: false, message: 'Choose a location column.' };
+    if (!location) return { ok: false, message: 'Choose a location column.', locationMissing: true };
     if (locationIndex < 0) return { ok: false, message: 'The column "' + location + '" is not in this range. Choose another column.' };
     var measures = assignment.measures || [];
     if (!measures.length) return { ok: false, message: 'Choose a value column.' };
@@ -498,7 +590,12 @@
     if (!inspected.ok) return Object.assign({}, empty, { tableError: inspected.message });
     if (!catalog || !catalog.ok) return Object.assign({}, empty, { tableError: 'Map boundaries are not available.' });
     var assigned = inspectAssignment(inspected, assignment);
-    if (!assigned.ok) return Object.assign({}, empty, { tableError: assigned.message });
+    if (!assigned.ok) {
+      var message = assigned.locationMissing
+        ? clearedLocationMessage(inspected, assignment || {}, catalog)
+        : assigned.message;
+      return Object.assign({}, empty, { tableError: message });
+    }
 
     var rows = [];
     var idCounts = {};
@@ -510,6 +607,7 @@
         locationText: locationText,
         regionId: match.id || '',
         regionName: match.name || '',
+        byCode: !!match.byCode,
         status: match.status,
         reason: match.reason,
         valueText: originalText(raw[assigned.measures[0].index]),
@@ -537,6 +635,15 @@
         row.reason = 'Row ' + row.sourceRow + ': Missing value';
       }
     });
+    var geography = geographyStatus(rows, assignment);
+    if (geography.blocked) {
+      rows.forEach(function (row) {
+        if (row.status !== 'matched' || !row.byCode || !isTwoLetterCode(row.locationText)) return;
+        var codeNote = 'Code match. Not confirmed as ' + row.regionName + '.';
+        row.reason = row.reason ? codeNote + ' ' + row.reason : codeNote;
+        row.codeMatch = true;
+      });
+    }
 
     var measures = assigned.measures.map(function (measure, index) {
       var usable = 0;
@@ -562,9 +669,10 @@
     var usableCounts = measures.map(function (measure) { return measure.usable; });
     var firstUsable = usableCounts.findIndex(function (count) { return count > 0; });
     var matched = rows.filter(function (row) { return row.regionId && row.status !== 'unmatched' && row.status !== 'ambiguous' && row.status !== 'blank'; }).length;
+    var unmatched = rows.length - matched;
     return {
       ok: true,
-      canOpen: firstUsable >= 0 && Object.keys(duplicateIds).length === 0,
+      canOpen: firstUsable >= 0 && Object.keys(duplicateIds).length === 0 && !geography.blocked,
       tableError: '',
       mapId: assigned.mapId,
       preset: PRESETS[assigned.mapId],
@@ -578,20 +686,30 @@
       rows: rows,
       measures: measures,
       matched: matched,
+      unmatched: unmatched,
+      total: rows.length,
       usable: measures[0].usable,
       rates: measures[0].rates,
       duplicateCount: Object.keys(duplicateIds).length,
-      firstUsable: firstUsable
+      firstUsable: firstUsable,
+      geography: geography
     };
   }
 
   function reviewLine(snapshot) {
     if (!snapshot || snapshot.tableError) return snapshot && snapshot.tableError ? snapshot.tableError : '';
-    var parts = [snapshot.matched + ' matched', snapshot.usable + ' usable values'];
-    if (snapshot.measures[0] && snapshot.measures[0].type === 'count' && snapshot.measures[0].population) {
-      parts.push(snapshot.rates + ' rates');
+    var total = snapshot.total != null ? snapshot.total : (snapshot.rows ? snapshot.rows.length : 0);
+    var unmatched = snapshot.unmatched != null ? snapshot.unmatched : total - snapshot.matched;
+    var label = snapshot.geography && snapshot.geography.blocked ? 'code matches' : 'matched';
+    var parts = [snapshot.matched + ' of ' + total + ' ' + label, unmatched + ' unmatched'];
+    if (!(snapshot.geography && snapshot.geography.blocked)) {
+      parts.push(snapshot.usable + ' usable values');
+      if (snapshot.measures[0] && snapshot.measures[0].type === 'count' && snapshot.measures[0].population) {
+        parts.push(snapshot.rates + ' rates');
+      }
     }
     if (snapshot.duplicateCount) parts.push('duplicate regions');
+    if (snapshot.geography && snapshot.geography.prompt) parts.push(snapshot.geography.prompt);
     return parts.join(' · ');
   }
 
@@ -604,6 +722,7 @@
       return {
         sourceRow: row.sourceRow,
         locationText: row.locationText,
+        regionName: row.regionName || '',
         valueText: row.valueText,
         reason: note || ''
       };
@@ -860,7 +979,7 @@
     return replyGeneration === currentGeneration;
   }
 
-  function demoTable() {
+  function demoUsTable() {
     return {
       source: 'demo',
       address: 'Service!A1:C12',
@@ -882,7 +1001,37 @@
     };
   }
 
-  function demoAssignment() {
+  function demoWorldTable() {
+    return {
+      source: 'demo',
+      address: 'Countries!A1:C9',
+      headers: ['Country', 'Requests', 'Population'],
+      rows: [
+        ['CAN', 2000, 40000000],
+        ['USA', 660, 330000000],
+        ['MEX', 520, 130000000],
+        ['DEU', 415, 83000000],
+        ['FRA', 340, 68000000],
+        ['GBR', 268, 67000000],
+        ['AUS', 260, 26000000],
+        ['JPN', 250, 125000000]
+      ],
+      numberFormats: null
+    };
+  }
+
+  function demoTable(mapId) {
+    return mapId === 'world' ? demoWorldTable() : demoUsTable();
+  }
+
+  function demoAssignment(mapId) {
+    if (mapId === 'world') {
+      return {
+        mapId: 'world',
+        location: 'Country',
+        measures: [{ column: 'Requests', type: 'count', population: 'Population' }]
+      };
+    }
     return {
       mapId: 'us',
       location: 'State',

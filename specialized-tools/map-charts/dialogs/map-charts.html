@@ -16,7 +16,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261213map2"></script>
-  <script src="map-charts-engine.js?v=20261213map2"></script>
+  <script src="map-charts-engine.js?v=20261214geo"></script>
   <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -39,7 +39,7 @@
     select, button { font: inherit; }
     select { min-height: 34px; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.32); background: var(--surface-0, #1b2430); color: inherit; }
     .map-review { margin: 12px; padding: 12px; border-radius: 10px; background: var(--surface-1, #242C37); border: 1px solid rgba(255,255,255,.14); }
-    .map-review-bar { display: flex; gap: 12px; align-items: center; }
+    .map-review-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
     .map-review-bar #review { flex: 1 1 auto; margin: 0; }
     #review { margin: 0; font-weight: 650; }
     #range-summary, .map-note { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary, rgba(255,255,255,.72)); }
@@ -134,6 +134,8 @@
       <div class="map-review">
         <div class="map-review-bar">
           <p id="review">Choose a location and a value.</p>
+          <button type="button" class="cfg-btn" id="choose-location" hidden>Choose Country column</button>
+          <button type="button" class="cfg-btn" id="confirm-geo" hidden>These are country codes</button>
           <button type="button" class="cfg-btn" id="open-map" disabled>Open map</button>
         </div>
         <p id="geometry-note" class="map-note"></p>
@@ -142,7 +144,7 @@
           <summary>Review rows</summary>
           <div class="map-table-wrap">
             <table>
-              <thead><tr><th>Row</th><th>Location</th><th>Value</th><th>Reason</th></tr></thead>
+              <thead><tr><th>Row</th><th>Location</th><th>Region</th><th>Reason</th></tr></thead>
               <tbody id="review-rows"></tbody>
             </table>
           </div>
@@ -197,6 +199,11 @@
   var mode = 'count';
   var currentView = null;
   var lastSuggestion = { location: '', value: '', population: '' };
+  var priorBinding = null;
+  var geographyConfirmed = false;
+  var boundMapId = '';
+  var boundLocation = '';
+  var reviewGeneration = 0;
 
   function el(id) { return document.getElementById(id); }
 
@@ -329,7 +336,18 @@
         population: type === 'count' ? row.querySelector('.extra-population').value : ''
       });
     });
-    return { mapId: el('map').value, location: el('location').value, measures: measures };
+    return {
+      mapId: el('map').value,
+      location: el('location').value,
+      measures: measures,
+      previous: priorBinding,
+      confirmed: geographyConfirmed
+    };
+  }
+
+  function rememberBinding() {
+    boundMapId = el('map').value;
+    boundLocation = el('location').value;
   }
 
   function applyAssignment(assignment) {
@@ -345,6 +363,9 @@
     el('population').value = first.population || '';
     measures.slice(1).forEach(addExtra);
     syncTypeControls();
+    priorBinding = assignment.previous || null;
+    geographyConfirmed = !!assignment.confirmed;
+    rememberBinding();
   }
 
   function applySuggestion() {
@@ -353,6 +374,9 @@
     if (suggested.location) el('location').value = suggested.location;
     if (suggested.value) el('value').value = suggested.value;
     if (suggested.population && el('measure-type').value === 'count') el('population').value = suggested.population;
+    priorBinding = null;
+    geographyConfirmed = false;
+    rememberBinding();
   }
 
   function paintSummary() {
@@ -371,6 +395,10 @@
     var note = el('geometry-note');
     note.textContent = '';
     retry.hidden = true;
+    var choose = el('choose-location');
+    var confirm = el('confirm-geo');
+    choose.hidden = true;
+    confirm.hidden = true;
     if (!table) {
       el('review').textContent = 'No range is loaded.';
       el('open-map').disabled = true;
@@ -391,11 +419,27 @@
     }
     el('review').textContent = Engine.reviewLine(built);
     el('open-map').disabled = !built.canOpen;
+    if (built.geography && built.geography.needsConfirm) {
+      confirm.hidden = false;
+      confirm.textContent = mapId === 'world' ? 'These are country codes' : 'These are state codes';
+    }
+    if (table.source !== 'demo' && !el('location').value) {
+      var suggested = Engine.suggest(headers(), mapId);
+      var suggestedKey = Engine.normalizeKey(suggested.location);
+      var explicit = mapId === 'world'
+        ? (suggestedKey === 'country' || suggestedKey === 'countries')
+        : suggestedKey === 'state';
+      if (suggested.location && explicit) {
+        choose.hidden = false;
+        choose.textContent = 'Choose ' + suggested.location + ' column';
+        choose.setAttribute('data-column', suggested.location);
+      }
+    }
     var body = el('review-rows');
     body.textContent = '';
     Engine.reviewRows(built).forEach(function (row) {
       var tr = document.createElement('tr');
-      [String(row.sourceRow), row.locationText, row.valueText, row.reason].forEach(function (text) {
+      [String(row.sourceRow), row.locationText, row.regionName, row.reason].forEach(function (text) {
         var cell = document.createElement('td');
         cell.textContent = text;
         tr.appendChild(cell);
@@ -430,18 +474,21 @@
   }
 
   function refreshReview() {
+    var generation = reviewGeneration;
     if (!table) { paintReview(null); return; }
     syncTypeControls();
     var assignment = readAssignment();
     if (!catalogs[assignment.mapId]) {
       paintReview(null);
       loadGeometry(assignment.mapId).then(function (catalog) {
-        if (readAssignment().mapId !== assignment.mapId) return;
+        if (generation !== reviewGeneration) return;
+        if (readAssignment().mapId !== assignment.mapId || readAssignment().location !== assignment.location) return;
         if (!catalog) { paintReview(null); return; }
         paintReview(Engine.buildSnapshot(table, readAssignment(), catalog));
       });
       return;
     }
+    if (generation !== reviewGeneration) return;
     paintReview(Engine.buildSnapshot(table, assignment, catalogs[assignment.mapId]));
   }
 
@@ -850,11 +897,15 @@
       el('review').textContent = 'The map renderer did not load.';
       return;
     }
+    var generation = reviewGeneration;
     var assignment = readAssignment();
     var previousMap = snapshot && snapshot.mapId;
     loadGeometry(assignment.mapId).then(function (catalog) {
+      if (generation !== reviewGeneration) return;
+      var current = readAssignment();
+      if (current.mapId !== assignment.mapId || current.location !== assignment.location || !!current.confirmed !== !!assignment.confirmed) return;
       if (!catalog) { paintReview(null); showSetup(); return; }
-      var next = Engine.buildSnapshot(table, assignment, catalog);
+      var next = Engine.buildSnapshot(table, current, catalog);
       paintReview(next);
       if (!next.canOpen) { showSetup(); return; }
       if (previousMap && previousMap !== next.mapId) {
@@ -931,6 +982,20 @@
     });
     el('try-demo').addEventListener('click', loadDemo);
     el('open-map').addEventListener('click', openMap);
+    el('choose-location').addEventListener('click', function () {
+      var column = el('choose-location').getAttribute('data-column') || '';
+      if (!column) return;
+      reviewGeneration += 1;
+      geographyConfirmed = false;
+      el('location').value = column;
+      rememberBinding();
+      refreshReview();
+    });
+    el('confirm-geo').addEventListener('click', function () {
+      reviewGeneration += 1;
+      geographyConfirmed = true;
+      refreshReview();
+    });
     el('edit-input').addEventListener('click', showSetup);
     el('retry').addEventListener('click', function () {
       var mapId = el('map').value;
@@ -943,10 +1008,29 @@
     ['map', 'location', 'value', 'measure-type', 'population'].forEach(function (id) {
       el(id).addEventListener('change', function () {
         if (id === 'map') {
-          var suggested = Engine.suggest(headers(), el('map').value);
-          if (!el('location').value || el('location').value === lastSuggestion.location) el('location').value = suggested.location;
-          lastSuggestion = suggested;
+          reviewGeneration += 1;
           selectedId = null;
+          initialView = null;
+          fullView = null;
+          chartSignature = '';
+          snapshot = null;
+          if (chart) { chart.destroy(); chart = null; chartMapId = ''; }
+          if (table && table.source === 'demo') {
+            var demoMap = el('map').value;
+            applyTable(Engine.demoTable(demoMap), Engine.demoAssignment(demoMap));
+            return;
+          }
+          if (boundLocation) priorBinding = { mapId: boundMapId, location: boundLocation };
+          geographyConfirmed = false;
+          el('location').value = '';
+          rememberBinding();
+          refreshReview();
+          return;
+        }
+        if (id === 'location') {
+          reviewGeneration += 1;
+          geographyConfirmed = false;
+          rememberBinding();
         }
         if (id === 'measure-type') syncTypeControls();
         refreshReview();

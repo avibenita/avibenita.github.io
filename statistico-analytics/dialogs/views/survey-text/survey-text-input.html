@@ -44,13 +44,18 @@
     .tx-roles { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
     .tx-lead { margin: 0; font-size: 13px; line-height: 1.4; color: var(--cfg-text2); }
     .tx-zone { border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); padding: 8px; }
+    .tx-zone-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
     .tx-zone-label { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px; }
+    .tx-zone-head .tx-zone-label { margin-bottom: 0; }
+    .tx-info { flex: 0 0 18px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--cfg-border); background: transparent; color: var(--cfg-text2); font-size: 11px; font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; line-height: 16px; padding: 0; cursor: pointer; }
+    .tx-info[aria-expanded="true"] { border-color: #38bdf8; color: #7dd3fc; }
+    html[data-theme="light"] .tx-info[aria-expanded="true"] { border-color: #0E8A8A; color: #0E8A8A; }
     .tx-req { color: #f97316; letter-spacing: 0; font-weight: 700; text-transform: none; }
     .tx-slot { min-height: 34px; border: 1px dashed var(--cfg-border); border-radius: 7px; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--cfg-input-bg); }
     .tx-slot.is-armed, .tx-slot.is-drop { border-style: solid; border-color: #38bdf8; background: rgba(56, 189, 248, .12); }
     .tx-slot.is-filled { border-style: solid; }
     .tx-zone.is-text { border-color: rgba(249, 115, 22, .5); box-shadow: 0 0 0 3px rgba(249, 115, 22, .12); }
-    .tx-slot.is-text { min-height: 52px; justify-content: flex-start; border-color: rgba(249, 115, 22, .75); background: rgba(249, 115, 22, .08); }
+    .tx-slot.is-text { min-height: 112px; padding: 16px 14px; justify-content: flex-start; border-color: rgba(249, 115, 22, .75); background: rgba(249, 115, 22, .08); }
     .tx-slot.is-text.is-filled .tx-clear { margin-left: auto; }
     .tx-slot.is-text.is-filled { border-style: solid; }
     .tx-slot-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: rgba(249, 115, 22, .18); color: #fdba74; font-size: 15px; }
@@ -66,7 +71,7 @@
     html[data-theme="light"] .tx-role-chip em { color: #c2410c; }
     .tx-slot-hint { color: var(--cfg-text3); font-size: 12px; }
     .tx-clear { color: var(--cfg-text3); font-size: 16px; line-height: 1; }
-    .tx-help { margin: 0; font-size: 12px; line-height: 1.4; color: var(--cfg-text3); }
+    .tx-help { margin: 0 0 6px; font-size: 12px; line-height: 1.45; color: var(--cfg-text2); }
     .tx-note, .tx-warn { font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; }
     .tx-note { color: var(--cfg-text2); background: rgba(56, 189, 248, .08); border: 1px solid rgba(56, 189, 248, .28); }
     .tx-warn { display: none; color: #fbbf24; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .35); }
@@ -103,19 +108,28 @@
           </button>
         </div>
         <div class="tx-zone">
-          <div class="tx-zone-label">Respondent ID</div>
+          <div class="tx-zone-head">
+            <div class="tx-zone-label">Respondent ID</div>
+            <button type="button" class="tx-info" aria-expanded="false" aria-controls="txHelpId" aria-label="About respondent ID">i</button>
+          </div>
+          <p class="tx-help" id="txHelpId" hidden>Counts people when one person has more than one row. Leave this empty to count each row as one respondent. A repeated ID stops the analysis until it is unique.</p>
           <button type="button" class="tx-slot" id="slot-id" data-role="id"></button>
-          <p class="tx-help">Optional. Leave empty to treat each row as a respondent.</p>
         </div>
         <div class="tx-zone">
-          <div class="tx-zone-label">By group</div>
+          <div class="tx-zone-head">
+            <div class="tx-zone-label">By group</div>
+            <button type="button" class="tx-info" aria-expanded="false" aria-controls="txHelpGroup" aria-label="About By Group">i</button>
+          </div>
+          <p class="tx-help" id="txHelpGroup" hidden>Columns By Group can compare, such as region or channel. Drop more than one if you want a choice. The first column is selected when that view opens.</p>
           <button type="button" class="tx-slot is-multi" id="slot-group" data-role="group"></button>
-          <p class="tx-help">Optional. Add every column By Group can use. The first one is selected when that view opens.</p>
         </div>
         <div class="tx-zone">
-          <div class="tx-zone-label">Score question</div>
+          <div class="tx-zone-head">
+            <div class="tx-zone-label">Score question</div>
+            <button type="button" class="tx-info" aria-expanded="false" aria-controls="txHelpScore" aria-label="About the score question">i</button>
+          </div>
+          <p class="tx-help" id="txHelpScore" hidden>Numeric scores By Score can compare, such as a 1 to 5 rating. Drop more than one if you want a choice. The first column is selected when that view opens. A high score is at or above the threshold. Missing scores stay in the other views and are left out of By Score.</p>
           <button type="button" class="tx-slot is-multi" id="slot-rating" data-role="rating"></button>
-          <p class="tx-help">Optional. Add every numeric score By Score can use. The first one is selected when that view opens. Missing scores stay in the other views and are left out of By Score.</p>
         </div>
         <div class="tx-note" id="txIdNote"></div>
         <div class="tx-warn" id="txWarn"></div>
@@ -403,6 +417,21 @@
       });
 
       document.querySelector('.tx-roles').addEventListener('click', function (event) {
+        var info = event.target.closest('.tx-info');
+        if (info) {
+          var open = info.getAttribute('aria-expanded') === 'true';
+          document.querySelectorAll('.tx-info').forEach(function (button) {
+            button.setAttribute('aria-expanded', 'false');
+            var panel = document.getElementById(button.getAttribute('aria-controls'));
+            if (panel) panel.hidden = true;
+          });
+          if (!open) {
+            info.setAttribute('aria-expanded', 'true');
+            var panel = document.getElementById(info.getAttribute('aria-controls'));
+            if (panel) panel.hidden = false;
+          }
+          return;
+        }
         var slot = event.target.closest('[data-role]');
         if (!slot) return;
         var role = slot.getAttribute('data-role');

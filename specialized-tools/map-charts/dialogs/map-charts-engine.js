@@ -33,8 +33,8 @@
   };
 
   var COLORS = {
-    dark: { low: '#16383c', high: '#8fd0c4', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A', missing: '#2c3644' },
-    light: { low: '#d5f3ee', high: '#0E8A8A', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A', missing: '#d5dee8' }
+    dark: { low: '#071c22', high: '#d6fff6', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A', missing: '#5b6d86', border: '#e7eef6', bubble: '#3ee0d0', bubbleLine: '#07141c' },
+    light: { low: '#e8fbf7', high: '#075a5a', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A', missing: '#b9c9d8', border: '#0D2137', bubble: '#0b6e6e', bubbleLine: '#042028' }
   };
 
   function normalizeKey(value) {
@@ -927,6 +927,9 @@
       usableCount: total,
       missingLabel: 'No usable value',
       missingColor: palette.missing,
+      borderColor: palette.border,
+      bubbleColor: palette.bubble,
+      bubbleLine: palette.bubbleLine,
       copyright: snapshot.copyright || '',
       copyrightShort: snapshot.copyrightShort || '',
       copyrightUrl: snapshot.copyrightUrl || '',

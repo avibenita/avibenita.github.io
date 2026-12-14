@@ -367,8 +367,13 @@ describe('population choices and map encoding', () => {
     const again = Engine.viewModel(built, 0, 'count', 'light', 'us-ca');
     expect(again.selected.emphasis).toBe('1,560 Requests');
     expect(again.rows.find(function (row) { return row.id === 'us-ca'; }).rank).toBe(1);
-    expect(again.missingColor).toBe('#d5dee8');
-    expect(count.missingColor).toBe('#2c3644');
+    expect(again.missingColor).toBe('#b9c9d8');
+    expect(again.borderColor).toBe('#0D2137');
+    expect(count.missingColor).toBe('#5b6d86');
+    expect(count.borderColor).toBe('#e7eef6');
+    expect(count.bubbleColor).toBe('#3ee0d0');
+    expect(rate.chart.colorAxis.stops[0][1]).toBe('#071c22');
+    expect(rate.chart.colorAxis.stops[1][1]).toBe('#d6fff6');
 
     const bare = snapshot([['CA', 10]], {
       mapId: 'us',

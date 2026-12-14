@@ -16,7 +16,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261213map2"></script>
-  <script src="map-charts-engine.js?v=20261214polish"></script>
+  <script src="map-charts-engine.js?v=20261214contrast"></script>
   <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -683,8 +683,7 @@
       Object.keys(point).forEach(function (key) { copy[key] = point[key]; });
       copy.display = row ? row.primary : '';
       if (copy['hc-key'] === selectedId) {
-        var dark = document.documentElement.getAttribute('data-theme') !== 'light';
-        copy.marker = { lineWidth: 3, lineColor: dark ? '#ffffff' : '#0D2137' };
+        copy.marker = { lineWidth: 3, lineColor: '#ffa578' };
         copy.className = 'map-selected-bubble';
       }
       return copy;
@@ -704,7 +703,6 @@
   }
 
   function chartOptions(view, topology) {
-    var dark = document.documentElement.getAttribute('data-theme') !== 'light';
     var spec = view.chart;
     return {
       chart: { map: topology, backgroundColor: 'transparent', animation: false, spacing: [8, 8, 8, 8] },
@@ -737,8 +735,8 @@
         },
         map: {
           allowPointSelect: true,
-          nullColor: view.missingColor || (dark ? '#2c3644' : '#d5dee8'),
-          borderColor: dark ? '#0E141B' : '#94a3b8',
+          nullColor: view.missingColor,
+          borderColor: view.borderColor,
           borderWidth: 1,
           states: {
             hover: { borderColor: '#ffffff' },
@@ -754,8 +752,9 @@
           data: spec.areas,
           joinBy: spec.joinBy,
           showInLegend: false,
-          nullColor: view.missingColor || (dark ? '#2c3644' : '#d5dee8'),
-          borderColor: dark ? '#0E141B' : '#94a3b8'
+          nullColor: view.missingColor,
+          borderColor: view.borderColor,
+          borderWidth: 1
         },
         {
           type: 'mapbubble',
@@ -769,7 +768,7 @@
           zMax: spec.zMax > 0 ? spec.zMax : undefined,
           colorAxis: false,
           showInLegend: false,
-          marker: { fillColor: dark ? '#0E8A8A' : '#0f766e', fillOpacity: 0.9, lineWidth: 1, lineColor: '#d5f3ee' }
+          marker: { fillColor: view.bubbleColor, fillOpacity: 1, lineWidth: 1.5, lineColor: view.bubbleLine }
         },
         {
           type: 'mapbubble',
@@ -780,7 +779,7 @@
           maxSize: spec.hollowSize,
           colorAxis: false,
           showInLegend: spec.hollow.length > 0,
-          marker: { fillColor: 'transparent', lineWidth: 2, lineColor: dark ? '#8fd0c4' : '#0f766e' }
+          marker: { fillColor: 'transparent', lineWidth: 2, lineColor: view.bubbleColor }
         }
       ]
     };
@@ -803,15 +802,17 @@
       var on = pointKey(point) === selectedId;
       if (on !== !!point.selected) point.select(on, false);
     });
-    var dark = document.documentElement.getAttribute('data-theme') !== 'light';
     [1, 2].forEach(function (seriesIndex) {
       var series = chart.series[seriesIndex];
       if (!series) return;
       series.points.forEach(function (point) {
         var on = pointKey(point) === selectedId;
         if (!point.graphic) return;
-        var stroke = on ? (dark ? '#ffffff' : '#0D2137') : (seriesIndex === 2 ? (dark ? '#8fd0c4' : '#0f766e') : '#d5f3ee');
-        point.graphic.attr({ stroke: stroke, 'stroke-width': on ? 3 : (seriesIndex === 2 ? 2 : 1) });
+        var resting = seriesIndex === 2
+          ? (currentView && currentView.bubbleColor)
+          : (currentView && currentView.bubbleLine);
+        var stroke = on ? '#ffa578' : resting;
+        point.graphic.attr({ stroke: stroke, 'stroke-width': on ? 3 : (seriesIndex === 2 ? 2 : 1.5) });
         if (on && point.graphic.toFront) point.graphic.toFront();
       });
     });
@@ -931,7 +932,8 @@
       chart.update({ colorAxis: options.colorAxis, legend: options.legend, plotOptions: { map: options.plotOptions.map } }, false);
       chart.series[0].update({
         nullColor: options.series[0].nullColor,
-        borderColor: options.series[0].borderColor
+        borderColor: options.series[0].borderColor,
+        borderWidth: options.series[0].borderWidth
       }, false);
       chart.series[0].setData(options.series[0].data, false);
       chart.series[1].setData(options.series[1].data, false);

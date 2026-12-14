@@ -652,3 +652,28 @@ describe('Survey Text assigned columns', () => {
     ));
   });
 });
+
+describe('Survey Text vocabulary list', () => {
+  test('words only drops phrases and phrases only drops single words', () => {
+    const prepared = ST.prepare(
+      ['ID', 'Comment'],
+      [
+        ['A', 'The waiting time was too long'],
+        ['B', 'The waiting time was fine']
+      ],
+      { responseColumn: 'Comment', idColumn: 'ID' }
+    );
+    const both = ST.lexical(prepared, {}, { measure: 'responses', vocabulary: 'both' });
+    const words = ST.lexical(prepared, {}, { measure: 'responses', vocabulary: 'words' });
+    const phrases = ST.lexical(prepared, {}, { measure: 'responses', vocabulary: 'phrases' });
+    expect(both.denominator).toBe(2);
+    expect(words.denominator).toBe(2);
+    expect(phrases.denominator).toBe(2);
+    expect(both.items.some((item) => item.key === 'waiting time')).toBe(true);
+    expect(both.items.some((item) => item.key === 'long')).toBe(true);
+    expect(words.items.some((item) => item.key === 'waiting time')).toBe(false);
+    expect(words.items.some((item) => item.key === 'long')).toBe(true);
+    expect(phrases.items.some((item) => item.key === 'waiting time')).toBe(true);
+    expect(phrases.items.some((item) => item.key === 'long')).toBe(false);
+  });
+});

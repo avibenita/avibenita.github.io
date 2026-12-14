@@ -491,7 +491,11 @@
       var keys = [];
       tokenKeys(respondent, settings).forEach(function (entry) {
         if (excluded[entry.key]) return;
-        if (settings.includePhrases === false && entry.kind === 'phrase') return;
+        var vocabulary = settings.vocabulary === 'words' || settings.vocabulary === 'phrases'
+          ? settings.vocabulary
+          : (settings.includePhrases === false ? 'words' : 'both');
+        if (vocabulary === 'words' && entry.kind === 'phrase') return;
+        if (vocabulary === 'phrases' && entry.kind !== 'phrase') return;
         if (!spans[entry.key]) spans[entry.key] = Object.create(null);
         if (!spans[entry.key][respondent.id]) spans[entry.key][respondent.id] = [];
         spans[entry.key][respondent.id].push(entry.span);
@@ -865,6 +869,7 @@
       termUndo: [],
       termMerges: [],
       includePhrases: true,
+      vocabulary: 'both',
       lexicalMeasure: 'responses',
       groupColumn: prepared && prepared.spec ? prepared.spec.groupColumn : null,
       displayedGroups: null,
@@ -888,7 +893,8 @@
       restored: session.restoredBuiltins || [],
       languageMode: session.languageMode || 'auto',
       measure: session.lexicalMeasure,
-      includePhrases: session.includePhrases !== false,
+      includePhrases: session.vocabulary === 'words' ? false : session.includePhrases !== false,
+      vocabulary: session.vocabulary === 'words' || session.vocabulary === 'phrases' ? session.vocabulary : 'both',
       merges: session.termMerges || []
     };
   }
@@ -1136,8 +1142,19 @@
 
   function setIncludePhrases(session, include) {
     session.includePhrases = include !== false;
+    if (session.vocabulary === 'phrases' && session.includePhrases) session.vocabulary = 'both';
+    if (!session.includePhrases) session.vocabulary = 'words';
+    else if (session.vocabulary !== 'phrases') session.vocabulary = 'both';
     noteContext(session.interpretation, contextKey(session));
     return session.includePhrases;
+  }
+
+  function setVocabulary(session, mode) {
+    var next = mode === 'words' || mode === 'phrases' ? mode : 'both';
+    session.vocabulary = next;
+    session.includePhrases = next !== 'words';
+    noteContext(session.interpretation, contextKey(session));
+    return next;
   }
 
   function mergeTerms(session, keys, label) {
@@ -1609,6 +1626,7 @@
       languageMode: session.languageMode || 'auto',
       merges: session.termMerges || [],
       includePhrases: session.includePhrases !== false,
+      vocabulary: session.vocabulary === 'words' || session.vocabulary === 'phrases' ? session.vocabulary : 'both',
       measure: session.lexicalMeasure,
       groupColumn: session.groupColumn,
       reference: session.referenceGroup,
@@ -2333,6 +2351,7 @@
     previewMerge: previewMerge,
     setLexicalMeasure: setLexicalMeasure,
     setIncludePhrases: setIncludePhrases,
+    setVocabulary: setVocabulary,
     mergeTerms: mergeTerms,
     unmergeTerms: unmergeTerms,
     setGroupColumn: setGroupColumn,

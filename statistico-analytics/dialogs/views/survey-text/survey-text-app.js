@@ -403,8 +403,7 @@
     ].map(function (card) {
       return '<div class="tx-card"><div class="tx-k">' + esc(card[0]) + '</div><div class="tx-v">' + esc(card[1]) + '</div></div>';
     }).join('');
-    return '<div class="tx-strip" title="' + esc(note) + '">' + cards + '</div>' +
-      '<div class="tx-coverage" role="img" aria-label="' + esc(rateText) + ' answered"><i style="width:' + (rate == null ? 0 : Math.max(0, Math.min(100, rate))) + '%"></i></div>';
+    return '<div class="tx-strip" title="' + esc(note) + '">' + cards + '</div>';
   }
 
   function codingBanner() {
@@ -497,13 +496,17 @@
     var narrow = wordsNarrow();
     var paneClass = 'tx-split' + (narrow ? (' is-narrow is-' + (wordPane === 'rank' ? 'rank' : 'cloud')) : '');
     var hidden = hiddenVocabulary(data).length;
+    var vocab = session.vocabulary === 'words' || session.vocabulary === 'phrases' ? session.vocabulary : 'both';
     var unit = data.measure === 'occurrences' ? 'occurrences' : 'responses containing the term';
     var toolbar = '<div class="tx-wordbar">' +
       '<input id="txWordSearch" type="search" placeholder="Search terms" value="' + esc(wordQuery) + '" aria-label="Search terms">' +
       '<label>Measure <select id="txMeasure" title="Responses counts people who used the term. Occurrences counts every time it appears.">' +
       '<option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses</option>' +
       '<option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
-      '<label class="tx-inline"><input type="checkbox" id="txPhrases"' + (session.includePhrases !== false ? ' checked' : '') + '> Phrases</label>' +
+      '<label>Show <select id="txVocabulary" aria-label="Words or phrases" title="A phrase is two or three words in a row, such as waiting time.">' +
+      '<option value="both"' + (vocab === 'both' ? ' selected' : '') + '>Words and phrases</option>' +
+      '<option value="words"' + (vocab === 'words' ? ' selected' : '') + '>Words only</option>' +
+      '<option value="phrases"' + (vocab === 'phrases' ? ' selected' : '') + '>Phrases only</option></select></label>' +
       '<span class="tx-pane-toggle"><button type="button" class="tx-btn" data-act="pane-cloud">Cloud</button><button type="button" class="tx-btn" data-act="pane-rank">Ranked</button></span>' +
       '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' hidden)</button>' +
       '</div>';
@@ -544,7 +547,7 @@
       var on = selected.indexOf(item.key) >= 0;
       return '<tr><td><input type="checkbox" data-act="toggle-term" data-key="' + esc(item.key) + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(item.label) + '"></td>' +
         '<td><button type="button" class="tx-btn" data-act="toggle-term" data-key="' + esc(item.key) + '" dir="' + termDirection(item.label) + '">' + esc(item.label) + '</button>' +
-        (item.kind === 'phrase' ? ' <span class="tx-sub">phrase</span>' : '') + (item.kind === 'merged' ? ' <span class="tx-sub">merged</span>' : '') + '</td>' +
+        (item.kind === 'merged' ? ' <span class="tx-sub">merged</span>' : '') + '</td>' +
         '<td class="tx-num">' + item.responseCount + '</td><td class="tx-num">' + percentOf(item.responseCount, denominator) + '</td><td class="tx-num">' + item.occurrences + '</td>' +
         '<td><button type="button" class="tx-btn" data-act="hide-one" data-key="' + esc(item.key) + '">Hide</button></td></tr>';
     }).join('');
@@ -1350,8 +1353,8 @@
     };
     var measure = qs('txMeasure');
     if (measure) measure.onchange = function () { ST.setLexicalMeasure(session, measure.value); render(); };
-    var phrases = qs('txPhrases');
-    if (phrases) phrases.onchange = function () { ST.setIncludePhrases(session, phrases.checked); render(); };
+    var vocabulary = qs('txVocabulary');
+    if (vocabulary) vocabulary.onchange = function () { ST.setVocabulary(session, vocabulary.value); render(); };
     var search = qs('txWordSearch');
     if (search) search.oninput = function () { wordQuery = search.value; view = 'words'; render(); var again = qs('txWordSearch'); if (again) { again.focus(); again.selectionStart = again.value.length; } };
     var termSearch = qs('txTermSearch');
@@ -2071,6 +2074,7 @@
         restoredBuiltins: session.restoredBuiltins || [],
         termMerges: session.termMerges || [],
         includePhrases: session.includePhrases !== false,
+        vocabulary: session.vocabulary === 'words' || session.vocabulary === 'phrases' ? session.vocabulary : 'both',
         lexicalMeasure: session.lexicalMeasure || 'responses'
       }));
     } catch (_e) {}
@@ -2087,7 +2091,13 @@
       target.excludedOrigins = saved.excludedOrigins && typeof saved.excludedOrigins === 'object' ? saved.excludedOrigins : Object.create(null);
       target.restoredBuiltins = Array.isArray(saved.restoredBuiltins) ? saved.restoredBuiltins.slice() : [];
       target.termMerges = Array.isArray(saved.termMerges) ? saved.termMerges : [];
-      if (saved.includePhrases === false) target.includePhrases = false;
+      if (saved.vocabulary === 'words' || saved.vocabulary === 'phrases' || saved.vocabulary === 'both') {
+        target.vocabulary = saved.vocabulary;
+        target.includePhrases = saved.vocabulary !== 'words';
+      } else if (saved.includePhrases === false) {
+        target.includePhrases = false;
+        target.vocabulary = 'words';
+      }
       if (saved.lexicalMeasure === 'occurrences') target.lexicalMeasure = 'occurrences';
     } catch (_e2) {}
   }
@@ -2101,6 +2111,7 @@
       restoredBuiltins: session.restoredBuiltins || [],
       termMerges: session.termMerges || [],
       includePhrases: session.includePhrases !== false,
+      vocabulary: session.vocabulary === 'words' || session.vocabulary === 'phrases' ? session.vocabulary : 'both',
       lexicalMeasure: session.lexicalMeasure || 'responses'
     };
   }

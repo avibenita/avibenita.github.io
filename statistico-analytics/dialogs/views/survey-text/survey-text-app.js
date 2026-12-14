@@ -480,8 +480,9 @@
 
   function toastLine() {
     var undo = (session.termUndo || []).length;
-    if (!statusNote && !undo) return '<div class="tx-status" role="status"></div>';
-    return '<div class="tx-status" role="status">' + esc(statusNote) +
+    var note = String(statusNote || '').replace('These comments are synthetic demonstration data.', '').trim();
+    if (!note && !undo) return '';
+    return '<div class="tx-status" role="status">' + esc(note) +
       (undo ? ' <button type="button" class="tx-btn" data-act="undo-hide">Undo hide</button>' : '') + '</div>';
   }
 
@@ -496,24 +497,29 @@
     var paneClass = 'tx-split' + (narrow ? (' is-narrow is-' + (wordPane === 'rank' ? 'rank' : 'cloud')) : '');
     var hidden = hiddenVocabulary(data).length;
     var unit = data.measure === 'occurrences' ? 'occurrences' : 'responses containing the term';
-    var toolbar = '<div class="tx-row">' +
-      '<input id="txWordSearch" type="text" placeholder="Search terms" value="' + esc(wordQuery) + '" aria-label="Search terms">' +
-      '<label>Measure <select id="txMeasure"><option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses containing term</option><option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
-      '<label><input type="checkbox" id="txPhrases"' + (session.includePhrases !== false ? ' checked' : '') + '> Phrases</label>' +
+    var toolbar = '<div class="tx-wordbar">' +
+      '<input id="txWordSearch" type="search" placeholder="Search terms" value="' + esc(wordQuery) + '" aria-label="Search terms">' +
+      '<label>Measure <select id="txMeasure" title="Responses counts people who used the term. Occurrences counts every time it appears.">' +
+      '<option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses</option>' +
+      '<option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
+      '<label class="tx-inline"><input type="checkbox" id="txPhrases"' + (session.includePhrases !== false ? ' checked' : '') + '> Phrases</label>' +
       '<span class="tx-pane-toggle"><button type="button" class="tx-btn" data-act="pane-cloud">Cloud</button><button type="button" class="tx-btn" data-act="pane-rank">Ranked</button></span>' +
       '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' hidden)</button>' +
-      '</div>' + toastLine();
+      '</div>';
     var actions = '';
     if (selected.length) {
       var selectedMerge = selected.length === 1 && (session.termMerges || []).some(function (group) { return group.label === selected[0]; });
-      actions = '<div class="tx-row" role="group" aria-label="Selected terms">' +
-        '<button type="button" class="tx-btn" data-act="open-word-responses">View matching responses</button>' +
-        '<button type="button" class="tx-btn primary" data-act="hide-selected">Hide selected (' + selected.length + ')</button>' +
-        (selected.length > 1 ? '<input id="txMergeLabel" type="text" placeholder="Canonical label" aria-label="Canonical label" value="' + esc(mergeLabel) + '"><button type="button" class="tx-btn" data-act="merge-terms">Merge selected</button>' : '') +
-        (selectedMerge ? '<button type="button" class="tx-btn" data-act="unmerge-terms">Unmerge</button>' : '') +
-        '<button type="button" class="tx-btn" data-act="filter-selection">Filter responses</button>' +
+      actions = '<div class="tx-selectbar" role="group" aria-label="Selected terms">' +
+        '<span class="tx-k">' + selected.length + ' selected</span>' +
+        '<button type="button" class="tx-btn" data-act="open-word-responses">View responses</button>' +
+        '<button type="button" class="tx-btn primary" data-act="hide-selected" title="Hiding changes the word list only. The answered count stays.">Hide</button>' +
+        '<button type="button" class="tx-btn" data-act="filter-selection">Filter</button>' +
         (selected.length > 1
-          ? '<label><input type="radio" name="txTermMode" value="or"' + (session.selection.termMode !== 'and' ? ' checked' : '') + '> OR</label><label><input type="radio" name="txTermMode" value="and"' + (session.selection.termMode === 'and' ? ' checked' : '') + '> AND</label>'
+          ? '<label class="tx-merge">Merge as <input id="txMergeLabel" type="text" placeholder="One label" aria-label="Canonical label" value="' + esc(mergeLabel) + '"></label><button type="button" class="tx-btn" data-act="merge-terms">Merge</button>'
+          : '') +
+        (selectedMerge ? '<button type="button" class="tx-btn" data-act="unmerge-terms">Unmerge</button>' : '') +
+        (selected.length > 1
+          ? '<span class="tx-match"><span>Match</span><label><input type="radio" name="txTermMode" value="or"' + (session.selection.termMode !== 'and' ? ' checked' : '') + '> OR</label><label><input type="radio" name="txTermMode" value="and"' + (session.selection.termMode === 'and' ? ' checked' : '') + '> AND</label></span>'
           : '') +
         '</div>';
     }
@@ -525,8 +531,8 @@
     var cloudHtml = empty || '<div id="txCloudMain" class="tx-hc" data-cloud="overall"></div><p class="tx-sub">Click a word to select it. Size uses ' + unit + '. Denominator: ' + data.denominator + ' answered responses.</p>';
     var rankHtml = empty || rankedTerms(matched, selected, data.denominator, 12);
     return coverageStrip() +
-      '<p class="tx-sub">' + data.denominator + ' answered responses. Hiding a term changes the vocabulary only.</p>' +
-      toolbar + actions +
+      (session.demo ? '<p class="tx-sub">Synthetic demonstration data.</p>' : '') +
+      toolbar + actions + toastLine() +
       '<div class="' + paneClass + '"><div class="tx-pane tx-pane-cloud tx-card"><strong>Word cloud</strong>' + cloudHtml + '</div>' +
       '<div class="tx-pane tx-pane-rank tx-card"><strong>Ranked terms</strong>' + rankHtml + '</div></div>';
   }

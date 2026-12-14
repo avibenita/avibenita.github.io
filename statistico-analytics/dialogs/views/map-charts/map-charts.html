@@ -16,7 +16,7 @@
   <script src="../shared-config.js?v=20261213map2"></script>
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261213map2"></script>
-  <script src="map-charts-engine.js?v=20261214compare"></script>
+  <script src="map-charts-engine.js?v=20261214fit"></script>
   <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -66,7 +66,8 @@
     .map-plot { flex: 1 1 auto; min-height: 0; display: flex; }
     .map-list { flex: 1 1 0; display: flex; flex-direction: column; }
     #chart { flex: 1 1 auto; min-width: 0; min-height: 220px; }
-    #map-legend { flex: 0 0 120px; width: 120px; display: flex; align-items: center; justify-content: center; padding: 8px 4px; }
+    #map-legend { flex: 0 0 148px; width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 10px; border-left: 1px solid rgba(255,255,255,.14); }
+    .map-legend-title { margin: 0; font-size: 12px; font-weight: 650; text-align: center; }
     .map-bubbles, .map-swatch-key { display: flex; flex-direction: column; align-items: center; gap: 8px; }
     .map-bubble-key { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .map-bubble-key b, .map-swatch-key b { font-size: 12px; font-weight: 650; }
@@ -99,6 +100,7 @@
     html[data-theme="light"] .map-row.is-hover { background: rgba(14,138,138,.1); border-color: #0E8A8A; }
     html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
     html[data-theme="light"] .map-swatch { border-color: rgba(13,33,55,.25); }
+    html[data-theme="light"] #map-legend { border-left-color: rgba(13,33,55,.12); }
     html[data-theme="light"] #map-encoding { color: #4A5D70; }
     @media (max-width: 860px) {
       .map-toolbar { flex-wrap: wrap; }
@@ -239,7 +241,7 @@
   var hoverId = null;
   var hoverLock = false;
   var insetsHidden = false;
-  var legendWidth = 120;
+  var legendWidth = 148;
 
   function el(id) { return document.getElementById(id); }
 
@@ -661,9 +663,11 @@
         var resting = seriesIndex === 2
           ? (currentView && currentView.bubbleColor)
           : (currentView && currentView.bubbleLine);
+        var node = point.graphic.element;
+        node.style.vectorEffect = 'non-scaling-stroke';
+        node.style.strokeWidth = (selected || hovered ? 2.5 : (seriesIndex === 2 ? 1.5 : 1)) + 'px';
         point.graphic.attr({
-          stroke: selected ? '#ffa578' : (hovered ? '#78c8ff' : resting),
-          'stroke-width': selected || hovered ? 3 : (seriesIndex === 2 ? 2 : 1.5)
+          stroke: selected ? '#ffa578' : (hovered ? '#78c8ff' : resting)
         });
         if ((selected || hovered) && point.graphic.toFront) point.graphic.toFront();
       });
@@ -862,20 +866,31 @@
     return { center: center && center.slice ? center.slice() : null, zoom: chart.mapView.zoom };
   }
 
+  function withoutCenterNudge(run) {
+    var series = (chart && chart.series) || [];
+    series.forEach(function (item) { item.isDrilling = true; });
+    try { run(); }
+    finally { series.forEach(function (item) { item.isDrilling = false; }); }
+  }
+
   function writeView(saved) {
     if (!chart || !chart.mapView || !saved || saved.zoom == null || !saved.center) return;
-    try { chart.mapView.setView(saved.center, saved.zoom, false); } catch (err) {}
+    withoutCenterNudge(function () {
+      try { chart.mapView.setView(saved.center, saved.zoom, false); } catch (err) {}
+    });
+    if (chart.redraw) chart.redraw(false);
   }
 
   function paintRegion() {
     if (!chart || !chart.series || !chart.series[0] || !currentView) return;
     var bubbles = currentView.chart && currentView.chart.kind === 'bubbles';
     chart.series[0].points.forEach(function (point) {
-      if (!point.graphic) return;
+      if (!point.graphic || !point.graphic.element) return;
       var on = !bubbles && pointKey(point) === selectedId;
+      point.graphic.element.style.vectorEffect = 'non-scaling-stroke';
+      point.graphic.element.style.strokeWidth = (on ? 2 : 1) + 'px';
       point.graphic.attr({
-        stroke: on ? '#ffa578' : currentView.borderColor,
-        'stroke-width': on ? 2.5 : 1
+        stroke: on ? '#ffa578' : currentView.borderColor
       });
     });
   }
@@ -892,15 +907,10 @@
     node.style.width = legendWidth + 'px';
   }
 
-  function tuneLegendWidth() {
-    if (!chart || !chart.series || !chart.series[1] || !chart.series[1].getPxExtremes) return;
-    var size = chart.series[1].getPxExtremes().maxPxSize || 0;
-    if (!(size > 0)) return;
-    var next = Math.max(120, Math.min(220, Math.ceil(size + 16)));
-    if (next === legendWidth) return;
-    legendWidth = next;
-    applyLegendWidth();
-    if (chart.reflow) chart.reflow();
+  function legendHeading(view) {
+    if (!view) return '';
+    if (view.mode === 'rate') return 'Per 100,000';
+    return view.heading || '';
   }
 
   function renderLegend(view) {
@@ -909,15 +919,13 @@
     host.textContent = '';
     try {
       if (!view || !view.chart) return;
-      if (view.chart.kind === 'bubbles') {
-        renderBubbleKey(host, view);
-        return;
-      }
-      if (view.chart.scale && view.chart.scale.mode === 'swatch') {
-        renderSwatchKey(host, view);
-        return;
-      }
-      renderGradientKey(host, view);
+      var title = document.createElement('p');
+      title.className = 'map-legend-title';
+      title.textContent = legendHeading(view);
+      host.appendChild(title);
+      if (view.chart.kind === 'bubbles') renderBubbleKey(host, view);
+      else if (view.chart.scale && view.chart.scale.mode === 'swatch') renderSwatchKey(host, view);
+      else renderGradientKey(host, view);
     } catch (err) {
       host.textContent = err && err.message ? err.message : 'Legend unavailable';
     }
@@ -1070,7 +1078,8 @@
   }
 
   function holdMapZoom() {
-    if (chart && chart.mapView && fullView && fullView.zoom != null) chart.mapView.minZoom = fullView.zoom;
+    if (!chart || !chart.mapView || !fullView || fullView.zoom == null) return;
+    chart.mapView.minZoom = Math.max(0, fullView.zoom - 0.05);
   }
 
   function concealRemoteStates(hide) {
@@ -1138,16 +1147,16 @@
     return Object.keys(keys);
   }
 
-  function fitMatched(view) {
-    if (!chart || !chart.mapView || !chart.series || !chart.series[0]) return;
+  function matchedProjectedBounds(view) {
     var wanted = {};
     matchedKeys(view).forEach(function (key) { wanted[key] = true; });
     var bounds = null;
     var count = 0;
     chart.series[0].points.forEach(function (point) {
       if (!wanted[pointKey(point)] || !point.bounds) return;
-      count += 1;
       var box = point.bounds;
+      if (!(box.x2 > box.x1) || !(box.y2 > box.y1)) return;
+      count += 1;
       if (!bounds) bounds = { x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2 };
       else {
         bounds.x1 = Math.min(bounds.x1, box.x1);
@@ -1156,8 +1165,48 @@
         bounds.y2 = Math.max(bounds.y2, box.y2);
       }
     });
-    if (!bounds || count < 1) return;
-    try { chart.mapView.fitToBounds(bounds, count === 1 ? 140 : 64, false); } catch (err) {}
+    return { bounds: bounds, count: count };
+  }
+
+  function bubbleCap() {
+    var side = Math.min(chart.plotWidth || 0, chart.plotHeight || 0);
+    if (!(side > 0)) return 64;
+    return Math.max(28, Math.min(72, Math.round(side * 0.11)));
+  }
+
+  function fitMatched(view) {
+    if (!chart || !chart.mapView || !chart.series || !chart.series[0]) return;
+    var found = matchedProjectedBounds(view);
+    if (!found.bounds || found.count < 1) return;
+    chart.mapView.minZoom = 0;
+    var margin = found.count === 1 ? 48 : 18;
+    withoutCenterNudge(function () {
+      try { chart.mapView.fitToBounds(found.bounds, margin, false); } catch (err) {}
+    });
+    if (chart.redraw) chart.redraw(false);
+    if (!view.chart || view.chart.kind !== 'bubbles' || !chart.series[1]) return;
+    var series = chart.series[1];
+    var maxPx = series.getPxExtremes ? (series.getPxExtremes().maxPxSize || 0) : 0;
+    var cap = bubbleCap();
+    if (maxPx > cap + 0.5 && series.update) {
+      series.update({ maxSize: cap }, false);
+      chart.redraw(false);
+      maxPx = series.getPxExtremes ? (series.getPxExtremes().maxPxSize || cap) : cap;
+    }
+    var scale = chart.mapView.getScale() || 1;
+    if (!(maxPx > 0) || !(scale > 0)) return;
+    var pad = (maxPx / 2) / scale;
+    withoutCenterNudge(function () {
+      try {
+        chart.mapView.fitToBounds({
+          x1: found.bounds.x1 - pad,
+          y1: found.bounds.y1 - pad,
+          x2: found.bounds.x2 + pad,
+          y2: found.bounds.y2 + pad
+        }, 12, false);
+      } catch (err) {}
+    });
+    if (chart.redraw) chart.redraw(false);
   }
 
   function scrollSelected() {
@@ -1191,6 +1240,7 @@
     if (rebuild) {
       if (chart) chart.destroy();
       chart = Highcharts.mapChart('chart', options);
+      Highcharts.addEvent(chart, 'redraw', function () { markSelected(); });
       chartMapId = snapshot.mapId;
       chartSignature = signature;
       if (saved) {
@@ -1201,7 +1251,6 @@
         fullView = readView();
         if (wantsInsetFocus(view)) dropInsets();
         else insetsHidden = false;
-        if (view.chart.kind === 'bubbles') tuneLegendWidth();
         fitMatched(view);
         initialView = readView();
         holdMapZoom();
@@ -1262,8 +1311,16 @@
     el('view-setup').hidden = true;
     el('view-results').hidden = false;
     fillMeasures();
-    draw(!!(chart && chartMapId === snapshot.mapId));
+    var fresh = !(chart && chartMapId === snapshot.mapId);
+    draw(!fresh);
     if (chart && chart.reflow) chart.reflow();
+    if (fresh && chart && currentView) {
+      fitMatched(currentView);
+      initialView = readView();
+      holdMapZoom();
+      concealRemoteStates(insetsHidden);
+      markSelected();
+    }
   }
 
   function openMap() {
@@ -1435,6 +1492,7 @@
       else if (snapshot && snapshot.mapId === 'us') restoreInsets();
       writeView(initialView);
       concealRemoteStates(insetsHidden);
+      markSelected();
     });
     el('full-map').addEventListener('click', function () {
       if (snapshot && snapshot.mapId === 'us') restoreInsets();
@@ -1442,6 +1500,7 @@
       releaseInsetBounds();
       if (chart && chart.redraw) chart.redraw(false);
       concealRemoteStates(false);
+      markSelected();
     });
     el('map-rows').addEventListener('mouseleave', clearHover);
     el('map-rows').addEventListener('keydown', function (event) {

@@ -370,7 +370,7 @@ describe('population choices and map encoding', () => {
     expect(again.missingColor).toBe('#D7E2EC');
     expect(again.borderColor).toBe('#91A5B8');
     expect(count.missingColor).toBe('#5b6d86');
-    expect(count.borderColor).toBe('#e7eef6');
+    expect(count.borderColor).toBe('#a4bbce');
     expect(count.bubbleColor).toBe('#3ee0d0');
     expect(rate.chart.colorAxis.stops[0][1]).toBe('#071c22');
     expect(rate.chart.colorAxis.stops[1][1]).toBe('#d6fff6');

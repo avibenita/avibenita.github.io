@@ -186,11 +186,12 @@
     }
     var groupControl = '';
     if (view === 'groups') {
-      var groups = ST.categoricalColumns(session.prepared);
+      var assignedGroups = session.prepared.spec && Array.isArray(session.prepared.spec.groupColumns) ? session.prepared.spec.groupColumns : null;
+      var groups = assignedGroups || ST.categoricalColumns(session.prepared);
       if (session.groupColumn && groups.length <= 1) {
         groupControl = '<span>Group: <strong>' + esc(session.groupColumn) + '</strong></span>';
-      } else {
-        var groupOptions = '<option value="">No group column</option>' + groups.map(function (name) {
+      } else if (groups.length) {
+        var groupOptions = (assignedGroups ? '' : '<option value="">No group column</option>') + groups.map(function (name) {
           return '<option value="' + esc(name) + '"' + (name === session.groupColumn ? ' selected' : '') + '>' + esc(name) + '</option>';
         }).join('');
         groupControl = '<label>Group <select id="txGroupCol">' + groupOptions + '</select></label>';
@@ -831,7 +832,8 @@
   }
 
   function scoreContextKey() {
-    return ST.contextKey(session) + '|threshold:' + scoreThreshold;
+    var column = session.prepared.spec && session.prepared.spec.ratingColumn || '';
+    return ST.contextKey(session) + '|score:' + column + '|threshold:' + scoreThreshold;
   }
 
   function showView(next) {
@@ -909,16 +911,24 @@
   }
 
   function viewScore() {
+    var spec = session.prepared.spec || {};
+    var scoreQuestion = spec.ratingColumn;
+    var assignedScores = Array.isArray(spec.ratingColumns) ? spec.ratingColumns : [];
+    var scorePicker = assignedScores.length > 1
+      ? '<div class="tx-k">Score question</div><select id="txScoreCol" aria-label="Score question">' + assignedScores.map(function (name) {
+        return '<option value="' + esc(name) + '"' + (name === scoreQuestion ? ' selected' : '') + '>' + esc(name) + '</option>';
+      }).join('') + '</select>'
+      : '';
     var meta = session.prepared.ratingMeta;
-    var scoreQuestion = session.prepared.spec && session.prepared.spec.ratingColumn;
     if (!meta || meta.kind === 'none' || !scoreQuestion) {
-      return '<div class="tx-empty"><strong>No score question</strong><p>Assign one numeric score question in the setup dialog, then run the explorer again. By Score does not compute a dimension score.</p></div>';
+      return scorePicker + '<div class="tx-empty"><strong>No score question</strong><p>Add numeric score columns in the setup dialog. The first one is selected when this view opens. By Score does not compute a dimension score.</p></div>';
     }
     if (meta.kind === 'ordered') {
-      return '<div class="tx-empty"><strong>This score column is categorical</strong><p>By Score needs numeric scores. Use By Group for categories.</p></div>';
+      return scorePicker + '<div class="tx-empty"><strong>This score column is categorical</strong><p>By Score needs numeric scores. Use By Group for categories.</p></div>';
     }
     var step = Number.isInteger(meta.min) && Number.isInteger(meta.max) ? '1' : '0.1';
-    return '<div class="tx-score-top"><div><div class="tx-k">Score question</div><h2 class="tx-score-q">' + esc(scoreQuestion) + '</h2>' +
+    var scoreHead = scorePicker || ('<div class="tx-k">Score question</div><h2 class="tx-score-q">' + esc(scoreQuestion) + '</h2>');
+    return '<div class="tx-score-top"><div>' + scoreHead +
       '<p class="tx-sub">Text question: ' + esc(session.prepared.question || 'Comment') + '</p></div>' +
       '<div><label>High score threshold: <strong id="txScoreValue">' + esc(scoreThreshold) + '</strong></label>' +
       '<input id="txScoreThreshold" type="range" min="' + esc(meta.min) + '" max="' + esc(meta.max) + '" step="' + step + '" value="' + esc(scoreThreshold) + '" aria-label="High score threshold">' +
@@ -1129,7 +1139,7 @@
   }
 
   function viewGroups() {
-    if (!session.groupColumn) return '<div class="tx-empty"><strong>Choose a group column</strong><p>Use the Group control above. Each group’s denominator is the answered responses in that group. This does not recode themes.</p></div>';
+    if (!session.groupColumn) return '<div class="tx-empty"><strong>Choose a group column</strong><p>Add group columns in the setup dialog. The first one is selected when this view opens. Each group’s denominator is the answered responses in that group.</p></div>';
     var options = ST.lexicalOptions(session);
     options.measure = 'responses';
     var termPacks = ST.lexicalByGroup(session.prepared, session.filters, options);
@@ -1321,6 +1331,21 @@
       ST.setGroupColumn(session, groupCol.value || null);
       ST.applySheetRows(session.prepared, session.prepared.address || '');
       noteInsightReport();
+      render();
+    };
+    var scoreCol = qs('txScoreCol');
+    if (scoreCol) scoreCol.onchange = function () {
+      var next = ST.setRatingColumn(session, scoreCol.value || null);
+      if (!next.ok) return;
+      var had = session.scoreInsight && session.scoreInsight.text;
+      applyDefaultBands();
+      if (session.scoreInsight) ST.noteContext(session.scoreInsight, scoreContextKey());
+      noteInsightReport();
+      if (had) {
+        session.scoreInsight.text = '';
+        session.scoreInsight.status = 'empty';
+      }
+      scoreNote = 'Score question changed.';
       render();
     };
     var measure = qs('txMeasure');

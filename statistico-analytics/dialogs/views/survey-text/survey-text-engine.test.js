@@ -614,3 +614,41 @@ describe('Survey Text insight snapshot', () => {
     expect(invented.rejected.some((item) => item.reason === 'unverified-quotation')).toBe(true);
   });
 });
+
+describe('Survey Text assigned columns', () => {
+  test('keeps the group and score lists and opens on the first column', () => {
+    const prepared = ST.prepare(
+      ['ID', 'Comment', 'Group', 'Region', 'Rating', 'Staff'],
+      [
+        ['A', 'The waiting time was too long', 'North', 'A', 4, 5],
+        ['B', 'The staff were helpful', 'South', 'B', 2, 1]
+      ],
+      {
+        responseColumn: 'Comment',
+        idColumn: 'ID',
+        groupColumn: 'Group',
+        ratingColumn: 'Rating',
+        groupColumns: ['Group', 'Region'],
+        ratingColumns: ['Rating', 'Staff']
+      }
+    );
+    expect(prepared.spec.groupColumn).toBe('Group');
+    expect(prepared.spec.groupColumns).toEqual(['Group', 'Region']);
+    expect(prepared.spec.ratingColumn).toBe('Rating');
+    expect(prepared.spec.ratingColumns).toEqual(['Rating', 'Staff']);
+    expect(prepared.respondents[0].rating.numeric).toBe(4);
+    const session = ST.createSession(prepared);
+    expect(ST.setGroupColumn(session, 'Region').ok).toBe(true);
+    expect(session.groupColumn).toBe('Region');
+    expect(session.prepared.spec.groupColumns).toEqual(['Group', 'Region']);
+    expect(session.prepared.respondents.map((person) => person.group)).toEqual(['A', 'B']);
+    expect(ST.setRatingColumn(session, 'Staff').ok).toBe(true);
+    expect(session.prepared.spec.ratingColumn).toBe('Staff');
+    expect(session.prepared.spec.ratingColumns).toEqual(['Rating', 'Staff']);
+    expect(session.prepared.respondents[0].rating.numeric).toBe(5);
+    expect(ST.insightContextKey(session, 4)).not.toBe(ST.insightContextKey(
+      Object.assign({}, session, { prepared: prepared }),
+      4
+    ));
+  });
+});

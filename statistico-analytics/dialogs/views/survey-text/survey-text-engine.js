@@ -324,6 +324,8 @@
     }
 
     var question = cellText(config.responseColumn).trim();
+    var groupName = groupAt >= 0 ? cellText(config.groupColumn).trim() : null;
+    var ratingName = ratingAt >= 0 ? cellText(config.ratingColumn).trim() : null;
     return {
       ok: true,
       headers: (headers || []).slice(),
@@ -331,8 +333,10 @@
       spec: {
         responseColumn: question,
         idColumn: idAt >= 0 ? cellText(config.idColumn).trim() : null,
-        groupColumn: groupAt >= 0 ? cellText(config.groupColumn).trim() : null,
-        ratingColumn: ratingAt >= 0 ? cellText(config.ratingColumn).trim() : null
+        groupColumn: groupName,
+        ratingColumn: ratingName,
+        groupColumns: assignedColumns(config.groupColumns, groupName),
+        ratingColumns: assignedColumns(config.ratingColumns, ratingName)
       },
       question: question,
       idNote: idAt < 0 ? 'No respondent ID column is set. Each row is treated as a respondent.' : (blankIds ? blankIds + ' row' + (blankIds === 1 ? '' : 's') + ' with a blank respondent ID ' + (blankIds === 1 ? 'is' : 'are') + ' kept as separate respondents.' : ''),
@@ -1172,6 +1176,16 @@
     return { ok: true, keys: group.keys.slice() };
   }
 
+  function assignedColumns(list, active) {
+    var names = [];
+    (Array.isArray(list) ? list : []).forEach(function (name) {
+      var text = cellText(name).trim();
+      if (text && names.indexOf(text) < 0) names.push(text);
+    });
+    if (active && names.indexOf(active) < 0) names.unshift(active);
+    return names;
+  }
+
   function withGroupColumn(prepared, columnName) {
     var next = clone(prepared.spec);
     next.groupColumn = columnName || null;
@@ -1184,6 +1198,16 @@
     session.prepared = next;
     session.groupColumn = next.spec.groupColumn;
     session.referenceGroup = null;
+    noteContext(session.interpretation, contextKey(session));
+    return { ok: true };
+  }
+
+  function setRatingColumn(session, columnName) {
+    var next = clone(session.prepared.spec);
+    next.ratingColumn = columnName || null;
+    next = prepare(session.prepared.headers, session.prepared.rows, next);
+    if (!next.ok) return next;
+    session.prepared = next;
     noteContext(session.interpretation, contextKey(session));
     return { ok: true };
   }
@@ -1895,7 +1919,8 @@
 
   function insightContextKey(session, threshold) {
     var cut = Number(threshold);
-    return contextKey(session) + '|threshold:' + (Number.isFinite(cut) ? String(cut) : '');
+    var score = session.prepared && session.prepared.spec && session.prepared.spec.ratingColumn || '';
+    return contextKey(session) + '|score:' + score + '|threshold:' + (Number.isFinite(cut) ? String(cut) : '');
   }
 
   function insightHasQuantity(text) {
@@ -2311,6 +2336,7 @@
     mergeTerms: mergeTerms,
     unmergeTerms: unmergeTerms,
     setGroupColumn: setGroupColumn,
+    setRatingColumn: setRatingColumn,
     createTaxonomy: createTaxonomy,
     renameTheme: renameTheme,
     mergeThemes: mergeThemes,

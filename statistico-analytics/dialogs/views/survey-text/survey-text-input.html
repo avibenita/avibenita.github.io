@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="../shared-config.css?v=20261212shell"/>
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-config.js?v=20261212shell"></script>
-  <script src="survey-text-engine.js?v=20261212shell"></script>
+  <script src="survey-text-engine.js?v=20261214multi"></script>
   <script src="survey-text-sample.js?v=20261213demo"></script>
   <style>
     body.cfg-embed .cfg-header { display: none; }
@@ -59,6 +59,11 @@
     html[data-theme="light"] .tx-zone.is-text { background: #fff; }
     html[data-theme="light"] .tx-slot.is-text { background: #fff7ed; border-color: #f97316; }
     html[data-theme="light"] .tx-slot-icon { background: #ffedd5; color: #c2410c; }
+    .tx-slot.is-multi { flex-wrap: wrap; align-content: center; justify-content: flex-start; gap: 6px; }
+    .tx-role-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 2px 2px 8px; border: 1px solid var(--cfg-border); border-radius: 999px; background: var(--cfg-surface); font-size: 12px; }
+    .tx-role-chip.is-first { border-color: rgba(249, 115, 22, .75); }
+    .tx-role-chip em { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #fdba74; }
+    html[data-theme="light"] .tx-role-chip em { color: #c2410c; }
     .tx-slot-hint { color: var(--cfg-text3); font-size: 12px; }
     .tx-clear { color: var(--cfg-text3); font-size: 16px; line-height: 1; }
     .tx-help { margin: 0; font-size: 12px; line-height: 1.4; color: var(--cfg-text3); }
@@ -104,12 +109,13 @@
         </div>
         <div class="tx-zone">
           <div class="tx-zone-label">By group</div>
-          <button type="button" class="tx-slot" id="slot-group" data-role="group"></button>
+          <button type="button" class="tx-slot is-multi" id="slot-group" data-role="group"></button>
+          <p class="tx-help">Optional. Add every column By Group can use. The first one is selected when that view opens.</p>
         </div>
         <div class="tx-zone">
           <div class="tx-zone-label">Score question</div>
-          <button type="button" class="tx-slot" id="slot-rating" data-role="rating"></button>
-          <p class="tx-help">Optional. One numeric score. Missing scores stay in the other views and are left out of By Score.</p>
+          <button type="button" class="tx-slot is-multi" id="slot-rating" data-role="rating"></button>
+          <p class="tx-help">Optional. Add every numeric score By Score can use. The first one is selected when that view opens. Missing scores stay in the other views and are left out of By Score.</p>
         </div>
         <div class="tx-note" id="txIdNote"></div>
         <div class="tx-warn" id="txWarn"></div>
@@ -135,8 +141,14 @@
       var picked = '';
       var armed = '';
       var dragging = '';
-      var roles = { response: '', id: '', group: '', rating: '' };
+      var roles = { response: '', id: '', group: [], rating: [] };
       var ROLE_LABEL = { response: 'Response', id: 'ID', group: 'Group', rating: 'Score question' };
+      function isMulti(role) { return role === 'group' || role === 'rating'; }
+      function roleList(role) {
+        var value = roles[role];
+        if (Array.isArray(value)) return value.filter(Boolean);
+        return value ? [value] : [];
+      }
 
       function qs(id) { return document.getElementById(id); }
       function esc(value) {
@@ -160,16 +172,31 @@
       }
 
       function roleOf(name) {
-        var keys = ['response', 'id', 'group', 'rating'];
-        for (var i = 0; i < keys.length; i++) if (roles[keys[i]] === name) return keys[i];
+        if (roles.response === name) return 'response';
+        if (roles.id === name) return 'id';
+        if (roleList('group').indexOf(name) >= 0) return 'group';
+        if (roleList('rating').indexOf(name) >= 0) return 'rating';
         return '';
       }
 
+      function clearName(name) {
+        if (roles.response === name) roles.response = '';
+        if (roles.id === name) roles.id = '';
+        roles.group = roleList('group').filter(function (item) { return item !== name; });
+        roles.rating = roleList('rating').filter(function (item) { return item !== name; });
+      }
+
       function place(role, name) {
-        ['response', 'id', 'group', 'rating'].forEach(function (key) {
-          if (roles[key] === name) roles[key] = '';
-        });
-        roles[role] = name;
+        if (isMulti(role) && roleList(role).indexOf(name) >= 0) {
+          if (roles.response === name) roles.response = '';
+          if (roles.id === name) roles.id = '';
+          var other = role === 'group' ? 'rating' : 'group';
+          roles[other] = roleList(other).filter(function (item) { return item !== name; });
+        } else {
+          clearName(name);
+          if (isMulti(role)) roles[role] = roleList(role).concat([name]);
+          else roles[role] = name;
+        }
         picked = '';
         armed = '';
         touched = true;
@@ -196,12 +223,25 @@
       function paintSlots() {
         ['response', 'id', 'group', 'rating'].forEach(function (role) {
           var slot = qs('slot-' + role);
-          var name = roles[role];
           var text = role === 'response';
-          slot.className = 'tx-slot' + (text ? ' is-text' : '') + (armed === role ? ' is-armed' : '') + (name ? ' is-filled' : '');
-          if (name) {
+          var multi = isMulti(role);
+          var names = multi ? roleList(role) : (roles[role] ? [roles[role]] : []);
+          slot.className = 'tx-slot' + (text ? ' is-text' : '') + (multi ? ' is-multi' : '') + (armed === role ? ' is-armed' : '') + (names.length ? ' is-filled' : '');
+          if (multi) {
+            if (!names.length) {
+              slot.innerHTML = '<span class="tx-slot-hint">' + (picked ? ('Place ' + esc(picked)) : 'Drag columns here') + '</span>';
+              return;
+            }
+            slot.innerHTML = names.map(function (name, index) {
+              return '<span class="tx-role-chip' + (index === 0 ? ' is-first' : '') + '">' +
+                (index === 0 ? '<em>On open</em>' : '') +
+                '<span>' + esc(name) + '</span><span class="tx-clear" data-remove="' + esc(role) + '" data-name="' + esc(name) + '" aria-label="Remove ' + esc(name) + '">×</span></span>';
+            }).join('');
+            return;
+          }
+          if (names.length) {
             slot.innerHTML = (text ? '<span class="tx-slot-icon" aria-hidden="true"><i class="fa-solid fa-comment-dots"></i></span>' : '') +
-              '<span>' + esc(name) + '</span><span class="tx-clear" aria-hidden="true">×</span>';
+              '<span>' + esc(names[0]) + '</span><span class="tx-clear" aria-hidden="true">×</span>';
             return;
           }
           if (text && !picked) {
@@ -214,11 +254,15 @@
       }
 
       function specFromForm() {
+        var groups = roleList('group');
+        var ratings = roleList('rating');
         return {
           responseColumn: roles.response || null,
           idColumn: roles.id || null,
-          groupColumn: roles.group || null,
-          ratingColumn: roles.rating || null
+          groupColumn: groups[0] || null,
+          ratingColumn: ratings[0] || null,
+          groupColumns: groups,
+          ratingColumns: ratings
         };
       }
 
@@ -270,13 +314,13 @@
         address = nextAddress || '';
         usingDemo = !!demo;
         touched = false;
-        roles = { response: '', id: '', group: '', rating: '' };
+        roles = { response: '', id: '', group: [], rating: [] };
         refresh();
         if (spec) {
           roles.response = spec.responseColumn || '';
           roles.id = spec.idColumn || '';
-          roles.group = spec.groupColumn || '';
-          roles.rating = spec.ratingColumn || '';
+          roles.group = Array.isArray(spec.groupColumns) && spec.groupColumns.length ? spec.groupColumns.filter(Boolean).slice() : (spec.groupColumn ? [spec.groupColumn] : []);
+          roles.rating = Array.isArray(spec.ratingColumns) && spec.ratingColumns.length ? spec.ratingColumns.filter(Boolean).slice() : (spec.ratingColumn ? [spec.ratingColumn] : []);
           touched = true;
           renderColumns();
           validate();
@@ -362,7 +406,15 @@
         var slot = event.target.closest('[data-role]');
         if (!slot) return;
         var role = slot.getAttribute('data-role');
-        if (roles[role]) {
+        var remove = event.target.closest('[data-remove]');
+        if (remove) {
+          clearName(remove.getAttribute('data-name'));
+          touched = true;
+          renderColumns();
+          validate();
+          return;
+        }
+        if (!isMulti(role) && roles[role]) {
           roles[role] = '';
           touched = true;
           armed = '';

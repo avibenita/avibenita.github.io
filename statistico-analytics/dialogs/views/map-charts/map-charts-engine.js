@@ -34,7 +34,7 @@
 
   var COLORS = {
     dark: { low: '#071c22', high: '#d6fff6', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', swatch: '#0E8A8A', missing: '#5b6d86', border: '#e7eef6', bubble: '#3ee0d0', bubbleLine: '#07141c' },
-    light: { low: '#e8fbf7', high: '#075a5a', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A', missing: '#b9c9d8', border: '#0D2137', bubble: '#0b6e6e', bubbleLine: '#042028' }
+    light: { low: '#e8fbf7', high: '#075a5a', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', swatch: '#0E8A8A', missing: '#D7E2EC', border: '#91A5B8', bubble: '#0b6e6e', bubbleLine: '#042028' }
   };
 
   function normalizeKey(value) {
@@ -751,6 +751,117 @@
     });
   }
 
+  function precisionFor(values, minimum) {
+    var unique = [];
+    values.forEach(function (value) {
+      if (unique.indexOf(value) < 0) unique.push(value);
+    });
+    var decimals = minimum;
+    var guard = 0;
+    while (guard < 8) {
+      var labels = {};
+      var clash = false;
+      unique.forEach(function (value) {
+        var label = Number(value).toFixed(decimals);
+        if (labels[label]) clash = true;
+        labels[label] = true;
+      });
+      if (!clash) return decimals;
+      decimals += 1;
+      guard += 1;
+    }
+    return decimals;
+  }
+
+  function formatFixed(value, decimals) {
+    if (!Number.isFinite(value)) return '';
+    if (Object.is(value, -0)) value = 0;
+    if (decimals <= 0) return Math.round(value).toLocaleString('en-US');
+    var negative = value < 0;
+    var text = Math.abs(value).toFixed(decimals);
+    var bits = text.split('.');
+    bits[0] = Number(bits[0]).toLocaleString('en-US');
+    return (negative ? '-' : '') + bits[0] + '.' + bits[1];
+  }
+
+  function legendTicks(min, max) {
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+    if (max < min) {
+      var swap = min;
+      min = max;
+      max = swap;
+    }
+    if (max === min) return [min];
+    var span = max - min;
+    var divisions = [5, 4, 3, 2, 6];
+    var nice = [1, 2, 2.5, 5];
+    var d;
+    for (d = 0; d < divisions.length; d++) {
+      var step = span / divisions[d];
+      if (!(step > 0)) continue;
+      var mag = Math.pow(10, Math.floor(Math.log10(step)));
+      var ratio = step / mag;
+      var snapped = null;
+      var k;
+      for (k = 0; k < nice.length; k++) {
+        if (Math.abs(ratio - nice[k]) < 1e-6) snapped = nice[k];
+      }
+      if (snapped == null) continue;
+      step = snapped * mag;
+      var count = Math.round(span / step);
+      if (count < 1 || count > 6) continue;
+      if (Math.abs(min + count * step - max) > Math.max(1e-8, span * 1e-8)) continue;
+      var ticks = [];
+      for (k = 0; k <= count; k++) ticks.push(min + k * step);
+      ticks[0] = min;
+      ticks[ticks.length - 1] = max;
+      return ticks;
+    }
+    return [min, max];
+  }
+
+  function formatLegendTick(value, min, max, mode) {
+    var whole = Math.abs(value - Math.round(value)) < 1e-8;
+    var isMax = Math.abs(value - max) < 1e-8;
+    if (mode === 'rate' && isMax && whole && max < 10 && max > 0) return Number(max).toFixed(1);
+    if (whole && Math.abs(value) < 1e15) return String(Math.round(value));
+    var decimals = 1;
+    while (decimals < 6 && Math.abs(Number(Math.abs(value).toFixed(decimals)) - Math.abs(value)) > Math.pow(10, -decimals) / 2) {
+      decimals += 1;
+    }
+    return (value < 0 ? '-' : '') + Math.abs(value).toFixed(decimals);
+  }
+
+  function referenceCounts(max) {
+    if (!(max > 0)) return [];
+    var values = [max];
+    [0.5, 0.25].forEach(function (share) {
+      var target = max * share;
+      if (!(target > 0)) return;
+      var mag = Math.pow(10, Math.floor(Math.log10(target)));
+      var nice = Math.round(target / mag) * mag;
+      if (Number.isInteger(max)) nice = Math.round(nice);
+      if (nice >= max || nice <= 0) return;
+      if (values.indexOf(nice) >= 0) return;
+      values.push(nice);
+    });
+    return values.slice(0, 3);
+  }
+
+  function joinNames(names) {
+    if (!names.length) return '';
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return names[0] + ' and ' + names[1];
+    return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+  }
+
+  function regionBasis(count, mapId) {
+    var word = mapId === 'world'
+      ? (count === 1 ? 'country' : 'countries')
+      : (count === 1 ? 'state' : 'states');
+    return count + ' ' + word;
+  }
+
   function rankRows(items, valueOf) {
     var sorted = items.slice().sort(function (a, b) {
       var diff = valueOf(b) - valueOf(a);
@@ -810,12 +921,43 @@
         unit: value.unit || measure.unit || ''
       });
     });
+    var countPool = [];
+    var ratePool = [];
+    if (measure.type === 'count') {
+      snapshot.rows.forEach(function (row) {
+        if (row.status !== 'matched') return;
+        var value = row.values[measureIndex];
+        if (!value || !value.usable || value.count == null) return;
+        countPool.push({
+          id: row.regionId,
+          name: row.regionName,
+          number: value.count
+        });
+        if (value.rateUsable && value.rate != null) {
+          ratePool.push({
+            id: row.regionId,
+            name: row.regionName,
+            number: value.rate
+          });
+        }
+      });
+    }
+    var countOrdered = rankRows(countPool, function (item) { return item.number; });
+    var rateOrdered = rankRows(ratePool, function (item) { return item.number; });
+    var rateDecimals = precisionFor(ratePool.map(function (item) { return item.number; }), 1);
+    var suppliedDecimals = measure.type === 'supplied'
+      ? precisionFor(ranked.map(function (item) { return item.number; }), 0)
+      : 0;
     var ordered = rankRows(ranked, function (item) { return item.number; });
     var total = ordered.length;
+    function displaySupplied(value, unit) {
+      var body = suppliedDecimals > 0 ? formatFixed(value, suppliedDecimals) : formatPlain(value);
+      return body + (unit === '%' ? '%' : '');
+    }
     var rows = ordered.map(function (entry) {
       var primary = measure.type === 'supplied'
-        ? formatPlain(entry.item.number) + (entry.item.unit === '%' ? '%' : '')
-        : (useRate ? formatRate(entry.item.number) : formatCount(entry.item.number));
+        ? displaySupplied(entry.item.number, entry.item.unit)
+        : (useRate ? formatFixed(entry.item.number, rateDecimals) : formatCount(entry.item.number));
       var lines = [
         entry.item.name,
         'Rank ' + entry.rank + ' of ' + total + ' among displayed regions'
@@ -828,7 +970,7 @@
         lines.push(countLabel);
         if (entry.item.population != null) lines.push(formatPlain(entry.item.population) + ' ' + measure.population);
         if (entry.item.rate != null) {
-          rateLabel = formatRate(entry.item.rate) + ' per 100,000';
+          rateLabel = formatFixed(entry.item.rate, rateDecimals) + ' per 100,000';
           if (useRate) lines.push(rateLabel);
         } else {
           rateNote = 'No usable population, so a rate per 100,000 is unavailable.';
@@ -899,9 +1041,104 @@
         selected = {
           ranked: false,
           id: selectedId,
+          name: name,
           lines: [name + ' is selected.', 'No usable value, so it is not ranked among displayed regions.']
         };
       }
+    }
+    function byId(orderedRanks) {
+      var map = {};
+      orderedRanks.forEach(function (entry) { map[entry.item.id] = entry; });
+      return map;
+    }
+    function leaderText(orderedRanks, formatValue) {
+      var leaders = orderedRanks.filter(function (entry) { return entry.rank === 1; });
+      if (!leaders.length) return '';
+      return joinNames(leaders.map(function (entry) { return entry.item.name; })) + ' · ' + formatValue(leaders[0].value);
+    }
+    function rankText(valueText, entry, orderedRanks) {
+      return valueText + ' · Rank ' + entry.rank + ' of ' + orderedRanks.length;
+    }
+    var countById = byId(countOrdered);
+    var rateById = byId(rateOrdered);
+    var countBasis = regionBasis(countOrdered.length, snapshot.mapId);
+    var rateBasis = rateOrdered.length ? regionBasis(rateOrdered.length, snapshot.mapId) : '';
+    var splitBasis = !!(rateBasis && rateBasis !== countBasis);
+    var panel;
+    if (measure.type === 'supplied') {
+      var suppliedLabel = (measure.unit && measure.unit !== '%') ? measure.unit : measure.column;
+      var topRows = rows.filter(function (row) { return row.rank === 1; });
+      if (selected && selected.ranked) {
+        var picked = ordered.filter(function (entry) { return entry.item.id === selectedId; })[0];
+        var pickedRow = rows.filter(function (row) { return row.id === selectedId; })[0];
+        panel = {
+          title: selected.name,
+          rows: [{
+            label: suppliedLabel,
+            text: rankText(pickedRow.primary, picked, ordered),
+            emphasis: true,
+            basis: ''
+          }]
+        };
+      } else if (selected) {
+        panel = {
+          title: selected.name || 'This region',
+          rows: [{ label: suppliedLabel, text: 'No usable value, so it is not ranked.', emphasis: false, basis: '' }]
+        };
+      } else {
+        panel = {
+          title: 'Leaders across ' + regionBasis(ordered.length, snapshot.mapId),
+          rows: [{
+            label: suppliedLabel,
+            text: topRows.length ? (joinNames(topRows.map(function (row) { return row.name; })) + ' · ' + topRows[0].primary) : '',
+            emphasis: true,
+            basis: ''
+          }]
+        };
+      }
+    } else if (selected && selected.ranked) {
+      var countEntry = countById[selectedId];
+      var rateEntry = rateById[selectedId];
+      panel = {
+        title: selected.name,
+        rows: [
+          {
+            label: 'Total ' + String(measure.column || 'count').toLowerCase(),
+            text: countEntry ? rankText(formatCount(countEntry.value), countEntry, countOrdered) : 'Unavailable',
+            emphasis: !useRate && !!countEntry,
+            basis: ''
+          },
+          {
+            label: 'Per 100,000',
+            text: rateEntry ? rankText(formatFixed(rateEntry.value, rateDecimals), rateEntry, rateOrdered) : 'Unavailable',
+            emphasis: useRate && !!rateEntry,
+            basis: ''
+          }
+        ]
+      };
+    } else if (selected) {
+      panel = {
+        title: selected.name || 'This region',
+        rows: [{ label: String(measure.column || 'Value'), text: 'No usable value, so it is not ranked.', emphasis: false, basis: '' }]
+      };
+    } else {
+      panel = {
+        title: splitBasis || !countOrdered.length ? 'Leaders' : ('Leaders across ' + countBasis),
+        rows: [
+          {
+            label: 'Total ' + String(measure.column || 'count').toLowerCase(),
+            text: leaderText(countOrdered, formatCount),
+            emphasis: !useRate,
+            basis: splitBasis ? countBasis : ''
+          },
+          {
+            label: 'Per 100,000',
+            text: rateOrdered.length ? leaderText(rateOrdered, function (value) { return formatFixed(value, rateDecimals); }) : 'Unavailable',
+            emphasis: useRate && rateOrdered.length > 0,
+            basis: splitBasis ? rateBasis : ''
+          }
+        ]
+      };
     }
     var legend = '';
     if (measure.type === 'count' && !useRate) {
@@ -922,6 +1159,7 @@
       geography: snapshot.preset.label,
       rows: rows,
       selected: selected,
+      panel: panel,
       legend: legend,
       encoding: encodingFor(measure, measure.type === 'count' ? (useRate ? 'rate' : 'count') : 'supplied', legend),
       usableCount: total,
@@ -945,14 +1183,17 @@
         hollow: hollow,
         areas: areas,
         scale: scale,
-        colorAxis: colorAxisSpec(measure.type === 'count' && !useRate ? 'bubbles' : 'choropleth', scale, rows)
+        bubbleRanges: measure.type === 'count' && !useRate ? referenceCounts(maxCount).map(function (value) {
+          return { value: value, label: formatCount(value) };
+        }) : [],
+        colorAxis: colorAxisSpec(measure.type === 'count' && !useRate ? 'bubbles' : 'choropleth', scale, rows, useRate ? 'rate' : 'supplied')
       }
     };
   }
 
-  function colorAxisSpec(kind, scale, rows) {
+  function colorAxisSpec(kind, scale, rows, mode) {
     if (kind !== 'choropleth' || !scale || scale.mode === 'empty') {
-      return { showInLegend: false, min: 0, max: 1, stops: null, dataClasses: null };
+      return { showInLegend: false, min: 0, max: 1, stops: null, dataClasses: null, tickPositions: null, tickLabels: null };
     }
     if (scale.mode === 'swatch') {
       return {
@@ -965,9 +1206,12 @@
           to: scale.max,
           color: scale.swatch,
           name: rows && rows.length ? rows[0].primary : ''
-        }]
+        }],
+        tickPositions: null,
+        tickLabels: null
       };
     }
+    var ticks = legendTicks(scale.min, scale.max);
     return {
       showInLegend: true,
       min: scale.min,
@@ -975,7 +1219,9 @@
       stops: scale.stops,
       dataClasses: null,
       startOnTick: false,
-      endOnTick: false
+      endOnTick: false,
+      tickPositions: ticks,
+      tickLabels: ticks.map(function (tick) { return formatLegendTick(tick, scale.min, scale.max, mode); })
     };
   }
 

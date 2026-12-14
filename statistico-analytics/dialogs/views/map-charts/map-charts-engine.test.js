@@ -367,8 +367,8 @@ describe('population choices and map encoding', () => {
     const again = Engine.viewModel(built, 0, 'count', 'light', 'us-ca');
     expect(again.selected.emphasis).toBe('1,560 Requests');
     expect(again.rows.find(function (row) { return row.id === 'us-ca'; }).rank).toBe(1);
-    expect(again.missingColor).toBe('#b9c9d8');
-    expect(again.borderColor).toBe('#0D2137');
+    expect(again.missingColor).toBe('#D7E2EC');
+    expect(again.borderColor).toBe('#91A5B8');
     expect(count.missingColor).toBe('#5b6d86');
     expect(count.borderColor).toBe('#e7eef6');
     expect(count.bubbleColor).toBe('#3ee0d0');
@@ -391,6 +391,102 @@ describe('population choices and map encoding', () => {
       numberFormats: [['0%', '0%']]
     });
     expect(Engine.viewModel(supplied, 0, 'count', 'dark').encoding).toBe('%');
+  });
+});
+
+describe('comparison panel and legends', () => {
+  test('leaders name both metrics, and a pin replaces them with both ranks', () => {
+    const built = demoSnapshot();
+    const open = Engine.viewModel(built, 0, 'count', 'light');
+    expect(open.panel.title).toBe('Leaders across 11 states');
+    expect(open.panel.rows[0].text).toBe('California · 1,560');
+    expect(open.panel.rows[0].emphasis).toBe(true);
+    expect(open.panel.rows[1].text).toBe('Wyoming · 15.0');
+    expect(open.panel.rows[1].emphasis).toBe(false);
+
+    const california = Engine.viewModel(built, 0, 'count', 'dark', 'us-ca');
+    expect(california.panel.title).toBe('California');
+    expect(california.panel.rows[0].text).toBe('1,560 · Rank 1 of 11');
+    expect(california.panel.rows[0].emphasis).toBe(true);
+    expect(california.panel.rows[1].text).toBe('4.0 · Rank 11 of 11');
+    expect(california.panel.rows[1].emphasis).toBe(false);
+
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark', 'us-ca');
+    expect(rate.panel.rows[0].emphasis).toBe(false);
+    expect(rate.panel.rows[1].emphasis).toBe(true);
+    expect(rate.panel.rows[0].text).toBe('1,560 · Rank 1 of 11');
+    expect(rate.panel.rows[1].text).toBe('4.0 · Rank 11 of 11');
+
+    const wyoming = Engine.viewModel(built, 0, 'count', 'dark', 'us-wy');
+    expect(wyoming.panel.title).toBe('Wyoming');
+    expect(wyoming.panel.rows[0].text).toBe('90 · Rank 10 of 11');
+    expect(wyoming.panel.rows[1].text).toBe('15.0 · Rank 1 of 11');
+  });
+
+  test('tied leaders are named, and a missing population omits the rate rank', () => {
+    const tied = snapshot([
+      ['WY', 5, 1000],
+      ['CA', 10, 1000],
+      ['AZ', 10, 1000]
+    ], { mapId: 'us', location: 'State', measures: [{ column: 'Requests', type: 'count', population: '' }] });
+    const leaders = Engine.viewModel(tied, 0, 'count', 'dark');
+    expect(leaders.panel.rows[0].text).toBe('Arizona and California · 10');
+    expect(leaders.panel.rows[1].text).toBe('Unavailable');
+
+    const bare = snapshot([
+      ['CA', 100, 100000],
+      ['WY', 50, -1]
+    ], Engine.demoAssignment());
+    const split = Engine.viewModel(bare, 0, 'count', 'dark');
+    expect(split.panel.title).toBe('Leaders');
+    expect(split.panel.rows[0].text).toBe('California · 100');
+    expect(split.panel.rows[0].basis).toBe('2 states');
+    expect(split.panel.rows[1].text).toBe('California · 100.0');
+    expect(split.panel.rows[1].basis).toBe('1 state');
+    const pinned = Engine.viewModel(bare, 0, 'count', 'dark', 'us-wy');
+    expect(pinned.panel.rows[0].text).toBe('50 · Rank 2 of 2');
+    expect(pinned.panel.rows[1].text).toBe('Unavailable');
+    expect(pinned.panel.rows[1].text).not.toContain('Rank');
+  });
+
+  test('displayed precision grows when different ranks would share a label', () => {
+    const built = snapshot([
+      ['CA', 2510, 25000000],
+      ['WY', 2511, 25000000]
+    ], Engine.demoAssignment());
+    const view = Engine.viewModel(built, 0, 'rate', 'dark');
+    const labels = view.rows.map(function (row) { return row.primary; });
+    expect(labels[0]).not.toBe(labels[1]);
+    expect(view.rows[0].rank).not.toBe(view.rows[1].rank);
+    expect(labels).toEqual(['10.044', '10.040']);
+  });
+
+  test('count circles use the size scale, and rate ticks include both limits', () => {
+    const built = demoSnapshot();
+    const count = Engine.viewModel(built, 0, 'count', 'dark');
+    expect(count.chart.bubbleRanges.map(function (item) { return item.value; })).toEqual([1560, 800, 400]);
+    expect(count.chart.bubbleRanges.map(function (item) { return item.label; })).toEqual(['1,560', '800', '400']);
+    expect(count.chart.colorAxis.showInLegend).toBe(false);
+    const rate = Engine.viewModel(built, 0, 'rate', 'dark');
+    expect(rate.chart.colorAxis.tickPositions).toEqual([0, 5, 10, 15]);
+    expect(rate.chart.colorAxis.tickLabels).toEqual(['0', '5', '10', '15']);
+    expect(rate.chart.colorAxis.min).toBe(0);
+    expect(rate.chart.colorAxis.max).toBe(15);
+
+    const world = Engine.buildSnapshot(Engine.demoTable('world'), Engine.demoAssignment('world'), worldCatalog());
+    const worldRate = Engine.viewModel(world, 0, 'rate', 'light');
+    expect(worldRate.chart.scale.max).toBe(5);
+    expect(worldRate.chart.colorAxis.tickPositions).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(worldRate.chart.colorAxis.tickLabels).toEqual(['0', '1', '2', '3', '4', '5.0']);
+    expect(worldRate.missingColor).toBe('#D7E2EC');
+    expect(worldRate.borderColor).toBe('#91A5B8');
+
+    const flat = snapshot([['CA', 3, 100], ['WY', 3, 100]], Engine.demoAssignment());
+    const swatch = Engine.viewModel(flat, 0, 'rate', 'dark');
+    expect(swatch.chart.colorAxis.dataClasses).toHaveLength(1);
+    expect(swatch.chart.colorAxis.tickPositions).toBeNull();
+    const zeros = snapshot([['CA', 0, 100], ['WY', 0, 100]], Engine.demoAssignment());
+    expect(Engine.viewModel(zeros, 0, 'count', 'dark').chart.bubbleRanges).toEqual([]);
   });
 });
 

@@ -16,7 +16,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261213map2"></script>
-  <script src="map-charts-engine.js?v=20261214contrast"></script>
+  <script src="map-charts-engine.js?v=20261214compare"></script>
   <script src="vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -50,10 +50,11 @@
     .cfg-footer { display: flex; gap: 8px; align-items: center; padding: 12px; }
     #open-map { margin-left: auto; background: #0E8A8A; color: #042028; border-color: transparent; font-weight: 750; }
     #open-map:disabled { opacity: .45; cursor: default; }
-    .map-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
+    .map-toolbar { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
     .map-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-    .map-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-    #map-encoding { margin: 0; font-size: 12px; line-height: 1.3; color: var(--text-secondary, rgba(255,255,255,.78)); }
+    .map-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 0 0 260px; width: 260px; }
+    .map-zoom { margin-left: auto; display: flex; gap: 8px; flex: 0 0 auto; }
+    #map-encoding { margin: 0; min-height: 2.6em; font-size: 12px; line-height: 1.3; color: var(--text-secondary, rgba(255,255,255,.78)); }
     #population-note { font-size: 12px; }
     #zoom-selection:disabled { opacity: .45; cursor: default; }
     body.map-demo #headerUniFilterWrap { display: none !important; }
@@ -62,18 +63,29 @@
     .map-layout { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; padding: 12px; }
     .map-stage, .map-list { min-width: 0; min-height: 0; background: var(--surface-plot, #242C37); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
     .map-stage { flex: 2 1 0; display: flex; flex-direction: column; }
+    .map-plot { flex: 1 1 auto; min-height: 0; display: flex; }
     .map-list { flex: 1 1 0; display: flex; flex-direction: column; }
-    #chart { flex: 1 1 auto; min-height: 220px; }
+    #chart { flex: 1 1 auto; min-width: 0; min-height: 220px; }
+    #map-legend { flex: 0 0 120px; width: 120px; display: flex; align-items: center; justify-content: center; padding: 8px 4px; }
+    .map-bubbles, .map-swatch-key { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .map-bubble-key { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .map-bubble-key b, .map-swatch-key b { font-size: 12px; font-weight: 650; }
+    .map-bubble-dot { border-radius: 50%; box-sizing: border-box; flex: 0 0 auto; }
+    .map-gradient-wrap { position: relative; height: 180px; width: 100%; }
+    .map-gradient { position: absolute; left: 0; top: 8px; bottom: 8px; width: 14px; border-radius: 3px; }
+    .map-gradient-label { position: absolute; left: 22px; transform: translateY(50%); font-size: 11px; line-height: 1; white-space: nowrap; }
     #map-notes { flex: 0 0 auto; padding: 8px 10px 10px; font-size: 12px; }
     #map-notes p { margin: 0 0 4px; }
-    #map-rows { overflow: auto; padding: 8px; }
+    #map-rows { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px; }
     .map-row { width: 100%; display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 8px; }
     .map-row.is-selected { border-color: #ffa578; color: #ffd7bf; }
     #map-list-label { margin: 0; padding: 8px 10px 0; font-size: 12px; }
-    #map-info { margin: 0; padding: 8px 10px; font-size: 13px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 2px; }
-    #map-info strong { font-size: 1.05rem; }
-    .map-card-name { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
-    .map-row.is-hover { background: rgba(255,255,255,.06); }
+    #map-info { margin: 0; padding: 8px 10px; font-size: 13px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
+    .map-card-title { font-size: 13px; }
+    .map-compare { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .map-compare.is-active strong { color: #3ee0d0; }
+    .map-basis { margin: 0; font-size: 11px; text-align: right; color: var(--text-secondary, rgba(255,255,255,.72)); }
+    .map-row.is-hover { background: rgba(120,200,255,.14); border-color: #78c8ff; }
     button:focus-visible, select:focus-visible { outline: 2px solid #78c8ff; outline-offset: 2px; }
     .extra { margin-top: 8px; }
     html[data-theme="light"] .map-review,
@@ -83,11 +95,15 @@
     html[data-theme="light"] select { background: #fff; color: #0D2137; border-color: #cbd5e1; }
     html[data-theme="light"] .map-row.is-selected { color: #9a3412; }
     html[data-theme="light"] #map-info { border-top-color: #e2e8f0; }
-    html[data-theme="light"] .map-row.is-hover { background: rgba(13,33,55,.06); }
+    html[data-theme="light"] .map-compare.is-active strong { color: #0E8A8A; }
+    html[data-theme="light"] .map-row.is-hover { background: rgba(14,138,138,.1); border-color: #0E8A8A; }
     html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
     html[data-theme="light"] .map-swatch { border-color: rgba(13,33,55,.25); }
     html[data-theme="light"] #map-encoding { color: #4A5D70; }
     @media (max-width: 860px) {
+      .map-toolbar { flex-wrap: wrap; }
+      .map-mode { flex-basis: 220px; width: 220px; }
+      .map-zoom { margin-left: 0; }
       .map-layout { flex-direction: column; }
       .map-list { max-height: 280px; }
     }
@@ -174,13 +190,18 @@
           </div>
           <p id="map-encoding"></p>
         </div>
-        <button type="button" class="cfg-btn" id="zoom-selection" disabled>Zoom to selection</button>
-        <button type="button" class="cfg-btn" id="reset-zoom">Reset zoom</button>
-        <button type="button" class="cfg-btn" id="full-map">Full map</button>
+        <div class="map-zoom">
+          <button type="button" class="cfg-btn" id="zoom-selection" disabled>Zoom to selection</button>
+          <button type="button" class="cfg-btn" id="reset-zoom">Reset zoom</button>
+          <button type="button" class="cfg-btn" id="full-map">Full map</button>
+        </div>
       </div>
       <div class="map-layout">
         <div class="map-stage">
-          <div id="chart"></div>
+          <div class="map-plot">
+            <div id="chart"></div>
+            <div id="map-legend" aria-label="Legend"></div>
+          </div>
           <div id="map-notes"></div>
         </div>
         <aside class="map-list">
@@ -215,6 +236,10 @@
   var boundMapId = '';
   var boundLocation = '';
   var reviewGeneration = 0;
+  var hoverId = null;
+  var hoverLock = false;
+  var insetsHidden = false;
+  var legendWidth = 120;
 
   function el(id) { return document.getElementById(id); }
 
@@ -567,27 +592,29 @@
   function renderCard(view) {
     var node = el('map-info');
     node.textContent = '';
-    if (!view || !view.selected) {
-      node.textContent = 'Select a region.';
-      return;
-    }
-    var selected = view.selected;
-    if (!selected.ranked) {
-      linesInto(node, selected.lines);
-      return;
-    }
-    function line(className, text, strong) {
-      if (!text) return;
-      var item = document.createElement(strong ? 'strong' : 'span');
-      if (className) item.className = className;
-      item.textContent = text;
-      node.appendChild(item);
-    }
-    line('map-card-name', selected.name, false);
-    line('', selected.emphasis, true);
-    line('', selected.aside, false);
-    line('', selected.rateNote, false);
-    line('', selected.rankLabel, false);
+    var panel = view && view.panel;
+    if (!panel) return;
+    var title = document.createElement('strong');
+    title.className = 'map-card-title';
+    title.textContent = panel.title || '';
+    node.appendChild(title);
+    (panel.rows || []).forEach(function (row) {
+      var line = document.createElement('div');
+      line.className = 'map-compare' + (row.emphasis ? ' is-active' : '');
+      var label = document.createElement('span');
+      label.textContent = row.label || '';
+      var value = document.createElement(row.emphasis ? 'strong' : 'span');
+      value.textContent = row.text || '';
+      line.appendChild(label);
+      line.appendChild(value);
+      node.appendChild(line);
+      if (row.basis) {
+        var basis = document.createElement('p');
+        basis.className = 'map-basis';
+        basis.textContent = row.basis;
+        node.appendChild(basis);
+      }
+    });
   }
 
   function renderList(view) {
@@ -621,29 +648,65 @@
     });
   }
 
+  function paintBubbles() {
+    if (!chart || !chart.series) return;
+    [1, 2].forEach(function (seriesIndex) {
+      var series = chart.series[seriesIndex];
+      if (!series) return;
+      series.points.forEach(function (point) {
+        if (!point.graphic) return;
+        var key = pointKey(point);
+        var selected = key && key === selectedId;
+        var hovered = key && key === hoverId && !selected;
+        var resting = seriesIndex === 2
+          ? (currentView && currentView.bubbleColor)
+          : (currentView && currentView.bubbleLine);
+        point.graphic.attr({
+          stroke: selected ? '#ffa578' : (hovered ? '#78c8ff' : resting),
+          'stroke-width': selected || hovered ? 3 : (seriesIndex === 2 ? 2 : 1.5)
+        });
+        if ((selected || hovered) && point.graphic.toFront) point.graphic.toFront();
+      });
+    });
+  }
+
   function hoverRegion(id) {
+    if (hoverLock) return;
+    hoverLock = true;
+    hoverId = id || null;
     document.querySelectorAll('.map-row').forEach(function (row) {
-      row.classList.toggle('is-hover', row.getAttribute('data-region') === id && id !== selectedId);
+      var match = row.getAttribute('data-region') === id;
+      row.classList.toggle('is-hover', match);
     });
-    if (!chart || !chart.series || !chart.series[0]) return;
+    paintBubbles();
     var target = null;
-    chart.series[0].points.forEach(function (point) {
-      if (pointKey(point) === id) target = point;
-      else if (point.setState) point.setState(point.selected ? 'select' : '');
-    });
-    if (target && target.setState) target.setState('hover');
+    if (chart && chart.series) {
+      [1, 2, 0].forEach(function (index) {
+        if (target || !chart.series[index]) return;
+        chart.series[index].points.forEach(function (point) {
+          if (!target && pointKey(point) === id) target = point;
+        });
+      });
+    }
     if (target && chart.tooltip && chart.tooltip.refresh) {
       try { chart.tooltip.refresh(target); } catch (err) {}
     }
+    hoverLock = false;
   }
 
   function clearHover() {
-    document.querySelectorAll('.map-row.is-hover').forEach(function (row) { row.classList.remove('is-hover'); });
-    if (chart && chart.tooltip && chart.tooltip.hide) chart.tooltip.hide();
-    if (!chart || !chart.series || !chart.series[0]) return;
-    chart.series[0].points.forEach(function (point) {
-      if (point.setState) point.setState(point.selected ? 'select' : '');
+    hoverId = null;
+    document.querySelectorAll('.map-row.is-hover').forEach(function (row) {
+      row.classList.remove('is-hover');
     });
+    if (chart && chart.tooltip && chart.tooltip.hide) chart.tooltip.hide();
+    if (chart && chart.series && chart.series[0]) {
+      chart.series[0].points.forEach(function (point) {
+        if (point.setState) point.setState('');
+      });
+    }
+    paintRegion();
+    paintBubbles();
   }
 
   function renderNotes(view) {
@@ -709,8 +772,8 @@
       title: { text: null },
       credits: { enabled: true },
       mapNavigation: { enabled: true, enableButtons: true, enableDoubleClickZoom: true },
-      colorAxis: spec.colorAxis,
-      legend: { enabled: !!(spec.colorAxis && spec.colorAxis.showInLegend) },
+      colorAxis: spec.colorAxis ? Object.assign({}, spec.colorAxis, { showInLegend: false }) : spec.colorAxis,
+      legend: { enabled: false },
       tooltip: {
         useHTML: false,
         headerFormat: '',
@@ -725,6 +788,7 @@
       plotOptions: {
         series: {
           animation: false,
+          states: { inactive: { enabled: false, opacity: 1 } },
           point: {
             events: {
               click: function () { pin(pointKey(this)); },
@@ -734,16 +798,23 @@
           }
         },
         map: {
-          allowPointSelect: true,
+          allowPointSelect: false,
           nullColor: view.missingColor,
           borderColor: view.borderColor,
           borderWidth: 1,
           states: {
-            hover: { borderColor: '#ffffff' },
-            select: { borderColor: '#ffa578', borderWidth: 3 }
+            hover: { brightness: 0, borderColor: view.borderColor, borderWidth: 1 },
+            inactive: { enabled: false, opacity: 1 },
+            select: { brightness: 0, borderColor: view.borderColor, borderWidth: 1 }
           }
         },
-        mapbubble: { animation: false }
+        mapbubble: {
+          animation: false,
+          states: {
+            inactive: { enabled: false, opacity: 1 },
+            hover: { brightness: 0, halo: { size: 0 } }
+          }
+        }
       },
       series: [
         {
@@ -793,30 +864,229 @@
 
   function writeView(saved) {
     if (!chart || !chart.mapView || !saved || saved.zoom == null || !saved.center) return;
-    try { chart.mapView.setView(saved.center, saved.zoom); } catch (err) {}
+    try { chart.mapView.setView(saved.center, saved.zoom, false); } catch (err) {}
+  }
+
+  function paintRegion() {
+    if (!chart || !chart.series || !chart.series[0] || !currentView) return;
+    var bubbles = currentView.chart && currentView.chart.kind === 'bubbles';
+    chart.series[0].points.forEach(function (point) {
+      if (!point.graphic) return;
+      var on = !bubbles && pointKey(point) === selectedId;
+      point.graphic.attr({
+        stroke: on ? '#ffa578' : currentView.borderColor,
+        'stroke-width': on ? 2.5 : 1
+      });
+    });
   }
 
   function markSelected() {
-    if (!chart || !chart.series || !chart.series[0]) return;
-    chart.series[0].points.forEach(function (point) {
-      var on = pointKey(point) === selectedId;
-      if (on !== !!point.selected) point.select(on, false);
+    paintRegion();
+    paintBubbles();
+    el('zoom-selection').disabled = !selectedId;
+  }
+
+  function applyLegendWidth() {
+    var node = el('map-legend');
+    node.style.flexBasis = legendWidth + 'px';
+    node.style.width = legendWidth + 'px';
+  }
+
+  function tuneLegendWidth() {
+    if (!chart || !chart.series || !chart.series[1] || !chart.series[1].getPxExtremes) return;
+    var size = chart.series[1].getPxExtremes().maxPxSize || 0;
+    if (!(size > 0)) return;
+    var next = Math.max(120, Math.min(220, Math.ceil(size + 16)));
+    if (next === legendWidth) return;
+    legendWidth = next;
+    applyLegendWidth();
+    if (chart.reflow) chart.reflow();
+  }
+
+  function renderLegend(view) {
+    var host = el('map-legend');
+    if (!host) return;
+    host.textContent = '';
+    try {
+      if (!view || !view.chart) return;
+      if (view.chart.kind === 'bubbles') {
+        renderBubbleKey(host, view);
+        return;
+      }
+      if (view.chart.scale && view.chart.scale.mode === 'swatch') {
+        renderSwatchKey(host, view);
+        return;
+      }
+      renderGradientKey(host, view);
+    } catch (err) {
+      host.textContent = err && err.message ? err.message : 'Legend unavailable';
+    }
+  }
+
+  function renderBubbleKey(host, view) {
+    var ranges = view.chart.bubbleRanges || [];
+    var wrap = document.createElement('div');
+    wrap.className = 'map-bubbles';
+    if (!ranges.length) {
+      var hollow = document.createElement('span');
+      hollow.className = 'map-bubble-dot';
+      hollow.style.width = '14px';
+      hollow.style.height = '14px';
+      hollow.style.background = 'transparent';
+      hollow.style.border = '2px solid ' + view.bubbleColor;
+      var zero = document.createElement('b');
+      zero.textContent = '0';
+      wrap.appendChild(hollow);
+      wrap.appendChild(zero);
+      host.appendChild(wrap);
+      return;
+    }
+    var zMax = view.chart.zMax || ranges[0].value;
+    var maxPx = 48;
+    if (chart && chart.series[1] && chart.series[1].getPxExtremes) {
+      maxPx = chart.series[1].getPxExtremes().maxPxSize || maxPx;
+    }
+    ranges.forEach(function (range) {
+      var item = document.createElement('div');
+      item.className = 'map-bubble-key';
+      var dot = document.createElement('span');
+      dot.className = 'map-bubble-dot';
+      var diameter = zMax > 0 ? maxPx * Math.sqrt(range.value / zMax) : maxPx;
+      diameter = Math.max(8, diameter);
+      dot.style.width = diameter + 'px';
+      dot.style.height = diameter + 'px';
+      dot.style.background = view.bubbleColor;
+      dot.style.border = '1.5px solid ' + view.bubbleLine;
+      var label = document.createElement('b');
+      label.textContent = range.label;
+      item.appendChild(dot);
+      item.appendChild(label);
+      wrap.appendChild(item);
     });
-    [1, 2].forEach(function (seriesIndex) {
-      var series = chart.series[seriesIndex];
-      if (!series) return;
-      series.points.forEach(function (point) {
-        var on = pointKey(point) === selectedId;
-        if (!point.graphic) return;
-        var resting = seriesIndex === 2
-          ? (currentView && currentView.bubbleColor)
-          : (currentView && currentView.bubbleLine);
-        var stroke = on ? '#ffa578' : resting;
-        point.graphic.attr({ stroke: stroke, 'stroke-width': on ? 3 : (seriesIndex === 2 ? 2 : 1.5) });
-        if (on && point.graphic.toFront) point.graphic.toFront();
+    host.appendChild(wrap);
+  }
+
+  function renderGradientKey(host, view) {
+    var axis = view.chart.colorAxis || {};
+    var ticks = axis.tickPositions || [];
+    var labels = axis.tickLabels || [];
+    var stops = axis.stops || [];
+    var wrap = document.createElement('div');
+    wrap.className = 'map-gradient-wrap';
+    var bar = document.createElement('div');
+    bar.className = 'map-gradient';
+    if (stops.length) {
+      bar.style.background = 'linear-gradient(to top, ' + stops.map(function (stop) {
+        return stop[1] + ' ' + (stop[0] * 100) + '%';
+      }).join(', ') + ')';
+    }
+    wrap.appendChild(bar);
+    var min = Number(axis.min);
+    var max = Number(axis.max);
+    var span = max - min;
+    ticks.forEach(function (tick, index) {
+      var label = document.createElement('span');
+      label.className = 'map-gradient-label';
+      label.textContent = labels[index] != null ? labels[index] : String(tick);
+      var pct = span ? (Number(tick) - min) / span : 0;
+      label.style.bottom = (8 + pct * 164) + 'px';
+      wrap.appendChild(label);
+    });
+    host.appendChild(wrap);
+  }
+
+  function renderSwatchKey(host, view) {
+    var item = view.chart.colorAxis && view.chart.colorAxis.dataClasses && view.chart.colorAxis.dataClasses[0];
+    var wrap = document.createElement('div');
+    wrap.className = 'map-swatch-key';
+    var box = document.createElement('span');
+    box.className = 'map-swatch';
+    box.style.width = '28px';
+    box.style.height = '18px';
+    box.style.background = item && item.color ? item.color : (view.chart.scale && view.chart.scale.swatch) || view.missingColor;
+    var label = document.createElement('b');
+    label.textContent = item && item.name ? item.name : (view.legend || '');
+    wrap.appendChild(box);
+    wrap.appendChild(label);
+    host.appendChild(wrap);
+  }
+
+  function recommendedInsets() {
+    var topology = topologies.us;
+    var recommended = topology && topology.objects && topology.objects.default && topology.objects.default['hc-recommended-mapview'];
+    return recommended && recommended.insets ? recommended.insets : null;
+  }
+
+  function releaseInsetBounds() {
+    if (!chart || !chart.series) return;
+    chart.series.forEach(function (series) {
+      series.isDirty = true;
+      series.isDirtyData = true;
+      if (series.clearBounds) series.clearBounds();
+      var groups = series.transformGroups;
+      if (!groups) return;
+      while (groups.length > 1) {
+        var group = groups.pop();
+        if (group && group.destroy) group.destroy();
+      }
+    });
+  }
+
+  function dropInsets() {
+    if (!chart || !chart.mapView) return;
+    if (chart.mapView.insets) {
+      chart.mapView.insets.forEach(function (inset) {
+        try { if (inset.destroy) inset.destroy(); } catch (err) {}
+      });
+      chart.mapView.insets.length = 0;
+    }
+    if (chart.mapView.options) chart.mapView.options.insets = false;
+    releaseInsetBounds();
+    insetsHidden = true;
+    if (chart.redraw) chart.redraw(false);
+  }
+
+  function restoreInsets() {
+    if (!chart || !chart.mapView || typeof chart.mapView.createInsets !== 'function') return;
+    var insets = recommendedInsets();
+    if (!insets) return;
+    if (chart.mapView.insets && chart.mapView.insets.length) {
+      chart.mapView.insets.forEach(function (inset) {
+        try { if (inset.destroy) inset.destroy(); } catch (err) {}
+      });
+      chart.mapView.insets.length = 0;
+    }
+    chart.mapView.options.insets = JSON.parse(JSON.stringify(insets));
+    chart.mapView.createInsets();
+    releaseInsetBounds();
+    insetsHidden = false;
+    if (chart.redraw) chart.redraw(false);
+  }
+
+  function wantsInsetFocus(view) {
+    if (!snapshot || snapshot.mapId !== 'us') return false;
+    var keys = matchedKeys(view);
+    return keys.indexOf('us-ak') < 0 || keys.indexOf('us-hi') < 0;
+  }
+
+  function holdMapZoom() {
+    if (chart && chart.mapView && fullView && fullView.zoom != null) chart.mapView.minZoom = fullView.zoom;
+  }
+
+  function concealRemoteStates(hide) {
+    if (!chart || !snapshot || snapshot.mapId !== 'us') return;
+    var present = {};
+    if (currentView) matchedKeys(currentView).forEach(function (key) { present[key] = true; });
+    ['us-ak', 'us-hi'].forEach(function (key) {
+      if (present[key]) return;
+      chart.series.forEach(function (series) {
+        (series.points || []).forEach(function (point) {
+          if (pointKey(point) !== key || !point.graphic) return;
+          if (hide) point.graphic.hide();
+          else point.graphic.show();
+        });
       });
     });
-    el('zoom-selection').disabled = !selectedId;
   }
 
   function zoomToSelection() {
@@ -887,7 +1157,7 @@
       }
     });
     if (!bounds || count < 1) return;
-    try { chart.mapView.fitToBounds(bounds, count === 1 ? 140 : 64, true); } catch (err) {}
+    try { chart.mapView.fitToBounds(bounds, count === 1 ? 140 : 64, false); } catch (err) {}
   }
 
   function scrollSelected() {
@@ -917,16 +1187,24 @@
     var options = chartOptions(view, topology);
     var signature = view.chart.kind + ':' + view.chart.scale.mode;
     var rebuild = !chart || chartMapId !== snapshot.mapId || chartSignature !== signature;
+    applyLegendWidth();
     if (rebuild) {
       if (chart) chart.destroy();
       chart = Highcharts.mapChart('chart', options);
       chartMapId = snapshot.mapId;
       chartSignature = signature;
-      if (saved) writeView(saved);
-      else {
+      if (saved) {
+        if (insetsHidden) dropInsets();
+        holdMapZoom();
+        writeView(saved);
+      } else {
         fullView = readView();
+        if (wantsInsetFocus(view)) dropInsets();
+        else insetsHidden = false;
+        if (view.chart.kind === 'bubbles') tuneLegendWidth();
         fitMatched(view);
         initialView = readView();
+        holdMapZoom();
       }
     } else {
       chart.update({ colorAxis: options.colorAxis, legend: options.legend, plotOptions: { map: options.plotOptions.map } }, false);
@@ -951,19 +1229,16 @@
       chart.redraw(false);
       if (saved) writeView(saved);
     }
+    renderLegend(view);
     markSelected();
+    concealRemoteStates(insetsHidden);
     scrollSelected();
   }
 
   function pin(id) {
     if (!id || id === selectedId) {
-      selectedId = id;
-      if (currentView) {
-        renderList(currentView);
-        renderCard(currentView);
-      }
-      markSelected();
-      scrollSelected();
+      selectedId = null;
+      draw(true);
       return;
     }
     selectedId = id;
@@ -1155,8 +1430,19 @@
       draw(true);
     });
     el('zoom-selection').addEventListener('click', zoomToSelection);
-    el('reset-zoom').addEventListener('click', function () { writeView(initialView); });
-    el('full-map').addEventListener('click', function () { writeView(fullView); });
+    el('reset-zoom').addEventListener('click', function () {
+      if (currentView && wantsInsetFocus(currentView)) dropInsets();
+      else if (snapshot && snapshot.mapId === 'us') restoreInsets();
+      writeView(initialView);
+      concealRemoteStates(insetsHidden);
+    });
+    el('full-map').addEventListener('click', function () {
+      if (snapshot && snapshot.mapId === 'us') restoreInsets();
+      writeView(fullView);
+      releaseInsetBounds();
+      if (chart && chart.redraw) chart.redraw(false);
+      concealRemoteStates(false);
+    });
     el('map-rows').addEventListener('mouseleave', clearHover);
     el('map-rows').addEventListener('keydown', function (event) {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;

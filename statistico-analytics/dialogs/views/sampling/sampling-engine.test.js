@@ -256,6 +256,42 @@ describe('data sampling engine', () => {
     expect(S.resolveSampleSize({ sizeMode: 'count', count: 50, seed: 42, rowCount: 178 }).fractionText).toBe('28.1%');
   });
 
+  test('measures category overlap, a simple-random tail, and a mean gap', () => {
+    var countries = S.categoryBalance([105, 27, 20, 16, 10], [25, 3, 4, 2, 2], ['Israel', 'A', 'B', 'C', 'D']);
+    expect(countries.ok).toBe(true);
+    expect(countries.overlap).toBeCloseTo(89.5443, 4);
+    expect(countries.largest.key).toBe('Israel');
+    expect(countries.largest.pp).toBeCloseTo(10.45568, 3);
+    var reference = S.srsBalanceProbability([105, 27, 20, 16, 10], [25, 3, 4, 2, 2]);
+    expect(reference.exact).toBe(true);
+    expect(reference.probability * 100).toBeCloseTo(38.1308, 4);
+    expect(S.categoryBalance([3, 2], [3, 2]).overlap).toBeCloseTo(100, 8);
+    var missing = S.categoryBalance([4, 1], [2, 0], ['A', '(Missing)']);
+    expect(missing.ok).toBe(true);
+    expect(missing.levels).toBe(2);
+    expect(missing.overlap).toBeCloseTo(80, 8);
+    expect(missing.shares[1].key).toBe('(Missing)');
+    expect(S.categoryBalance([5], [2]).overlap).toBeCloseTo(100, 8);
+    expect(S.categoryBalance([], []).ok).toBe(false);
+    expect(S.categoryBalance([2], [3]).ok).toBe(false);
+    var gap = S.meanGap(
+      { valid: 173, missing: 5, mean: 3.88, sd: 1.19, median: 4 },
+      { valid: 35, missing: 1, mean: 4.03, sd: 1.05, median: 4 }
+    );
+    expect(gap.ok).toBe(true);
+    expect(gap.gap).toBeCloseTo(0.15, 8);
+    expect(gap.standardized).toBeCloseTo(0.12605, 5);
+    expect(S.meanGap({ valid: 4, mean: 5, sd: 0, missing: 0 }, { valid: 2, mean: 5, sd: 0, missing: 0 }).standardized).toBeNull();
+    expect(S.meanGap({ valid: 0, mean: null, sd: null, missing: 3 }, { valid: 0, mean: null, sd: null, missing: 1 }).ok).toBe(false);
+    var wideCounts = [10, 2, 2, 2, 2, 10, 6, 6];
+    var wide = S.srsBalanceProbability([20, 20, 20, 20, 20, 20, 20, 20], wideCounts);
+    expect(wide.exact).toBe(false);
+    expect(wide.draws).toBe(10000);
+    expect(wide.probability).toBeGreaterThan(0);
+    expect(wide.probability).toBeLessThan(1);
+    expect(S.srsBalanceProbability([20, 20, 20, 20, 20, 20, 20, 20], wideCounts).probability).toBe(wide.probability);
+  });
+
   test('describes a numeric column with the sample standard deviation and skips blanks', () => {
     var stats = S.meanSd([1, 2, 3]);
     expect(stats.mean).toBe(2);

@@ -43,7 +43,9 @@
     writtenSignature: '',
     office: false,
     pendingWrite: false,
-    sourceVersion: 0
+    sourceVersion: 0,
+    balanceSerial: 0,
+    balanceKey: ''
   };
 
   function draft() { return state.drafts[state.method]; }
@@ -126,6 +128,66 @@
   function formatStat(value) {
     if (value == null || !isFinite(value)) return '—';
     return value.toFixed(2);
+  }
+  function signedFixed(value, digits) {
+    if (value == null || !isFinite(value)) return '';
+    var text = value.toFixed(digits);
+    return value > 0 ? '+' + text : text;
+  }
+  function clearBalance() {
+    qs('numBalance').textContent = '';
+    qs('numBalanceDetails').hidden = true;
+    qs('numBalanceDetail').textContent = '';
+    qs('catBalance').textContent = '';
+    qs('catBalanceBar').hidden = true;
+    qs('catBalanceDetails').hidden = true;
+    qs('catBalanceGap').textContent = '';
+    qs('catBalanceDesign').hidden = true;
+    qs('catCompare').hidden = true;
+    qs('catCompareResult').textContent = '';
+  }
+  function paintBalance(indices, generated) {
+    var key = state.method + '\n' + state.group + '\n' + (generated ? generated.signature : '');
+    if (key !== state.balanceKey) {
+      state.balanceKey = key;
+      state.balanceSerial += 1;
+      qs('catCompareResult').textContent = '';
+    }
+    if (!indices) {
+      clearBalance();
+      return;
+    }
+    var sourceStats = columnIndex(state.diagnostic) >= 0 ? Engine.numericSummary(state.rows, null, columnIndex(state.diagnostic)) : null;
+    var sampleStats = columnIndex(state.diagnostic) >= 0 ? Engine.numericSummary(state.rows, indices, columnIndex(state.diagnostic)) : null;
+    var gap = Engine.meanGap(sourceStats, sampleStats);
+    if (!gap.ok) {
+      qs('numBalance').textContent = 'Mean gap unavailable';
+      qs('numBalanceDetails').hidden = true;
+    } else {
+      var line = 'Mean gap ' + signedFixed(gap.gap, 2);
+      if (gap.standardized != null) line += ' · ' + signedFixed(gap.standardized, 2) + ' source SD';
+      qs('numBalance').textContent = line;
+      qs('numBalanceDetail').innerHTML = 'Mean <span class="samp-src">' + formatStat(sourceStats.mean) + '</span> → <span class="samp-smp">' + formatStat(sampleStats.mean) + '</span>. Median <span class="samp-src">' + formatStat(sourceStats.median) + '</span> → <span class="samp-smp">' + formatStat(sampleStats.median) + '</span>. Based on the rounded values shown. ' + sourceStats.valid.toLocaleString() + ' and ' + sampleStats.valid.toLocaleString() + ' valid responses.';
+      qs('numBalanceDetails').hidden = false;
+    }
+    var shares = state.group ? Engine.groupShares(columnValues(state.group), indices) : [];
+    var balance = shares.length ? Engine.categoryBalance(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }), shares.map(function (row) { return row.key; })) : { ok: false };
+    if (!balance.ok) {
+      qs('catBalance').textContent = '';
+      qs('catBalanceBar').hidden = true;
+      qs('catBalanceDetails').hidden = true;
+      return;
+    }
+    qs('catBalance').innerHTML = '<bdi>' + esc(state.group) + '</bdi> overlap ' + balance.overlap.toFixed(1) + '% · Largest gap <bdi>' + esc(balance.largest.key) + '</bdi> ' + signedFixed(balance.largest.pp, 1) + ' pp';
+    qs('catBalanceFill').style.width = Math.max(0, Math.min(100, balance.overlap)).toFixed(4) + '%';
+    qs('catBalanceBar').hidden = false;
+    qs('catBalanceGap').innerHTML = '<span class="samp-src">' + balance.largest.sourcePct.toFixed(1) + '%</span> → <span class="samp-smp">' + balance.largest.samplePct.toFixed(1) + '%</span> ' + signedFixed(balance.largest.pp, 1) + ' pp';
+    var designed = state.method === 'strat' && activeStrata().indexOf(state.group) >= 0;
+    qs('catBalanceDesign').hidden = !designed;
+    qs('catBalanceDesign').textContent = designed ? (state.group + ' is a stratification field. Its shares follow the allocation.') : '';
+    qs('catBalanceSummary').textContent = state.method === 'random' ? 'How unusual is this?' : 'About this overlap';
+    qs('catCompare').hidden = state.method !== 'random';
+    qs('catBalanceDetails').hidden = false;
   }
   var drawSerial = 0;
   var drawDebounce = 0;
@@ -494,6 +556,7 @@
     qs('sampleSD').textContent = summaryCell(sampleStats, 'sd', true);
     qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
     qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
+    paintBalance(indices, generated);
     renderChart(columnValues(state.group), indices);
     renderDesign(size, indices, generated);
     renderPreview(indices);
@@ -615,6 +678,42 @@
     if (previous === view) return;
     if (exportCheck().ok) quietReady();
     else scheduleDraw(0);
+  }
+  function compareBalance() {
+    if (state.method !== 'random') return;
+    var check = exportCheck();
+    if (!check.ok || !state.group) return;
+    var shares = Engine.groupShares(columnValues(state.group), check.indices);
+    var id = ++state.balanceSerial;
+    var job = Engine.prepareSrsBalance(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }));
+    var result = qs('catCompareResult');
+    if (!job.ok) {
+      result.textContent = job.message;
+      return;
+    }
+    function show(done) {
+      if (id !== state.balanceSerial) return;
+      var pct = (done.probability * 100).toFixed(1);
+      var lead = done.exact
+        ? pct + '% of simple random samples of ' + done.n.toLocaleString()
+        : 'Estimate from ' + done.draws.toLocaleString() + ' simulated draws: ' + pct + '% of simple random samples of ' + done.n.toLocaleString();
+      result.textContent = lead + ' have an equal or larger overall gap. This comparison covers all ' + done.levels.toLocaleString() + ' levels.';
+    }
+    if (job.done) {
+      show(job);
+      return;
+    }
+    result.textContent = 'Comparing random draws…';
+    function step() {
+      if (id !== state.balanceSerial) return;
+      Engine.continueSrsBalance(job, 500);
+      if (!job.done) {
+        setTimeout(step, 0);
+        return;
+      }
+      show(job);
+    }
+    setTimeout(step, 0);
   }
   function resample() {
     if (!exportCheck().ok) return;
@@ -824,6 +923,7 @@
       state.group = qs('groupInput').value;
       render();
     });
+    qs('catCompare').addEventListener('click', compareBalance);
     qs('sheetName').addEventListener('input', function () { state.sheetName = qs('sheetName').value; });
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);

@@ -366,6 +366,235 @@
     });
   }
 
+  var LN_FACT = [0];
+  var BALANCE_STREAM = 0xB541CE;
+  var BALANCE_EXACT_BUDGET = 250000;
+  var BALANCE_SIM_DRAWS = 10000;
+
+  function lnFact(n) {
+    if (n < LN_FACT.length) return LN_FACT[n];
+    var value = LN_FACT[LN_FACT.length - 1];
+    var i;
+    for (i = LN_FACT.length; i <= n; i++) {
+      value += Math.log(i);
+      LN_FACT[i] = value;
+    }
+    return LN_FACT[n];
+  }
+
+  function logChoose(n, k) {
+    if (k < 0 || k > n) return -Infinity;
+    return lnFact(n) - lnFact(k) - lnFact(n - k);
+  }
+
+  function categoryBalance(sourceCounts, sampleCounts, labels) {
+    if (!sourceCounts || !sampleCounts || sourceCounts.length !== sampleCounts.length || !sourceCounts.length) {
+      return { ok: false, message: 'Category counts are unavailable.' };
+    }
+    var source = [];
+    var sample = [];
+    var names = [];
+    var N = 0;
+    var n = 0;
+    var i;
+    for (i = 0; i < sourceCounts.length; i++) {
+      var Ns = sourceCounts[i];
+      var ns = sampleCounts[i];
+      if (!Number.isInteger(Ns) || !Number.isInteger(ns) || Ns < 0 || ns < 0 || ns > Ns) {
+        return { ok: false, message: 'Category counts are unavailable.' };
+      }
+      if (Ns === 0 && ns === 0) continue;
+      source.push(Ns);
+      sample.push(ns);
+      names.push(labels && labels[i] != null ? String(labels[i]) : String(i + 1));
+      N += Ns;
+      n += ns;
+    }
+    if (N < 1 || n < 1 || n > N) return { ok: false, message: 'Category counts are unavailable.' };
+    var overlap = 0;
+    var distance = 0;
+    var largest = 0;
+    var shares = [];
+    for (i = 0; i < source.length; i++) {
+      var p = source[i] / N;
+      var q = sample[i] / n;
+      var gap = q - p;
+      overlap += Math.min(p, q);
+      distance += Math.abs(N * sample[i] - n * source[i]);
+      shares.push({
+        key: names[i],
+        source: source[i],
+        sample: sample[i],
+        sourcePct: 100 * p,
+        samplePct: 100 * q,
+        pp: 100 * gap,
+        absPp: Math.abs(100 * gap)
+      });
+      if (shares[i].absPp > shares[largest].absPp) largest = i;
+    }
+    return {
+      ok: true,
+      N: N,
+      n: n,
+      levels: source.length,
+      overlap: 100 * overlap,
+      distance: distance,
+      source: source,
+      sample: sample,
+      shares: shares,
+      largest: shares[largest]
+    };
+  }
+
+  function meanGap(source, sample) {
+    if (!source || !sample || !source.valid || !sample.valid || source.mean == null || sample.mean == null || !isFinite(source.mean) || !isFinite(sample.mean)) {
+      return { ok: false, message: 'Mean gap unavailable' };
+    }
+    var gap = sample.mean - source.mean;
+    var standardized = null;
+    if (source.sd != null && isFinite(source.sd) && source.sd > 0) standardized = gap / source.sd;
+    return { ok: true, gap: gap, standardized: standardized };
+  }
+
+  function balanceSpan(counts, n) {
+    var span = 1;
+    var i;
+    for (i = 0; i < counts.length - 1; i++) {
+      var width = Math.min(counts[i], n) + 1;
+      if (span > BALANCE_EXACT_BUDGET / width) return BALANCE_EXACT_BUDGET + 1;
+      span *= width;
+    }
+    return span;
+  }
+
+  function exactSrsTail(source, sample, observed) {
+    var N = 0;
+    var n = 0;
+    var i;
+    for (i = 0; i < source.length; i++) {
+      N += source[i];
+      n += sample[i];
+    }
+    var order = source.map(function (_, index) { return index; }).sort(function (a, b) { return source[a] - source[b]; });
+    var counts = order.map(function (index) { return source[index]; });
+    var logDenom = logChoose(N, n);
+    var tail = 0;
+    var mass = 0;
+    var seen = 0;
+    var k = counts.length;
+    function visit(index, left, dist, logNum) {
+      if (seen > BALANCE_EXACT_BUDGET) return false;
+      if (index === k - 1) {
+        var last = left;
+        if (last < 0 || last > counts[index]) return true;
+        seen += 1;
+        var weight = Math.exp(logNum + logChoose(counts[index], last) - logDenom);
+        mass += weight;
+        if (dist + Math.abs(N * last - n * counts[index]) >= observed) tail += weight;
+        return true;
+      }
+      var max = Math.min(counts[index], left);
+      var take;
+      for (take = 0; take <= max; take++) {
+        if (!visit(index + 1, left - take, dist + Math.abs(N * take - n * counts[index]), logNum + logChoose(counts[index], take))) return false;
+      }
+      return true;
+    }
+    if (balanceSpan(counts, n) > BALANCE_EXACT_BUDGET) return null;
+    if (!visit(0, n, 0, 0) || seen > BALANCE_EXACT_BUDGET) return null;
+    return { probability: mass > 0 ? tail / mass : 0, mass: mass };
+  }
+
+  function prepareSrsBalance(sourceCounts, sampleCounts) {
+    var balance = categoryBalance(sourceCounts, sampleCounts);
+    if (!balance.ok) return balance;
+    var exact = exactSrsTail(balance.source, balance.sample, balance.distance);
+    if (exact) {
+      return {
+        ok: true,
+        exact: true,
+        done: true,
+        probability: exact.probability,
+        mass: exact.mass,
+        overlap: balance.overlap,
+        levels: balance.levels,
+        n: balance.n,
+        N: balance.N,
+        draws: null
+      };
+    }
+    return {
+      ok: true,
+      exact: false,
+      done: false,
+      probability: null,
+      overlap: balance.overlap,
+      levels: balance.levels,
+      n: balance.n,
+      N: balance.N,
+      draws: BALANCE_SIM_DRAWS,
+      completed: 0,
+      tail: 0,
+      source: balance.source,
+      observed: balance.distance,
+      rng: createRng(BALANCE_STREAM)
+    };
+  }
+
+  function drawCategoryCounts(source, n, rng) {
+    var remaining = source.slice();
+    var left = 0;
+    var i;
+    for (i = 0; i < remaining.length; i++) left += remaining[i];
+    var drawn = remaining.map(function () { return 0; });
+    var pick;
+    for (pick = 0; pick < n; pick++) {
+      var aim = rng() * left;
+      var acc = 0;
+      for (i = 0; i < remaining.length; i++) {
+        acc += remaining[i];
+        if (aim < acc) {
+          remaining[i] -= 1;
+          drawn[i] += 1;
+          left -= 1;
+          break;
+        }
+      }
+    }
+    return drawn;
+  }
+
+  function continueSrsBalance(job, batch) {
+    if (!job || !job.ok || job.exact || job.done) return job;
+    var count = Math.max(1, batch || 500);
+    var stop = Math.min(job.draws, job.completed + count);
+    var N = job.N;
+    var n = job.n;
+    while (job.completed < stop) {
+      var drawn = drawCategoryCounts(job.source, n, job.rng);
+      var distance = 0;
+      var i;
+      for (i = 0; i < drawn.length; i++) distance += Math.abs(N * drawn[i] - n * job.source[i]);
+      if (distance >= job.observed) job.tail += 1;
+      job.completed += 1;
+    }
+    if (job.completed >= job.draws) {
+      job.done = true;
+      job.probability = job.tail / job.draws;
+    }
+    return job;
+  }
+
+  function srsBalanceProbability(sourceCounts, sampleCounts) {
+    var job = prepareSrsBalance(sourceCounts, sampleCounts);
+    var guard = 0;
+    while (job && job.ok && !job.done && guard < 100000) {
+      continueSrsBalance(job, 1000);
+      guard += 1;
+    }
+    return job;
+  }
+
   function keepColumns(headers, rows, indexes) {
     var wanted = {};
     (indexes || []).forEach(function (index) {
@@ -470,6 +699,11 @@
     median: median,
     numericSummary: numericSummary,
     groupShares: groupShares,
+    categoryBalance: categoryBalance,
+    meanGap: meanGap,
+    prepareSrsBalance: prepareSrsBalance,
+    continueSrsBalance: continueSrsBalance,
+    srsBalanceProbability: srsBalanceProbability,
     keepColumns: keepColumns,
     sheetValues: sheetValues,
     toCsv: toCsv,

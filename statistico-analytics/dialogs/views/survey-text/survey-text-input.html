@@ -49,6 +49,16 @@
     .tx-slot { min-height: 34px; border: 1px dashed var(--cfg-border); border-radius: 7px; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--cfg-input-bg); }
     .tx-slot.is-armed, .tx-slot.is-drop { border-style: solid; border-color: #38bdf8; background: rgba(56, 189, 248, .12); }
     .tx-slot.is-filled { border-style: solid; }
+    .tx-zone.is-text { border-color: rgba(249, 115, 22, .5); box-shadow: 0 0 0 3px rgba(249, 115, 22, .12); }
+    .tx-slot.is-text { min-height: 52px; justify-content: flex-start; border-color: rgba(249, 115, 22, .75); background: rgba(249, 115, 22, .08); }
+    .tx-slot.is-text.is-filled .tx-clear { margin-left: auto; }
+    .tx-slot.is-text.is-filled { border-style: solid; }
+    .tx-slot-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: rgba(249, 115, 22, .18); color: #fdba74; font-size: 15px; }
+    .tx-slot-copy { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+    .tx-slot-copy strong { font-size: 13px; font-weight: 650; color: var(--cfg-text); }
+    html[data-theme="light"] .tx-zone.is-text { background: #fff; }
+    html[data-theme="light"] .tx-slot.is-text { background: #fff7ed; border-color: #f97316; }
+    html[data-theme="light"] .tx-slot-icon { background: #ffedd5; color: #c2410c; }
     .tx-slot-hint { color: var(--cfg-text3); font-size: 12px; }
     .tx-clear { color: var(--cfg-text3); font-size: 16px; line-height: 1; }
     .tx-help { margin: 0; font-size: 12px; line-height: 1.4; color: var(--cfg-text3); }
@@ -80,9 +90,12 @@
       </div>
       <div class="tx-roles">
         <p class="tx-lead">Drag a column onto a role. One open-ended question is required.</p>
-        <div class="tx-zone">
+        <div class="tx-zone is-text">
           <div class="tx-zone-label">Open-ended response <span class="tx-req">Required</span></div>
-          <button type="button" class="tx-slot" id="slot-response" data-role="response"></button>
+          <button type="button" class="tx-slot is-text" id="slot-response" data-role="response">
+            <span class="tx-slot-icon" aria-hidden="true"><i class="fa-solid fa-comment-dots"></i></span>
+            <span class="tx-slot-copy"><strong>Drop the open-ended text</strong><span class="tx-slot-hint">Drag the comment column here</span></span>
+          </button>
         </div>
         <div class="tx-zone">
           <div class="tx-zone-label">Respondent ID</div>
@@ -184,36 +197,20 @@
         ['response', 'id', 'group', 'rating'].forEach(function (role) {
           var slot = qs('slot-' + role);
           var name = roles[role];
-          slot.className = 'tx-slot' + (armed === role ? ' is-armed' : '') + (name ? ' is-filled' : '');
-          slot.innerHTML = name
-            ? '<span>' + esc(name) + '</span><span class="tx-clear" aria-hidden="true">×</span>'
-            : '<span class="tx-slot-hint">' + (picked ? ('Place ' + esc(picked)) : 'Drag a column here') + '</span>';
-        });
-      }
-
-      function headerKey(name) {
-        return String(name || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-      }
-
-      function guessRoles() {
-        if (touched || !headers.length) return;
-        function find(guesses) {
-          for (var i = 0; i < headers.length; i++) {
-            var name = nameAt(i);
-            if (guesses.indexOf(headerKey(name)) >= 0) return name;
+          var text = role === 'response';
+          slot.className = 'tx-slot' + (text ? ' is-text' : '') + (armed === role ? ' is-armed' : '') + (name ? ' is-filled' : '');
+          if (name) {
+            slot.innerHTML = (text ? '<span class="tx-slot-icon" aria-hidden="true"><i class="fa-solid fa-comment-dots"></i></span>' : '') +
+              '<span>' + esc(name) + '</span><span class="tx-clear" aria-hidden="true">×</span>';
+            return;
           }
-          return '';
-        }
-        var used = Object.create(null);
-        function take(name) {
-          if (!name || used[name]) return '';
-          used[name] = true;
-          return name;
-        }
-        roles.response = take(find(['comment', 'comments', 'response', 'open response', 'open-ended response']) || nameAt(0));
-        roles.id = take(find(['respondent id', 'respondent', 'id']));
-        roles.group = take(find(['group', 'division', 'department']));
-        roles.rating = take(find(['rating', 'score', 'satisfaction']));
+          if (text && !picked) {
+            slot.innerHTML = '<span class="tx-slot-icon" aria-hidden="true"><i class="fa-solid fa-comment-dots"></i></span>' +
+              '<span class="tx-slot-copy"><strong>Drop the open-ended text</strong><span class="tx-slot-hint">Drag the comment column here</span></span>';
+            return;
+          }
+          slot.innerHTML = '<span class="tx-slot-hint">' + (picked ? ('Place ' + esc(picked)) : 'Drag a column here') + '</span>';
+        });
       }
 
       function specFromForm() {
@@ -226,7 +223,6 @@
       }
 
       function refresh() {
-        guessRoles();
         picked = '';
         armed = '';
         renderColumns();

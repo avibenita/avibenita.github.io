@@ -14,6 +14,8 @@
     sys: 'Use a random start and a fixed interval in source order.'
   };
   var CONFIG_KEY = 'statistico.sampling.config.v1';
+  var JOINT = '__joint__';
+  var FIT_DRAWS = 5000;
 
   function qs(id) { return document.getElementById(id); }
   function esc(value) {
@@ -36,6 +38,7 @@
     drafts: { random: blankDraft(), strat: blankDraft(), sys: blankDraft() },
     diagnostic: '',
     group: '',
+    groupPicked: false,
     inspectTab: 'num',
     roles: {},
     sheetName: 'Sample_Data',
@@ -44,8 +47,10 @@
     office: false,
     pendingWrite: false,
     sourceVersion: 0,
-    balanceSerial: 0,
-    balanceKey: ''
+    fitSerial: { num: 0, cat: 0 },
+    fitCache: { num: null, cat: null },
+    fitJob: { num: '', cat: '' },
+    fitBlock: { num: null, cat: null }
   };
 
   function draft() { return state.drafts[state.method]; }
@@ -134,60 +139,343 @@
     var text = value.toFixed(digits);
     return value > 0 ? '+' + text : text;
   }
-  function clearBalance() {
-    qs('numBalance').textContent = '';
-    qs('numBalanceDetails').hidden = true;
-    qs('numBalanceDetail').textContent = '';
-    qs('catBalance').textContent = '';
-    qs('catBalanceBar').hidden = true;
-    qs('catBalanceDetails').hidden = true;
-    qs('catBalanceGap').textContent = '';
-    qs('catBalanceDesign').hidden = true;
-    qs('catCompare').hidden = true;
-    qs('catCompareResult').textContent = '';
+  function pointsText(value) {
+    var text = Math.abs(value).toFixed(1);
+    return text.slice(-2) === '.0' ? String(Math.round(Math.abs(value))) : text;
   }
-  function paintBalance(indices, generated) {
-    var key = state.method + '\n' + state.group + '\n' + (generated ? generated.signature : '');
-    if (key !== state.balanceKey) {
-      state.balanceKey = key;
-      state.balanceSerial += 1;
-      qs('catCompareResult').textContent = '';
+  function wholeOrTenth(value) {
+    var text = value.toFixed(1);
+    return text.slice(-2) === '.0' ? String(Math.round(value)) : text;
+  }
+  function ordinal(value) {
+    var nearest = Math.round(value);
+    var whole = Math.abs(value - nearest) < 0.05;
+    var base = Math.abs(nearest);
+    var teen = base % 100;
+    var suffix = 'th';
+    if (whole && (teen < 11 || teen > 13)) {
+      var digit = base % 10;
+      if (digit === 1) suffix = 'st';
+      else if (digit === 2) suffix = 'nd';
+      else if (digit === 3) suffix = 'rd';
     }
-    if (!indices) {
-      clearBalance();
+    return (whole ? String(nearest) : value.toFixed(1)) + suffix;
+  }
+  function similarityEls(kind) {
+    var prefix = kind === 'num' ? 'num' : 'cat';
+    return {
+      box: qs(prefix + 'Similarity'),
+      label: qs(prefix + 'SimilarityLabel'),
+      score: qs(prefix + 'SimilarityScore'),
+      metric: qs(prefix + 'SimilarityMetric'),
+      scope: qs(prefix + 'SimilarityScope'),
+      details: qs(prefix + 'Fit'),
+      explain: qs(prefix + 'FitExplain'),
+      rank: qs(prefix + 'FitRank')
+    };
+  }
+  function fieldHeading(name) {
+    return 'Sample similarity · <bdi>' + esc(name) + '</bdi>';
+  }
+  function hideKind(kind) {
+    var el = similarityEls(kind);
+    el.box.hidden = true;
+    el.scope.hidden = true;
+    el.details.open = false;
+    el.details.hidden = true;
+    el.explain.innerHTML = '';
+    el.rank.textContent = '';
+    state.fitBlock[kind] = null;
+    cancelFit(kind);
+  }
+  function markPending() {
+    ['num', 'cat'].forEach(function (kind) {
+      var el = similarityEls(kind);
+      if (el.box.hidden) return;
+      el.score.textContent = '…';
+      el.metric.textContent = '';
+      if (!state.fitJob[kind]) el.rank.textContent = '';
+    });
+  }
+  function drawPending() {
+    var size = readSize();
+    if (!size.ok) return false;
+    if (state.method === 'strat' && !activeStrata().length) return false;
+    return true;
+  }
+  function cancelFit(kind) {
+    state.fitSerial[kind] += 1;
+    state.fitJob[kind] = '';
+  }
+  function showKind(kind, label, score, metricHtml, explainHtml, block) {
+    var el = similarityEls(kind);
+    el.box.hidden = false;
+    el.scope.hidden = false;
+    el.details.hidden = false;
+    el.label.innerHTML = fieldHeading(label);
+    el.score.textContent = score;
+    el.metric.innerHTML = metricHtml;
+    el.explain.innerHTML = explainHtml;
+    state.fitBlock[kind] = block;
+    if (block !== null) {
+      cancelFit(kind);
+      el.rank.textContent = block || '';
       return;
     }
-    var sourceStats = columnIndex(state.diagnostic) >= 0 ? Engine.numericSummary(state.rows, null, columnIndex(state.diagnostic)) : null;
-    var sampleStats = columnIndex(state.diagnostic) >= 0 ? Engine.numericSummary(state.rows, indices, columnIndex(state.diagnostic)) : null;
-    var gap = Engine.meanGap(sourceStats, sampleStats);
-    if (!gap.ok) {
-      qs('numBalance').textContent = 'Mean gap unavailable';
-      qs('numBalanceDetails').hidden = true;
-    } else {
-      var line = 'Mean gap ' + signedFixed(gap.gap, 2);
-      if (gap.standardized != null) line += ' · ' + signedFixed(gap.standardized, 2) + ' source SD';
-      qs('numBalance').textContent = line;
-      qs('numBalanceDetail').innerHTML = 'Mean <span class="samp-src">' + formatStat(sourceStats.mean) + '</span> → <span class="samp-smp">' + formatStat(sampleStats.mean) + '</span>. Median <span class="samp-src">' + formatStat(sourceStats.median) + '</span> → <span class="samp-smp">' + formatStat(sampleStats.median) + '</span>. Based on the rounded values shown. ' + sourceStats.valid.toLocaleString() + ' and ' + sampleStats.valid.toLocaleString() + ' valid responses.';
-      qs('numBalanceDetails').hidden = false;
+    if (el.details.open) paintFit(kind);
+  }
+  function paintBalance(indices) {
+    if (!indices) {
+      if (!drawPending()) {
+        hideKind('num');
+        hideKind('cat');
+        return;
+      }
+      markPending();
+      return;
     }
-    var shares = state.group ? Engine.groupShares(columnValues(state.group), indices) : [];
+    paintNumericSimilarity(indices);
+    paintCategorySimilarity(indices);
+  }
+  function paintNumericSimilarity(indices) {
+    var col = columnIndex(state.diagnostic);
+    if (col < 0) {
+      hideKind('num');
+      return;
+    }
+    var sourceStats = Engine.numericSummary(state.rows, null, col);
+    var sampleStats = Engine.numericSummary(state.rows, indices, col);
+    var sim = Engine.cumulativeSimilarity(Engine.numericValues(state.rows, null, col), Engine.numericValues(state.rows, indices, col));
+    var gap = Engine.meanGap(sourceStats, sampleStats);
+    var explain = numericExplain(sim, sourceStats, sampleStats, gap);
+    if (!sim.ok) {
+      showKind('num', state.diagnostic, 'Unavailable', '', explain, false);
+      return;
+    }
+    var metric = 'Cumulative similarity · Maximum gap ' + pointsText(sim.gapPp) + ' percentage points';
+    showKind('num', state.diagnostic, Engine.formatSimilarity(sim.similarity, sim.exact), metric, explain, numericBlock(sourceStats, sim));
+  }
+  function thresholdText(value) {
+    if (typeof value === 'number' && isFinite(value) && Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+    return String(value);
+  }
+  function shareSpan(unit, cls) {
+    return '<span class="' + cls + '">' + (unit * 100).toFixed(1) + '%</span>';
+  }
+  function numericExplain(sim, sourceStats, sampleStats, gap) {
+    if (!sim.ok) return 'Cumulative similarity is unavailable for this field.';
+    var parts = [];
+    parts.push('At or below ' + thresholdText(sim.threshold) + ', the source share is ' + shareSpan(sim.sourceShare, 'samp-src') + ' and the sample share is ' + shareSpan(sim.sampleShare, 'samp-smp') + '.');
+    if (gap.ok && formatStat(sourceStats.mean) === formatStat(sampleStats.mean)) parts.push('Both means equal ' + formatStat(sourceStats.mean) + '.');
+    else if (gap.ok) {
+      var meanLine = 'Mean gap ' + signedFixed(gap.gap, 2);
+      if (gap.standardized != null) meanLine += ' · ' + signedFixed(gap.standardized, 2) + ' source SD';
+      parts.push(meanLine + '.');
+    }
+    parts.push(sourceStats.valid.toLocaleString() + ' source values are valid and ' + sourceStats.missing.toLocaleString() + ' are missing. ' + sampleStats.valid.toLocaleString() + ' sample values are valid and ' + sampleStats.missing.toLocaleString() + ' are missing.');
+    parts.push('Cumulative similarity measures agreement between the cumulative proportions. It is not the percent of rows matched, and it is not a probability that the sample represents the source.');
+    return parts.join(' ');
+  }
+  function numericBlock(stats) {
+    var size = readSize();
+    if (size.ok && size.n === state.rows.length) return 'This sample includes every row, so there is no other draw to rank.';
+    if (stats && stats.valid > 0 && (stats.valid < 2 || stats.sd === 0)) {
+      return 'Every draw with a valid value has the same cumulative proportions, so a percentile would add no information.';
+    }
+    return null;
+  }
+  function paintCategorySimilarity(indices) {
+    var keys = inspectKeys();
+    if (!state.group || !keys.length) {
+      hideKind('cat');
+      return;
+    }
+    var shares = Engine.groupShares(keys, indices);
     var balance = shares.length ? Engine.categoryBalance(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }), shares.map(function (row) { return row.key; })) : { ok: false };
     if (!balance.ok) {
-      qs('catBalance').textContent = '';
-      qs('catBalanceBar').hidden = true;
-      qs('catBalanceDetails').hidden = true;
+      showKind('cat', groupLabel(), 'Unavailable', '', 'Distribution overlap is unavailable for this field.', false);
       return;
     }
-    qs('catBalance').innerHTML = '<bdi>' + esc(state.group) + '</bdi> overlap ' + balance.overlap.toFixed(1) + '% · Largest gap <bdi>' + esc(balance.largest.key) + '</bdi> ' + signedFixed(balance.largest.pp, 1) + ' pp';
-    qs('catBalanceFill').style.width = Math.max(0, Math.min(100, balance.overlap)).toFixed(4) + '%';
-    qs('catBalanceBar').hidden = false;
-    qs('catBalanceGap').innerHTML = '<span class="samp-src">' + balance.largest.sourcePct.toFixed(1) + '%</span> → <span class="samp-smp">' + balance.largest.samplePct.toFixed(1) + '%</span> ' + signedFixed(balance.largest.pp, 1) + ' pp';
-    var designed = state.method === 'strat' && activeStrata().indexOf(state.group) >= 0;
-    qs('catBalanceDesign').hidden = !designed;
-    qs('catBalanceDesign').textContent = designed ? (state.group + ' is a stratification field. Its shares follow the allocation.') : '';
-    qs('catBalanceSummary').textContent = state.method === 'random' ? 'How unusual is this?' : 'About this overlap';
-    qs('catCompare').hidden = state.method !== 'random';
-    qs('catBalanceDetails').hidden = false;
+    var design = categoryDesign(keys, balance);
+    var represented = 0;
+    balance.shares.forEach(function (row) { if (row.sample > 0) represented += 1; });
+    var metric = (design.strata || state.group === JOINT)
+      ? 'Distribution overlap · ' + represented + ' of ' + balance.levels + ' strata represented'
+      : (balance.distance === 0
+        ? 'Distribution overlap · All proportions match'
+        : 'Distribution overlap · <bdi>' + esc(Engine.stratumLabel(balance.largest.key)) + '</bdi> ' + Engine.formatSigned(balance.largest.pp, 1) + ' percentage points');
+    showKind('cat', groupLabel(), Engine.formatSimilarity(balance.overlap, balance.distance === 0), metric, categoryExplain(balance), design.block);
+  }
+  function categoryExplain(balance) {
+    if (balance.distance === 0) return 'All proportions match.';
+    var name = Engine.stratumLabel(balance.largest.key);
+    return '<bdi>' + esc(name) + '</bdi> accounts for <span class="samp-src">' + balance.largest.sourcePct.toFixed(1) + '%</span> of the source and <span class="samp-smp">' + balance.largest.samplePct.toFixed(1) + '%</span> of the sample. The gap uses unrounded counts.';
+  }
+  function categoryDesign(keys, balance) {
+    var size = readSize();
+    if (size.ok && size.n === state.rows.length) {
+      return { strata: false, block: 'This sample includes every row, so there is no other draw to rank.' };
+    }
+    var levels = Object.create(null);
+    keys.forEach(function (key) { levels[Engine.stratumKey(key)] = true; });
+    if (Object.keys(levels).length <= 1) {
+      return { strata: false, block: 'All draws have the same proportions under this design.' };
+    }
+    if (state.method === 'strat' && activeStrata().length && Engine.countsFixedByStrata(keys.map(function (key) { return Engine.stratumKey(key); }), strataKeys(activeStrata()))) {
+      if (balance.distance === 0) {
+        return { strata: true, block: 'Balanced by design. Every draw has the same ' + balance.levels + ' proportions, so a percentile would add no information.' };
+      }
+      return { strata: true, block: 'Allocation fixed by design. The overlap is ' + Engine.formatSimilarity(balance.overlap) + '. Every draw has the same proportions, so a percentile would add no information.' };
+    }
+    return { strata: false, block: null };
+  }
+  function jointLabel() {
+    var names = activeStrata();
+    return names.length >= 2 ? names.join(' × ') : '';
+  }
+  function groupLabel() {
+    return state.group === JOINT ? (jointLabel() || 'Strata') : state.group;
+  }
+  function inspectKeys() {
+    if (state.group === JOINT) {
+      var names = activeStrata();
+      return names.length ? strataKeys(names) : [];
+    }
+    return columnValues(state.group);
+  }
+  function categoryOptions() {
+    var options = categoricalNames().map(function (name) { return { value: name, label: name }; });
+    var label = state.method === 'strat' ? jointLabel() : '';
+    if (label) options.unshift({ value: JOINT, label: label });
+    return options;
+  }
+  function unitFromIndices(kind, indices) {
+    if (!indices || !indices.length) return null;
+    if (kind === 'num') {
+      var col = columnIndex(state.diagnostic);
+      if (col < 0) return null;
+      var sim = Engine.cumulativeSimilarity(Engine.numericValues(state.rows, null, col), Engine.numericValues(state.rows, indices, col));
+      return sim.ok ? sim.similarity / 100 : null;
+    }
+    var keys = inspectKeys();
+    if (!keys.length) return null;
+    var shares = Engine.groupShares(keys, indices);
+    if (!shares.length) return null;
+    var balance = Engine.categoryBalance(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }), shares.map(function (row) { return row.key; }));
+    return balance.ok ? balance.overlap / 100 : null;
+  }
+  function observedUnit(kind) {
+    var check = exportCheck();
+    if (!check.ok) return null;
+    return unitFromIndices(kind, check.indices);
+  }
+  function fitCacheKey(kind) {
+    var size = readSize();
+    var strata = state.method === 'strat' ? activeStrata().join('\u001f') : '';
+    var field = kind === 'num' ? state.diagnostic : state.group;
+    return [state.sourceVersion, sourceKey(), state.method, size.ok ? size.n : '', strata, field, kind, 'similarity-v1'].join('|');
+  }
+  function paintFit(kind) {
+    var el = similarityEls(kind);
+    if (!el.details.open) return;
+    var block = state.fitBlock[kind];
+    if (block !== null) {
+      cancelFit(kind);
+      el.rank.textContent = block || '';
+      return;
+    }
+    var key = fitCacheKey(kind);
+    var cached = state.fitCache[kind];
+    if (cached && cached.key === key && cached.scores) {
+      var observed = observedUnit(kind);
+      if (observed == null) return;
+      writeRank(kind, observed, cached);
+      return;
+    }
+    if (state.fitJob[kind] === key) return;
+    runFit(kind);
+  }
+  function writeRank(kind, observed, cache) {
+    var el = similarityEls(kind);
+    var notes = [];
+    if (cache.failed) notes.push(cache.failed.toLocaleString() + ' of ' + FIT_DRAWS.toLocaleString() + ' draws could not be formed and were left out.');
+    if (cache.excluded) notes.push(cache.excluded.toLocaleString() + ' of ' + FIT_DRAWS.toLocaleString() + ' draws had no valid value and were left out. The comparison uses the ' + cache.scores.length.toLocaleString() + ' draws with a valid field.');
+    var lead = notes.length ? notes.join(' ') + ' ' : '';
+    if (!cache.scores.length) {
+      el.rank.textContent = lead + 'Unavailable. None of the ' + FIT_DRAWS.toLocaleString() + ' draws had a valid value for this field.';
+      return;
+    }
+    var report = Engine.compareSimilarities(observed, cache.scores);
+    if (!report.ok) {
+      el.rank.textContent = lead + 'Unavailable.';
+      return;
+    }
+    if (!report.variation) {
+      el.rank.textContent = lead + 'No variation observed across ' + cache.scores.length.toLocaleString() + ' draws. A percentile is omitted.';
+      return;
+    }
+    el.rank.textContent = lead + 'Approximately the ' + ordinal(report.percentile) + ' percentile. Of ' + cache.scores.length.toLocaleString() + ' draws, ' + wholeOrTenth(report.lowerPct) + '% were less similar, ' + wholeOrTenth(report.tiePct) + '% tied and ' + wholeOrTenth(report.morePct) + '% more similar. The percentile assigns half weight to ties.';
+  }
+  function runFit(kind) {
+    var key = fitCacheKey(kind);
+    var id = ++state.fitSerial[kind];
+    state.fitJob[kind] = key;
+    var base = currentRequest(readSize());
+    var scores = [];
+    var excluded = 0;
+    var failed = 0;
+    var next = 0;
+    var el = similarityEls(kind);
+    function finish() {
+      if (id !== state.fitSerial[kind]) return;
+      state.fitJob[kind] = '';
+      state.fitCache[kind] = { key: key, scores: scores, excluded: excluded, failed: failed };
+      var observed = observedUnit(kind);
+      if (observed == null) {
+        el.rank.textContent = '';
+        return;
+      }
+      writeRank(kind, observed, state.fitCache[kind]);
+    }
+    function step() {
+      if (id !== state.fitSerial[kind]) return;
+      var end = Math.min(FIT_DRAWS, next + 200);
+      var i;
+      for (i = next; i < end; i++) {
+        var drawn = Engine.sample({
+          method: base.method,
+          sizeMode: base.sizeMode,
+          n: base.n,
+          seed: Engine.referenceSeed(i),
+          rowCount: base.rowCount,
+          stratumName: base.stratumName,
+          strata: base.strata,
+          sourceKey: base.sourceKey
+        });
+        if (!drawn.ok) failed += 1;
+        else {
+          var unit = unitFromIndices(kind, drawn.indices);
+          if (unit == null) excluded += 1;
+          else scores.push(unit);
+        }
+      }
+      next = end;
+      if (next < FIT_DRAWS) {
+        el.rank.textContent = 'Comparing draw ' + next.toLocaleString() + ' of ' + FIT_DRAWS.toLocaleString() + '…';
+        setTimeout(step, 0);
+        return;
+      }
+      finish();
+    }
+    el.rank.textContent = 'Comparing draw 0 of ' + FIT_DRAWS.toLocaleString() + '…';
+    setTimeout(step, 0);
+  }
+  function onFitToggle(kind) {
+    if (!similarityEls(kind).details.open) {
+      cancelFit(kind);
+      return;
+    }
+    paintFit(kind);
   }
   var drawSerial = 0;
   var drawDebounce = 0;
@@ -236,13 +524,16 @@
     paintDraw(message ? 'warn' : '', message || '', !!message);
     render();
   }
-  function fillSelect(select, names, selected) {
-    var options = names.slice();
-    select.innerHTML = options.map(function (name) {
-      return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+  function fillSelect(select, options, selected) {
+    var list = options.map(function (item) {
+      return typeof item === 'string' ? { value: item, label: item } : item;
+    });
+    select.innerHTML = list.map(function (item) {
+      return '<option value="' + esc(item.value) + '">' + esc(item.label) + '</option>';
     }).join('');
-    if (selected && options.indexOf(selected) >= 0) select.value = selected;
-    else if (options.length) select.selectedIndex = 0;
+    var values = list.map(function (item) { return item.value; });
+    if (selected && values.indexOf(selected) >= 0) select.value = selected;
+    else if (list.length) select.selectedIndex = 0;
     return select.value || '';
   }
   function numericColumns() {
@@ -320,7 +611,10 @@
     qs('groupField').hidden = !cats.length;
     qs('catReason').hidden = !!cats.length;
     if (!cats.length) qs('catReason').textContent = 'No categorical field is available. Numeric fields stay out of this tab unless recoded, and identifiers are excluded.';
-    else state.group = fillSelect(qs('groupInput'), cats, state.group);
+    else {
+      var selectedGroup = (!state.groupPicked && state.method === 'strat' && jointLabel()) ? JOINT : state.group;
+      state.group = fillSelect(qs('groupInput'), categoryOptions(), selectedGroup);
+    }
     qs('groupInput').disabled = false;
     qs('tabNum').disabled = !numbers.length;
     qs('tabCat').disabled = !cats.length;
@@ -404,7 +698,7 @@
         ? '<div class="samp-barrow" title="' + esc(sampleTip) + '"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%</span></div>'
         : '';
       var delta = drawn ? '<p class="samp-note">' + row.source + ' of N → ' + row.sample + ' of n · ' + signedPp(row.pp) + ' pp</p>' : '';
-      return '<div class="samp-group"><strong>' + esc(row.key) + '</strong>'
+      return '<div class="samp-group"><strong><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></strong>'
         + '<div class="samp-barrow" title="' + esc(sourceTip) + '"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
         + sampleRow + delta + '</div>';
     }).join('') + (shares.length > shown.length ? '<p class="samp-note">Showing 12 of ' + shares.length + ' levels.</p>' : '');
@@ -557,7 +851,7 @@
     qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
     qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
     paintBalance(indices, generated);
-    renderChart(columnValues(state.group), indices);
+    renderChart(inspectKeys(), indices);
     renderDesign(size, indices, generated);
     renderPreview(indices);
     var numerical = state.inspectTab !== 'cat';
@@ -679,42 +973,6 @@
     if (exportCheck().ok) quietReady();
     else scheduleDraw(0);
   }
-  function compareBalance() {
-    if (state.method !== 'random') return;
-    var check = exportCheck();
-    if (!check.ok || !state.group) return;
-    var shares = Engine.groupShares(columnValues(state.group), check.indices);
-    var id = ++state.balanceSerial;
-    var job = Engine.prepareSrsBalance(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }));
-    var result = qs('catCompareResult');
-    if (!job.ok) {
-      result.textContent = job.message;
-      return;
-    }
-    function show(done) {
-      if (id !== state.balanceSerial) return;
-      var pct = (done.probability * 100).toFixed(1);
-      var lead = done.exact
-        ? pct + '% of simple random samples of ' + done.n.toLocaleString()
-        : 'Estimate from ' + done.draws.toLocaleString() + ' simulated draws: ' + pct + '% of simple random samples of ' + done.n.toLocaleString();
-      result.textContent = lead + ' have an equal or larger overall gap. This comparison covers all ' + done.levels.toLocaleString() + ' levels.';
-    }
-    if (job.done) {
-      show(job);
-      return;
-    }
-    result.textContent = 'Comparing random draws…';
-    function step() {
-      if (id !== state.balanceSerial) return;
-      Engine.continueSrsBalance(job, 500);
-      if (!job.done) {
-        setTimeout(step, 0);
-        return;
-      }
-      show(job);
-    }
-    setTimeout(step, 0);
-  }
   function resample() {
     if (!exportCheck().ok) return;
     draft().seed = String((Number(draft().seed) + 1) >>> 0);
@@ -793,7 +1051,10 @@
     state.method = parsed.method;
     state.view = parsed.method;
     if (parsed.diagnosticVariable && state.headers.indexOf(parsed.diagnosticVariable) >= 0) state.diagnostic = parsed.diagnosticVariable;
-    if (parsed.groupVariable && state.headers.indexOf(parsed.groupVariable) >= 0) state.group = parsed.groupVariable;
+    if (parsed.groupVariable && state.headers.indexOf(parsed.groupVariable) >= 0) {
+      state.group = parsed.groupVariable;
+      state.groupPicked = true;
+    }
     if (parsed.sheetName) state.sheetName = parsed.sheetName;
     qs('sheetName').value = state.sheetName;
     setStatus('Configuration loaded. Nothing was written.');
@@ -836,6 +1097,7 @@
     });
     state.diagnostic = '';
     state.group = '';
+    state.groupPicked = false;
     state.method = 'random';
     state.view = 'random';
     state.sourceVersion += 1;
@@ -921,9 +1183,11 @@
     });
     qs('groupInput').addEventListener('change', function () {
       state.group = qs('groupInput').value;
+      state.groupPicked = true;
       render();
     });
-    qs('catCompare').addEventListener('click', compareBalance);
+    qs('numFit').addEventListener('toggle', function () { onFitToggle('num'); });
+    qs('catFit').addEventListener('toggle', function () { onFitToggle('cat'); });
     qs('sheetName').addEventListener('input', function () { state.sheetName = qs('sheetName').value; });
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);

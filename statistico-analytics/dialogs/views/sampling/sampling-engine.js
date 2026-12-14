@@ -456,6 +456,151 @@
     return { ok: true, gap: gap, standardized: standardized };
   }
 
+  // Ties on the 0–1 similarity scale. Display rounding is separate.
+  var SIMILARITY_TOLERANCE = 1e-12;
+
+  function referenceSeed(index) {
+    var x = (index + 1) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x7FEB352D);
+    x = Math.imul(x ^ (x >>> 15), 0x846CA68B);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+
+  function countsFixedByStrata(fieldKeys, stratumKeys) {
+    if (!fieldKeys || !stratumKeys || !fieldKeys.length || fieldKeys.length !== stratumKeys.length) return false;
+    var seen = Object.create(null);
+    var i;
+    for (i = 0; i < fieldKeys.length; i++) {
+      var stratum = String(stratumKeys[i]);
+      var field = String(fieldKeys[i]);
+      if (!Object.prototype.hasOwnProperty.call(seen, stratum)) seen[stratum] = field;
+      else if (seen[stratum] !== field) return false;
+    }
+    return true;
+  }
+
+  function formatSimilarity(percent, exact) {
+    if (typeof percent !== 'number' || !isFinite(percent)) return '—';
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+    if (exact || percent === 100) return '100%';
+    var shown = percent.toFixed(1);
+    if (shown === '100.0') return '<100%';
+    return shown + '%';
+  }
+
+  function formatSigned(value, digits) {
+    if (typeof value !== 'number' || !isFinite(value)) return '—';
+    var text = value.toFixed(digits == null ? 1 : digits);
+    return Number(text) > 0 ? '+' + text : text;
+  }
+
+  function cumulativeSimilarity(sourceValues, sampleValues) {
+    if (!sourceValues || !sampleValues) return { ok: false, message: 'Cumulative similarity unavailable' };
+    function valid(list) {
+      var out = [];
+      var i;
+      for (i = 0; i < list.length; i++) {
+        var value = list[i];
+        if (typeof value === 'number' && isFinite(value)) out.push(value);
+      }
+      return out;
+    }
+    var source = valid(sourceValues);
+    var sample = valid(sampleValues);
+    if (!source.length || !sample.length) return { ok: false, message: 'Cumulative similarity unavailable' };
+    source.sort(function (a, b) { return a - b; });
+    sample.sort(function (a, b) { return a - b; });
+    var pooled = source.concat(sample).sort(function (a, b) { return a - b; });
+    var thresholds = [];
+    var i;
+    for (i = 0; i < pooled.length; i++) {
+      if (!thresholds.length || thresholds[thresholds.length - 1] !== pooled[i]) thresholds.push(pooled[i]);
+    }
+    var si = 0;
+    var sj = 0;
+    var sourceCount = 0;
+    var sampleCount = 0;
+    var distance = -1;
+    var threshold = thresholds[0];
+    var sourceShare = 0;
+    var sampleShare = 0;
+    for (i = 0; i < thresholds.length; i++) {
+      var point = thresholds[i];
+      while (si < source.length && source[si] <= point) { sourceCount += 1; si += 1; }
+      while (sj < sample.length && sample[sj] <= point) { sampleCount += 1; sj += 1; }
+      var sourceCdf = sourceCount / source.length;
+      var sampleCdf = sampleCount / sample.length;
+      var gap = Math.abs(sourceCdf - sampleCdf);
+      if (distance < 0 || gap > distance + SIMILARITY_TOLERANCE) {
+        distance = gap;
+        threshold = point;
+        sourceShare = sourceCdf;
+        sampleShare = sampleCdf;
+      }
+    }
+    if (Math.abs(distance) < SIMILARITY_TOLERANCE) distance = 0;
+    if (Math.abs(distance - 1) < SIMILARITY_TOLERANCE) distance = 1;
+    return {
+      ok: true,
+      D: distance,
+      similarity: 100 * (1 - distance),
+      gapPp: 100 * distance,
+      threshold: threshold,
+      sourceShare: sourceShare,
+      sampleShare: sampleShare,
+      sourceValid: source.length,
+      sampleValid: sample.length,
+      exact: distance === 0
+    };
+  }
+
+  function midrankPercentile(lower, ties, valid) {
+    if (!Number.isInteger(lower) || !Number.isInteger(ties) || !Number.isInteger(valid) || valid < 1 || lower < 0 || ties < 0 || lower + ties > valid) {
+      return { ok: false, message: 'Similarity rank unavailable' };
+    }
+    var more = valid - lower - ties;
+    if (lower === 0 && more === 0) {
+      return { ok: true, variation: false, lower: lower, ties: ties, more: more, valid: valid };
+    }
+    return {
+      ok: true,
+      variation: true,
+      percentile: 100 * (lower + ties / 2) / valid,
+      lowerPct: 100 * lower / valid,
+      tiePct: 100 * ties / valid,
+      morePct: 100 * more / valid,
+      lower: lower,
+      ties: ties,
+      more: more,
+      valid: valid
+    };
+  }
+
+  function compareSimilarities(observed, scores) {
+    if (typeof observed !== 'number' || !isFinite(observed) || !scores || !scores.length) {
+      return { ok: false, message: 'Similarity rank unavailable' };
+    }
+    var finite = [];
+    var i;
+    for (i = 0; i < scores.length; i++) {
+      if (typeof scores[i] === 'number' && isFinite(scores[i])) finite.push(scores[i]);
+    }
+    if (!finite.length) return { ok: false, message: 'Similarity rank unavailable' };
+    var anchor = finite[0];
+    var same = true;
+    var lower = 0;
+    var ties = 0;
+    for (i = 0; i < finite.length; i++) {
+      if (Math.abs(finite[i] - anchor) > SIMILARITY_TOLERANCE) same = false;
+      var delta = finite[i] - observed;
+      if (delta < -SIMILARITY_TOLERANCE) lower += 1;
+      else if (delta <= SIMILARITY_TOLERANCE) ties += 1;
+    }
+    if (same) return { ok: true, variation: false, lower: 0, ties: finite.length, more: 0, valid: finite.length };
+    return midrankPercentile(lower, ties, finite.length);
+  }
+
   function balanceSpan(counts, n) {
     var span = 1;
     var i;
@@ -701,6 +846,13 @@
     groupShares: groupShares,
     categoryBalance: categoryBalance,
     meanGap: meanGap,
+    referenceSeed: referenceSeed,
+    countsFixedByStrata: countsFixedByStrata,
+    formatSimilarity: formatSimilarity,
+    formatSigned: formatSigned,
+    cumulativeSimilarity: cumulativeSimilarity,
+    midrankPercentile: midrankPercentile,
+    compareSimilarities: compareSimilarities,
     prepareSrsBalance: prepareSrsBalance,
     continueSrsBalance: continueSrsBalance,
     srsBalanceProbability: srsBalanceProbability,

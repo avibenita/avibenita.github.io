@@ -301,4 +301,60 @@ describe('data sampling engine', () => {
     var values = S.numericValues([['x'], [''], [4], [null], ['6']], null, 0);
     expect(values).toEqual([4, 6]);
   });
+
+  test('reports field similarity, a fixed allocation, and a midrank', () => {
+    var country = S.categoryBalance([105, 27, 20, 16, 10], [25, 3, 4, 2, 2], ['Israel', 'USA', 'UK', 'France', 'Other']);
+    expect(country.largest.key).toBe('Israel');
+    expect(S.formatSimilarity(country.overlap)).toBe('89.5%');
+    expect(S.formatSigned(country.largest.pp, 1)).toBe('+10.5');
+    expect(S.formatSimilarity(99.96)).toBe('<100%');
+    expect(S.formatSimilarity(100, true)).toBe('100%');
+    var joint = S.categoryBalance(
+      [300, 200, 180, 120, 120, 80],
+      [60, 40, 36, 24, 24, 16]
+    );
+    expect(joint.overlap).toBeCloseTo(100, 8);
+    expect(joint.distance).toBe(0);
+    expect(joint.levels).toBe(6);
+    expect(joint.shares.filter(function (row) { return row.sample > 0; }).length).toBe(6);
+    expect(S.countsFixedByStrata(
+      ['A\u001fEast', 'A\u001fWest', 'B\u001fEast'],
+      ['A\u001fEast', 'A\u001fWest', 'B\u001fEast']
+    )).toBe(true);
+    expect(S.countsFixedByStrata(['East', 'West', 'East'], ['A', 'A', 'B'])).toBe(false);
+    var curve = S.cumulativeSimilarity([1, 1, 2, 2, 3, 3, 4, 4], [1, 1, 4, 4]);
+    expect(curve.ok).toBe(true);
+    expect(curve.D).toBeCloseTo(0.25, 8);
+    expect(curve.similarity).toBeCloseTo(75, 8);
+    expect(curve.threshold).toBe(1);
+    expect(curve.sourceShare).toBeCloseTo(0.25, 8);
+    expect(curve.sampleShare).toBeCloseTo(0.5, 8);
+    expect(S.formatSimilarity(curve.similarity)).toBe('75.0%');
+    var tied = S.cumulativeSimilarity([1, null, 2, ''], [1]);
+    expect(tied.sourceValid).toBe(2);
+    expect(tied.sampleValid).toBe(1);
+    expect(tied.D).toBeCloseTo(0.5, 8);
+    expect(S.cumulativeSimilarity([5, 5, 5], [5, 5]).D).toBe(0);
+    expect(S.cumulativeSimilarity([null, ''], [null]).ok).toBe(false);
+    expect(S.cumulativeSimilarity([], [1]).ok).toBe(false);
+    var rank = S.midrankPercentile(4000, 200, 5000);
+    expect(rank.variation).toBe(true);
+    expect(rank.percentile).toBeCloseTo(82, 8);
+    expect(rank.lowerPct).toBeCloseTo(80, 8);
+    expect(rank.tiePct).toBeCloseTo(4, 8);
+    expect(rank.morePct).toBeCloseTo(16, 8);
+    var compared = S.compareSimilarities(0.5, [0.5 + 5e-13, 0.4, 0.6]);
+    expect(compared.ties).toBe(1);
+    expect(compared.lower).toBe(1);
+    expect(compared.more).toBe(1);
+    expect(S.compareSimilarities(0.9, [0.4, 0.4, 0.4]).variation).toBe(false);
+    expect(S.midrankPercentile(0, 5, 5).variation).toBe(false);
+    var request = { method: 'random', n: 4, seed: 42, rowCount: 8 };
+    var first = S.sample(request).indices.join(',');
+    S.sample({ method: 'random', n: 4, seed: S.referenceSeed(0), rowCount: 8 });
+    S.sample({ method: 'random', n: 4, seed: S.referenceSeed(1), rowCount: 8 });
+    expect(S.sample(request).indices.join(',')).toBe(first);
+    expect(S.referenceSeed(0)).toBe(S.referenceSeed(0));
+    expect(S.referenceSeed(0)).not.toBe(S.referenceSeed(1));
+  });
 });

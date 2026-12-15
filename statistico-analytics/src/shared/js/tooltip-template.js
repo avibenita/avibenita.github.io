@@ -295,15 +295,14 @@
     node.setAttribute('data-visible', '0');
     applyTipMeasure(anchor, node);
     node.style.left = '-9999px';
-    node.style.top = '-9999px';
+    node.style.top = '0px';
     activeAnchor = anchor;
-    requestAnimationFrame(() => {
-      // A hide() may have run since this frame was scheduled (e.g. a modal
-      // opened); showing anyway would strand a tooltip nothing can dismiss.
-      if (activeAnchor !== anchor) return;
-      positionTooltip(anchor, node);
-      node.setAttribute('data-visible', '1');
-    });
+    // Measure in this turn. A later frame was letting a stray move hide the
+    // note before it ever became visible.
+    void node.offsetWidth;
+    if (activeAnchor !== anchor) return;
+    positionTooltip(anchor, node);
+    node.setAttribute('data-visible', '1');
   }
 
   function hide() {
@@ -323,14 +322,33 @@
   }
 
   function isPointerOverAnchor(anchor, x, y) {
-    if (!anchor) return false;
+    if (!anchor || !anchor.getBoundingClientRect) return false;
+    if (Number.isFinite(x) && Number.isFinite(y) && !(x === 0 && y === 0)) {
+      const rect = anchor.getBoundingClientRect();
+      const pad = 8;
+      if (x >= rect.left - pad && x <= rect.right + pad && y >= rect.top - pad && y <= rect.bottom + pad) {
+        return true;
+      }
+    }
     const under = document.elementFromPoint(x, y);
     if (!under) return false;
-    return anchor === under || anchor.contains(under);
+    return anchor === under || (anchor.contains && anchor.contains(under));
+  }
+
+  function familyNoteAt(ev) {
+    if (!ev || !document.elementsFromPoint || !Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) return null;
+    if (ev.clientX === 0 && ev.clientY === 0) return null;
+    const stack = document.elementsFromPoint(ev.clientX, ev.clientY);
+    for (let i = 0; i < stack.length; i++) {
+      const el = stack[i];
+      if (el.classList && el.classList.contains('hub-family-note')) return el;
+    }
+    return null;
   }
 
   function handlePointerOver(ev) {
-    const anchor = closestTooltipAnchor(ev.target);
+    const note = familyNoteAt(ev);
+    const anchor = note || closestTooltipAnchor(ev.target);
     if (!anchor) return;
     showFor(anchor);
   }

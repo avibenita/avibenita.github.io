@@ -376,11 +376,14 @@
       if (mod.locked) badges += ' <span class="plan-badge">Professional</span>';
       var detail = mod.description && mod.description !== mod.label ? mod.description : "";
       var purposeAttr = detail ? ' data-purpose="' + escapeHtml(detail) + '"' : "";
+      html += '<div class="hub-family-module-wrap">';
       html += '<button type="button" class="hub-family-module' + (mod.locked ? " hub-family-module--locked" : "") + '" data-module-id="' + escapeHtml(mod.id) + '"' + purposeAttr + ' onclick="launchHubFamilyModule(\'' + jsId(mod.id) + '\')">';
       html += "<span>" + escapeHtml(indexedName(mod.code, mod.label)) + (mod.mark ? "<sup>TM</sup>" : "") + badges + "</span>";
-      if (detail) html += '<span class="hub-family-note" data-st-tip="' + escapeHtml(detail) + '" data-st-tip-place="above" aria-hidden="true">i</span>';
+      if (detail) html += '<span class="hub-family-note-gap" aria-hidden="true"></span>';
       html += '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>';
       html += "</button>";
+      if (detail) html += '<button type="button" class="hub-family-note" data-st-tip="' + escapeHtml(detail) + '" data-st-tip-place="above" aria-label="' + escapeHtml(detail) + '" onclick="event.preventDefault();event.stopPropagation();">i</button>';
+      html += "</div>";
     });
     closeGroup();
     html += "</div></div></div></section>";

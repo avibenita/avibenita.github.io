@@ -179,7 +179,7 @@ describe("family home markup", () => {
     });
     const html = family.renderHomeHtml(family.buildNavigationModel(source), null);
     expect(html).toContain('data-purpose="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
-    expect(html).toContain('class="hub-family-note" data-st-tip="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet." data-st-tip-place="above"');
+    expect(html).toContain('</button><button type="button" class="hub-family-note" data-st-tip="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet." data-st-tip-place="above"');
     expect(html).not.toContain('title="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
     expect(html).toContain(">601-Prepare Data<");
   });

@@ -13,7 +13,6 @@
     strat: 'Allocate rows in proportion to each group, then draw at random inside the group.',
     sys: 'Use a random start and a fixed interval in source order.'
   };
-  var CONFIG_KEY = 'statistico.sampling.config.v1';
   var JOINT = '__joint__';
   var FIT_DRAWS = 5000;
 
@@ -50,7 +49,6 @@
     noticeWarn: false,
     writeTimer: 0,
     writeToken: 0,
-    savedText: '',
     writtenSignature: '',
     office: false,
     pendingWrite: false,
@@ -1041,7 +1039,6 @@
       qs('reviewState').textContent = 'The sample is not ready.';
     }
     paintExportChoices(indices, check, exportReady);
-    qs('btnSave').textContent = state.office ? 'Save configuration' : 'Save configuration (JSON)';
     paintNav();
     syncHeader();
     paintNotice();
@@ -1130,28 +1127,6 @@
     draft().seed = String((Number(draft().seed) + 1) >>> 0);
     scheduleDraw(0);
   }
-  function configObject() {
-    var size = readSize();
-    return {
-      version: 1,
-      module: 'data-sampling',
-      method: state.method,
-      sizeMode: draft().sizeMode,
-      count: draft().count,
-      percent: draft().percent,
-      resolvedRows: size.ok ? size.n : null,
-      seed: draft().seed,
-      stratumVariable: activeStrata()[0] || '',
-      stratumVariables: activeStrata().slice(),
-      diagnosticVariable: state.diagnostic,
-      groupVariable: state.group,
-      source: {
-        address: state.address,
-        rows: state.rows.length,
-        headers: state.headers.slice()
-      }
-    };
-  }
   function download(name, type, content) {
     var url = URL.createObjectURL(new Blob([content], { type: type }));
     var link = document.createElement('a');
@@ -1159,56 +1134,6 @@
     link.download = name;
     link.click();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-  function saveConfig() {
-    var payload = configObject();
-    var stored = JSON.stringify(payload);
-    var pretty = JSON.stringify(payload, null, 2);
-    try { localStorage.setItem(CONFIG_KEY, stored); } catch (e) {}
-    state.savedText = stored;
-    if (!state.office) download('sampling-config.json', 'application/json', pretty);
-    setStatus('Configuration saved. No worksheet was written.');
-    render();
-  }
-  function loadConfig() {
-    var text = '';
-    try { text = localStorage.getItem(CONFIG_KEY) || ''; } catch (e) {}
-    if (!text) {
-      setStatus('No saved configuration is stored in this dialog.', true);
-      return;
-    }
-    var parsed;
-    try { parsed = JSON.parse(text); } catch (e2) {
-      setStatus('The saved configuration could not be read.', true);
-      return;
-    }
-    if (!parsed || parsed.module !== 'data-sampling' || !state.drafts[parsed.method]) {
-      setStatus('This configuration is not a Data Sampling setup.', true);
-      return;
-    }
-    if (parsed.stratumVariable && state.headers.indexOf(parsed.stratumVariable) < 0 && parsed.method === 'strat') {
-      setStatus('The saved stratification column "' + parsed.stratumVariable + '" is not in the current source. Nothing was generated.', true);
-      return;
-    }
-    var target = state.drafts[parsed.method];
-    adoptSize('sizeMode', parsed.sizeMode === 'percent' ? 'percent' : 'count');
-    if (parsed.count != null) adoptSize('count', String(parsed.count));
-    if (parsed.percent != null) adoptSize('percent', String(parsed.percent));
-    if (parsed.seed != null) target.seed = String(parsed.seed);
-    if (Array.isArray(parsed.stratumVariables)) target.strataList = parsed.stratumVariables.slice();
-    else if (parsed.stratumVariable) target.strataList = [parsed.stratumVariable];
-    if (parsed.stratumVariable) target.stratum = parsed.stratumVariable;
-    target.generated = null;
-    state.method = parsed.method;
-    state.view = parsed.method;
-    if (parsed.diagnosticVariable && state.headers.indexOf(parsed.diagnosticVariable) >= 0) state.diagnostic = parsed.diagnosticVariable;
-    if (parsed.groupVariable && state.headers.indexOf(parsed.groupVariable) >= 0) {
-      state.group = parsed.groupVariable;
-      state.groupPicked = true;
-    }
-    setStatus('Configuration loaded. Nothing was written.');
-    scheduleDraw(0);
-    state.savedText = JSON.stringify(configObject());
   }
   function textColumns() {
     var columns = [];
@@ -1482,7 +1407,6 @@
     state.sourceVersion += 1;
     setStatus('');
     scheduleDraw(0);
-    state.savedText = JSON.stringify(configObject());
     state.writtenSignature = '';
   }
   function loadDemo() {
@@ -1491,14 +1415,10 @@
     var table = Engine.demoTable();
     applySource(table.headers, table.rows, table.address, true);
   }
-  function unsaved() {
-    try { return JSON.stringify(configObject()) !== state.savedText; } catch (e) { return false; }
-  }
   function closeModule() {
     var check = exportCheck();
     var notes = [];
     if (check.ok && state.writtenSignature !== draft().generated.signature) notes.push('The current sample has not been confirmed as written');
-    if (unsaved()) notes.push('the configuration may be unsaved');
     if (notes.length && !window.confirm(notes.join(', and ') + '. Close anyway?')) return;
     send('close');
     if (!state.office) window.close();
@@ -1604,7 +1524,6 @@
     });
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);
-    qs('btnSave').addEventListener('click', saveConfig);
     qs('btnExport').addEventListener('click', exportSample);
     qs('btnRange').addEventListener('click', function () {
       state.acceptSheet = true;
@@ -1613,14 +1532,6 @@
       setStatus('Waiting for the Active Range…');
     });
     qs('btnClose').addEventListener('click', closeModule);
-    var saveBtn = qs('btnSave');
-    var loadBtn = document.createElement('button');
-    loadBtn.type = 'button';
-    loadBtn.className = 'cfg-btn';
-    loadBtn.id = 'btnLoad';
-    loadBtn.textContent = 'Load saved configuration';
-    loadBtn.addEventListener('click', loadConfig);
-    saveBtn.insertAdjacentElement('beforebegin', loadBtn);
   }
   function registerGuide() {
     if (!window.StatisticoHeader || typeof StatisticoHeader._ensureModuleGuideScript !== 'function') return;

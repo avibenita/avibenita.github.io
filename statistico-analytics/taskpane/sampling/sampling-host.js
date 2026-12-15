@@ -66,8 +66,16 @@
     }
     if (!payload.demo) {
       var live = sourcePayload();
-      if (engine.sourceFingerprint(live.headers, live.rows) !== payload.fingerprint || live.rows.length !== payload.rowCount || (live.address || '') !== (payload.address || '')) {
-        return Promise.resolve({ ok: false, error: 'The source changed after this review. Return to the sample and review it again. Nothing was written.' });
+      var round = { headers: live.headers || [], rows: live.rows || [] };
+      try { round = JSON.parse(JSON.stringify(round)); } catch (e) {}
+      if (round.rows.length !== payload.rowCount) {
+        return Promise.resolve({ ok: false, error: 'The source now has ' + round.rows.length.toLocaleString() + ' rows. This review used ' + Number(payload.rowCount).toLocaleString() + '. Review the sample again. Nothing was written.' });
+      }
+      if ((live.address || '') !== (payload.address || '')) {
+        return Promise.resolve({ ok: false, error: 'The source range changed after this review. Review the sample again. Nothing was written.' });
+      }
+      if (engine.sourceFingerprint(round.headers, round.rows) !== payload.fingerprint) {
+        return Promise.resolve({ ok: false, error: 'The source values changed after this review. Review the sample again. Nothing was written.' });
       }
     }
     writing = true;
@@ -103,11 +111,6 @@
           if (values.length > 1048576 || values[0].length > 16384) return fail('A worksheet would exceed Excel’s size limit.');
           var sheet = worksheets.add(name);
           var range = sheet.getRangeByIndexes(0, 0, values.length, values[0].length);
-          (spec.textColumns || []).forEach(function (col) {
-            if (col >= 0 && col < values[0].length) {
-              sheet.getRangeByIndexes(0, col, values.length, 1).numberFormat = columnTextFormat(values.length);
-            }
-          });
           return ctx.sync().then(function () {
             created.push({
               name: name,
@@ -121,7 +124,14 @@
               if (rowIndex >= 0 && rowIndex < values.length) range.getRow(rowIndex).format.font.bold = true;
             });
             range.format.autofitColumns();
-            return ctx.sync();
+            return ctx.sync().then(function () {
+              (spec.textColumns || []).forEach(function (col) {
+                if (col >= 0 && col < values[0].length) {
+                  sheet.getRangeByIndexes(0, col, values.length, 1).numberFormat = columnTextFormat(values.length);
+                }
+              });
+              return ctx.sync().catch(function () { return null; });
+            });
           }).then(function () {
             var check = sheet.getRangeByIndexes(0, 0, values.length, Math.max(values[0].length, (spec.idColumn || 0) + 1));
             check.load('values');

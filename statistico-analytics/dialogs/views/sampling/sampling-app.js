@@ -46,6 +46,10 @@
     exportRemainder: false,
     existingSheets: [],
     drawnFingerprint: '',
+    notice: '',
+    noticeWarn: false,
+    writeTimer: 0,
+    writeToken: 0,
     savedText: '',
     writtenSignature: '',
     office: false,
@@ -127,12 +131,25 @@
     return Engine.canExport(draft().generated, currentRequest(size));
   }
   function send(action, payload) {
-    var message = JSON.stringify({ action: action, payload: payload || {} });
+    var message;
     try {
-      if (state.office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
-        Office.context.ui.messageParent(message);
+      message = JSON.stringify({ action: action, payload: payload || {} });
+    } catch (e) {
+      return { ok: false, error: 'The worksheets could not be prepared. Nothing was written.' };
+    }
+    if (!state.office || !window.Office || !Office.context || !Office.context.ui || !Office.context.ui.messageParent) {
+      return { ok: false, error: 'Excel is not connected to this dialog. Nothing was written.' };
+    }
+    try {
+      Office.context.ui.messageParent(message);
+      return { ok: true };
+    } catch (e2) {
+      var detail = e2 && e2.message ? e2.message : '';
+      if (message.length > 50000 || /size|length|large/i.test(detail)) {
+        return { ok: false, error: 'Excel could not receive the worksheets because the request is too large. Nothing was written.' };
       }
-    } catch (e) {}
+      return { ok: false, error: 'Excel did not receive the request. ' + (detail || 'Nothing was written.') };
+    }
   }
   function formatStat(value) {
     if (value == null || !isFinite(value)) return '—';
@@ -488,10 +505,40 @@
   var ringStartedAt = 0;
 
   function setStatus(text, warn) {
+    state.notice = text || '';
+    state.noticeWarn = !!warn && !!state.notice;
+    paintNotice();
+  }
+  function paintNotice() {
+    var text = state.notice || '';
+    var warn = !!state.noticeWarn;
     var el = qs('status');
-    if (!el) return;
-    el.textContent = text || '';
-    el.className = 'samp-status' + (warn ? ' warn' : '');
+    if (el) {
+      el.textContent = text;
+      el.className = 'samp-status' + (warn ? ' warn' : '');
+    }
+    var review = qs('reviewStatus');
+    if (review) {
+      review.textContent = state.view === 'review' ? text : '';
+      review.className = 'samp-status' + (warn ? ' warn' : '');
+    }
+    var foot = qs('footerStatus');
+    if (!foot) return;
+    if (state.view === 'review' && text) foot.textContent = text;
+    else if (state.view === 'review') foot.textContent = 'Creating worksheets writes this draw. It does not draw again.';
+    else foot.textContent = 'Preview only. The worksheet is not changed.';
+  }
+  function joinedNames(names) {
+    if (!names || !names.length) return '';
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return names[0] + ' and ' + names[1];
+    return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+  }
+  function clearWriteTimer() {
+    if (state.writeTimer) {
+      clearTimeout(state.writeTimer);
+      state.writeTimer = 0;
+    }
   }
   function reducedMotion() {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
@@ -983,9 +1030,6 @@
     qs('methodActions').hidden = state.view === 'review';
     qs('reviewActions').hidden = state.view !== 'review';
     qs('inspectTitle').textContent = 'Inspect sample';
-    qs('footerStatus').textContent = state.view === 'review'
-      ? 'Creating worksheets writes this draw. It does not draw again.'
-      : 'Preview only. The worksheet is not changed.';
     qs('btnResample').disabled = !check.ok;
     var exportReady = check.ok && !state.pendingWrite;
     qs('btnRange').hidden = !(state.demo && state.office);
@@ -1000,6 +1044,7 @@
     qs('btnSave').textContent = state.office ? 'Save configuration' : 'Save configuration (JSON)';
     paintNav();
     syncHeader();
+    paintNotice();
   }
   function finishDraw(id, request, method, version) {
     if (id !== drawSerial || version !== state.sourceVersion) return;
@@ -1371,18 +1416,21 @@
       setStatus(book.message || 'The sample is not ready to export.', true);
       return;
     }
+    var creating = 'Creating ' + book.sheets.length + ' worksheet' + (book.sheets.length === 1 ? '' : 's') + ': ' + joinedNames(book.names) + '.';
+    state.pendingWrite = true;
+    setStatus(creating, false);
+    render();
     if (!state.office) {
+      state.pendingWrite = false;
       book.sheets.forEach(function (sheet) {
         download(sheet.name + '.csv', 'text/csv', Engine.toCsv(sheet.values));
       });
-      setStatus('Downloaded ' + book.names.join(', ') + '. This is not an Excel workbook.');
+      setStatus('Downloaded ' + joinedNames(book.names) + '. This is not an Excel workbook.');
+      render();
       return;
     }
     var signature = draft().generated.signature;
-    state.pendingWrite = true;
-    render();
-    setStatus('Creating ' + book.sheets.length + ' worksheet' + (book.sheets.length === 1 ? '' : 's') + '…');
-    send('createSampleWorkbook', {
+    var sent = send('createSampleWorkbook', {
       demo: !!state.demo,
       address: state.address,
       fingerprint: state.drawnFingerprint,
@@ -1399,6 +1447,20 @@
         };
       })
     });
+    if (!sent.ok) {
+      state.pendingWrite = false;
+      setStatus(sent.error, true);
+      render();
+      return;
+    }
+    clearWriteTimer();
+    var token = ++state.writeToken;
+    state.writeTimer = setTimeout(function () {
+      if (token !== state.writeToken || !state.pendingWrite) return;
+      state.pendingWrite = false;
+      setStatus('Excel did not confirm the worksheets. Close this dialog, reopen Data Sampling from the task pane, and try again.', true);
+      render();
+    }, 45000);
   }
   function applySource(headers, rows, address, demo) {
     state.headers = headers || [];
@@ -1456,6 +1518,8 @@
       return;
     }
     if (msg.type === 'SAMPLING_WRITE_RESULT') {
+      clearWriteTimer();
+      state.writeToken += 1;
       state.pendingWrite = false;
       if (msg.ok) {
         if (draft().generated && draft().generated.signature === msg.signature) state.writtenSignature = msg.signature;

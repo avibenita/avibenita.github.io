@@ -40,7 +40,7 @@
       border-bottom: 1px solid var(--border);
       display: flex; flex-direction: column; gap: 6px;
     }
-    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .control-group {
       display: flex; align-items: center; gap: 8px; flex-shrink: 0;
       background: rgba(255,255,255,0.04); border: 1px solid var(--border);
@@ -63,13 +63,28 @@
       font-weight: 700; box-shadow: 0 2px 6px rgba(255,165,120,0.35);
     }
 
-    .view-toggle { display: flex; gap: 3px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.07); border-radius: 7px; padding: 3px; }
-    .view-toggle button {
-      border: none; background: transparent; color: var(--text-secondary);
-      font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 5px; cursor: pointer; transition: all .2s;
+    .matrix-view-select {
+      min-width: 118px;
+      padding: 5px 28px 5px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background-color: rgba(0,0,0,0.25);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%), linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+      background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px);
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
     }
-    .view-toggle button:hover { background: rgba(255,165,120,0.12); color: var(--accent-1); }
-    .view-toggle button.active { background: var(--accent-1); color: var(--surface-0); box-shadow: 0 2px 6px rgba(255,165,120,0.35); }
+    .matrix-view-select:focus {
+      outline: none;
+      border-color: var(--accent-1);
+      box-shadow: 0 0 0 2px rgba(255,165,120,0.25);
+    }
 
     input[type="range"] { width: 120px; height: 6px; border-radius: 3px; outline: none; -webkit-appearance: none;
       background: linear-gradient(90deg, var(--surface-2) 0%, var(--accent-1) 100%); }
@@ -151,6 +166,47 @@
     }
     .heatmap-table tbody td:first-child { position: sticky; left: 0; background: var(--surface-1); color: var(--accent-2); font-weight: 700; text-align: left; z-index: 2; min-width: 130px; }
     .heatmap-cell.threshold-highlight { outline: 2px solid rgba(255,165,120,0.9); outline-offset: -2px; box-shadow: inset 0 0 8px rgba(255,165,120,0.5); }
+    .heatmap-cell:not(.diagonal-cell) { cursor: pointer; }
+
+    #pairsTable { width: 100%; min-width: 100%; }
+    #pairsTable thead th.pairs-sortable { cursor: pointer; user-select: none; }
+    #pairsTable thead th.pairs-sortable:hover { background: linear-gradient(135deg, rgba(255,165,120,0.16), #2d3545); }
+    #pairsTable thead th.pairs-sort-active { color: var(--accent-1); }
+    #pairsTable thead th.pairs-sortable i { margin-left: 5px; font-size: 11px; opacity: 0.75; }
+    #pairsTable tbody td.pairs-name {
+      text-align: left; font-weight: 700; color: var(--accent-2); cursor: pointer;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    #pairsTable tbody td.pairs-p, #pairsTable tbody td.pairs-n { font-size: 13px; color: var(--text-muted); }
+    #pairsTable tbody tr.threshold-highlight-row { background: rgba(255,165,120,0.12) !important; }
+    #pairsTable tbody tr.threshold-highlight-row td.pairs-name { color: var(--accent-1); }
+
+    .scatter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      align-content: start;
+    }
+    button.scatter-card {
+      appearance: none; font: inherit; color: inherit; text-align: left; width: 100%;
+      display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px;
+      border-radius: 10px; border: 1px solid var(--border); background: var(--surface-1); cursor: pointer;
+    }
+    button.scatter-card:hover { border-color: var(--accent-1); background: rgba(255,165,120,0.06); }
+    button.scatter-card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+    button.scatter-card.threshold-highlight { outline: 2px solid rgba(255,165,120,0.9); box-shadow: inset 0 0 0 1px rgba(255,165,120,0.35); }
+    .scatter-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .scatter-card-names { min-width: 0; font-size: 12px; font-weight: 700; line-height: 1.35; }
+    .scatter-axis-tag { margin-right: 3px; font-size: 10px; font-weight: 800; color: var(--text-muted); }
+    .scatter-card-times { margin: 0 4px; color: var(--text-muted); font-weight: 600; }
+    .scatter-card-r { display: flex; flex-direction: column; align-items: flex-end; flex: 0 0 auto; }
+    .scatter-card-r span { font-size: 10px; font-weight: 700; color: var(--text-muted); }
+    .scatter-card-r strong { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .scatter-card-r.pos strong { color: #f59a6a; }
+    .scatter-card-r.neg strong { color: #7cc8f0; }
+    .scatter-card-plot { height: 112px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.18); overflow: hidden; }
+    .scatter-plot-host, .scatter-plot-host svg { display: block; width: 100%; height: 100%; }
+    .scatter-card-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); }
 
     /* ── Scatter Modal ── */
     .scatter-modal {
@@ -304,11 +360,13 @@
     <!-- Row 2: View + Highlight + Toggles -->
     <div class="controls-row">
       <div class="control-group">
-        <label>View:</label>
-        <div class="view-toggle">
-          <button type="button" id="viewTableBtn"   class="active" onclick="setMatrixView('table')">Table</button>
-          <button type="button" id="viewHeatmapBtn"            onclick="setMatrixView('heatmap')">Heatmap</button>
-        </div>
+        <label for="matrixViewSelect">View:</label>
+        <select id="matrixViewSelect" class="matrix-view-select" onchange="setMatrixView(this.value)">
+          <option value="table" selected>Table</option>
+          <option value="pairs">Pairs</option>
+          <option value="heatmap">Heatmap</option>
+          <option value="scatters">Scatters</option>
+        </select>
       </div>
       <div class="control-group">
         <span class="slider-label">Highlight r &#8805;</span>
@@ -347,6 +405,21 @@
           <tbody id="heatmapBody"></tbody>
         </table>
       </div>
+    </div>
+
+    <!-- Pairs view -->
+    <div id="pairsView" style="display:none;">
+      <div class="table-container">
+        <table id="pairsTable">
+          <thead id="pairsHead"></thead>
+          <tbody id="pairsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Scatters view -->
+    <div id="scattersView" style="display:none;">
+      <div class="scatter-grid" id="scatterGrid"></div>
     </div>
   </div>
 
@@ -390,6 +463,8 @@
   var currentType   = 'Pearson';
   var currentMatrix = null;
   var currentView   = 'table';
+  var pairRowsCache = [];
+  var pairSortConfig = { key: 'pair', direction: 'asc' };
 
   var scatterState = {
     chart: null, xVar: '', yVar: '', rawPoints: [],
@@ -452,8 +527,261 @@
     });
 
     buildHeatmapMatrix(HEADERS, matrix);
+    buildPairsTable(HEADERS, matrix);
+    if (currentView === 'scatters') renderScatterGrid();
     toggleDisplay();
     applyThresholdFilter();
+  }
+
+  function collectPairRows(headers, matrix) {
+    var rows = [];
+    for (var i = 0; i < headers.length; i++) {
+      for (var j = i + 1; j < headers.length; j++) {
+        var cell = matrix[i][j];
+        rows.push({
+          pair: headers[i] + ' – ' + headers[j],
+          varA: headers[i],
+          varB: headers[j],
+          r: cell.r,
+          p: cell.p,
+          n: cell.n
+        });
+      }
+    }
+    return rows;
+  }
+
+  function getSortedPairRows() {
+    var rows = pairRowsCache.slice();
+    var dir = pairSortConfig.direction === 'asc' ? 1 : -1;
+    var key = pairSortConfig.key;
+    rows.sort(function (a, b) {
+      if (key === 'pair') return dir * a.pair.localeCompare(b.pair, undefined, { numeric: true, sensitivity: 'base' });
+      var aNum = Number.isFinite(a[key]) ? a[key] : null;
+      var bNum = Number.isFinite(b[key]) ? b[key] : null;
+      if (aNum == null && bNum == null) return 0;
+      if (aNum == null) return 1;
+      if (bNum == null) return -1;
+      return dir * (aNum - bNum);
+    });
+    return rows;
+  }
+
+  function formatPairP(p) {
+    if (p == null || !Number.isFinite(p)) return '—';
+    return p.toFixed(4);
+  }
+
+  function renderPairsTableHead() {
+    var head = document.getElementById('pairsHead');
+    if (!head) return;
+    var cols = [
+      { key: 'pair', label: 'Pair' },
+      { key: 'r', label: 'r' },
+      { key: 'p', label: 'p' },
+      { key: 'n', label: 'N' }
+    ];
+    var tr = document.createElement('tr');
+    cols.forEach(function (col) {
+      var th = document.createElement('th');
+      th.className = 'pairs-sortable' + (pairSortConfig.key === col.key ? ' pairs-sort-active' : '');
+      var icon = pairSortConfig.key === col.key
+        ? (pairSortConfig.direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down')
+        : 'fa-sort';
+      th.appendChild(document.createTextNode(col.label + ' '));
+      var i = document.createElement('i');
+      i.className = 'fa ' + icon;
+      th.appendChild(i);
+      th.addEventListener('click', function () { requestPairSort(col.key); });
+      tr.appendChild(th);
+    });
+    head.innerHTML = '';
+    head.appendChild(tr);
+  }
+
+  function renderPairsTableBody() {
+    var body = document.getElementById('pairsBody');
+    if (!body) return;
+    body.innerHTML = '';
+    getSortedPairRows().forEach(function (row) {
+      var tr = document.createElement('tr');
+      tr.setAttribute('data-r', row.r);
+      var openScatter = function () { openScatterModal(row.varA, row.varB, row.r); };
+
+      var pairTd = document.createElement('td');
+      pairTd.className = 'pairs-name';
+      pairTd.textContent = row.pair;
+      pairTd.addEventListener('click', openScatter);
+      tr.appendChild(pairTd);
+
+      var rTd = document.createElement('td');
+      var rVal = document.createElement('div');
+      rVal.className = 'corr-value pairs-r';
+      rVal.setAttribute('data-corr', row.r);
+      rVal.textContent = row.r.toFixed(3);
+      rVal.addEventListener('click', openScatter);
+      rTd.appendChild(rVal);
+      tr.appendChild(rTd);
+
+      var pTd = document.createElement('td');
+      pTd.className = 'pairs-p';
+      pTd.textContent = 'p = ' + formatPairP(row.p);
+      tr.appendChild(pTd);
+
+      var nTd = document.createElement('td');
+      nTd.className = 'pairs-n';
+      nTd.textContent = 'N = ' + row.n;
+      tr.appendChild(nTd);
+
+      body.appendChild(tr);
+    });
+  }
+
+  function requestPairSort(key) {
+    var direction = 'asc';
+    if (pairSortConfig.key === key && pairSortConfig.direction === 'asc') direction = 'desc';
+    pairSortConfig = { key: key, direction: direction };
+    renderPairsTableHead();
+    renderPairsTableBody();
+    toggleDisplay();
+    applyThresholdFilter();
+  }
+
+  function buildPairsTable(headers, matrix) {
+    pairRowsCache = collectPairRows(headers, matrix);
+    renderPairsTableHead();
+    renderPairsTableBody();
+  }
+
+  function correlationValueLabel(type) {
+    if (type === 'Spearman') return 'Spearman ρ';
+    if (type === 'Kendall') return 'Kendall τ';
+    if (type === 'Biweight') return 'Biweight r';
+    return 'Pearson r';
+  }
+
+  function pairPoints(xVar, yVar) {
+    var points = [];
+    for (var i = 0; i < ROWS.length; i++) {
+      var x = ROWS[i][xVar];
+      var y = ROWS[i][yVar];
+      if (typeof x === 'number' && typeof y === 'number' && isFinite(x) && isFinite(y)) points.push([x, y]);
+    }
+    return points;
+  }
+
+  function linearFit(points) {
+    var n = points.length;
+    if (n < 2) return null;
+    var sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (var i = 0; i < n; i++) {
+      var x = points[i][0], y = points[i][1];
+      sx += x; sy += y; sxx += x * x; sxy += x * y;
+    }
+    var den = n * sxx - sx * sx;
+    if (!den) return null;
+    var slope = (n * sxy - sx * sy) / den;
+    var intercept = (sy - slope * sx) / n;
+    if (!isFinite(slope) || !isFinite(intercept)) return null;
+    return { slope: slope, intercept: intercept };
+  }
+
+  function scatterSvgMarkup(points, r) {
+    var w = 640, h = 320, pad = 18;
+    var grid = 'rgba(255,255,255,0.10)';
+    var color = r < 0 ? 'rgba(120, 200, 255, 0.85)' : 'rgba(255, 165, 120, 0.88)';
+    var parts = ['<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">'];
+    for (var g = 1; g <= 3; g++) {
+      var gx = pad + ((w - pad * 2) * g) / 4;
+      var gy = pad + ((h - pad * 2) * g) / 4;
+      parts.push('<line x1="' + gx.toFixed(1) + '" y1="' + pad + '" x2="' + gx.toFixed(1) + '" y2="' + (h - pad) + '" stroke="' + grid + '" stroke-width="1"/>');
+      parts.push('<line x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - pad) + '" y2="' + gy.toFixed(1) + '" stroke="' + grid + '" stroke-width="1"/>');
+    }
+    if (!points.length) {
+      parts.push('<text x="' + (w / 2) + '" y="' + (h / 2) + '" text-anchor="middle" fill="rgba(255,255,255,0.55)" font-size="22" font-family="Segoe UI,sans-serif">No complete pairs</text></svg>');
+      return parts.join('');
+    }
+    var xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (var i = 0; i < points.length; i++) {
+      var px0 = points[i][0], py0 = points[i][1];
+      if (px0 < xMin) xMin = px0;
+      if (px0 > xMax) xMax = px0;
+      if (py0 < yMin) yMin = py0;
+      if (py0 > yMax) yMax = py0;
+    }
+    var xSpan = (xMax - xMin) || 1;
+    var ySpan = (yMax - yMin) || 1;
+    var plotW = w - pad * 2;
+    var plotH = h - pad * 2;
+    function px(x) { return pad + ((x - xMin) / xSpan) * plotW; }
+    function py(y) { return pad + (1 - (y - yMin) / ySpan) * plotH; }
+    var fit = linearFit(points);
+    if (fit) {
+      parts.push('<line x1="' + px(xMin).toFixed(1) + '" y1="' + py(fit.intercept + fit.slope * xMin).toFixed(1) + '" x2="' + px(xMax).toFixed(1) + '" y2="' + py(fit.intercept + fit.slope * xMax).toFixed(1) + '" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/>');
+    }
+    for (var k = 0; k < points.length; k++) {
+      parts.push('<circle cx="' + px(points[k][0]).toFixed(1) + '" cy="' + py(points[k][1]).toFixed(1) + '" r="5" fill="' + color + '"/>');
+    }
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  function renderScatterGrid() {
+    var grid = document.getElementById('scatterGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    var label = correlationValueLabel(currentType);
+    getSortedPairRows().forEach(function (row) {
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'scatter-card';
+      card.setAttribute('data-r', String(row.r));
+
+      var head = document.createElement('div');
+      head.className = 'scatter-card-head';
+      var names = document.createElement('div');
+      names.className = 'scatter-card-names';
+      names.appendChild(Object.assign(document.createElement('span'), { className: 'scatter-axis-tag', textContent: 'x' }));
+      names.appendChild(document.createTextNode(row.varA));
+      names.appendChild(Object.assign(document.createElement('span'), { className: 'scatter-card-times', textContent: '×' }));
+      names.appendChild(Object.assign(document.createElement('span'), { className: 'scatter-axis-tag', textContent: 'y' }));
+      names.appendChild(document.createTextNode(row.varB));
+
+      var value = document.createElement('div');
+      value.className = 'scatter-card-r ' + (row.r < 0 ? 'neg' : 'pos');
+      var valueLab = document.createElement('span');
+      valueLab.textContent = label;
+      var valueNum = document.createElement('strong');
+      valueNum.textContent = Number.isFinite(row.r) ? row.r.toFixed(3) : '—';
+      value.appendChild(valueLab);
+      value.appendChild(valueNum);
+      head.appendChild(names);
+      head.appendChild(value);
+
+      var plot = document.createElement('div');
+      plot.className = 'scatter-card-plot';
+      var host = document.createElement('div');
+      host.className = 'scatter-plot-host';
+      host.innerHTML = scatterSvgMarkup(pairPoints(row.varA, row.varB), row.r);
+      plot.appendChild(host);
+
+      var meta = document.createElement('div');
+      meta.className = 'scatter-card-meta';
+      var pEl = document.createElement('span');
+      pEl.className = 'scatter-card-p';
+      pEl.textContent = row.p == null || !Number.isFinite(row.p) ? '—' : ('p = ' + row.p.toFixed(4));
+      var nEl = document.createElement('span');
+      nEl.className = 'scatter-card-n';
+      nEl.textContent = 'N = ' + row.n;
+      meta.appendChild(pEl);
+      meta.appendChild(nEl);
+
+      card.appendChild(head);
+      card.appendChild(plot);
+      card.appendChild(meta);
+      card.addEventListener('click', function () { openScatterModal(row.varA, row.varB, row.r); });
+      grid.appendChild(card);
+    });
   }
 
   function buildHeatmapMatrix(headers, matrix) {
@@ -478,6 +806,11 @@
         td.textContent = val.toFixed(2);
         td.style.background = getHeatmapColor(val);
         td.style.color       = getHeatmapTextColor(val);
+        if (i !== j) {
+          (function (a, b, r) {
+            td.addEventListener('click', function () { openScatterModal(a, b, r); });
+          })(rowCol, colCol, val);
+        }
         row.appendChild(td);
       });
       body.appendChild(row);
@@ -503,17 +836,22 @@
 
   function setMatrixView(view) {
     currentView = view;
-    document.getElementById('tableView').style.display   = view === 'table'   ? 'block' : 'none';
-    document.getElementById('heatmapView').style.display = view === 'heatmap' ? 'block' : 'none';
-    document.getElementById('viewTableBtn').classList.toggle('active',   view === 'table');
-    document.getElementById('viewHeatmapBtn').classList.toggle('active', view === 'heatmap');
+    document.getElementById('tableView').style.display    = view === 'table'    ? 'block' : 'none';
+    document.getElementById('pairsView').style.display    = view === 'pairs'    ? 'block' : 'none';
+    document.getElementById('heatmapView').style.display  = view === 'heatmap'  ? 'block' : 'none';
+    document.getElementById('scattersView').style.display = view === 'scatters' ? 'block' : 'none';
+    var select = document.getElementById('matrixViewSelect');
+    if (select && select.value !== view) select.value = view;
+    if (view === 'scatters') renderScatterGrid();
+    toggleDisplay();
+    applyThresholdFilter();
   }
 
   function toggleDisplay() {
     var showP = document.getElementById('showPValue').checked;
     var showN = document.getElementById('showN').checked;
-    document.querySelectorAll('.p-value').forEach(function (el) { el.style.display = showP ? 'block' : 'none'; });
-    document.querySelectorAll('.n-value').forEach(function (el) { el.style.display = showN ? 'block' : 'none'; });
+    document.querySelectorAll('.p-value, .pairs-p, .scatter-card-p').forEach(function (el) { el.style.display = showP ? '' : 'none'; });
+    document.querySelectorAll('.n-value, .pairs-n, .scatter-card-n').forEach(function (el) { el.style.display = showN ? '' : 'none'; });
   }
 
   function updateThreshold(value) {
@@ -537,6 +875,14 @@
       var isDiag = cell.classList.contains('diagonal-cell');
       cell.classList.toggle('threshold-highlight',
         Math.abs(cv) >= threshold && !isDiag && Math.abs(Math.abs(cv)-1) > 0.001 && threshold > 0);
+    });
+    document.querySelectorAll('#pairsTable tbody tr').forEach(function (row) {
+      var cv = parseFloat(row.getAttribute('data-r'));
+      row.classList.toggle('threshold-highlight-row', Number.isFinite(cv) && Math.abs(cv) >= threshold && threshold > 0);
+    });
+    document.querySelectorAll('#scatterGrid .scatter-card').forEach(function (card) {
+      var cv = parseFloat(card.getAttribute('data-r'));
+      card.classList.toggle('threshold-highlight', Number.isFinite(cv) && Math.abs(cv) >= threshold && threshold > 0);
     });
   }
 

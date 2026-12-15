@@ -1171,11 +1171,11 @@
 .hero p.hero-preview-prompt{
   margin: 8px 2px 0;
   max-width: none;
-  min-height: 2.7em;
   color: #f8fbff;
   font-size: .95rem;
   line-height: 1.45;
 }
+.hero p.hero-preview-prompt[hidden]{ display: none; }
 
 :root[data-theme="light"] .hero-text{
   color: #0f172a;
@@ -2433,7 +2433,7 @@
             <label class="switch-pill" for="hero-analysis-qqplot">Regression</label>
           </div>
         </div>
-        <p class="hero-preview-prompt" id="hero-preview-prompt">Which changes more when you leave out the highest values, the mean or the median?</p>
+        <p class="hero-preview-prompt" id="hero-preview-prompt" hidden></p>
         <div class="hero-demo-frame">
           <iframe
             id="hero-preview-frame"
@@ -2870,7 +2870,7 @@
     qqplot: 'demos/regression-demo.html'
   };
   const prompts = {
-    histogram: 'Which changes more when you leave out the highest values, the mean or the median?',
+    histogram: '',
     boxplot: 'How does the association change when you switch from Pearson to Spearman?',
     qqplot: 'How does salary look against experience or education?'
   };
@@ -2879,7 +2879,10 @@
   let failTimer = 0;
 
   function setPrompt(mode) {
-    if (promptEl) promptEl.textContent = prompts[mode] || '';
+    if (!promptEl) return;
+    const text = prompts[mode] || '';
+    promptEl.textContent = text;
+    promptEl.hidden = !text;
   }
 
   function hideStatus() {

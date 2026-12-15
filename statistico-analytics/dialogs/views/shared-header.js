@@ -238,7 +238,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
           const path = (window.location.pathname || '').toLowerCase();
           const specialized = /\/(publication-tables|multivariable|prepare|gage-rr|process-settings|capability|map-charts)\//.test(path);
           a.href = specialized
-            ? 'https://statistico.live/Statistico-Website/index-Addins.html'
+            ? 'https://statistico.live/Statistico-Website/index-specialized-applications.html'
             : 'https://statistico.live/Statistico-Website/index-Analytics.html';
           a.innerHTML = specialized ? '← Back to Specialized Tools' : '← Back to Analytics';
           if (bar) bar.insertBefore(a, bar.firstChild);
@@ -464,6 +464,11 @@ const StatisticoHeader = {
       e.preventDefault();
       this.setThemePreference(btn.getAttribute('data-theme-pref'));
     });
+    document.addEventListener('change', (e) => {
+      const sel = e.target && e.target.closest && e.target.closest('select.hc-theme-compact-select');
+      if (!sel) return;
+      this.setThemePreference(sel.value);
+    });
   },
 
   _bindTabStyleSwitcher() {},
@@ -494,6 +499,16 @@ const StatisticoHeader = {
     const tip = isSidebar
       ? ''
       : ` title="${this._escapeAttr(this._themeSwitcherTipText())}" data-st-tip-pos="top"`;
+    const compactSelect = isSidebar
+      ? ''
+      : `<label class="hc-theme-compact-select-wrap" hidden>
+          <span class="hc-theme-compact-select-label">Theme</span>
+          <select class="hc-theme-compact-select" aria-label="Color theme">
+            <option value="auto"${pref === 'auto' ? ' selected' : ''}>Auto (${hint})</option>
+            <option value="light"${pref === 'light' ? ' selected' : ''}>Light</option>
+            <option value="dark"${pref === 'dark' ? ' selected' : ''}>Dark</option>
+          </select>
+        </label>`;
     return `
       <div class="${cls}" id="${isSidebar ? 'sbThemeSwitch' : 'headerThemeSwitch'}" role="radiogroup" aria-label="Color theme"${tip}>
         <button type="button" class="hc-theme-opt" data-theme-pref="auto" aria-pressed="${pref === 'auto' ? 'true' : 'false'}" aria-label="Auto, follow system appearance, currently ${hint}">
@@ -501,7 +516,7 @@ const StatisticoHeader = {
         </button>
         <button type="button" class="hc-theme-opt" data-theme-pref="light" aria-pressed="${pref === 'light' ? 'true' : 'false'}" aria-label="Light theme">Light</button>
         <button type="button" class="hc-theme-opt" data-theme-pref="dark" aria-pressed="${pref === 'dark' ? 'true' : 'false'}" aria-label="Dark theme">Dark</button>
-      </div>
+      </div>${compactSelect}
     `;
   },
 
@@ -510,7 +525,7 @@ const StatisticoHeader = {
     const hint = this.getSystemTheme() === 'dark' ? 'dark' : 'light';
     const tip = this._themeSwitcherTipText();
     document.querySelectorAll('.hc-theme-switch').forEach((group) => {
-      group.querySelectorAll('[data-theme-pref]').forEach((btn) => {
+      group.querySelectorAll('button[data-theme-pref]').forEach((btn) => {
         btn.setAttribute('aria-pressed', btn.getAttribute('data-theme-pref') === pref ? 'true' : 'false');
         btn.removeAttribute('title');
         btn.removeAttribute('data-st-tip');
@@ -518,8 +533,13 @@ const StatisticoHeader = {
       group.querySelectorAll('.hc-theme-auto-hint').forEach((el) => {
         el.textContent = `(${hint})`;
       });
-      const autoBtn = group.querySelector('[data-theme-pref="auto"]');
+      const autoBtn = group.querySelector('button[data-theme-pref="auto"]');
       if (autoBtn) autoBtn.setAttribute('aria-label', `Auto, follow system appearance, currently ${hint}`);
+    });
+    document.querySelectorAll('select.hc-theme-compact-select').forEach((compactSel) => {
+      const autoOpt = compactSel.querySelector('option[value="auto"]');
+      if (autoOpt) autoOpt.textContent = `Auto (${hint})`;
+      if (compactSel.value !== pref) compactSel.value = pref;
     });
     const headerSwitch = document.getElementById('headerThemeSwitch');
     if (headerSwitch) {
@@ -1160,7 +1180,6 @@ const StatisticoHeader = {
       'factor': 'Factor Analysis',
       'pca': 'PCA',
       'reliability': 'Scale Reliability',
-      'taylor': 'Taylor Diagram',
       'cluster': 'Cluster Analysis',
       'anova': 'ANOVA',
       'power': 'Power & Sample Size',
@@ -1172,7 +1191,6 @@ const StatisticoHeader = {
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
-      'prepare': 'Check & Prepare Data',
       'sampling': 'Data Sampling',
       'survey-text': 'Survey Text Explorer',
       'map-charts': 'Map Charts'
@@ -1191,7 +1209,6 @@ const StatisticoHeader = {
       factor: 'factor analysis',
       pca: 'PCA',
       reliability: 'scale reliability',
-      taylor: 'the Taylor diagram',
       cluster: 'cluster analysis',
       anova: 'ANOVA',
       power: 'power and sample size',
@@ -1269,8 +1286,6 @@ const StatisticoHeader = {
       'partial-correlations': 'Partial Correlations',
       'reliability': 'Overview',
       'taylor-diagram': 'Taylor Diagram',
-      'taylor-matrix': 'Correlation matrix',
-      'taylor-descriptives': 'Descriptives',
       'correlation-by-group': 'By-Group Analysis',
       'rolling-correlations': 'Rolling Correlations',
       'correlation-tests': 'Correlation Tests',
@@ -1347,7 +1362,6 @@ const StatisticoHeader = {
       'factor': 'Factor Analysis',
       'pca': 'PCA',
       'reliability': 'Scale Reliability',
-      'taylor': 'Taylor Diagram',
       'cluster': 'Cluster Analysis',
       'anova': 'ANOVA',
       'power': 'Power & Sample Size',
@@ -1359,7 +1373,6 @@ const StatisticoHeader = {
       'process-settings': 'Process Settings Explorer',
       'capability': 'Process Capability',
       'gage-rr': 'Gage R&R (Crossed)',
-      'prepare': 'Check & Prepare Data',
       'sampling': 'Data Sampling',
       'survey-text': 'Survey Text Explorer',
       'map-charts': 'Map Charts'
@@ -1371,7 +1384,7 @@ const StatisticoHeader = {
     const questionsAnsweredHtml = this._renderQuestionsAnsweredControl();
 
     // All sidebar-based modules hide the shared-header navrow to avoid duplicate navigation.
-    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'taylor' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'prepare' || this.module === 'sampling' || this.module === 'survey-text' || this.module === 'map-charts');
+    const hideNavrow = (this.module === 'independent' || this.module === 'dependent' || this.module === 'logistic' || this.module === 'factor' || this.module === 'pca' || this.module === 'reliability' || this.module === 'cluster' || this.module === 'anova' || this.module === 'power' || this.module === 'regression' || this.module === 'correlations' || this.module === 'univariate' || this.module === 'mixed-model' || this.module === 'meta-analysis' || this.module === 'contingency' || this.module === 'segmentation' || this.module === 'process-settings' || this.module === 'capability' || this.module === 'gage-rr' || this.module === 'sampling' || this.module === 'survey-text' || this.module === 'map-charts');
 
     const groupName = String(this.groupLabel || '').trim()
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1458,6 +1471,12 @@ const StatisticoHeader = {
     try {
       this._renderUnivariateResultsTabs();
     } catch (_e) {}
+
+    try {
+      if (this.module === 'univariate' && window.UniLive && typeof UniLive.fillSplitSelect === 'function') {
+        UniLive.fillSplitSelect();
+      }
+    } catch (_e2) {}
 
     // Inject website link into the footer (create footer if absent)
     (function injectSiteLink() {
@@ -1791,11 +1810,6 @@ const StatisticoHeader = {
         'Which items weaken or reverse the scale?',
         'Is a single dominant dimension plausible?'
       ],
-      'taylor': [
-        'Which series match the reference in pattern and in spread?',
-        'Which series correlate with the reference but sit far away because their spread differs?',
-        'What does the full correlation matrix say about the same series?'
-      ],
       'pca': [
         'How many components summarize most variance?',
         'Which loadings define each component?',
@@ -1944,6 +1958,7 @@ const StatisticoHeader = {
       { id: 'correlation-matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
       { id: 'correlation-network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
       { id: 'partial-correlations', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
+      { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
       { id: 'descriptive-stats', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
       { id: 'correlation-by-group', label: 'By Group', file: 'correlations/by-group.html' }
     ];
@@ -1959,13 +1974,6 @@ const StatisticoHeader = {
       { id: 'independent-results-kplus', label: 'K+ Groups',  file: 'independent/independent-results-kplus.html' }
     ];
     
-    if (this.module === 'taylor') {
-      return [
-        { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'taylor/taylor-diagram.html' },
-        { id: 'taylor-matrix', label: 'Correlation matrix', file: 'taylor/taylor-matrix.html' },
-        { id: 'taylor-descriptives', label: 'Descriptives', file: 'taylor/taylor-descriptives.html' }
-      ];
-    }
     return this.module === 'correlations' ? correlationViews :
            this.module === 'regression'   ? regressionViews  :
            this.module === 'independent'  ? independentViews : univariateViews;
@@ -2057,7 +2065,7 @@ const StatisticoHeader = {
   },
 
   _isSharedSidebarModule() {
-    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'taylor', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr', 'prepare'].includes(this.module);
+    return ['univariate', 'correlations', 'independent', 'dependent', 'logistic', 'factor', 'pca', 'reliability', 'anova', 'power', 'regression', 'contingency', 'segmentation', 'process-settings', 'capability', 'gage-rr'].includes(this.module);
   },
 
   _sidebarGroupKey(title) {
@@ -2153,7 +2161,6 @@ const StatisticoHeader = {
       'correlation-matrix': 'Scan pairwise relationships.',
       'correlation-network': 'View relationship structure.',
       'taylor-diagram': 'Compare agreement with a reference.',
-      'taylor-matrix': 'Full pairwise correlation matrix for the Taylor series.',
       'partial-correlations': 'Control variables and compare residual links.',
       reliability: 'Evaluate internal consistency.',
       'descriptive-stats': 'Summarize variables and distributions.',
@@ -2291,7 +2298,8 @@ const StatisticoHeader = {
             items: [
               { type: 'navigate', viewIn: ['correlation-matrix'], file: 'correlations/correlation-matrix-v2.html', icon: 'fa-table-cells', label: 'Pairwise Matrix', description: 'All r-values, p-values, and scatterplots side by side.' },
               { type: 'navigate', viewIn: ['correlation-network'], file: 'correlations/correlation-network.html', icon: 'fa-circle-nodes', label: 'Network Graph', description: 'Strong correlations as a graph: spot clusters and isolates.' },
-              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' }
+              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' },
+              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'correlations/correlation-taylor.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each variable against a reference signal.' }
             ]
           },
           {
@@ -2307,29 +2315,6 @@ const StatisticoHeader = {
           viewIn: ['correlation-by-group', 'correlation-by-group-similarity'],
           file: 'correlations/by-group.html'
         })
-      };
-    }
-
-    if (this.module === 'taylor') {
-      return {
-        logoIcon: 'fa-compass-drafting',
-        logoSub: 'Taylor',
-        menuTitle: 'Menu',
-        groups: [
-          {
-            title: 'Taylor Diagram',
-            items: [
-              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'taylor/taylor-diagram.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each series against the reference using correlation, spread, and centered RMSE.' },
-              { type: 'navigate', viewIn: ['taylor-matrix'], file: 'taylor/taylor-matrix.html', icon: 'fa-table-cells', label: 'Correlation matrix', description: 'Full pairwise matrix: coefficient, p-value, and scatter plot for every pair.' }
-            ]
-          },
-          {
-            title: 'Descriptives',
-            items: [
-              { type: 'navigate', viewIn: ['taylor-descriptives'], file: 'taylor/taylor-descriptives.html', icon: 'fa-list-ol', label: 'Descriptives', description: 'Variable summaries for each series, plus the full correlation matrix.' }
-            ]
-          }
-        ]
       };
     }
 
@@ -2708,40 +2693,6 @@ const StatisticoHeader = {
       };
     }
 
-    if (this.module === 'prepare') {
-      const active = globalThis.__prepareActiveTab || 'check';
-      const item = (tab, icon, label, description) => ({
-        type: 'tab', tab, icon, label, description, active: active === tab
-      });
-      return {
-        logoIcon: 'fa-broom',
-        logoSub: 'Prepare',
-        menuTitle: 'Menu',
-        groups: [
-          {
-            title: 'Check',
-            items: [
-              item('check', 'fa-clipboard-check', 'Data checks', 'Scan findings before anything is changed.')
-            ]
-          },
-          {
-            title: 'Prepare',
-            items: [
-              item('variables', 'fa-table-columns', 'Variables', 'Recode, compute, and drop columns.'),
-              item('cases', 'fa-bars-staggered', 'Cases', 'Filter rows and flag duplicates.'),
-              item('structure', 'fa-table', 'Structure', 'Stack, unstack, split, or transpose the table.')
-            ]
-          },
-          {
-            title: 'Review',
-            items: [
-              item('preview', 'fa-eye', 'Review & export', 'Review the prepared table before you create the worksheet.')
-            ]
-          }
-        ]
-      };
-    }
-
     if (this.module === 'reliability') {
       return {
         logoIcon: 'fa-check-double',
@@ -3057,7 +3008,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261123notab',
+  _TAB_ASSET_VER: '20261208bin1',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -4333,6 +4284,172 @@ const StatisticoHeader = {
     host.appendChild(contained);
   },
 
+  _ensureLayoutDensityStyles() {
+    const ver = this._TAB_ASSET_VER;
+    const href = this.resolveDialogUrl('layout-density.css?v=' + ver);
+    let link = document.getElementById('statistico-layout-density-css');
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'statistico-layout-density-css';
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  },
+
+  /**
+   * Two presentations of the same page: spacious (original large-monitor
+   * layout, no overrides) and compact (laptop-class CSS viewports).
+   * Measured on the available CSS viewport, never the physical screen.
+   * Leaving compact needs a small margin so a dialog sitting on the
+   * threshold does not flip back and forth while it is being resized.
+   */
+  _LAYOUT_DENSITY_LIMITS: { width: 1680, height: 860, hysteresis: 24 },
+  _LAYOUT_DENSITY_OVERRIDE_KEY: 'statistico.layoutDensity.override',
+  _LAYOUT_DIAGNOSTICS_ENABLED: true,
+
+  resolveLayoutDensity(width, height, previous) {
+    const w = (typeof width === 'number' && width > 0) ? width : (window.innerWidth || 0);
+    const h = (typeof height === 'number' && height > 0) ? height : (window.innerHeight || 0);
+    const lim = this._LAYOUT_DENSITY_LIMITS;
+    const pad = previous === 'compact' ? lim.hysteresis : 0;
+    return (w < lim.width + pad || h < lim.height + pad) ? 'compact' : 'spacious';
+  },
+
+  getLayoutDensityOverride() {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get('density');
+      if (fromUrl === 'compact' || fromUrl === 'spacious' || fromUrl === 'auto') return fromUrl;
+    } catch (_e) {}
+    try {
+      const stored = window.localStorage.getItem(this._LAYOUT_DENSITY_OVERRIDE_KEY);
+      if (stored === 'compact' || stored === 'spacious') return stored;
+    } catch (_e2) {}
+    return 'auto';
+  },
+
+  setLayoutDensityOverride(mode) {
+    const value = (mode === 'compact' || mode === 'spacious') ? mode : 'auto';
+    try {
+      if (value === 'auto') window.localStorage.removeItem(this._LAYOUT_DENSITY_OVERRIDE_KEY);
+      else window.localStorage.setItem(this._LAYOUT_DENSITY_OVERRIDE_KEY, value);
+    } catch (_e) {}
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('density')) {
+        url.searchParams.delete('density');
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+    } catch (_e2) {}
+    this.applyLayoutDensity();
+  },
+
+  applyLayoutDensity(options) {
+    const opts = options || {};
+    const force = !!opts.force;
+    const html = document.documentElement;
+    const prev = html.getAttribute('data-density');
+    const override = this.getLayoutDensityOverride();
+    const density = opts.density
+      || (override !== 'auto' ? override : this.resolveLayoutDensity(opts.width, opts.height, prev));
+    html.setAttribute('data-density-source', override === 'auto' && !opts.density ? 'auto' : 'forced');
+    this._renderLayoutDiagnostics(density, override);
+    if (!force && prev === density) return density;
+    html.setAttribute('data-density', density);
+    try {
+      window.dispatchEvent(new CustomEvent('statistico:densitychange', { detail: { density: density, previous: prev } }));
+    } catch (_e) {}
+    if (opts.reflow !== false) {
+      try { this._fitResultsToOneView(); } catch (_e2) {}
+      if (typeof window.fitLayout === 'function') {
+        try { window.fitLayout(); } catch (_eFit) {}
+      }
+      if (window.Highcharts && Array.isArray(Highcharts.charts)) {
+        Highcharts.charts.forEach((chart) => {
+          try { if (chart && chart.reflow) chart.reflow(); } catch (_e3) {}
+        });
+      }
+    }
+    return density;
+  },
+
+  _installLayoutDensityWatcher() {
+    this._ensureLayoutDensityStyles();
+    this.applyLayoutDensity({ reflow: false });
+    if (this._layoutDensityWatcherInstalled) return;
+    this._layoutDensityWatcherInstalled = true;
+    const onResize = () => {
+      if (this._layoutDensityTimer) clearTimeout(this._layoutDensityTimer);
+      this._layoutDensityTimer = setTimeout(() => {
+        this.applyLayoutDensity();
+      }, 80);
+    };
+    window.addEventListener('resize', onResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', onResize);
+    }
+    // Moving the dialog to a monitor with another Windows scale changes the
+    // device pixel ratio, which does not always fire a resize on its own.
+    const watchPixelRatio = () => {
+      if (!window.matchMedia) return;
+      const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      const onChange = () => {
+        if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+        onResize();
+        watchPixelRatio();
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+    };
+    watchPixelRatio();
+    window.addEventListener('storage', (e) => {
+      if (e.key === this._LAYOUT_DENSITY_OVERRIDE_KEY) this.applyLayoutDensity();
+    });
+  },
+
+  _renderLayoutDiagnostics(density, override) {
+    if (!this._LAYOUT_DIAGNOSTICS_ENABLED || !document.body) return;
+    if (/[?&]embed=1(&|$)/.test(window.location.search)) return;
+    let box = document.getElementById('stLayoutDiag');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'stLayoutDiag';
+      box.className = 'st-layout-diag';
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', 'Layout diagnostics (temporary)');
+      box.innerHTML =
+        '<span class="st-layout-diag__title">Layout</span>'
+        + '<span class="st-layout-diag__modes" role="radiogroup" aria-label="Layout mode">'
+        + '<button type="button" data-layout-mode="auto">Auto</button>'
+        + '<button type="button" data-layout-mode="compact">Compact</button>'
+        + '<button type="button" data-layout-mode="spacious">Spacious</button>'
+        + '</span>'
+        + '<span class="st-layout-diag__readout" id="stLayoutDiagReadout"></span>';
+      box.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-layout-mode]');
+        if (btn) this.setLayoutDensityOverride(btn.getAttribute('data-layout-mode'));
+      });
+      document.body.appendChild(box);
+    }
+    box.setAttribute('data-density', density);
+    box.querySelectorAll('button[data-layout-mode]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-layout-mode') === override ? 'true' : 'false');
+    });
+    const readout = document.getElementById('stLayoutDiagReadout');
+    if (readout) {
+      const w = window.innerWidth || 0;
+      const h = window.innerHeight || 0;
+      const dpr = window.devicePixelRatio || 1;
+      const scr = window.screen ? `${window.screen.width}\u00D7${window.screen.height}` : '?';
+      const lim = this._LAYOUT_DENSITY_LIMITS;
+      readout.innerHTML =
+        `<b>${density}</b> (${override === 'auto' ? 'auto' : 'forced'})`
+        + ` \u00B7 viewport ${w}\u00D7${h}`
+        + ` \u00B7 scale ${Math.round(dpr * 100)}%`
+        + ` \u00B7 screen ${scr}`
+        + ` \u00B7 compact if &lt;${lim.width}\u00D7${lim.height}`;
+    }
+  },
+
   _ensureMinimalStyles() {
     const ver = this._TAB_ASSET_VER;
     const href = this.resolveDialogUrl('shared-minimal.css?v=' + ver);
@@ -4989,13 +5106,7 @@ const StatisticoHeader = {
     // All modules navigate within the same dialog window (no new dialog opened).
     // Persist module data in sessionStorage so the destination page can restore it.
     try {
-      if (this.module === 'taylor') {
-        var taylorPack = window.taylorData || window.correlationData;
-        if (taylorPack) {
-          window.taylorData = taylorPack;
-          try { sessionStorage.setItem('taylorData', JSON.stringify(taylorPack)); } catch (e) {}
-        }
-      } else if (window.correlationData) {
+      if (window.correlationData) {
         try { sessionStorage.setItem('correlationData', JSON.stringify(window.correlationData)); } catch(e) {}
       } else {
         try {
@@ -5037,7 +5148,7 @@ const StatisticoHeader = {
    */
   shouldAcceptCorrelationPayload(incoming) {
     try {
-      const stored = JSON.parse(sessionStorage.getItem(this.module === 'taylor' ? 'taylorData' : 'correlationData') || 'null');
+      const stored = JSON.parse(sessionStorage.getItem('correlationData') || 'null');
       if (!stored) return true;
       const localFiltered = stored.rowFilterActive === true ||
         (Array.isArray(stored.sourceRows) && Array.isArray(stored.sourceRowsAll) &&
@@ -5427,8 +5538,17 @@ const StatisticoHeader = {
         </div>`
       : '';
 
+    const splitHtml = this.module === 'univariate' && this.currentView !== 'by-group'
+      ? `<label class="header-uni-split" for="uniSplitBy">Split by
+          <select id="uniSplitBy" aria-label="Split by categorical column" onchange="StatisticoHeader.onUniSplitChange(this.value)">
+            <option value="">None</option>
+          </select>
+        </label>`
+      : '';
+
     return `
       <div class="header-global-controls">
+        ${splitHtml}
         ${uniFilterHtml}
         <select id="decimalSelect" class="header-decimals-hidden-select" aria-hidden="true" tabindex="-1" onchange="StatisticoHeader.onDecimalChange(this.value)">
           ${optionsHtml}
@@ -5436,6 +5556,11 @@ const StatisticoHeader = {
         ${this._renderThemeSwitcherHtml()}
       </div>
     `;
+  },
+
+  onUniSplitChange(value) {
+    try { sessionStorage.setItem('statistico.uni.splitBy', value == null ? '' : String(value)); } catch (_e) {}
+    if (window.UniLive && typeof UniLive.onSplitChange === 'function') UniLive.onSplitChange(value);
   },
 
   _shouldRenderHeaderRowFilter() {
@@ -5449,7 +5574,7 @@ const StatisticoHeader = {
   _mergeActionsWithFallback(actions) {
     let result = { ...actions };
 
-    if (this.module === 'correlations' || this.module === 'taylor') {
+    if (this.module === 'correlations') {
       const fallback = this._buildCorrelationFallbackActions();
       result = {
         ...fallback,
@@ -5512,7 +5637,7 @@ const StatisticoHeader = {
     if (this.module === 'univariate') {
       const existing = this._pendingActions || {};
       this._pendingActions = this._mergeActionsWithFallback(existing);
-    } else if (this.module === 'correlations' || this.module === 'taylor') {
+    } else if (this.module === 'correlations') {
       const existing = this._pendingActions || {};
       this._pendingActions = this._mergeActionsWithFallback(existing);
     } else if (this._pendingActions) {
@@ -5560,12 +5685,10 @@ const StatisticoHeader = {
         return url;
       }
     };
-    const dataKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
     const getCorrelationData = () => {
-      const live = this.module === 'taylor' ? (window.taylorData || window.correlationData) : window.correlationData;
-      if (live && live.headers && live.data) return live;
+      if (window.correlationData && window.correlationData.headers && window.correlationData.data) return window.correlationData;
       try {
-        const stored = sessionStorage.getItem(dataKey);
+        const stored = sessionStorage.getItem('correlationData');
         if (stored) return JSON.parse(stored);
       } catch (e) {}
       try {
@@ -5615,22 +5738,14 @@ const StatisticoHeader = {
       }
       return out;
     };
-    const getCorrelationMenuItems = () => {
-      if (this.module === 'taylor') {
-        return [
-          { id: 'diagram', label: 'Taylor Diagram', file: 'taylor/taylor-diagram.html' },
-          { id: 'summaries', label: 'Descriptive statistics', file: 'correlations/descriptive-stats.html?embed=1&parent=taylor' },
-          { id: 'matrix', label: 'Correlation matrix', file: 'correlations/correlation-matrix.html?embed=1&parent=taylor' }
-        ];
-      }
-      return [
-        { id: 'matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
-        { id: 'network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
-        { id: 'partial', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
-        { id: 'descriptives', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
-        { id: 'by-group', label: 'By Group', file: 'correlations/by-group.html' }
-      ];
-    };
+    const getCorrelationMenuItems = () => ([
+      { id: 'matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
+      { id: 'network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
+      { id: 'partial', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
+      { id: 'taylor', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
+      { id: 'descriptives', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
+      { id: 'by-group', label: 'By Group', file: 'correlations/by-group.html' }
+    ]);
     const extractRichSnapshot = (doc, sourceUrl) => {
       const headClone = (doc.head ? doc.head.cloneNode(true) : document.createElement('head'));
       headClone.querySelectorAll('script, noscript').forEach((n) => n.remove());
@@ -5690,7 +5805,7 @@ const StatisticoHeader = {
       return `<section><h2>Data Snapshot</h2><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>${data.allRows.length > 500 ? '<p class="meta">Only the first 500 rows are shown.</p>' : ''}</section>`;
     };
     return {
-      moduleName: this.module === 'taylor' ? 'Taylor Diagram' : 'Correlation analysis',
+      moduleName: 'Correlation analysis',
       getData: getFallbackData,
       exportJson: () => {
         const payload = getCorrelationData();
@@ -5740,10 +5855,7 @@ const StatisticoHeader = {
           };
 
           (async () => {
-            try {
-              const exportKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
-              sessionStorage.setItem(exportKey, JSON.stringify(liveData));
-            } catch (_) {}
+            try { sessionStorage.setItem('correlationData', JSON.stringify(liveData)); } catch (_) {}
             const snapshotResults = [];
             for (let i = 0; i < selected.length; i += 1) {
               const s = selected[i];
@@ -6974,7 +7086,7 @@ const StatisticoHeader = {
    */
   _getCorrelationRowFilterDataFromStorage() {
     try {
-      const raw = sessionStorage.getItem(this.module === 'taylor' ? 'taylorData' : 'correlationData');
+      const raw = sessionStorage.getItem('correlationData');
       if (!raw) return null;
       const cd = JSON.parse(raw);
       if (!cd || typeof cd !== 'object') return null;
@@ -7019,7 +7131,7 @@ const StatisticoHeader = {
       // read the persisted correlationData from sessionStorage so the
       // shared filter UI can still show badge / blue column / Clear, and
       // restore the active filter on panel re-open.
-      if ((!result || typeof result !== 'object') && (this.module === 'correlations' || this.module === 'taylor')) {
+      if ((!result || typeof result !== 'object') && this.module === 'correlations') {
         result = this._getCorrelationRowFilterDataFromStorage();
       }
       if (!result || typeof result !== 'object') return null;
@@ -7094,11 +7206,10 @@ const StatisticoHeader = {
    */
   _autoRebuildCorrelationDataFromFilter(payload) {
     if (!payload || !Array.isArray(payload.usedRows)) return;
-    const dataKey = this.module === 'taylor' ? 'taylorData' : 'correlationData';
     let cd = null;
-    try { cd = JSON.parse(sessionStorage.getItem(dataKey) || 'null'); } catch (_e) {}
+    try { cd = JSON.parse(sessionStorage.getItem('correlationData') || 'null'); } catch (_e) {}
     if (!cd || typeof cd !== 'object') {
-      cd = (typeof window !== 'undefined' && (this.module === 'taylor' ? (window.taylorData || window.correlationData) : window.correlationData)) || null;
+      cd = (typeof window !== 'undefined' && window.correlationData) ? window.correlationData : null;
     }
     if (!cd || !Array.isArray(cd.headers) || !cd.headers.length) return;
 
@@ -7143,11 +7254,8 @@ const StatisticoHeader = {
       sourceRows: usedRows,
       rowFilterActive: isFiltered
     };
-    if (typeof window !== 'undefined') {
-      window.correlationData = next;
-      if (this.module === 'taylor') window.taylorData = next;
-    }
-    try { sessionStorage.setItem(dataKey, JSON.stringify(next)); } catch (_e) {}
+    if (typeof window !== 'undefined') window.correlationData = next;
+    try { sessionStorage.setItem('correlationData', JSON.stringify(next)); } catch (_e) {}
 
     try {
       document.dispatchEvent(new CustomEvent('statistico-correlation-data-changed', {
@@ -7835,7 +7943,7 @@ const StatisticoHeader = {
         });
         handler(payload);
       } catch (e) { console.warn('Row filter handler failed:', e); }
-    } else if (this.module === 'correlations' || this.module === 'taylor') {
+    } else if (this.module === 'correlations') {
       // Non-matrix correlation views (Network / Taylor / Partial /
       // Reliability / Descriptives) don't register an onFilterRows
       // handler. Auto-rebuild correlationData in sessionStorage so the
@@ -8144,6 +8252,7 @@ const StatisticoHeader = {
     this._renderSharedSidebar();
     this.applyTabStyle('contained', { savePreference: false });
     this._ensureMinimalStyles();
+    if (this.module === 'univariate') this._installLayoutDensityWatcher();
     this._ensureWorkspaceTabAssets();
     this._ensureHighchartsThemeStyles();
     this._ensurePlainTabUnderlineStyles();
@@ -8332,34 +8441,12 @@ const StatisticoHeader = {
     }
 
     extra = overflow();
-    if (extra > 2 && extra <= 280) {
-      const decision = pane.querySelector('.decision-card');
-      const decisionVisible = decision && getComputedStyle(decision).display !== 'none' && decision.offsetHeight > 0;
-      if (decisionVisible) {
-        const rows = [...pane.querySelectorAll('.stats-row, .results-grid')];
-        let left = extra + 8;
-        rows.forEach((row) => {
-          if (left <= 0) return;
-          const h = row.getBoundingClientRect().height;
-          const floorRow = 56;
-          const give = Math.min(left, Math.max(0, h - floorRow));
-          if (give > 0) {
-            const next = Math.floor(h - give);
-            row.style.setProperty('flex', '0 0 ' + next + 'px', 'important');
-            row.style.setProperty('height', next + 'px', 'important');
-            row.style.setProperty('min-height', '0', 'important');
-            row.style.setProperty('overflow', 'hidden', 'important');
-            left -= give;
-          }
-        });
-        extra = overflow();
-      }
+    if (extra > 2 && extra <= 240) {
       const blocks = [...pane.children].filter((child) => {
         if (!child || child.nodeType !== 1 || child.offsetHeight < 40) return false;
         const pos = getComputedStyle(child).position;
         if (pos === 'fixed' || pos === 'absolute') return false;
         if (child.querySelector('details.log-support')) return false;
-        if (child.querySelector('.decision-card')) return false;
         return child.matches('.results-grid, .visual-output, .chart-wrap, .chart-panel, .boxplot-panel, #main-content, .results-section')
           || !!child.querySelector('.highcharts-container, canvas, .chart-container, .chart-wrap');
       });
@@ -8390,39 +8477,6 @@ const StatisticoHeader = {
     }
 
     if (charts.length && this._fitChartIntoPane(pane, charts[0])) {
-      pane.classList.remove('results-fit-scroll');
-      pane.style.setProperty('overflow-x', 'hidden', 'important');
-      pane.style.setProperty('overflow-y', 'hidden', 'important');
-      return;
-    }
-
-    const decisionCard = pane.querySelector('.decision-card');
-    if (decisionCard && decisionCard.offsetHeight > 0 && getComputedStyle(decisionCard).display !== 'none') {
-      const section = pane.querySelector('.results-section');
-      if (section) section.style.setProperty('overflow', 'hidden', 'important');
-      let guard = 0;
-      while (guard < 6) {
-        guard += 1;
-        const paneRect = pane.getBoundingClientRect();
-        const cardRect = decisionCard.getBoundingClientRect();
-        const over = cardRect.bottom - paneRect.bottom;
-        if (over <= 1) break;
-        const rows = [...pane.querySelectorAll('.stats-row, .results-grid')];
-        let gave = 0;
-        rows.forEach((row) => {
-          const h = row.getBoundingClientRect().height;
-          const give = Math.min(over, Math.max(0, h - 40));
-          if (give > 1) {
-            const next = Math.floor(h - give);
-            row.style.setProperty('height', next + 'px', 'important');
-            row.style.setProperty('min-height', '0', 'important');
-            row.style.setProperty('overflow', 'hidden', 'important');
-            row.style.setProperty('flex', '0 0 ' + next + 'px', 'important');
-            gave += give;
-          }
-        });
-        if (!gave) break;
-      }
       pane.classList.remove('results-fit-scroll');
       pane.style.setProperty('overflow-x', 'hidden', 'important');
       pane.style.setProperty('overflow-y', 'hidden', 'important');
@@ -9928,9 +9982,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-module-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261211samp1')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261130views')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261211samp1');
+    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261130views');
     const release = () => {
       const waiters = this._moduleGuideWaiters || [];
       this._moduleGuideWaiters = null;
@@ -10172,7 +10226,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       if (tab === 'similarity') return 'contingency-by-group-similarity';
       return 'contingency-by-group';
     }
-    if (this.module === 'univariate' || this.module === 'correlations' || this.module === 'taylor') return this.currentView;
+    if (this.module === 'univariate' || this.module === 'correlations') return this.currentView;
     if (this.module === 'independent') return `independent-${this._getIndependentActiveTab()}`;
     if (this.module === 'meta-analysis') {
       const active = document.querySelector('.sb-item.active[data-tab]');
@@ -10385,11 +10439,13 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'regression-ancova-results':     'ANCOVA',
       'regression-ancova-assumptions': 'ANCOVA',
       'regression-ancova-viz':         'ANCOVA',
-      'cluster-km-overview':    'K-means — Overview',
-      'cluster-km-sizes':       'K-means — Sizes & Assignments',
-      'cluster-km-profiles':    'K-means — Profiles & Centers',
-      'cluster-km-map':         'K-means — Separation & Map',
-      'cluster-km-diagnostics': 'K-means — Diagnostics',
+      'cluster-km-overview':    'Cluster Overview',
+      'cluster-km-sizes':       'Cluster Overview',
+      'cluster-km-profiles':    'Interactive Cluster Profiles',
+      'cluster-km-map':         'Cluster Separation',
+      'cluster-km-select':      'Optimal Cluster Selection',
+      'cluster-km-diagnostics': 'Model Diagnostics',
+      'cluster-km-assign':      'Prediction & Assignment',
       'cluster-hi-overview':    'Hierarchical — Overview',
       'cluster-hi-dendrogram':  'Hierarchical — Dendrogram',
       'cluster-wf-selection':   'Cluster Selection',
@@ -10595,7 +10651,11 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'cluster-km-map':
         'This page combines the two separation views. TOP — the cluster map: every case is a dot coloured by its assigned cluster, with larger semi-transparent markers at each cluster center. In PCA (auto) mode the axes are the first two principal components of the analysis matrix (the flattest 2-D view of the full variable space; the axis percentages are each component\u2019s share of total variance — a very dominant PC1 usually means unstandardised variables). In Variables mode any two original variables form the axes in raw units. The Center trails checkbox (PCA view) overlays each center\u2019s dashed walk from its random starting seed to its final position. Drag to zoom; click legend entries to isolate clusters. BOTTOM — the centroid-distance heatmap: pairwise distances between cluster centers in the setup metric, shaded on a blue scale where deeper blue means farther apart (better separated) and the palest cells are the closest, least-distinct pairs. Read the two together: a pale heatmap cell names the suspicious pair, and the map shows whether those clusters actually intermingle or are merely adjacent.',
       'cluster-km-diagnostics':
-        'Read convergence (converged flag, iterations, WCSS), the variance decomposition (total / within / between SS and explained variance), the convergence-process chart (WCSS line falling and flattening per iteration, columns counting cases reassigned each round and reaching zero at convergence), and the per-cluster silhouette table with plain-language readings. Use this view to quantify solution quality: silhouette above ~0.5 is solid structure, below ~0.25 is weak; low explained variance means clusters capture little of the data\u2019s spread; a WCSS curve still sloping at the last iteration explains a non-converged flag.',
+        'Read convergence (converged flag, iterations, WCSS), the variance decomposition (total / within / between SS and explained variance), the convergence-process chart, the per-cluster silhouette table, the case silhouette plot, and the stability explorer. Stability compares a preserved reference with the current labels on shared row ids. Adjusted Rand ignores label order. A reassignment count appears only after label matching when k is the same. Different k is described as splits and merges, not as a forced one-to-one rate. Do not treat agreement as proof that k is correct, and do not make a causal claim.',
+      'cluster-km-select':
+        'Compare candidate k under the same data, scaling, and start. Elbow is within-cluster sum of squares. Silhouette, Calinski–Harabasz, and Davies–Bouldin are shown when they are defined. Davies–Bouldin prefers a lower value. Clicking a candidate previews it. Apply selected k refits. The indices can disagree. None of them establishes a universally optimal k. A missing index is undefined, not zero.',
+      'cluster-km-assign':
+        'Score a hypothetical case against the fitted centers without refitting and without changing the worksheet. Report the nearest center, the second nearest, the distance margin, and any value outside the observed range. Distances are not membership probabilities. Do not convert distances into percentages.',
       'cluster-hi-overview':
         'Read the analysis summary (variables, cases, distance metric, linkage, k, standardisation), the Cluster quality panel (explained variance, average silhouette), and the Cluster summary table. The structure judgment is in the computed readings, not printed on the view. Use this view to judge whether the hierarchical solution is trustworthy before exploring the tree.',
       'cluster-hi-dendrogram':
@@ -10742,7 +10802,14 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'cluster-km-map':
         'This is a two-part visual page: an interactive scatter (cluster map) with a PCA/Variables axis toggle, plus a centroid-distance heatmap below it. '
         + 'Describe the visual separation story: tightness of same-coloured groups, gaps or overlap between clusters, where the centers sit, what the PCA axis percentages imply, and which heatmap pairs are palest (closest — deeper blue means farther apart). '
-        + 'Do not recite WCSS / silhouette / iteration numbers here — those belong to the Diagnostics view.',
+        + 'Do not recite WCSS / silhouette / iteration numbers here — those belong to the Diagnostics view. '
+        + 'Say that overlap in this 2-D view is not overlap in the full feature space. A selected point’s distances are to every center in that fitted space.',
+      'cluster-km-select':
+        'Describe the previewed k separately from the applied k. Say which index is highest or, for Davies–Bouldin, lowest. Do not declare an optimal k. A missing value is undefined, not zero.',
+      'cluster-km-assign':
+        'Describe the nearest center, the second nearest, and the distance margin. Mention a range warning when a value is outside the data. Do not turn distances into probabilities or percentages.',
+      'cluster-km-diagnostics':
+        'Describe convergence, the silhouette plot, and the stability comparison when a reference has been set. Adjusted Rand ignores label order. Do not give a reassignment rate when the two solutions have different k.',
       'cluster-hi-map':
         'This is a two-part visual page for the hierarchical cut: an interactive scatter (cluster map) with a PCA/Variables axis toggle and an optional Merge trails overlay (dashed connectors showing which clusters the tree would merge next), plus a centroid-distance heatmap below it. '
         + 'Describe the visual separation story: cohesion and overlap of the coloured groups, centroid positions, what the PCA axis percentages imply, and which centroid pairs the heatmap flags as closest (palest cells — deeper blue means farther apart). '
@@ -11439,18 +11506,6 @@ ${this._overallAiReplyFormat()}`;
           typeof window.buildFactorSuitabilityAiPrompt === 'function') {
         prompt = window.buildFactorSuitabilityAiPrompt();
       } else {
-        if (this.module === 'taylor' && this._ix()) {
-          let taylorPack = window.taylorData || null;
-          if (!taylorPack) {
-            try { taylorPack = JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (_e) {}
-          }
-          const builtTaylor = this._ix().buildKnownModuleAssessment('taylor', Object.assign({}, taylorPack || {}, { view: viewKey }));
-          if (builtTaylor) {
-            this._lastAiMeta = builtTaylor.meta;
-            this._showAiOverlay(builtTaylor.sections, viewKey, 'per-view', builtTaylor.meta);
-            return;
-          }
-        }
         if (this.module === 'correlations' && this._ix()) {
           const assessmentKind = viewKey === 'partial-correlations' ? 'partial-correlations' : 'correlations';
           const built = this._ix().buildKnownModuleAssessment(assessmentKind, this._collectAllCorrelationViewsData());
@@ -11499,18 +11554,6 @@ ${this._overallAiReplyFormat()}`;
     setLabel(`<i class="fa-solid fa-spinner fa-spin"></i><span>${this.module === 'correlations' ? 'Collecting views…' : 'Loading views…'}</span>`);
 
     try {
-      if (this.module === 'taylor' && this._ix()) {
-        let taylorPack = window.taylorData || null;
-        if (!taylorPack) {
-          try { taylorPack = JSON.parse(sessionStorage.getItem('taylorData') || 'null'); } catch (_e) {}
-        }
-        const builtTaylor = this._ix().buildKnownModuleAssessment('taylor', Object.assign({}, taylorPack || {}, { view: this.currentView }));
-        if (builtTaylor) {
-          this._lastAiMeta = builtTaylor.meta;
-          this._showAiOverlay(builtTaylor.sections, this.currentView, 'full', builtTaylor.meta);
-          return;
-        }
-      }
       const allData = this.module === 'correlations'
         ? this._collectAllCorrelationViewsData()
         : await this._collectAllViewsViaIframes((done, total, label) => {
@@ -12726,7 +12769,7 @@ ${this._overallAiReplyFormat()}`;
    */
   _viewControlsDoc() {
     return {
-      histogram: `Controls available: (1) Binning menu — Sturges, Scott, or Freedman–Diaconis chooses the bar count from the data; Custom keeps the count you set; (2) Bins slider, 5–60 — sets the bar count directly and switches Binning to Custom; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — on the same row, limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison. Legend: Frequency is the bar count. Normal distribution is the reference curve. Mode is the highest density peak. Secondary peak is another separated peak.`,
+      histogram: `Controls available: (1) Binning menu — Sturges, Scott, or Freedman–Diaconis chooses the bar count from the data; Custom keeps the count you set; (2) Bins slider, 5–60 — sets the bar count directly and switches Binning to Custom; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — on the same row, limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison.`,
       transformations: `Current shows the original histogram and its normal Q–Q plot, and those charts stay fixed. Transformed, under its own heading, shows skewness and Shapiro–Wilk p for the current sample and then the transformed sample, followed by the transformed histogram and normal Q–Q plot. Family buttons: Original, Log, Square root, Box–Cox. Box–Cox puts λ, the value, Estimate λ, and Reset on that same row. Estimate λ searches −2 to 2 in steps of 0.05 by the Box–Cox profile log-likelihood. Bars are labeled with the percent of the sample. Q–Q hover values are shown to two decimals. Log, square root, and Box–Cox require every value to be positive and add no offset. Export as new Excel column writes the transformed values and does not replace the analyzed column. Original disables export.`,
 
       boxplot: `Two tabbed views under Box plot: (1) Box plot — stacked charts showing the full data range and the IQR-fence view together; (2) Outliers — the full outlier detection module (IQR, Z-Score, Grubbs, MAD) with scatter visualization and detail table. Switch tabs in the header bar.`,

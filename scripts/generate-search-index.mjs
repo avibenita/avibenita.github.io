@@ -99,7 +99,7 @@ function categoryOf(html, urlPath) {
 function typeOf(urlPath) {
   if (urlPath.includes('/analytics/')) return 'module';
   if (urlPath.includes('/calculators/')) return 'calculator';
-  if (/index-(Analytics|Calculators|Addins|EzPaste)\.html$/.test(urlPath)) return 'hub';
+  if (/index-(Analytics|Calculators|Addins|EzPaste|specialized-applications)\.html$/.test(urlPath)) return 'hub';
   return 'page';
 }
 
@@ -108,6 +108,7 @@ const records = [];
 
 for (const file of walk(siteRoot)) {
   const html = fs.readFileSync(file, 'utf8');
+  if (/<meta[^>]+name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(html)) continue;
   const canonical = html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']/i);
   if (!canonical) continue;
 

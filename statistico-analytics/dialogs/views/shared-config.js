@@ -126,7 +126,7 @@
     var a = document.createElement('a');
     a.id = 'st-site-return';
     a.className = 'st-site-return';
-    a.href = 'https://statistico.live/Statistico-Website/index-Addins.html';
+    a.href = 'https://statistico.live/Statistico-Website/index-specialized-applications.html';
     a.innerHTML = '← Back to Specialized Tools';
     var header = document.querySelector('.cfg-header');
     if (header) header.insertBefore(a, header.firstChild);
@@ -613,12 +613,6 @@
     clearRangeReload();
     var overlay = document.getElementById('cfgRangeSpinner');
     if (overlay) overlay.hidden = true;
-    var spinner = document.getElementById('loadingSpinner');
-    var main = document.getElementById('mainContent');
-    if (!spinner || !main) return;
-    if (!/loading range/i.test(spinner.textContent || '')) return;
-    spinner.style.display = 'none';
-    main.style.display = 'flex';
   }
 
   function restoreInputAfterRangeError() {
@@ -705,7 +699,7 @@
         if (saved) host.textContent = saved;
         showNote('Close the Statistico pane and open it again, then change the range.');
         openMenu();
-      }, 13000);
+      }, 4000);
     }
 
     function showNote(text) {
@@ -777,10 +771,8 @@
         restoreInputAfterRangeError();
         showNote('Range changes are available inside Excel.');
         openMenu();
-      } else if (mode === 'prompt') {
-        showRangeSpinner();
-        expectReply();
       } else {
+        showRangeSpinner();
         expectReply();
       }
     });
@@ -798,6 +790,7 @@
         showNote('Range changes are available inside Excel.');
         openMenu();
       } else {
+        showRangeSpinner();
         expectReply();
       }
     });
@@ -896,12 +889,6 @@
     if (!bar || !bar.__cfgRange) return;
     if (message.type === 'NAMED_RANGES') {
       bar.__cfgRange.setNames(message.names || []);
-      return;
-    }
-    if (message.type === 'INPUT_RANGE_READY') {
-      if (message.address) bar.__cfgRange.setAddress({ address: message.address });
-      else hideRangeSpinner();
-      postParent({ action: 'requestData' });
       return;
     }
     var found = addressFromMessage(message);

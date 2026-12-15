@@ -46,7 +46,7 @@
       '    </div>',
       '    <div class="ws-modal-cta" id="wsModalCta">',
       '      <span>Want to analyze your own Excel workbook?</span>',
-      '      <a href="/Statistico-Website/index-Addins.html">Get Statistico <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>',
+      '      <a href="/Statistico-Website/index-specialized-applications.html">Get Statistico <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>',
       '    </div>',
       '  </div>',
       '</div>'

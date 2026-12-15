@@ -14,7 +14,7 @@ function getNavLinks() {
     workflows: '/Statistico-Website/reusable-workflows.html',
     calculators: '/Statistico-Website/index-Calculators.html',
     analytics: '/Statistico-Website/index-Analytics.html',
-    addins: '/Statistico-Website/index-Addins.html',
+    addins: '/Statistico-Website/index-specialized-applications.html',
     ezpaste: '/Statistico-Website/index-EzPaste.html',
     faq: '/Statistico-Website/faq.html',
     explore: '/Statistico-Website/explore.html',
@@ -51,14 +51,14 @@ const NAV_TEMPLATE = `
               </svg>
               Calculators
             </a>
-            <a href="/Statistico-Website/index-Addins.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Statistico Specialized Tools">
+            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Statistico Specialized Applications">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.2 6.3h11.6V13a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V6.3z"/>
                 <path d="M2.2 6.3V5.2c0-.66.54-1.2 1.2-1.2h9.2c.66 0 1.2.54 1.2 1.2v1.1"/>
                 <path d="M6.1 4V2.85a1.9 1.9 0 0 1 3.8 0V4"/>
                 <path d="M6.6 9.4h2.8"/>
               </svg>
-              Specialized Tools
+              Specialized Applications
             </a>
           </div>
         </div>
@@ -2240,7 +2240,7 @@ const FOOTER_TEMPLATE = `
         <h4>Products</h4>
         <a href="/Statistico-Website/index-Analytics.html" id="footer-link-analytics">Statistico Analytics</a>
         <a href="/Statistico-Website/index-Calculators.html" id="footer-link-calculators">Statistico Calculators</a>
-        <a href="/Statistico-Website/index-Addins.html" id="footer-link-addins">Statistico Specialized Tools</a>
+        <a href="/Statistico-Website/index-specialized-applications.html" id="footer-link-addins">Statistico Specialized Applications</a>
       </div>
       <div class="footer-section">
         <h4>Resources</h4>
@@ -2493,11 +2493,11 @@ const FOOTER_TEMPLATE = `
     } else if (currentFile === 'index-Calculators.html' || currentPath.indexOf('/calculators/') >= 0) {
       activePage = 'calculators';
     } else if (currentFile === 'publication-tables.html' || currentFile === 'multivariable-visualisation.html' || currentFile === 'data-manipulation.html') {
-      /* Lives under /analytics/ path but belongs to Specialized Tools */
+      /* Lives under /analytics/ path but belongs to Specialized Applications */
       activePage = 'addins';
     } else if (currentFile === 'index-Analytics.html' || currentPath.indexOf('/analytics/') >= 0) {
       activePage = 'analytics';
-    } else if (currentFile === 'index-Addins.html' || currentFile === 'index-EzPaste.html') {
+    } else if (currentFile === 'index-specialized-applications.html' || currentFile === 'index-Addins.html' || currentFile === 'index-EzPaste.html') {
       activePage = 'addins';
     } else if (currentPath.indexOf('/ezpaste/') >= 0) {
       activePage = 'addins';
@@ -2522,7 +2522,7 @@ function trailIconForLabel(label) {
   const t = String(label || '').trim().toLowerCase();
   if (t === 'statistico') return 'fa-house';
   if (t === 'analytics') return 'fa-chart-column';
-  if (t === 'applications' || t === 'specialized tools') return 'fa-puzzle-piece';
+  if (t === 'applications' || t === 'specialized tools' || t === 'specialized applications') return 'fa-toolbox';
   if (t === 'calculators') return 'fa-calculator';
   if (t === 'ezpaste' || t.indexOf('ezpaste') === 0) return 'fa-bullseye';
   if (t === 'the paradigm') return 'fa-lightbulb';
@@ -2648,7 +2648,7 @@ function resolveTrailCrumbs() {
   if (file === 'publication-tables.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Tools', href: links.addins },
+      { label: 'Specialized Applications', href: links.addins },
       { label: 'Publication Tables' }
     ];
   }
@@ -2656,7 +2656,7 @@ function resolveTrailCrumbs() {
   if (file === 'multivariable-visualisation.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Tools', href: links.addins },
+      { label: 'Specialized Applications', href: links.addins },
       { label: 'Multivariable Visualisation' }
     ];
   }
@@ -2664,7 +2664,7 @@ function resolveTrailCrumbs() {
   if (file === 'data-manipulation.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Tools', href: links.addins },
+      { label: 'Specialized Applications', href: links.addins },
       { label: 'Data Manipulation' }
     ];
   }
@@ -2691,17 +2691,17 @@ function resolveTrailCrumbs() {
     ];
   }
 
-  if (file === 'index-Addins.html') {
+  if (file === 'index-specialized-applications.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Tools' }
+      { label: 'Specialized Applications' }
     ];
   }
 
   if (file === 'index-EzPaste.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Tools', href: links.addins },
+      { label: 'Specialized Applications', href: links.addins },
       { label: 'EzPaste' }
     ];
   }

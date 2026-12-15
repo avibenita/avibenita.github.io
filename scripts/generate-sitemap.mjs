@@ -33,7 +33,7 @@ const RANKS = [
   [/^https:\/\/statistico\.live\/$/, '1.0', 'weekly'],
   [/explore\.html$/, '0.9', 'weekly'],
   [/index-Analytics\.html$/, '0.9', 'weekly'],
-  [/index-(Calculators|Addins|EzPaste)\.html$/, '0.8', 'weekly'],
+  [/index-(Calculators|Addins|EzPaste|specialized-applications)\.html$/, '0.8', 'weekly'],
   [/\/analytics\/[^/]+\.html$/, '0.7', 'monthly'],
   [/\/calculators\/[^/]+\.html$/, '0.7', 'monthly'],
   [/(how-it-works|why-another-package|reusable-workflows|faq)\.html$/, '0.6', 'monthly'],
@@ -82,6 +82,8 @@ function lastModified(file) {
 const pages = new Map();
 for (const dir of SCAN_DIRS) {
   for (const file of walk(path.join(repoRoot, dir))) {
+    const head = fs.readFileSync(file, 'utf8').slice(0, 8000);
+    if (/<meta[^>]+name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(head)) continue;
     const loc = canonicalOf(file);
     if (!loc) continue;
     const lastmod = lastModified(file);

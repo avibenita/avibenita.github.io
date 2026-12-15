@@ -1016,6 +1016,12 @@
     });
   }
 
+  function splitGapPp(trainCount, trainTotal, testCount, testTotal) {
+    if (!trainTotal || !testTotal) return null;
+    if (!isFinite(trainCount) || !isFinite(testCount)) return null;
+    return (100 * trainCount) / trainTotal - (100 * testCount) / testTotal;
+  }
+
   var LN_FACT = [0];
   var BALANCE_STREAM = 0xB541CE;
   var BALANCE_EXACT_BUDGET = 250000;
@@ -2140,6 +2146,7 @@
     numericSummary: numericSummary,
     stratumMeanComparison: stratumMeanComparison,
     groupShares: groupShares,
+    splitGapPp: splitGapPp,
     categoryBalance: categoryBalance,
     meanGap: meanGap,
     referenceSeed: referenceSeed,

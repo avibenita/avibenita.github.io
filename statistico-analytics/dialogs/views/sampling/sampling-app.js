@@ -15,7 +15,7 @@
     strat: 'Allocate rows in proportion to each group, then draw at random inside the group.',
     sys: 'Use a random start and a fixed interval in source order.',
     cluster: 'Select whole clusters. Every eligible row in a selected cluster is included.',
-    split: 'Put every eligible row into training or test. Neither set is used to fit a model here.'
+    split: 'Every eligible row goes to training or test.'
   };
   var JOINT = '__joint__';
   var FIT_DRAWS = 5000;
@@ -303,6 +303,7 @@
     var el = similarityEls(kind);
     el.box.hidden = false;
     el.scope.hidden = false;
+    el.scope.textContent = 'Applies only to this field and the loaded source.';
     el.details.hidden = false;
     el.label.innerHTML = fieldHeading(label);
     el.score.textContent = score;
@@ -414,12 +415,21 @@
     var represented = 0;
     balance.shares.forEach(function (row) { if (row.sample > 0) represented += 1; });
     var overlapName = state.group === JOINT ? 'Stratum share overlap' : 'Distribution overlap';
+    if (state.method === 'cluster' && state.group && state.group !== JOINT) overlapName = state.group + ' share overlap';
     var metric = (design.strata || state.group === JOINT)
       ? overlapName + ' · ' + represented + ' of ' + balance.levels + ' strata represented'
       : (balance.distance === 0
         ? overlapName + ' · All proportions match'
         : overlapName + ' · <bdi>' + esc(Engine.stratumLabel(balance.largest.key)) + '</bdi> ' + Engine.formatSigned(balance.largest.pp, 1) + ' percentage points');
+    if (state.method === 'cluster') metric = overlapName + clusterCoverageText();
     showKind('cat', groupLabel(), Engine.formatSimilarity(balance.overlap, balance.distance === 0), metric, categoryExplain(balance), design.block);
+  }
+  function clusterCoverageText() {
+    var generated = draft().generated;
+    if (state.method !== 'cluster' || !generated || !generated.clusters) return '';
+    var field = draft().clusterField || '';
+    if (!field || state.group === field) return '';
+    return ' · ' + field + ' coverage ' + generated.k + '/' + generated.clusterCount;
   }
   function categoryExplain(balance) {
     if (balance.distance === 0) return 'All proportions match.';
@@ -659,9 +669,12 @@
     }
     drawSerial += 1;
   }
+  function readyText() {
+    return state.method === 'split' ? 'Split ready' : 'Sample ready';
+  }
   function quietReady() {
     cancelPendingDraw();
-    paintDraw('ready', 'Sample ready', false);
+    paintDraw('ready', readyText(), false);
   }
   function rejectDraw(message) {
     cancelPendingDraw();
@@ -790,7 +803,7 @@
     var generated = draft().generated;
     var size = readSize();
     if (state.method === 'split' && generated && generated.trainIndices) return 'train=' + generated.n.toLocaleString();
-    if (state.method === 'cluster' && generated && generated.indices) return 'n=' + generated.indices.length.toLocaleString();
+    if (state.method === 'cluster') return generated && generated.indices ? 'n=' + generated.indices.length.toLocaleString() : '';
     if (state.method === 'random' && draft().replacement && generated && generated.draws) return 'd=' + generated.draws.length.toLocaleString();
     return size.ok ? 'n=' + size.n.toLocaleString() : '';
   }
@@ -803,11 +816,15 @@
     qs('splitBarLabel').hidden = !split;
     qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
     if (!state.rows.length) {
+      qs('metricSample').hidden = false;
+      qs('metricThird').hidden = false;
       qs('sampleCount').textContent = '—';
       qs('fraction').textContent = '—';
       return;
     }
     if (split) {
+      qs('metricSample').hidden = false;
+      qs('metricThird').hidden = false;
       qs('metricSampleLabel').textContent = 'Training';
       qs('metricThirdLabel').textContent = 'Test';
       qs('sampleCount').textContent = generated.n.toLocaleString();
@@ -819,19 +836,32 @@
       return;
     }
     if (replaced) {
+      qs('metricSample').hidden = false;
+      qs('metricThird').hidden = false;
       qs('metricSampleLabel').textContent = 'Draws (d)';
       qs('metricThirdLabel').textContent = 'Unique rows';
       qs('sampleCount').textContent = generated.n.toLocaleString();
       qs('fraction').textContent = generated.unique.toLocaleString();
       return;
     }
+    if (state.method === 'cluster' && !clustered) {
+      qs('metricSample').hidden = true;
+      qs('metricThird').hidden = true;
+      qs('sampleCount').textContent = '—';
+      qs('fraction').textContent = '—';
+      return;
+    }
     if (clustered) {
+      qs('metricSample').hidden = false;
+      qs('metricThird').hidden = false;
       qs('metricSampleLabel').textContent = 'Rows (n)';
       qs('metricThirdLabel').textContent = 'Clusters (k/M)';
       qs('sampleCount').textContent = generated.indices.length.toLocaleString();
       qs('fraction').textContent = generated.k + '/' + generated.clusterCount;
       return;
     }
+    qs('metricSample').hidden = false;
+    qs('metricThird').hidden = false;
     qs('metricSampleLabel').textContent = 'Sample (n)';
     qs('metricThirdLabel').textContent = 'Fraction';
     qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
@@ -886,7 +916,7 @@
       if (profile.blanks) meta += ' ' + profile.blanks.toLocaleString() + ' IDs are blank.';
       if (size.ok && profile.M && size.n === profile.M) meta += ' All eligible clusters are included.';
       qs('clusterMeta').textContent = meta;
-      if (size.ok) qs('sizeNote').textContent = 'k=' + size.n.toLocaleString() + '. The row count is the sum of the selected cluster sizes.';
+      if (size.ok) qs('sizeNote').textContent = '';
     }
     if (qs('resampleLabel')) qs('resampleLabel').textContent = split ? 'Resplit' : 'Resample';
     if (qs('backMethod')) qs('backMethod').textContent = split ? 'Back to split' : 'Back to sample';
@@ -1001,16 +1031,28 @@
       return;
     }
     if (state.method === 'split' && draft().generated && draft().generated.testIndices) {
-      var trainShares = Engine.groupShares(keys, draft().generated.trainIndices);
+      var generatedSplit = draft().generated;
+      var trainShares = Engine.groupShares(keys, generatedSplit.trainIndices);
       var testMap = {};
-      Engine.groupShares(keys, draft().generated.testIndices).forEach(function (row) { testMap[row.key] = row; });
+      Engine.groupShares(keys, generatedSplit.testIndices).forEach(function (row) { testMap[row.key] = row; });
       var shownSplit = trainShares.slice(0, 12);
-      qs('chart').innerHTML = shownSplit.map(function (row) {
-        var test = testMap[row.key] || { sample: 0, samplePct: 0 };
-        var gap = row.samplePct - test.samplePct;
-        return '<div class="samp-group"><strong><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></strong>'
-          + '<p class="samp-note">Source ' + row.source.toLocaleString() + ' · Training ' + row.sample.toLocaleString() + ' (' + row.samplePct.toFixed(1) + '%) · Test ' + test.sample.toLocaleString() + ' (' + test.samplePct.toFixed(1) + '%) · Training − test ' + signedPp(gap) + ' pp</p></div>';
-      }).join('') + (trainShares.length > shownSplit.length ? '<p class="samp-note">Showing 12 of ' + trainShares.length + ' levels.</p>' : '');
+      var sourceTotal = state.rows.length;
+      function shareText(count, total) {
+        var pct = total ? (100 * count) / total : 0;
+        return count.toLocaleString() + ' · ' + pct.toFixed(1) + '%';
+      }
+      qs('chart').innerHTML = '<table class="samp-table"><thead><tr><th>Group</th><th class="samp-col-source">Source</th><th class="samp-col-sample">Training</th><th class="samp-col-test">Test</th><th class="samp-col-gap">Δ (pp)</th></tr></thead><tbody>'
+        + shownSplit.map(function (row) {
+          var test = testMap[row.key] || { sample: 0 };
+          var gap = Engine.splitGapPp(row.sample, generatedSplit.n, test.sample, generatedSplit.test);
+          return '<tr><td><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></td>'
+            + '<td class="samp-col-source">' + shareText(row.source, sourceTotal) + '</td>'
+            + '<td class="samp-col-sample">' + shareText(row.sample, generatedSplit.n) + '</td>'
+            + '<td class="samp-col-test">' + shareText(test.sample, generatedSplit.test) + '</td>'
+            + '<td class="samp-col-gap">' + signedPp(gap) + '</td></tr>';
+        }).join('')
+        + '</tbody></table><p class="samp-note">Δ is the training share minus the test share, calculated before rounding.</p>'
+        + (trainShares.length > shownSplit.length ? '<p class="samp-note">Showing 12 of ' + trainShares.length + ' levels.</p>' : '');
       return;
     }
     var shares = Engine.groupShares(keys, indices);
@@ -1019,13 +1061,13 @@
     qs('chart').innerHTML = shown.map(function (row) {
       var sourceTip = 'Source (N): ' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%';
       var sampleTip = 'Sample (n): ' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%';
+      var gap = drawn && row.pp != null ? '<span class="samp-gap">' + signedPp(row.pp) + ' pp</span>' : '';
       var sampleRow = drawn
-        ? '<div class="samp-barrow" title="' + esc(sampleTip) + '"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample + ' · ' + row.samplePct.toFixed(1) + '%</span></div>'
+        ? '<div class="samp-barrow" title="' + esc(sampleTip) + '"><div class="samp-track"><div class="samp-bar sample" style="width:' + Math.min(100, row.samplePct) + '%"></div></div><span>' + row.sample.toLocaleString() + ' · ' + row.samplePct.toFixed(1) + '%</span>' + gap + '</div>'
         : '';
-      var delta = drawn ? '<p class="samp-note">' + row.source + ' of N → ' + row.sample + ' of n · ' + signedPp(row.pp) + ' pp</p>' : '';
       return '<div class="samp-group"><strong><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></strong>'
-        + '<div class="samp-barrow" title="' + esc(sourceTip) + '"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
-        + sampleRow + delta + '</div>';
+        + '<div class="samp-barrow" title="' + esc(sourceTip) + '"><div class="samp-track"><div class="samp-bar source" style="width:' + Math.min(100, row.sourcePct) + '%"></div></div><span>' + row.source.toLocaleString() + ' · ' + row.sourcePct.toFixed(1) + '%</span></div>'
+        + sampleRow + '</div>';
     }).join('') + (shares.length > shown.length ? '<p class="samp-note">Showing 12 of ' + shares.length + ' levels.</p>' : '');
   }
   function positionMarks(indices) {
@@ -1034,6 +1076,39 @@
     }).join('');
     var more = indices && indices.length > 40 ? '<p class="samp-note">+' + (indices.length - 40).toLocaleString() + ' further selected positions.</p>' : '';
     return '<div class="samp-positions">' + labels + '</div>' + more;
+  }
+  function countWord(count, label) {
+    var word = String(label || 'cluster');
+    var lower = word.toLowerCase();
+    if (count === 1) return lower;
+    if (/[^aeiou]y$/i.test(word)) return lower.slice(0, -1) + 'ies';
+    if (/s$/i.test(lower)) return lower;
+    return lower + 's';
+  }
+  function clusterBoard(generated, sourceRows) {
+    var field = draft().clusterField || 'Cluster';
+    var selected = generated.clusters.filter(function (row) { return row.selected; });
+    var noun = countWord(generated.clusterCount, field);
+    var members = selected.map(function (row) {
+      return '<li><bdi>' + esc(row.label) + '</bdi> · ' + row.source.toLocaleString() + (row.source === 1 ? ' row' : ' rows') + '</li>';
+    }).join('');
+    var list = selected.length > 4
+      ? '<details class="samp-members"><summary>' + selected.length.toLocaleString() + ' selected ' + esc(countWord(selected.length, field)) + '</summary><ul>' + members + '</ul></details>'
+      : '<ul class="samp-members">' + members + '</ul>';
+    var census = generated.k === generated.clusterCount;
+    return '<p class="samp-highlight">' + generated.k.toLocaleString() + ' of ' + generated.clusterCount.toLocaleString() + ' ' + esc(noun) + ' selected · ' + generated.indices.length.toLocaleString() + ' of ' + sourceRows.toLocaleString() + ' rows</p>'
+      + '<p class="samp-note">Inclusion probability k/M = ' + (100 * generated.inclusion).toFixed(1) + '%. Row share n/N = ' + (100 * generated.rowFraction).toFixed(1) + '%.</p>'
+      + list
+      + (census ? '<p class="samp-note">All eligible rows included.</p>' : '')
+      + '<p class="samp-note">Stratified sampling draws inside groups. Cluster sampling keeps each selected group whole.</p>'
+      + (generated.warnings && generated.warnings.length ? '<p class="samp-note">' + esc(generated.warnings[0]) + '</p>' : '');
+  }
+  function paintLegend(indices) {
+    var legend = qs('legend');
+    if (!legend) return;
+    legend.hidden = state.method === 'split';
+    var sample = qs('legendSample');
+    if (sample) sample.hidden = state.method === 'cluster' && !(indices && indices.length);
   }
   function renderDesign(size, indices, generated) {
     var board = qs('designBoard');
@@ -1046,7 +1121,7 @@
     var n = size.n;
     if (state.method === 'split') {
       if (!generated) { board.innerHTML = ''; return; }
-      var splitHtml = '<p class="samp-help">Training ' + generated.n.toLocaleString() + ' · Test ' + generated.test.toLocaleString() + '.</p>';
+      var splitHtml = '';
       if (generated.classes) {
         splitHtml += '<table class="samp-table"><thead><tr><th>Class</th><th>Source</th><th>Training</th><th>Test</th></tr></thead><tbody>' + generated.classes.map(function (row) {
           var trainPct = row.source ? (100 * row.train / row.source).toFixed(1) : '0.0';
@@ -1062,9 +1137,7 @@
     }
     if (state.method === 'cluster') {
       if (!generated) { board.innerHTML = ''; return; }
-      board.innerHTML = '<p class="samp-help">Inclusion probability k/M = ' + (100 * generated.inclusion).toFixed(1) + '%. Row share n/N = ' + (100 * generated.rowFraction).toFixed(1) + '%.</p>'
-        + '<p class="samp-note">Stratified sampling draws inside groups. Cluster sampling keeps each selected group whole.</p>'
-        + (generated.warnings && generated.warnings.length ? '<p class="samp-note">' + esc(generated.warnings[0]) + '</p>' : '');
+      board.innerHTML = clusterBoard(generated, N);
       return;
     }
     if (state.method === 'random' && draft().replacement) {
@@ -1302,8 +1375,8 @@
     var columnCount = state.headers.length;
     var columnLabel = columnCount + (columnCount === 1 ? ' variable' : ' variables');
     var sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + (size.ok ? ' · n=' + size.n.toLocaleString() : '')) : '';
-    if (state.method === 'split' && generated && generated.test != null) sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + ' · train=' + generated.n.toLocaleString()) : '';
-    if (state.method === 'cluster' && generated) sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + ' · n=' + generated.indices.length.toLocaleString()) : '';
+    if (state.method === 'split' && size.ok) sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + ' · train=' + (generated && generated.test != null ? generated.n : size.n).toLocaleString()) : '';
+    if (state.method === 'cluster') sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + (generated ? ' · n=' + generated.indices.length.toLocaleString() : '')) : '';
     qs('sourceLine').textContent = state.rows.length
       ? (sizeLabel + ' · ' + columnLabel + ' · ' + (state.address || 'Active Range'))
       : 'No source loaded. Open this module from a worksheet range.';
@@ -1335,6 +1408,7 @@
     paintClusterPanel();
     qs('compareStratumMeans').hidden = !(state.method === 'strat' && activeStrata().length && numericNames().length && indices);
     renderChart(inspectKeys(), indices);
+    paintLegend(indices);
     renderDesign(size, indices, generated);
     renderPreview(indices);
     var numerical = state.inspectTab !== 'cat';
@@ -1349,7 +1423,9 @@
     qs('methodActions').hidden = state.view === 'review';
     qs('reviewActions').hidden = state.view !== 'review';
     qs('inspectTitle').textContent = state.method === 'split' ? 'Inspect split' : 'Inspect sample';
-    qs('btnResample').disabled = !check.ok;
+    var clusterCensus = state.method === 'cluster' && generated && generated.k === generated.clusterCount;
+    qs('btnResample').disabled = !check.ok || clusterCensus;
+    qs('btnResample').title = clusterCensus ? 'All eligible rows are already included.' : '';
     var exportReady = check.ok && !state.pendingWrite;
     qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
@@ -1361,7 +1437,7 @@
       if (state.method === 'cluster' && generated) countText = 'k=' + generated.k + '/' + generated.clusterCount + ' · n=' + generated.indices.length.toLocaleString();
       qs('reviewState').textContent = methodLabel + ' · ' + sourceLabel + ' · N=' + state.rows.length.toLocaleString() + ' · ' + countText + ' · Seed ' + draft().seed;
     } else {
-      qs('reviewState').textContent = 'The sample is not ready.';
+      qs('reviewState').textContent = state.method === 'split' ? 'The split is not ready.' : 'The sample is not ready.';
     }
     paintExportChoices(indices, check, exportReady);
     paintNav();
@@ -1386,14 +1462,14 @@
     render();
     var wait = reducedMotion() ? 0 : Math.max(0, 700 - (Date.now() - ringStartedAt));
     if (wait === 0) {
-      paintDraw('ready', 'Sample ready', true);
+      paintDraw('ready', readyText(), true);
       return;
     }
-    paintDraw('committed', 'Sample ready', false);
+    paintDraw('committed', readyText(), false);
     ringSettleTimer = setTimeout(function () {
       ringSettleTimer = 0;
       if (id !== drawSerial) return;
-      paintDraw('ready', 'Sample ready', true);
+      paintDraw('ready', readyText(), true);
     }, wait);
   }
   function scheduleDraw(delay) {
@@ -1417,7 +1493,7 @@
     cancelPendingDraw();
     var id = drawSerial;
     draft().generated = null;
-    paintDraw('busy', 'Drawing sample…', false);
+    paintDraw('busy', state.method === 'split' ? 'Drawing split…' : 'Drawing sample…', false);
     ringStartedAt = Date.now();
     render();
     var request = currentRequest(readSize());
@@ -1587,7 +1663,9 @@
     return {
       field: groupLabel(),
       scope: scope,
-      metric: state.group === JOINT ? 'Stratum share overlap' : 'Distribution overlap',
+      metric: state.method === 'cluster' && state.group && state.group !== JOINT
+        ? state.group + ' share overlap'
+        : (state.group === JOINT ? 'Stratum share overlap' : 'Distribution overlap'),
       definition: '100 × the sum of the smaller source and sample share at each level, including missing levels.',
       result: balance.ok ? Engine.formatSimilarity(balance.overlap) : 'Unavailable',
       sourceValid: state.rows.length - (missing ? missing.source : 0),
@@ -2031,7 +2109,7 @@
               'A blank stratification cell is its own group. A rare group can receive zero rows. The module does not force one row into every group.',
               'Systematic sampling follows the current order. A repeating pattern in that order can make the sample unrepresentative.',
               'A similar mean or a similar group mix does not prove the sample represents a larger population.',
-              'With replacement draws one row at a time and can repeat a row. Cluster sampling keeps each selected group whole. A train/test split puts every row into one set and does not fit a model.',
+              'With replacement draws one row at a time and can repeat a row. Cluster sampling keeps each selected group whole. A train/test split puts every row into one set.',
               'A random or class-stratified split is not a chronological split. Keeping groups together does not balance classes. Fit preprocessing on the training rows only.'
             ]
           }

@@ -739,6 +739,58 @@ describe('sampling extensions', () => {
     expect(legacy.order).toBe('source');
   });
 
+  test('demo west cluster and seed-42 split match the recording review', () => {
+    var table = S.demoTable();
+    var groups = table.rows.map(function (row) { return row[1]; });
+    var sites = table.rows.map(function (row) { return row[2]; });
+    var west = [];
+    table.rows.forEach(function (row, index) {
+      if (row[2] === 'West') west.push(index);
+    });
+    expect(west).toHaveLength(400);
+    var mix = { A: 0, B: 0, C: 0 };
+    west.forEach(function (index) { mix[groups[index]] += 1; });
+    expect(mix).toEqual({ A: 200, B: 120, C: 80 });
+    function overlap(keys, indices) {
+      var shares = S.groupShares(keys, indices);
+      return S.categoryBalance(
+        shares.map(function (row) { return row.source; }),
+        shares.map(function (row) { return row.sample; }),
+        shares.map(function (row) { return row.key; })
+      );
+    }
+    expect(overlap(sites, west).overlap).toBeCloseTo(40, 8);
+    expect(overlap(groups, west).overlap).toBeCloseTo(100, 8);
+    var clustered = S.sample({
+      method: 'cluster', n: 1, seed: 42, rowCount: 1000, clusterValues: sites, clusterName: 'Site',
+      inject: { clusters: ['t:West'] }
+    });
+    expect(clustered.ok).toBe(true);
+    expect(clustered.indices).toEqual(west);
+    expect(clustered.inclusion).toBe(0.5);
+    expect(clustered.rowFraction).toBe(0.4);
+    expect(clustered.k).toBe(1);
+    expect(clustered.clusterCount).toBe(2);
+    var split = S.sample({
+      method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 800, seed: 42, rowCount: 1000
+    });
+    expect(split.ok).toBe(true);
+    expect(split.n).toBe(800);
+    expect(split.test).toBe(200);
+    var train = { A: 0, B: 0, C: 0 };
+    var test = { A: 0, B: 0, C: 0 };
+    split.trainIndices.forEach(function (index) { train[groups[index]] += 1; });
+    split.testIndices.forEach(function (index) { test[groups[index]] += 1; });
+    expect(train).toEqual({ A: 392, B: 239, C: 169 });
+    expect(test).toEqual({ A: 108, B: 61, C: 31 });
+    function shown(gap) {
+      return (gap > 0 ? '+' : '') + gap.toFixed(1);
+    }
+    expect(shown(S.splitGapPp(392, 800, 108, 200))).toBe('-5.0');
+    expect(shown(S.splitGapPp(239, 800, 61, 200))).toBe('-0.6');
+    expect(shown(S.splitGapPp(169, 800, 31, 200))).toBe('+5.6');
+  });
+
   test('small frames visit each unit and new sheet names stay collision-safe', () => {
     var clusterHits = [0, 0, 0, 0];
     var drawHits = [0, 0, 0, 0];

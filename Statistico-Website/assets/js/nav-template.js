@@ -2492,10 +2492,9 @@ const FOOTER_TEMPLATE = `
       activePage = 'faq';
     } else if (currentFile === 'index-Calculators.html' || currentPath.indexOf('/calculators/') >= 0) {
       activePage = 'calculators';
-    } else if (currentFile === 'publication-tables.html' || currentFile === 'multivariable-visualisation.html' || currentFile === 'data-manipulation.html') {
-      /* Lives under /analytics/ path but belongs to Specialized Applications */
+    } else if (currentFile === 'multivariable-visualisation.html') {
       activePage = 'addins';
-    } else if (currentFile === 'index-Analytics.html' || currentPath.indexOf('/analytics/') >= 0) {
+    } else if (currentFile === 'publication-tables.html' || currentFile === 'data-manipulation.html' || currentFile === 'index-Analytics.html' || currentPath.indexOf('/analytics/') >= 0) {
       activePage = 'analytics';
     } else if (currentFile === 'index-specialized-applications.html' || currentFile === 'index-Addins.html' || currentFile === 'index-EzPaste.html') {
       activePage = 'addins';
@@ -2648,7 +2647,7 @@ function resolveTrailCrumbs() {
   if (file === 'publication-tables.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Applications', href: links.addins },
+      { label: 'Core statistical analysis', href: links.analytics },
       { label: 'Publication Tables' }
     ];
   }
@@ -2664,7 +2663,7 @@ function resolveTrailCrumbs() {
   if (file === 'data-manipulation.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Applications', href: links.addins },
+      { label: 'Core statistical analysis', href: links.analytics },
       { label: 'Data Manipulation' }
     ];
   }

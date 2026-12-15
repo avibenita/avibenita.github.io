@@ -168,9 +168,9 @@
   ];
 
   var LAUNCHER_SECTIONS = [
-    { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "multivariate", "compare", "model"] },
+    { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "multivariate", "compare", "model", "reporting"] },
     { id: "planning", label: "Calculators & study planning", familyIds: ["planning"] },
-    { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "reporting", "utilities"] }
+    { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "utilities"] }
   ];
 
   function indexedName(code, label) {

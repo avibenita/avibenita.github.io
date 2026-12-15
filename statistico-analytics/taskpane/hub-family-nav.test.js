@@ -29,20 +29,20 @@ describe("family home catalog", () => {
       "Specialized applications"
     ]);
     expect(model.sections[0].families.map(function (row) { return row.id; })).toEqual([
-      "explore", "multivariate", "compare", "model"
+      "explore", "multivariate", "compare", "model", "reporting"
+    ]);
+    expect(model.sections[0].families[4].moduleIds).toEqual([
+      "prepare-data", "data-sampling", "publication-tables"
     ]);
     expect(model.sections[1].families.map(function (row) { return row.id; })).toEqual(["planning"]);
     expect(model.sections[1].families[0].moduleIds).toEqual([
       "calc-power", "calc-precision", "calc-distribution-hub", "calc-cpk"
     ]);
     expect(model.sections[2].families.map(function (row) { return row.id; })).toEqual([
-      "quality", "staffing", "survey", "reporting", "utilities"
+      "quality", "staffing", "survey", "utilities"
     ]);
     expect(model.sections[2].families[1].moduleIds).toEqual(["calc-erlang", "calc-erlang-sim"]);
     expect(model.sections[2].families[3].moduleIds).toEqual([
-      "prepare-data", "data-sampling", "publication-tables"
-    ]);
-    expect(model.sections[2].families[4].moduleIds).toEqual([
       "taylor", "multivariable", "ezpaste-open", "map-charts"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
@@ -67,7 +67,7 @@ describe("family home catalog", () => {
       source[id].hidden = true;
     });
     const model = family.buildNavigationModel(source);
-    expect(model.sections[0].families.map(function (row) { return row.id; })).toEqual(["compare", "model"]);
+    expect(model.sections[0].families.map(function (row) { return row.id; })).toEqual(["compare", "model", "reporting"]);
   });
 
   test("keeps a locked module and drops Survey when none of its modules are in the catalog", () => {
@@ -151,7 +151,11 @@ describe("family home markup", () => {
     expect(html).toContain('class="hub-family-body" id="hub-family-body-multivariate" hidden');
     expect(html.indexOf("Explore &amp; summarize")).toBeLessThan(html.indexOf("Multivariate exploration"));
     expect(html.indexOf("Multivariate exploration")).toBeLessThan(html.indexOf("Compare groups"));
-    expect(html.indexOf("Model outcomes")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
+    expect(html.indexOf("Model outcomes")).toBeLessThan(html.indexOf("Data &amp; reporting"));
+    expect(html.indexOf("Data &amp; reporting")).toBeLessThan(html.indexOf(">601-Prepare Data<"));
+    expect(html.indexOf(">601-Prepare Data<")).toBeLessThan(html.indexOf(">602-Data Sampling<"));
+    expect(html.indexOf(">602-Data Sampling<")).toBeLessThan(html.indexOf(">603-Publication Tables<"));
+    expect(html.indexOf(">603-Publication Tables<")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
     expect(html).not.toContain("500-Calculators");
     expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf(">201-Power &amp; Sample Size<"));
     expect(html.indexOf(">201-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">204-CPk Calculator<"));
@@ -163,10 +167,7 @@ describe("family home markup", () => {
     expect(html).toContain(">402-Simulations<");
     expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Call center staffing"));
     expect(html.indexOf("Call center staffing")).toBeLessThan(html.indexOf("Survey analysis"));
-    expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf("Data &amp; reporting"));
-    expect(html.indexOf(">601-Prepare Data<")).toBeLessThan(html.indexOf(">602-Data Sampling<"));
-    expect(html.indexOf(">602-Data Sampling<")).toBeLessThan(html.indexOf(">603-Publication Tables<"));
-    expect(html.indexOf(">603-Publication Tables<")).toBeLessThan(html.indexOf(">Utilities<"));
+    expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf(">Utilities<"));
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
     expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-3D Charts<"));
     expect(html.indexOf(">702-3D Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));

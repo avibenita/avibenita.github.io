@@ -888,7 +888,7 @@
       qs('clusterMeta').textContent = meta;
       if (size.ok) qs('sizeNote').textContent = 'k=' + size.n.toLocaleString() + '. The row count is the sum of the selected cluster sizes.';
     }
-    if (qs('btnResample')) qs('btnResample').textContent = split ? 'Resplit' : 'Resample';
+    if (qs('resampleLabel')) qs('resampleLabel').textContent = split ? 'Resplit' : 'Resample';
     if (qs('backMethod')) qs('backMethod').textContent = split ? 'Back to split' : 'Back to sample';
   }
   function paintComparisonColumns(sampleStats) {
@@ -1817,14 +1817,6 @@
     var table = Engine.demoTable();
     applySource(table.headers, table.rows, table.address, true);
   }
-  function closeModule() {
-    var check = exportCheck();
-    var notes = [];
-    if (check.ok && state.writtenSignature !== draft().generated.signature) notes.push('The current sample has not been confirmed as written');
-    if (notes.length && !window.confirm(notes.join(', and ') + '. Close anyway?')) return;
-    send('close');
-    if (!state.office) window.close();
-  }
   function onParentMessage(raw) {
     var msg;
     try { msg = JSON.parse(raw || '{}'); } catch (e) { return; }
@@ -1933,7 +1925,6 @@
       send('requestData');
       setStatus('Waiting for the Active Range…');
     });
-    qs('btnClose').addEventListener('click', closeModule);
     document.querySelectorAll('input[name="replacementMode"]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.checked) return;

@@ -141,6 +141,28 @@
       height: 100%;
       display: block;
     }
+    body.embedded-hero.show-transforms #transform-view {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+    body.embedded-hero.show-transforms .transform-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: auto;
+      grid-template-rows: 1fr 1fr;
+    }
+    body.embedded-hero.show-transforms .transform-card {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+    }
+    body.embedded-hero.show-transforms .transform-plot {
+      flex: 1 1 auto;
+      height: auto;
+      min-height: 0;
+    }
     body.embedded-hero #range-question {
       position: absolute;
       width: 1px;
@@ -377,12 +399,12 @@
     .compare-strip .from { color: #22d3ee; font-weight: 750; }
     .compare-strip .to { color: var(--accent-1); font-weight: 750; }
     .compare-note { font-size: 12px; color: var(--text-primary); }
-    .transform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .transform-card { min-width: 0; background: rgba(0,0,0,0.18); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 2px; }
+    .transform-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; flex: 1 1 auto; min-height: 240px; }
+    .transform-card { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: rgba(0,0,0,0.18); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 2px; }
     .transform-kicker { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
     .transform-card.current .transform-kicker { color: #22d3ee; }
     .transform-card.transformed .transform-kicker { color: var(--accent-1); }
-    .transform-plot { height: 92px; }
+    .transform-plot { flex: 1 1 auto; min-height: 0; height: 100%; }
     .transform-plot svg { width: 100%; height: 100%; display: block; }
     .transform-block { margin: 0; font-size: 12px; line-height: 1.4; color: var(--text-primary); }
     .range-controls input:focus-visible,
@@ -2435,6 +2457,7 @@ function initialize() {
                         +d3.select("#numBins").property("value"),
                         d3.select("#showNormal").property("checked")
                     );
+                    if (document.body.classList.contains('show-transforms')) paintTransforms();
                 }, 150); // Longer debounce for resize events
             } catch (err) {
                 console.error("Error in resize handler:", err);
@@ -2535,7 +2558,14 @@ function valuesForMode(values, mode) {
     return out;
 }
 
-function miniHistogramSvg(values, color) {
+function plotBox(host) {
+    const w = host ? host.clientWidth : 0;
+    const h = host ? host.clientHeight : 0;
+    if (w < 40 || h < 40) return { w: 320, h: 140, measured: false };
+    return { w: Math.round(w), h: Math.round(h), measured: true };
+}
+
+function miniHistogramSvg(values, color, box) {
     if (!values.length) return '';
     const bins = Math.max(6, Math.min(12, UniLiveMath.binCount ? UniLiveMath.binCount('sturges', values) : 8));
     const min = Math.min.apply(null, values);
@@ -2553,19 +2583,20 @@ function miniHistogramSvg(values, color) {
         counts.push(n);
     }
     const peak = Math.max.apply(null, counts) || 1;
-    const w = 320, h = 120, pad = 8;
+    const w = box.w, h = box.h, pad = Math.max(6, Math.round(Math.min(w, h) * 0.04));
     const barW = (w - pad * 2) / bins;
+    const gap = Math.max(1, barW * 0.08);
     let body = '';
     counts.forEach(function (n, i) {
         const bh = ((h - pad * 2) * n) / peak;
         const x = pad + i * barW;
         const y = h - pad - bh;
-        body += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, barW - 2).toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + color + '"/>';
+        body += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, barW - gap).toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + color + '"/>';
     });
     return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' + body + '</svg>';
 }
 
-function miniQqSvg(values, color) {
+function miniQqSvg(values, color, box) {
     if (values.length < 3) return '';
     const sorted = values.slice().sort(function (a, b) { return a - b; });
     const stats = UniLiveMath.sampleMoments(sorted);
@@ -2574,16 +2605,17 @@ function miniQqSvg(values, color) {
     const points = sorted.map(function (y, i) { return [theo[i], (y - stats.mean) / sd]; });
     const lo = Math.min(theo[0], points[0][1]);
     const hi = Math.max(theo[theo.length - 1], points[points.length - 1][1]);
-    const w = 320, h = 120, pad = 10;
+    const w = box.w, h = box.h, pad = Math.max(8, Math.round(Math.min(w, h) * 0.06));
     const span = (hi - lo) || 1;
     const px = function (v) { return pad + ((v - lo) / span) * (w - pad * 2); };
     const py = function (v) { return pad + (1 - (v - lo) / span) * (h - pad * 2); };
+    const radius = Math.max(2.2, Math.min(w, h) * 0.014);
     let dots = '';
     points.forEach(function (p) {
-        dots += '<circle cx="' + px(p[0]).toFixed(1) + '" cy="' + py(p[1]).toFixed(1) + '" r="2.2" fill="' + color + '"/>';
+        dots += '<circle cx="' + px(p[0]).toFixed(1) + '" cy="' + py(p[1]).toFixed(1) + '" r="' + radius.toFixed(1) + '" fill="' + color + '"/>';
     });
     return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">'
-        + '<line x1="' + px(lo).toFixed(1) + '" y1="' + py(lo).toFixed(1) + '" x2="' + px(hi).toFixed(1) + '" y2="' + py(hi).toFixed(1) + '" stroke="' + color + '" stroke-width="1.4" opacity="0.7"/>'
+        + '<line x1="' + px(lo).toFixed(1) + '" y1="' + py(lo).toFixed(1) + '" x2="' + px(hi).toFixed(1) + '" y2="' + py(hi).toFixed(1) + '" stroke="' + color + '" stroke-width="' + Math.max(1.4, radius * 0.45).toFixed(1) + '" opacity="0.7"/>'
         + dots + '</svg>';
 }
 
@@ -2631,11 +2663,25 @@ function paintTransforms() {
     const originalQq = document.getElementById('originalQq');
     const nextHost = document.getElementById('transformedHist');
     const nextQq = document.getElementById('transformedQq');
-    if (originalHost) originalHost.innerHTML = miniHistogramSvg(source, currentColor);
-    if (originalQq) originalQq.innerHTML = miniQqSvg(source, currentColor);
+    const originalBox = plotBox(originalHost);
+    const qqBox = plotBox(originalQq);
+    const nextBox = plotBox(nextHost);
+    const nextQqBox = plotBox(nextQq);
+    if (originalHost) originalHost.innerHTML = miniHistogramSvg(source, currentColor, originalBox);
+    if (originalQq) originalQq.innerHTML = miniQqSvg(source, currentColor, qqBox);
     if (!block) {
-        if (nextHost) nextHost.innerHTML = miniHistogramSvg(next, nextColor);
-        if (nextQq) nextQq.innerHTML = miniQqSvg(next, nextColor);
+        if (nextHost) nextHost.innerHTML = miniHistogramSvg(next, nextColor, nextBox);
+        if (nextQq) nextQq.innerHTML = miniQqSvg(next, nextColor, nextQqBox);
+    }
+    const needsMeasure = !block && [originalBox, qqBox, nextBox, nextQqBox].some(function (box) { return !box.measured; });
+    if (!needsMeasure) paintTransforms._tries = 0;
+    else if (!paintTransforms._queued && (paintTransforms._tries || 0) < 4) {
+        paintTransforms._tries = (paintTransforms._tries || 0) + 1;
+        paintTransforms._queued = true;
+        requestAnimationFrame(function () {
+            paintTransforms._queued = false;
+            paintTransforms();
+        });
     }
 }
 

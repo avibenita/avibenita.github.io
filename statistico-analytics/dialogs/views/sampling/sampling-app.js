@@ -1430,7 +1430,6 @@
     qs('btnResample').disabled = !check.ok || clusterCensus;
     qs('btnResample').title = clusterCensus ? 'All eligible rows are already included.' : '';
     var exportReady = check.ok && !state.pendingWrite;
-    qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
     if (check.ok) {
       var sourceLabel = state.address || (state.demo ? 'Demo' : 'Active Range');
@@ -2021,12 +2020,6 @@
     qs('btnReview').addEventListener('click', function () { showView('review'); });
     qs('btnResample').addEventListener('click', resample);
     qs('btnExport').addEventListener('click', exportSample);
-    qs('btnRange').addEventListener('click', function () {
-      state.acceptSheet = true;
-      state.demo = false;
-      send('requestData');
-      setStatus('Waiting for the Active Range…');
-    });
     document.querySelectorAll('input[name="replacementMode"]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.checked) return;

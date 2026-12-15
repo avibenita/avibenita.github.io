@@ -14,7 +14,12 @@
  * distinct rows. Missing stratum cells are their own group, labeled "(Missing)".
  * A stratum may receive zero rows. This engine does not force one row per group.
  *
- * Phase 2 (with replacement, cluster, train/test split) is not implemented.
+ * Also implemented, each with its own algorithm version:
+ * - Train/test split (sampling-906-split-1): random, class-stratified, or grouped.
+ * - Simple random with replacement (sampling-906-replace-1).
+ * - One-stage cluster sampling (sampling-906-cluster-1).
+ *
+ * Legacy simple, stratified, and systematic draws stay on sampling-906-1.
  */
 (function (root, factory) {
   var api = factory();
@@ -26,6 +31,14 @@
   var SEED_MAX = 4294967295;
   var SHEET_NAME_MAX = 31;
   var MISSING = '(Missing)';
+  var MAX_DRAWS = 1048575;
+  var EXCEL_MAX_ROWS = 1048576;
+  var ALGO_VERSION = {
+    legacy: 'sampling-906-1',
+    split: 'sampling-906-split-1',
+    replacement: 'sampling-906-replace-1',
+    cluster: 'sampling-906-cluster-1'
+  };
 
   function createRng(seed) {
     var a = seed >>> 0;
@@ -97,7 +110,7 @@
 
   function requestSignature(request) {
     var strata = request && request.method === 'strat' ? String(request.stratumName || '') : '';
-    return [
+    var base = [
       request.method,
       request.sizeMode || 'count',
       request.n,
@@ -106,6 +119,12 @@
       request.rowCount,
       request.sourceKey || ''
     ].join('|');
+    if (request.replacement) base += '|replacement';
+    if (request.method === 'split') {
+      base += '|split|' + (request.strategy || 'random') + '|' + (request.className || '') + '|' + (request.groupName || '') + '|' + (request.percent == null ? '' : request.percent);
+    }
+    if (request.method === 'cluster') base += '|cluster|' + (request.clusterName || '');
+    return base;
   }
 
   function allocateProportional(counts, n) {
@@ -198,7 +217,505 @@
     return copy.slice(0, take);
   }
 
+  function shuffledCopy(list, rng) {
+    var copy = list.slice();
+    var i;
+    for (i = copy.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var swap = copy[i];
+      copy[i] = copy[j];
+      copy[j] = swap;
+    }
+    return copy;
+  }
+
+  function typedKey(value) {
+    if (value == null) return { missing: true, id: '', label: '' };
+    if (typeof value === 'number') {
+      if (!isFinite(value)) return { missing: true, id: '', label: '' };
+      return { missing: false, id: 'n:' + String(value), label: String(value) };
+    }
+    if (Object.prototype.toString.call(value) === '[object Date]' && !isNaN(value.getTime())) {
+      return { missing: false, id: 'd:' + String(value.getTime()), label: String(value.getTime()) };
+    }
+    var text = String(value).replace(/\s+/g, ' ').trim();
+    if (!text) return { missing: true, id: '', label: '' };
+    return { missing: false, id: 't:' + text, label: text };
+  }
+
+  function collectTypedGroups(values) {
+    var order = [];
+    var groups = Object.create(null);
+    var blanks = 0;
+    var i;
+    for (i = 0; i < values.length; i++) {
+      var key = typedKey(values[i]);
+      if (key.missing) {
+        blanks += 1;
+        continue;
+      }
+      if (!groups[key.id]) {
+        groups[key.id] = { id: key.id, label: key.label, indices: [] };
+        order.push(key.id);
+      }
+      groups[key.id].indices.push(i);
+    }
+    return { order: order, groups: groups, blanks: blanks };
+  }
+
+  function sortIndices(list) {
+    return list.slice().sort(function (a, b) { return a - b; });
+  }
+
+  function expectedUnique(rowCount, draws) {
+    var N = rowCount;
+    var d = draws;
+    if (!Number.isInteger(N) || N < 1 || !Number.isInteger(d) || d < 0) return null;
+    if (N === 1) return 1;
+    if (d === 0) return 0;
+    var stay = Math.exp(d * Math.log1p(-1 / N));
+    if (!isFinite(stay) || stay < 0) stay = 0;
+    if (stay > 1) stay = 1;
+    return N * (1 - stay);
+  }
+
+  function resolveTrainingSize(spec) {
+    var N = spec && spec.rowCount;
+    if (!Number.isInteger(N) || N < 2) {
+      return { ok: false, message: 'A train/test split needs at least 2 eligible rows.' };
+    }
+    if (!isIntegerSeed(spec.seed)) {
+      return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    }
+    var mode = spec.sizeMode === 'count' ? 'count' : 'percent';
+    var T;
+    var note = '';
+    if (mode === 'percent') {
+      var percent = spec.percent;
+      if (typeof percent !== 'number' || !Number.isInteger(percent) || percent < 1 || percent > 99) {
+        return { ok: false, message: 'Enter a whole training percentage from 1 to 99.' };
+      }
+      var raw = (N * percent) / 100;
+      T = Math.round(raw);
+      if (T !== raw) note = percent + '% of N=' + N.toLocaleString() + ' rounds half up to ' + T.toLocaleString() + ' training rows.';
+      if (T < 1 || T > N - 1) {
+        var bounded = T < 1 ? 1 : N - 1;
+        note = (note ? note + ' ' : '') + 'The target is kept inside 1 to ' + (N - 1).toLocaleString() + ', so training is ' + bounded.toLocaleString() + ' rows.';
+        T = bounded;
+      }
+    } else {
+      T = spec.count;
+      if (typeof T !== 'number' || !Number.isInteger(T) || T < 1 || T > N - 1) {
+        return { ok: false, message: 'Enter a whole number of training rows from 1 to ' + (N - 1).toLocaleString() + '.' };
+      }
+    }
+    var trainPct = (100 * T) / N;
+    return {
+      ok: true,
+      n: T,
+      test: N - T,
+      mode: mode,
+      note: note,
+      fractionText: trainPct.toFixed(1) + '%'
+    };
+  }
+
+  function resolveDrawCount(spec) {
+    var N = spec && spec.rowCount;
+    if (!Number.isInteger(N) || N < 1) return { ok: false, message: 'The source has no data rows.' };
+    if (!isIntegerSeed(spec.seed)) {
+      return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    }
+    var d = spec.count;
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 1) {
+      return { ok: false, message: 'Enter a whole number of draws, at least 1.' };
+    }
+    if (d > MAX_DRAWS) {
+      return { ok: false, message: 'Number of draws is limited to ' + MAX_DRAWS.toLocaleString() + ' so the worksheet can hold a header and one row per draw.' };
+    }
+    return {
+      ok: true,
+      n: d,
+      mode: 'draws',
+      note: 'Each draw picks one eligible row. A row can appear more than once. Up to ' + MAX_DRAWS.toLocaleString() + ' draws.',
+      fractionText: ''
+    };
+  }
+
+  function resolveClusterCount(spec) {
+    var M = spec && spec.clusterCount;
+    if (!Number.isInteger(M) || M < 1) {
+      return { ok: false, message: 'Choose a cluster ID with at least one complete group.' };
+    }
+    if (!isIntegerSeed(spec.seed)) {
+      return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    }
+    var k = spec.count;
+    if (typeof k !== 'number' || !Number.isInteger(k) || k < 1 || k > M) {
+      return { ok: false, message: 'Enter a whole number of clusters from 1 to ' + M.toLocaleString() + '.' };
+    }
+    return {
+      ok: true,
+      n: k,
+      mode: 'clusters',
+      note: k === M ? 'All eligible clusters are included.' : '',
+      fractionText: ((100 * k) / M).toFixed(1) + '%'
+    };
+  }
+
+  function defaultClusterCount(clusterCount) {
+    var M = clusterCount;
+    if (!Number.isInteger(M) || M < 1) return 1;
+    return Math.max(1, Math.ceil(0.2 * M));
+  }
+
+  function allocateBothSets(counts, target, totalRows) {
+    var classes = counts.length;
+    var assigned = [];
+    var quota = [];
+    var total = 0;
+    var i;
+    for (i = 0; i < classes; i++) {
+      var q = (target * counts[i]) / totalRows;
+      var start = Math.floor(q);
+      if (start < 1) start = 1;
+      if (start > counts[i] - 1) start = counts[i] - 1;
+      assigned.push(start);
+      quota.push(q);
+      total += start;
+    }
+    var guard = 0;
+    var limit = totalRows + classes + 5;
+    while (total !== target && guard < limit) {
+      guard += 1;
+      var best = -1;
+      var bestScore = 0;
+      if (total < target) {
+        for (i = 0; i < classes; i++) {
+          if (assigned[i] >= counts[i] - 1) continue;
+          var addScore = quota[i] - assigned[i];
+          if (best < 0 || addScore > bestScore) {
+            best = i;
+            bestScore = addScore;
+          }
+        }
+        if (best < 0) return { ok: false, message: 'The training target cannot keep every class in both sets.' };
+        assigned[best] += 1;
+        total += 1;
+      } else {
+        for (i = 0; i < classes; i++) {
+          if (assigned[i] <= 1) continue;
+          var removeScore = assigned[i] - quota[i];
+          if (best < 0 || removeScore > bestScore) {
+            best = i;
+            bestScore = removeScore;
+          }
+        }
+        if (best < 0) return { ok: false, message: 'The training target cannot keep every class in both sets.' };
+        assigned[best] -= 1;
+        total -= 1;
+      }
+    }
+    if (total !== target) return { ok: false, message: 'The training target cannot keep every class in both sets.' };
+    return { ok: true, counts: assigned };
+  }
+
+  function finishSplit(request, size, train, test, extra) {
+    var training = sortIndices(train);
+    var testing = sortIndices(test);
+    var mark = Object.create(null);
+    var i;
+    if (training.length + testing.length !== request.rowCount) {
+      return { ok: false, message: 'The split did not cover every eligible row. Nothing was changed.' };
+    }
+    for (i = 0; i < training.length; i++) {
+      if (mark[training[i]]) return { ok: false, message: 'The split repeated a row. Nothing was changed.' };
+      mark[training[i]] = 'train';
+    }
+    for (i = 0; i < testing.length; i++) {
+      if (mark[testing[i]]) return { ok: false, message: 'Training and test share a row. Nothing was changed.' };
+      mark[testing[i]] = 'test';
+    }
+    var result = {
+      ok: true,
+      method: 'split',
+      strategy: request.strategy || 'random',
+      seed: request.seed,
+      n: training.length,
+      test: testing.length,
+      indices: training,
+      trainIndices: training,
+      testIndices: testing,
+      warnings: extra.warnings || [],
+      classes: extra.classes || null,
+      groups: extra.groups || null,
+      adjustment: size.note || '',
+      order: 'source',
+      algorithm: ALGO_VERSION.split,
+      signature: requestSignature(request)
+    };
+    return result;
+  }
+
+  function splitFrame(request) {
+    var N = request && request.rowCount;
+    var size = resolveTrainingSize({
+      rowCount: N,
+      sizeMode: request.sizeMode,
+      percent: request.percent,
+      count: request.n,
+      seed: request.seed
+    });
+    if (!size.ok) return size;
+    var strategy = request.strategy || 'random';
+    if (strategy !== 'random' && strategy !== 'strat' && strategy !== 'group') {
+      return { ok: false, message: 'Choose a random, class-stratified, or grouped split.' };
+    }
+    var T = size.n;
+    var rng = createRng(request.seed);
+    if (strategy === 'random') {
+      var order = shuffledCopy((function () {
+        var ids = [];
+        var r;
+        for (r = 0; r < N; r++) ids.push(r);
+        return ids;
+      })(), rng);
+      if (request.inject && request.inject.order) {
+        if (request.inject.order.length !== N) return { ok: false, message: 'The injected split order does not match the source.' };
+        order = request.inject.order.slice();
+      }
+      return finishSplit(request, size, order.slice(0, T), order.slice(T), {
+        warnings: size.note ? [size.note] : []
+      });
+    }
+    var values = strategy === 'strat' ? request.classValues : request.groupValues;
+    if (!values || values.length !== N) {
+      return { ok: false, message: strategy === 'strat' ? 'Choose one class column.' : 'Choose one entity ID column.' };
+    }
+    var collected = collectTypedGroups(values);
+    if (collected.blanks) {
+      var noun = strategy === 'strat' ? 'class labels are blank' : 'entity IDs are blank';
+      var hint = strategy === 'strat'
+        ? 'Stratified split needs a class on every row. Fill the blanks or use a random split.'
+        : 'Fill every entity ID. Blank IDs are not treated as one group.';
+      return { ok: false, message: collected.blanks.toLocaleString() + ' ' + noun + '. ' + hint };
+    }
+    if (collected.order.length < 2) {
+      return { ok: false, message: strategy === 'strat' ? 'Choose a class column with at least two classes.' : 'Choose an entity ID with at least two groups.' };
+    }
+    if (strategy === 'strat') {
+      var small = [];
+      collected.order.forEach(function (id) {
+        if (collected.groups[id].indices.length < 2) small.push(collected.groups[id].label);
+      });
+      if (small.length) {
+        return { ok: false, message: 'Class ' + small[0] + ' has fewer than 2 rows. Stratified split keeps every class in both sets, so this class cannot be used. A random split is still available.' };
+      }
+      if (T < collected.order.length || (N - T) < collected.order.length) {
+        return { ok: false, message: 'Training and test each need at least one row per class (' + collected.order.length.toLocaleString() + ' classes). Change the training size. The split was not changed to another method.' };
+      }
+      var counts = collected.order.map(function (id) { return collected.groups[id].indices.length; });
+      var alloc = allocateBothSets(counts, T, N);
+      if (!alloc.ok) return alloc;
+      var train = [];
+      var test = [];
+      var classes = [];
+      collected.order.forEach(function (id, index) {
+        var pool = collected.groups[id].indices;
+        var take = alloc.counts[index];
+        var picked = drawFrom(pool, take, rng);
+        var pickedMark = Object.create(null);
+        picked.forEach(function (row) { pickedMark[row] = true; train.push(row); });
+        pool.forEach(function (row) { if (!pickedMark[row]) test.push(row); });
+        classes.push({
+          label: collected.groups[id].label,
+          source: pool.length,
+          train: take,
+          test: pool.length - take
+        });
+      });
+      return finishSplit(request, size, train, test, { warnings: size.note ? [size.note] : [], classes: classes });
+    }
+    var groupList = collected.order.map(function (id) { return collected.groups[id]; });
+    if (request.inject && request.inject.groupOrder) {
+      var byId = Object.create(null);
+      groupList.forEach(function (group) { byId[group.id] = group; });
+      if (request.inject.groupOrder.length !== groupList.length) {
+        return { ok: false, message: 'The injected group order does not match the source.' };
+      }
+      groupList = [];
+      var seenGroup = Object.create(null);
+      for (var g = 0; g < request.inject.groupOrder.length; g++) {
+        var gid = request.inject.groupOrder[g];
+        if (!byId[gid] || seenGroup[gid]) return { ok: false, message: 'The injected group order does not match the source.' };
+        seenGroup[gid] = true;
+        groupList.push(byId[gid]);
+      }
+    } else {
+      groupList = shuffledCopy(groupList, rng);
+    }
+    var cumulative = 0;
+    var bestCut = 1;
+    var bestDistance = Infinity;
+    var bestRows = groupList[0].indices.length;
+    for (var cut = 1; cut < groupList.length; cut++) {
+      cumulative += groupList[cut - 1].indices.length;
+      var distance = Math.abs(cumulative - T);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestCut = cut;
+        bestRows = cumulative;
+      }
+    }
+    var trainGroups = groupList.slice(0, bestCut);
+    var testGroups = groupList.slice(bestCut);
+    var groupedTrain = [];
+    var groupedTest = [];
+    var groupRows = [];
+    trainGroups.forEach(function (group) {
+      groupedTrain = groupedTrain.concat(group.indices);
+      groupRows.push({ label: group.label, source: group.indices.length, set: 'Training' });
+    });
+    testGroups.forEach(function (group) {
+      groupedTest = groupedTest.concat(group.indices);
+      groupRows.push({ label: group.label, source: group.indices.length, set: 'Test' });
+    });
+    var heuristic = 'Approximate heuristic. The closest prefix of one shuffled group order is used. Groups are not divided, and this is not a search over every grouping.';
+    if (bestRows !== T) heuristic += ' Achieved training rows ' + bestRows.toLocaleString() + ' differ from the requested ' + T.toLocaleString() + '.';
+    return finishSplit(request, size, groupedTrain, groupedTest, {
+      warnings: [heuristic],
+      groups: groupRows
+    });
+  }
+
+  function replacementFrame(request) {
+    var N = request && request.rowCount;
+    var size = resolveDrawCount({ rowCount: N, count: request.n, seed: request.seed });
+    if (!size.ok) return size;
+    var d = size.n;
+    var draws = [];
+    var i;
+    if (request.inject && request.inject.draws) {
+      if (request.inject.draws.length !== d) return { ok: false, message: 'The injected draws do not match the requested length.' };
+      for (i = 0; i < d; i++) {
+        var injected = request.inject.draws[i];
+        if (!Number.isInteger(injected) || injected < 0 || injected >= N) {
+          return { ok: false, message: 'An injected draw is outside the source.' };
+        }
+        draws.push(injected);
+      }
+    } else {
+      var rng = createRng(request.seed);
+      for (i = 0; i < d; i++) draws.push(Math.floor(rng() * N));
+    }
+    var counts = [];
+    for (i = 0; i < N; i++) counts.push(0);
+    for (i = 0; i < draws.length; i++) counts[draws[i]] += 1;
+    var unique = 0;
+    for (i = 0; i < counts.length; i++) if (counts[i] > 0) unique += 1;
+    var frequencies = counts.map(function (count, index) {
+      return { index: index, count: count, share: count / d };
+    });
+    var share = 0;
+    for (i = 0; i < frequencies.length; i++) share += frequencies[i].count;
+    if (share !== d) return { ok: false, message: 'Draw frequencies do not add up to the number of draws.' };
+    return {
+      ok: true,
+      method: 'random',
+      replacement: true,
+      seed: request.seed,
+      n: d,
+      indices: draws.slice(),
+      draws: draws.slice(),
+      unique: unique,
+      repeated: d - unique,
+      undrawn: N - unique,
+      coverage: unique / N,
+      expectedUnique: expectedUnique(N, d),
+      frequencies: frequencies,
+      warnings: [],
+      order: 'draw',
+      algorithm: ALGO_VERSION.replacement,
+      signature: requestSignature(request)
+    };
+  }
+
+  function clusterFrame(request) {
+    var N = request && request.rowCount;
+    if (!Number.isInteger(N) || N < 1) return { ok: false, message: 'The source has no data rows.' };
+    if (!isIntegerSeed(request.seed)) return { ok: false, message: 'Enter an integer seed from 0 to 4,294,967,295.' };
+    var values = request.clusterValues;
+    if (!values || values.length !== N) return { ok: false, message: 'Choose a cluster ID.' };
+    var collected = collectTypedGroups(values);
+    if (collected.blanks) {
+      return { ok: false, message: collected.blanks.toLocaleString() + ' cluster IDs are blank. Fill every cluster ID. Blank IDs are not grouped together.' };
+    }
+    var M = collected.order.length;
+    if (M < 1) return { ok: false, message: 'Choose a cluster ID with at least one complete group.' };
+    var k = request.n;
+    if (typeof k !== 'number' || !Number.isInteger(k) || k < 1 || k > M) {
+      return { ok: false, message: 'Enter a whole number of clusters from 1 to ' + M.toLocaleString() + '.' };
+    }
+    var selectedIds;
+    if (request.inject && request.inject.clusters) {
+      if (request.inject.clusters.length !== k) return { ok: false, message: 'The injected clusters do not match k.' };
+      var seen = Object.create(null);
+      selectedIds = [];
+      for (var c = 0; c < request.inject.clusters.length; c++) {
+        var id = request.inject.clusters[c];
+        if (!collected.groups[id] || seen[id]) return { ok: false, message: 'An injected cluster is not in the source.' };
+        seen[id] = true;
+        selectedIds.push(id);
+      }
+    } else {
+      var rng = createRng(request.seed);
+      selectedIds = drawFrom(collected.order, k, rng);
+    }
+    var selectedMark = Object.create(null);
+    selectedIds.forEach(function (id) { selectedMark[id] = true; });
+    var indices = [];
+    var clusters = collected.order.map(function (id) {
+      var group = collected.groups[id];
+      var selected = !!selectedMark[id];
+      if (selected) indices = indices.concat(group.indices);
+      return {
+        id: id,
+        label: group.label,
+        source: group.indices.length,
+        selected: selected,
+        indices: group.indices.slice()
+      };
+    });
+    indices = sortIndices(indices);
+    var sizes = clusters.map(function (row) { return row.source; });
+    var warnings = [];
+    if (sizes.length && Math.max.apply(Math, sizes) === 1) {
+      warnings.push('Every cluster has one row. Selecting clusters then selects the same number of rows.');
+    }
+    return {
+      ok: true,
+      method: 'cluster',
+      seed: request.seed,
+      n: indices.length,
+      k: k,
+      clusterCount: M,
+      indices: indices,
+      clusters: clusters,
+      inclusion: k / M,
+      rowFraction: indices.length / N,
+      sizeMin: Math.min.apply(Math, sizes),
+      sizeMax: Math.max.apply(Math, sizes),
+      warnings: warnings,
+      order: 'source',
+      algorithm: ALGO_VERSION.cluster,
+      signature: requestSignature(request)
+    };
+  }
+
   function sample(request) {
+    if (request && request.method === 'split') return splitFrame(request);
+    if (request && request.method === 'cluster') return clusterFrame(request);
+    if (request && request.replacement) return replacementFrame(request);
     var N = request && request.rowCount;
     if (!Number.isInteger(N) || N < 1) return { ok: false, message: 'The source has no data rows.' };
     if (!Number.isInteger(request.n) || request.n < 1 || request.n > N) {
@@ -926,7 +1443,10 @@
   var SHEET_TITLES = {
     sample: 'Created Sample',
     report: 'Sampling report',
-    remainder: 'Remaining rows'
+    remainder: 'Remaining rows',
+    training: 'Training',
+    test: 'Test',
+    splitReport: 'Split report'
   };
   var TAB_COLORS = ['#FFA578', '#78C8FF', '#98C379', '#78E4BA'];
 
@@ -1055,18 +1575,18 @@
     function pair(label, value) {
       lines.push([label, value == null ? '' : value]);
     }
-    section('Sampling report');
+    section(spec.reportTitle || 'Sampling report');
     pair('Run ID', spec.runId || '');
     pair('Time', spec.time || '');
-    pair('Sampler', SAMPLER_VERSION);
-    pair('Replacement', 'Without replacement');
+    pair('Sampler', spec.algorithm || SAMPLER_VERSION);
+    pair('Replacement', spec.replacementText || 'Without replacement');
     pair('Worksheets', (spec.sheetNames || []).join(', '));
     pair('Note', 'A seed repeats a draw only while the source rows are unchanged. A seed alone cannot restore changed data.');
     section('Source');
     pair('Location', spec.location || '');
     pair('Eligible rows (N)', spec.rowCount);
     pair('Filters', 'None. Every loaded row is eligible.');
-    pair('Ordering', 'Rows are written in source order.');
+    pair('Ordering', spec.ordering || 'Rows are written in source order.');
     section('Design');
     pair('Method', spec.methodLabel || spec.method || '');
     pair('Requested', spec.requested || '');
@@ -1120,8 +1640,61 @@
       pair('Left out', spec.fit.leftOut || '');
       pair('Result', spec.fit.result || '');
     }
+    if (spec.warnings && spec.warnings.length) {
+      section('Warnings');
+      spec.warnings.forEach(function (item) { lines.push([item]); });
+    }
+    if (spec.clusters && spec.clusters.length) {
+      section('Clusters');
+      pair('Cluster ID', spec.clusterLabel || '');
+      pair('Eligible clusters (M)', spec.clusterCount);
+      pair('Clusters selected (k)', spec.clustersSelected);
+      pair('Inclusion probability (k/M)', spec.inclusion);
+      lines.push(['Cluster', 'Rows', 'Selected']);
+      bold.push(lines.length - 1);
+      spec.clusters.forEach(function (item) {
+        lines.push([item.label, item.source, item.selected ? 'Yes' : 'No']);
+      });
+    }
+    if (spec.frequencies && spec.frequencies.length) {
+      section('Draw frequencies');
+      pair('Draws (d)', spec.drawCount);
+      pair('Unique rows (U)', spec.unique);
+      pair('Repeated draws', spec.repeated);
+      pair('Unique coverage (U/N)', spec.coverage);
+      pair('Undrawn rows', spec.undrawn);
+      if (spec.expectedUnique != null && spec.expectedUnique !== '') pair('Expected unique rows', spec.expectedUnique);
+      lines.push(['Source row', 'Eligible position', 'Draws', 'Share of draws']);
+      bold.push(lines.length - 1);
+      spec.frequencies.forEach(function (item) {
+        lines.push([item.sourceRow, item.position, item.count, item.share]);
+      });
+    }
+    if (spec.split) {
+      section('Split');
+      pair('Strategy', spec.split.strategy || '');
+      pair('Requested training', spec.split.requested || '');
+      pair('Training rows', spec.split.train);
+      pair('Test rows', spec.split.test);
+      pair('Row overlap', 'None. Training and test share no row.');
+      if (spec.split.groupOverlap) pair('Entity overlap', spec.split.groupOverlap);
+      if (spec.split.classes && spec.split.classes.length) {
+        lines.push(['Class', 'Source', 'Training', 'Test']);
+        bold.push(lines.length - 1);
+        spec.split.classes.forEach(function (item) {
+          lines.push([item.label, item.source, item.train, item.test]);
+        });
+      }
+      if (spec.split.groups && spec.split.groups.length) {
+        lines.push(['Group', 'Rows', 'Set']);
+        bold.push(lines.length - 1);
+        spec.split.groups.forEach(function (item) {
+          lines.push([item.label, item.source, item.set]);
+        });
+      }
+    }
     section('Row mapping');
-    pair('Scope', 'Output rows on the Sample sheet map to positions in the eligible frame.');
+    pair('Scope', spec.mappingScope || 'Output rows on the Sample sheet map to positions in the eligible frame.');
     lines.push(['Output row', 'Eligible position', 'Source row']);
     bold.push(lines.length - 1);
     (spec.mapping || []).forEach(function (item) {
@@ -1143,8 +1716,254 @@
     return 'Eligible position ' + position;
   }
 
+  function fitsSheet(values) {
+    if (!values || !values.length || !values[0] || !values[0].length) return 'A worksheet was empty.';
+    if (values.length > EXCEL_MAX_ROWS) return 'A worksheet would exceed ' + EXCEL_MAX_ROWS.toLocaleString() + ' rows. Reduce the draw or clear the report. Nothing was written.';
+    if (values[0].length > 16384) return 'A worksheet would exceed 16,384 columns. Nothing was written.';
+    return '';
+  }
+
+  function uniqueHeader(headers, base) {
+    var used = Object.create(null);
+    (headers || []).forEach(function (name) { used[String(name).toLowerCase()] = true; });
+    if (!used[String(base).toLowerCase()]) return base;
+    var n = 2;
+    var candidate = base + ' ' + n;
+    while (used[candidate.toLowerCase()]) {
+      n += 1;
+      candidate = base + ' ' + n;
+    }
+    return candidate;
+  }
+
+  function exportReplacement(spec) {
+    var headers = spec.headers || [];
+    var rows = spec.rows || [];
+    var draws = (spec.draws || spec.indices || []).slice();
+    if (!headers.length || !draws.length) return { ok: false, message: 'The sample is not ready to export.' };
+    var i;
+    for (i = 0; i < draws.length; i++) {
+      if (!Number.isInteger(draws[i]) || draws[i] < 0 || draws[i] >= rows.length) {
+        return { ok: false, message: 'A draw points outside the source. Nothing was written.' };
+      }
+    }
+    var roles = ['sample'];
+    if (spec.includeReport !== false) roles.push('report');
+    var proposed = proposeWorkbookNames(roles, spec.existing || []);
+    if (!proposed.ok) return proposed;
+    var textColumns = (spec.textColumns || []).filter(function (index) {
+      return Number.isInteger(index) && index >= 0 && index < headers.length;
+    });
+    var text = {};
+    textColumns.forEach(function (index) { text[index] = true; });
+    var drawName = uniqueHeader(headers, 'Draw index');
+    var sourceName = uniqueHeader(headers.concat([drawName]), 'Source row');
+    var head = headers.map(function (name) { return excelCell(name, false); }).concat([drawName, sourceName]);
+    var body = draws.map(function (index, offset) {
+      var row = rows[index] || [];
+      var line = headers.map(function (_, column) { return excelCell(row[column], !!text[column]); });
+      line.push(offset + 1);
+      line.push(excelCell(sourceRowLabel(index, spec.address, !!spec.demo), true));
+      return line;
+    });
+    var sampleValues = [head].concat(body);
+    var problem = fitsSheet(sampleValues);
+    if (problem) return { ok: false, message: problem };
+    var byRole = {};
+    roles.forEach(function (role, index) { byRole[role] = proposed.names[index]; });
+    var sheets = [{
+      role: 'sample',
+      name: byRole.sample,
+      values: sampleValues,
+      rows: draws.length,
+      boldHeader: true,
+      textColumns: textColumns,
+      idColumn: textColumns.length ? textColumns[0] : -1
+    }];
+    if (byRole.report) {
+      var mapping = draws.map(function (index, offset) {
+        return {
+          outputRow: offset + 2,
+          position: index + 1,
+          sourceRow: sourceRowLabel(index, spec.address, !!spec.demo)
+        };
+      });
+      var frequencies = (spec.frequencies || []).map(function (item) {
+        return {
+          sourceRow: sourceRowLabel(item.index, spec.address, !!spec.demo),
+          position: item.index + 1,
+          count: item.count,
+          share: item.count ? (item.share * 100).toFixed(1) + '%' : '0%'
+        };
+      });
+      var report = buildReport({
+        reportTitle: 'Sampling report',
+        algorithm: spec.algorithm || ALGO_VERSION.replacement,
+        replacementText: 'With replacement',
+        ordering: 'Rows are written in draw order. Repeated draws stay repeated.',
+        runId: spec.runId,
+        time: spec.time,
+        sheetNames: proposed.names,
+        location: spec.location,
+        rowCount: rows.length,
+        method: 'random',
+        methodLabel: spec.methodLabel || 'Simple random',
+        requested: spec.requested,
+        n: draws.length,
+        fraction: spec.coverage || '',
+        seed: spec.seed,
+        balance: spec.balance,
+        mapping: mapping,
+        mappingScope: 'Output rows on the sample sheet follow draw order. Draw index starts at 1.',
+        frequencies: frequencies,
+        drawCount: draws.length,
+        unique: spec.unique,
+        repeated: spec.repeated,
+        coverage: spec.coverage,
+        undrawn: spec.undrawn,
+        expectedUnique: spec.expectedUnique
+      });
+      problem = fitsSheet(report.values);
+      if (problem) return { ok: false, message: problem };
+      sheets.push({
+        role: 'report',
+        name: byRole.report,
+        values: report.values,
+        rows: null,
+        boldHeader: false,
+        boldRows: report.boldRows,
+        textColumns: [],
+        idColumn: -1
+      });
+    }
+    return {
+      ok: true,
+      census: false,
+      remainderDisabled: true,
+      suffix: proposed.suffix,
+      names: proposed.names.slice(),
+      sheets: sheets,
+      selected: draws.slice(),
+      remainder: []
+    };
+  }
+
+  function exportSplit(spec) {
+    var headers = spec.headers || [];
+    var rows = spec.rows || [];
+    var train = sortIndices(spec.trainIndices || []);
+    var test = sortIndices(spec.testIndices || []);
+    if (!headers.length || !train.length || !test.length) return { ok: false, message: 'The split is not ready to export.' };
+    var mark = Object.create(null);
+    var i;
+    function take(list, name) {
+      for (i = 0; i < list.length; i++) {
+        if (!Number.isInteger(list[i]) || list[i] < 0 || list[i] >= rows.length) {
+          return name + ' points outside the source. Nothing was written.';
+        }
+        if (mark[list[i]]) return 'Training and test share a row. Nothing was written.';
+        mark[list[i]] = true;
+      }
+      return '';
+    }
+    var overlap = take(train, 'Training') || take(test, 'Test');
+    if (overlap) return { ok: false, message: overlap };
+    if (train.length + test.length !== rows.length) {
+      return { ok: false, message: 'The split does not cover every eligible row. Nothing was written.' };
+    }
+    var roles = ['training', 'test'];
+    if (spec.includeReport !== false) roles.push('splitReport');
+    var proposed = proposeWorkbookNames(roles, spec.existing || []);
+    if (!proposed.ok) return proposed;
+    var textColumns = (spec.textColumns || []).filter(function (index) {
+      return Number.isInteger(index) && index >= 0 && index < headers.length;
+    });
+    var trainingValues = excelMatrix(headers, rows, train, textColumns);
+    var testValues = excelMatrix(headers, rows, test, textColumns);
+    var problem = fitsSheet(trainingValues) || fitsSheet(testValues);
+    if (problem) return { ok: false, message: problem };
+    var byRole = {};
+    roles.forEach(function (role, index) { byRole[role] = proposed.names[index]; });
+    var sheets = [
+      {
+        role: 'training',
+        name: byRole.training,
+        values: trainingValues,
+        rows: train.length,
+        boldHeader: true,
+        textColumns: textColumns,
+        idColumn: textColumns.length ? textColumns[0] : -1
+      },
+      {
+        role: 'test',
+        name: byRole.test,
+        values: testValues,
+        rows: test.length,
+        boldHeader: true,
+        textColumns: textColumns,
+        idColumn: textColumns.length ? textColumns[0] : -1
+      }
+    ];
+    if (byRole.splitReport) {
+      function mapPart(list, setName) {
+        return list.map(function (index, offset) {
+          return {
+            outputRow: offset + 2,
+            position: index + 1,
+            sourceRow: setName + ' · ' + sourceRowLabel(index, spec.address, !!spec.demo)
+          };
+        });
+      }
+      var report = buildReport({
+        reportTitle: 'Split report',
+        algorithm: spec.algorithm || ALGO_VERSION.split,
+        replacementText: 'Not applicable. This is a partition, not a resample.',
+        ordering: 'Training and test are each written in source order.',
+        runId: spec.runId,
+        time: spec.time,
+        sheetNames: proposed.names,
+        location: spec.location,
+        rowCount: rows.length,
+        method: 'split',
+        methodLabel: spec.methodLabel || 'Train/test split',
+        requested: spec.requested,
+        n: train.length,
+        fraction: spec.fraction,
+        seed: spec.seed,
+        warnings: spec.warnings,
+        split: spec.split,
+        mapping: mapPart(train, 'Training').concat(mapPart(test, 'Test')),
+        mappingScope: 'Membership stays in this report. Training and test sheets keep only the original columns.'
+      });
+      problem = fitsSheet(report.values);
+      if (problem) return { ok: false, message: problem };
+      sheets.push({
+        role: 'splitReport',
+        name: byRole.splitReport,
+        values: report.values,
+        rows: null,
+        boldHeader: false,
+        boldRows: report.boldRows,
+        textColumns: [],
+        idColumn: -1
+      });
+    }
+    return {
+      ok: true,
+      census: false,
+      remainderDisabled: true,
+      suffix: proposed.suffix,
+      names: proposed.names.slice(),
+      sheets: sheets,
+      selected: train,
+      remainder: []
+    };
+  }
+
   function exportWorkbook(spec) {
     spec = spec || {};
+    if (spec.design === 'replacement') return exportReplacement(spec);
+    if (spec.design === 'split') return exportSplit(spec);
     var headers = spec.headers || [];
     var rows = spec.rows || [];
     var indices = (spec.indices || []).filter(function (index) {
@@ -1205,7 +2024,14 @@
         balance: spec.balance,
         means: spec.means,
         fit: spec.fit,
-        mapping: mapping
+        mapping: mapping,
+        algorithm: spec.algorithm,
+        warnings: spec.warnings,
+        clusters: spec.clusters,
+        clusterLabel: spec.clusterLabel,
+        clusterCount: spec.clusterCount,
+        clustersSelected: spec.clustersSelected,
+        inclusion: spec.inclusion
       });
       sheets.push({
         role: 'report',
@@ -1289,10 +2115,18 @@
   return {
     SEED_MAX: SEED_MAX,
     MISSING: MISSING,
+    MAX_DRAWS: MAX_DRAWS,
+    ALGO_VERSION: ALGO_VERSION,
     createRng: createRng,
+    typedKey: typedKey,
     stratumKey: stratumKey,
     defaultSampleSize: defaultSampleSize,
+    defaultClusterCount: defaultClusterCount,
     resolveSampleSize: resolveSampleSize,
+    resolveTrainingSize: resolveTrainingSize,
+    resolveDrawCount: resolveDrawCount,
+    resolveClusterCount: resolveClusterCount,
+    expectedUnique: expectedUnique,
     requestSignature: requestSignature,
     allocateProportional: allocateProportional,
     planAllocation: planAllocation,

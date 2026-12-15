@@ -566,3 +566,204 @@ describe('data sampling engine', () => {
     expect(text).not.toContain('test set');
   });
 });
+
+describe('sampling extensions', () => {
+  function ids(prefix, count) {
+    var out = [];
+    var i;
+    for (i = 0; i < count; i++) out.push(prefix);
+    return out;
+  }
+
+  test('random split sizes, coverage, and half-up rounding', () => {
+    var wide = S.sample({ method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 800, seed: 7, rowCount: 1000 });
+    expect(wide.ok).toBe(true);
+    expect(wide.n).toBe(800);
+    expect(wide.test).toBe(200);
+    expect(wide.trainIndices.length + wide.testIndices.length).toBe(1000);
+    var seen = {};
+    wide.trainIndices.concat(wide.testIndices).forEach(function (index) {
+      expect(seen[index]).toBeUndefined();
+      seen[index] = true;
+    });
+    var again = S.sample({ method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 800, seed: 7, rowCount: 1000 });
+    expect(again.trainIndices).toEqual(wide.trainIndices);
+    var seven = S.sample({ method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 6, seed: 1, rowCount: 7 });
+    expect(seven.n).toBe(6);
+    expect(seven.test).toBe(1);
+    expect(S.resolveTrainingSize({ rowCount: 5, sizeMode: 'percent', percent: 50, seed: 1 }).n).toBe(3);
+    expect(S.sample({ method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 1, seed: 1, rowCount: 1 }).ok).toBe(false);
+  });
+
+  test('stratified split quotas and a singleton class block only that mode', () => {
+    var classes = ids('A', 50).concat(ids('B', 30), ids('C', 20));
+    var split = S.sample({
+      method: 'split', strategy: 'strat', sizeMode: 'percent', percent: 80, n: 80, seed: 3, rowCount: 100, classValues: classes, className: 'Class'
+    });
+    expect(split.ok).toBe(true);
+    var train = { A: 0, B: 0, C: 0 };
+    var test = { A: 0, B: 0, C: 0 };
+    split.trainIndices.forEach(function (index) { train[classes[index]] += 1; });
+    split.testIndices.forEach(function (index) { test[classes[index]] += 1; });
+    expect(train).toEqual({ A: 40, B: 24, C: 16 });
+    expect(test).toEqual({ A: 10, B: 6, C: 4 });
+    var blocked = classes.slice();
+    blocked[0] = 'Z';
+    var stratified = S.sample({
+      method: 'split', strategy: 'strat', sizeMode: 'percent', percent: 80, n: 80, seed: 3, rowCount: 100, classValues: blocked, className: 'Class'
+    });
+    expect(stratified.ok).toBe(false);
+    var random = S.sample({
+      method: 'split', strategy: 'random', sizeMode: 'percent', percent: 80, n: 80, seed: 3, rowCount: 100
+    });
+    expect(random.ok).toBe(true);
+    expect(random.n).toBe(80);
+  });
+
+  test('grouped split uses the closest prefix and does not divide a group', () => {
+    var labels = ids('G6', 6).concat(ids('G3', 3), ids('G1', 1));
+    var split = S.sample({
+      method: 'split',
+      strategy: 'group',
+      sizeMode: 'count',
+      n: 8,
+      seed: 1,
+      rowCount: 10,
+      groupValues: labels,
+      groupName: 'Entity',
+      inject: { groupOrder: ['t:G6', 't:G3', 't:G1'] }
+    });
+    expect(split.ok).toBe(true);
+    expect(split.n).toBe(9);
+    expect(split.test).toBe(1);
+    var trainLabels = {};
+    var testLabels = {};
+    split.trainIndices.forEach(function (index) { trainLabels[labels[index]] = true; });
+    split.testIndices.forEach(function (index) { testLabels[labels[index]] = true; });
+    expect(trainLabels.G1).toBeUndefined();
+    expect(testLabels.G6).toBeUndefined();
+    expect(testLabels.G3).toBeUndefined();
+    expect(Object.keys(trainLabels).sort().join()).not.toEqual(expect.stringContaining('shared'));
+    Object.keys(trainLabels).forEach(function (key) { expect(testLabels[key]).toBeUndefined(); });
+  });
+
+  test('with-replacement draws keep repeats, frequencies, and draw order', () => {
+    var rows = [[10], [20], [30], [40]];
+    var draw = S.sample({
+      method: 'random', replacement: true, n: 5, seed: 1, rowCount: 4,
+      inject: { draws: [0, 0, 2, 0, 3] }
+    });
+    expect(draw.ok).toBe(true);
+    expect(draw.n).toBe(5);
+    expect(draw.unique).toBe(3);
+    expect(draw.repeated).toBe(2);
+    expect(draw.coverage).toBe(0.75);
+    expect(draw.frequencies.map(function (item) { return item.count; })).toEqual([3, 0, 1, 1]);
+    var summary = S.numericSummary(rows, draw.draws, 0);
+    expect(summary.mean).toBe(20);
+    var book = S.exportWorkbook({
+      design: 'replacement',
+      headers: ['Value'],
+      rows: rows,
+      draws: draw.draws,
+      frequencies: draw.frequencies,
+      unique: draw.unique,
+      repeated: draw.repeated,
+      undrawn: draw.undrawn,
+      coverage: '75.0%',
+      expectedUnique: '3.05',
+      includeReport: true,
+      includeRemainder: true,
+      seed: 1,
+      algorithm: draw.algorithm
+    });
+    expect(book.ok).toBe(true);
+    expect(book.names).toEqual(['Created Sample', 'Sampling report']);
+    expect(book.sheets[0].values.slice(1).map(function (row) { return row[0]; })).toEqual([10, 10, 30, 10, 40]);
+    expect(book.sheets[0].values[1][1]).toBe(1);
+    var copies = S.sample({ method: 'random', replacement: true, n: 4, seed: 2, rowCount: 1, inject: { draws: [0, 0, 0, 0] } });
+    expect(copies.draws).toEqual([0, 0, 0, 0]);
+    var same = S.sample({ method: 'random', replacement: true, n: 4, seed: 9, rowCount: 4 });
+    var more = S.sample({ method: 'random', replacement: true, n: 6, seed: 9, rowCount: 4 });
+    expect(same.n).toBe(4);
+    expect(same.order).toBe('draw');
+    expect(more.n).toBe(6);
+    expect(more.repeated).toBeGreaterThan(0);
+    var replay = S.sample({ method: 'random', replacement: true, n: 6, seed: 9, rowCount: 4 });
+    expect(replay.draws).toEqual(more.draws);
+    expect(S.expectedUnique(1, 4)).toBe(1);
+  });
+
+  test('cluster sampling keeps whole clusters and reports inclusion separately from row share', () => {
+    var labels = ids('A', 2).concat(ids('B', 5), ids('C', 3), ids('D', 10));
+    var scores = [1, 3, 5, 5, 5, 5, 5, 9, 9, 9, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+    var draw = S.sample({
+      method: 'cluster', n: 2, seed: 4, rowCount: 20, clusterValues: labels, clusterName: 'School',
+      inject: { clusters: ['t:A', 't:D'] }
+    });
+    expect(draw.ok).toBe(true);
+    expect(draw.indices.length).toBe(12);
+    expect(draw.k).toBe(2);
+    expect(draw.clusterCount).toBe(4);
+    expect(draw.inclusion).toBe(0.5);
+    expect(20 - draw.indices.length).toBe(8);
+    function mean(list) {
+      return S.meanSd(list).mean;
+    }
+    var selectedA = draw.clusters.filter(function (row) { return row.label === 'A'; })[0];
+    expect(selectedA.selected).toBe(true);
+    expect(mean(selectedA.indices.map(function (index) { return scores[index]; }))).toBe(mean([1, 3]));
+    var missed = draw.clusters.filter(function (row) { return row.label === 'B'; })[0];
+    expect(missed.selected).toBe(false);
+    var all = S.sample({
+      method: 'cluster', n: 4, seed: 4, rowCount: 20, clusterValues: labels, clusterName: 'School'
+    });
+    expect(all.indices.length).toBe(20);
+    var book = S.exportWorkbook({
+      headers: ['School'],
+      rows: labels.map(function (value) { return [value]; }),
+      indices: all.indices,
+      includeRemainder: true,
+      method: 'cluster'
+    });
+    expect(book.remainderDisabled).toBe(true);
+    expect(book.names).toEqual(['Created Sample', 'Sampling report']);
+    var blank = labels.slice();
+    blank[5] = ' ';
+    expect(S.sample({
+      method: 'cluster', n: 1, seed: 1, rowCount: 20, clusterValues: blank, clusterName: 'School'
+    }).ok).toBe(false);
+    var legacy = S.sample({ method: 'random', seed: 42, n: 5, rowCount: 20 });
+    var legacyAgain = S.sample({ method: 'random', seed: 42, n: 5, rowCount: 20 });
+    expect(legacy.indices).toEqual(legacyAgain.indices);
+    expect(legacy.order).toBe('source');
+  });
+
+  test('small frames visit each unit and new sheet names stay collision-safe', () => {
+    var clusterHits = [0, 0, 0, 0];
+    var drawHits = [0, 0, 0, 0];
+    var seed;
+    for (seed = 1; seed <= 4000; seed++) {
+      var clustered = S.sample({
+        method: 'cluster', n: 1, seed: seed, rowCount: 4, clusterValues: ['A', 'B', 'C', 'D'], clusterName: 'ID'
+      });
+      clusterHits[clustered.indices[0]] += 1;
+      var replaced = S.sample({ method: 'random', replacement: true, n: 1, seed: seed, rowCount: 4 });
+      drawHits[replaced.draws[0]] += 1;
+    }
+    clusterHits.forEach(function (count) { expect(count).toBeGreaterThan(750); expect(count).toBeLessThan(1250); });
+    drawHits.forEach(function (count) { expect(count).toBeGreaterThan(750); expect(count).toBeLessThan(1250); });
+    var named = S.proposeWorkbookNames(['training', 'test', 'splitReport'], ['Training']);
+    expect(named.names).toEqual(['Training 2', 'Test 2', 'Split report 2']);
+    var quiet = S.exportWorkbook({
+      design: 'split',
+      headers: ['ID'],
+      rows: [['a'], ['b'], ['c'], ['d']],
+      trainIndices: [0, 1],
+      testIndices: [2, 3],
+      includeReport: false,
+      seed: 1
+    });
+    expect(quiet.names).toEqual(['Training', 'Test']);
+  });
+});

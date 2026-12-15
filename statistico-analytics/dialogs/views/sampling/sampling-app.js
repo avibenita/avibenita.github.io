@@ -6,12 +6,16 @@
     random: 'Simple random',
     strat: 'Stratified random',
     sys: 'Systematic',
+    cluster: 'Cluster sampling',
+    split: 'Train/test split',
     review: 'Review & export'
   };
   var HINTS = {
     random: 'Select distinct rows uniformly at random.',
     strat: 'Allocate rows in proportion to each group, then draw at random inside the group.',
-    sys: 'Use a random start and a fixed interval in source order.'
+    sys: 'Use a random start and a fixed interval in source order.',
+    cluster: 'Select whole clusters. Every eligible row in a selected cluster is included.',
+    split: 'Put every eligible row into training or test. Neither set is used to fit a model here.'
   };
   var JOINT = '__joint__';
   var FIT_DRAWS = 5000;
@@ -23,7 +27,12 @@
     });
   }
   function blankDraft() {
-    return { sizeMode: 'count', count: '200', percent: '20', seed: '42', stratum: '', strataList: null, generated: null };
+    return {
+      sizeMode: 'count', count: '200', percent: '20', seed: '42', stratum: '', strataList: null, generated: null,
+      replacement: false, draws: '',
+      splitMode: 'percent', splitPercent: '80', splitCount: '', splitStrategy: 'random', classField: '', entityField: '',
+      clusterField: '', clusterK: ''
+    };
   }
 
   var state = {
@@ -34,7 +43,11 @@
     acceptSheet: true,
     method: 'random',
     view: 'random',
-    drafts: { random: blankDraft(), strat: blankDraft(), sys: blankDraft() },
+    drafts: { random: blankDraft(), strat: blankDraft(), sys: blankDraft(), cluster: blankDraft(), split: blankDraft() },
+    clusterSort: 'id',
+    clusterSortDir: 1,
+    clusterView: 'overall',
+    drawView: 'order',
     diagnostic: '',
     group: '',
     groupPicked: false,
@@ -74,10 +87,34 @@
     return isFinite(n) ? n : null;
   }
   function readSize() {
+    var seed = numberOrNull(draft().seed);
+    if (state.method === 'split') {
+      return Engine.resolveTrainingSize({
+        rowCount: state.rows.length,
+        sizeMode: draft().splitMode === 'count' ? 'count' : 'percent',
+        percent: numberOrNull(draft().splitPercent),
+        count: numberOrNull(draft().splitCount),
+        seed: seed
+      });
+    }
+    if (state.method === 'cluster') {
+      var profile = clusterProfile();
+      var k = numberOrNull(draft().clusterK);
+      if (profile.M && k != null && k > profile.M) {
+        k = profile.M;
+        draft().clusterK = String(k);
+      }
+      if (k == null && profile.M) k = Engine.defaultClusterCount(profile.M);
+      return Engine.resolveClusterCount({ clusterCount: profile.M, count: k, seed: seed });
+    }
+    if (state.method === 'random' && draft().replacement) {
+      var draws = numberOrNull(draft().draws);
+      if (draws == null) draws = state.rows.length;
+      return Engine.resolveDrawCount({ rowCount: state.rows.length, count: draws, seed: seed });
+    }
     var mode = draft().sizeMode === 'percent' ? 'percent' : 'count';
     var count = numberOrNull(draft().count);
     var percent = numberOrNull(draft().percent);
-    var seed = numberOrNull(draft().seed);
     return Engine.resolveSampleSize({
       sizeMode: mode,
       count: count,
@@ -85,6 +122,28 @@
       seed: seed,
       rowCount: state.rows.length
     });
+  }
+  function clusterProfile() {
+    var name = draft().clusterField;
+    var index = state.headers.indexOf(name);
+    if (!name || index < 0) return { M: 0, min: 0, max: 0, blanks: 0 };
+    var values = columnValues(name);
+    var ids = Object.create(null);
+    var order = [];
+    var blanks = 0;
+    values.forEach(function (value) {
+      var key = Engine.typedKey(value);
+      if (key.missing) { blanks += 1; return; }
+      if (!ids[key.id]) { ids[key.id] = 0; order.push(key.id); }
+      ids[key.id] += 1;
+    });
+    var sizes = order.map(function (id) { return ids[id]; });
+    return {
+      M: order.length,
+      min: sizes.length ? Math.min.apply(Math, sizes) : 0,
+      max: sizes.length ? Math.max.apply(Math, sizes) : 0,
+      blanks: blanks
+    };
   }
   function activeStrata() {
     var list = draft().strataList;
@@ -101,9 +160,9 @@
   }
   function currentRequest(size) {
     var names = state.method === 'strat' ? activeStrata() : [];
-    return {
+    var request = {
       method: state.method,
-      sizeMode: draft().sizeMode,
+      sizeMode: state.method === 'split' ? (draft().splitMode === 'count' ? 'count' : 'percent') : draft().sizeMode,
       n: size.n,
       seed: numberOrNull(draft().seed),
       rowCount: state.rows.length,
@@ -111,6 +170,20 @@
       strata: names.length ? strataKeys(names) : null,
       sourceKey: sourceKey()
     };
+    if (state.method === 'random') request.replacement = !!draft().replacement;
+    if (state.method === 'split') {
+      request.percent = numberOrNull(draft().splitPercent);
+      request.strategy = draft().splitStrategy || 'random';
+      request.className = draft().classField || '';
+      request.groupName = draft().entityField || '';
+      request.classValues = columnValues(draft().classField);
+      request.groupValues = columnValues(draft().entityField);
+    }
+    if (state.method === 'cluster') {
+      request.clusterName = draft().clusterField || '';
+      request.clusterValues = columnValues(draft().clusterField);
+    }
+    return request;
   }
   function columnValues(name) {
     var index = state.headers.indexOf(name);
@@ -243,7 +316,27 @@
     }
     if (el.details.open) paintFit(kind);
   }
+  function referenceRankReason() {
+    if (state.method === 'cluster') return 'The reference rank is hidden. Cluster sampling is not a simple random draw of rows.';
+    if (state.method === 'random' && draft().replacement) return 'The reference rank is hidden. Draws with replacement are not compared with without-replacement reference draws.';
+    return '';
+  }
+  function suppressReferenceRank(kind) {
+    var reason = referenceRankReason();
+    if (!reason) return;
+    var el = similarityEls(kind);
+    el.details.hidden = true;
+    el.details.open = false;
+    el.rank.textContent = '';
+    el.scope.hidden = false;
+    el.scope.textContent = reason;
+  }
   function paintBalance(indices) {
+    if (state.method === 'split') {
+      hideKind('num');
+      hideKind('cat');
+      return;
+    }
     if (!indices) {
       if (!drawPending()) {
         hideKind('num');
@@ -255,6 +348,8 @@
     }
     paintNumericSimilarity(indices);
     paintCategorySimilarity(indices);
+    suppressReferenceRank('num');
+    suppressReferenceRank('cat');
   }
   function paintNumericSimilarity(indices) {
     var col = columnIndex(state.diagnostic);
@@ -574,17 +669,22 @@
     paintDraw(message ? 'warn' : '', message || '', !!message);
     render();
   }
-  function fillSelect(select, options, selected) {
+  function fillSelect(select, options, selected, placeholder) {
     var list = options.map(function (item) {
       return typeof item === 'string' ? { value: item, label: item } : item;
     });
+    if (placeholder) list.unshift({ value: '', label: placeholder });
     select.innerHTML = list.map(function (item) {
       return '<option value="' + esc(item.value) + '">' + esc(item.label) + '</option>';
     }).join('');
     var values = list.map(function (item) { return item.value; });
     if (selected && values.indexOf(selected) >= 0) select.value = selected;
+    else if (placeholder) select.value = '';
     else if (list.length) select.selectedIndex = 0;
     return select.value || '';
+  }
+  function fieldNames() {
+    return state.headers.filter(function (name) { return !!name; });
   }
   function numericColumns() {
     var found = [];
@@ -668,6 +768,9 @@
     qs('groupInput').disabled = false;
     qs('tabNum').disabled = !numbers.length;
     qs('tabCat').disabled = !cats.length;
+    if (qs('classInput')) draft().classField = fillSelect(qs('classInput'), cats, draft().classField, 'Choose a class');
+    if (qs('entityInput')) draft().entityField = fillSelect(qs('entityInput'), fieldNames(), draft().entityField, 'Choose an entity ID');
+    if (qs('clusterInput')) draft().clusterField = fillSelect(qs('clusterInput'), fieldNames(), draft().clusterField, 'Choose a cluster ID');
     renderStratumChips();
   }
   function renderStratumChips() {
@@ -683,21 +786,180 @@
       return '<button type="button" class="samp-chip' + (on ? ' on' : '') + '" data-stratum="' + esc(name) + '">' + esc(name) + ' · ' + profile.distinct + '</button>';
     }).join('');
   }
-  function headerNnText() {
+  function headlineCount() {
+    var generated = draft().generated;
     var size = readSize();
+    if (state.method === 'split' && generated && generated.trainIndices) return 'train=' + generated.n.toLocaleString();
+    if (state.method === 'cluster' && generated && generated.indices) return 'n=' + generated.indices.length.toLocaleString();
+    if (state.method === 'random' && draft().replacement && generated && generated.draws) return 'd=' + generated.draws.length.toLocaleString();
+    return size.ok ? 'n=' + size.n.toLocaleString() : '';
+  }
+  function paintHeadline(size, indices, generated) {
+    var split = state.method === 'split' && generated && generated.testIndices;
+    var replaced = state.method === 'random' && draft().replacement && generated && generated.draws;
+    var clustered = state.method === 'cluster' && generated && generated.clusters;
+    qs('metricThird').classList.toggle('is-test', !!split);
+    qs('splitBar').hidden = !split;
+    qs('splitBarLabel').hidden = !split;
+    qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
+    if (!state.rows.length) {
+      qs('sampleCount').textContent = '—';
+      qs('fraction').textContent = '—';
+      return;
+    }
+    if (split) {
+      qs('metricSampleLabel').textContent = 'Training';
+      qs('metricThirdLabel').textContent = 'Test';
+      qs('sampleCount').textContent = generated.n.toLocaleString();
+      qs('fraction').textContent = generated.test.toLocaleString();
+      var trainPct = (100 * generated.n) / state.rows.length;
+      qs('splitTrain').style.width = trainPct + '%';
+      qs('splitTest').style.width = (100 - trainPct) + '%';
+      qs('splitBarLabel').textContent = 'Training ' + trainPct.toFixed(1) + '% · Test ' + (100 - trainPct).toFixed(1) + '%';
+      return;
+    }
+    if (replaced) {
+      qs('metricSampleLabel').textContent = 'Draws (d)';
+      qs('metricThirdLabel').textContent = 'Unique rows';
+      qs('sampleCount').textContent = generated.n.toLocaleString();
+      qs('fraction').textContent = generated.unique.toLocaleString();
+      return;
+    }
+    if (clustered) {
+      qs('metricSampleLabel').textContent = 'Rows (n)';
+      qs('metricThirdLabel').textContent = 'Clusters (k/M)';
+      qs('sampleCount').textContent = generated.indices.length.toLocaleString();
+      qs('fraction').textContent = generated.k + '/' + generated.clusterCount;
+      return;
+    }
+    qs('metricSampleLabel').textContent = 'Sample (n)';
+    qs('metricThirdLabel').textContent = 'Fraction';
+    qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
+    qs('fraction').textContent = indices && size.ok ? size.fractionText : '—';
+  }
+  function syncDesignControls(size) {
+    var split = state.method === 'split';
+    var cluster = state.method === 'cluster';
+    var replaced = state.method === 'random' && !!draft().replacement;
+    var legacySize = !split && !cluster && !replaced;
+    qs('configureTitle').textContent = split ? 'Design split' : 'Design sample';
+    qs('replacementField').hidden = state.method !== 'random';
+    document.querySelectorAll('input[name="replacementMode"]').forEach(function (input) {
+      input.checked = (input.value === 'with') === replaced;
+    });
+    qs('drawsField').hidden = !replaced;
+    if (replaced && document.activeElement !== qs('drawsInput')) qs('drawsInput').value = draft().draws || String(state.rows.length || '');
+    var sizeRow = document.querySelector('.samp-choice-row[aria-label="Sample size unit"]');
+    if (sizeRow) sizeRow.hidden = !legacySize;
+    if (!legacySize) {
+      qs('countField').hidden = true;
+      qs('percentField').hidden = true;
+    }
+    qs('splitControls').hidden = !split;
+    qs('clusterControls').hidden = !cluster;
+    if (split) {
+      document.querySelectorAll('input[name="splitMode"]').forEach(function (input) {
+        input.checked = input.value === (draft().splitMode === 'count' ? 'count' : 'percent');
+      });
+      qs('splitPercentField').hidden = draft().splitMode === 'count';
+      qs('splitCountField').hidden = draft().splitMode !== 'count';
+      if (document.activeElement !== qs('splitPercent')) qs('splitPercent').value = draft().splitPercent;
+      if (document.activeElement !== qs('splitCount')) qs('splitCount').value = draft().splitCount || (size.ok ? String(size.n) : '');
+      qs('splitStrategy').value = draft().splitStrategy || 'random';
+      qs('classField').hidden = draft().splitStrategy !== 'strat';
+      qs('entityField').hidden = draft().splitStrategy !== 'group';
+      var explain = {
+        random: 'Each row goes to training or test. A random split does not prevent every kind of leakage. For time-ordered forecasting, use a chronological split. Fit preprocessing on the training rows only, and do not choose a seed from the test results.',
+        strat: 'Every class stays in both sets. This is not combined with keeping groups together. For time-ordered forecasting, use a chronological split.',
+        group: 'Grouping keeps each entity in one set. It does not balance classes. The cut is the closest prefix of one shuffled order. For time-ordered forecasting, use a chronological split.'
+      };
+      var text = explain[draft().splitStrategy] || explain.random;
+      if (size.note) text += ' ' + size.note;
+      if (draft().generated && draft().generated.warnings && draft().generated.warnings.length) text += ' ' + draft().generated.warnings.join(' ');
+      qs('splitExplain').textContent = text;
+      if (size.ok) qs('sizeNote').textContent = 'Training ' + size.n.toLocaleString() + ' · test ' + (state.rows.length - size.n).toLocaleString() + '.';
+    }
+    if (cluster) {
+      var profile = clusterProfile();
+      if (document.activeElement !== qs('clusterK')) qs('clusterK').value = size.ok ? String(size.n) : (draft().clusterK || '');
+      var meta = profile.M ? (profile.M.toLocaleString() + ' clusters · size ' + profile.min.toLocaleString() + ' to ' + profile.max.toLocaleString() + '.') : 'Choose a cluster ID.';
+      if (profile.blanks) meta += ' ' + profile.blanks.toLocaleString() + ' IDs are blank.';
+      if (size.ok && profile.M && size.n === profile.M) meta += ' All eligible clusters are included.';
+      qs('clusterMeta').textContent = meta;
+      if (size.ok) qs('sizeNote').textContent = 'k=' + size.n.toLocaleString() + '. The row count is the sum of the selected cluster sizes.';
+    }
+    if (qs('btnResample')) qs('btnResample').textContent = split ? 'Resplit' : 'Resample';
+    if (qs('backMethod')) qs('backMethod').textContent = split ? 'Back to split' : 'Back to sample';
+  }
+  function paintComparisonColumns(sampleStats) {
+    var split = state.method === 'split' && draft().generated && draft().generated.testIndices;
+    ['testColHead', 'gapColHead', 'testValid', 'gapValid', 'testMissing', 'gapMissing', 'testMean', 'gapMean', 'testSD', 'gapSD', 'testMedian', 'gapMedian'].forEach(function (id) {
+      if (qs(id)) qs(id).hidden = !split;
+    });
+    if (qs('sampleColHead')) qs('sampleColHead').textContent = split ? 'Training' : 'Sample (n)';
+    if (!split) return;
+    var testStats = Engine.numericSummary(state.rows, draft().generated.testIndices, columnIndex(state.diagnostic));
+    function cell(stats, key) {
+      if (!stats) return '—';
+      if (key === 'valid' || key === 'missing') return String(stats[key]);
+      return formatStat(stats[key]);
+    }
+    function gap(key) {
+      if (!sampleStats || !testStats || sampleStats[key] == null || testStats[key] == null) return '—';
+      if (!isFinite(sampleStats[key]) || !isFinite(testStats[key])) return '—';
+      if (key === 'valid' || key === 'missing') return String(sampleStats[key] - testStats[key]);
+      return signedFixed(sampleStats[key] - testStats[key], 2);
+    }
+    qs('testValid').textContent = cell(testStats, 'valid');
+    qs('testMissing').textContent = cell(testStats, 'missing');
+    qs('testMean').textContent = cell(testStats, 'mean');
+    qs('testSD').textContent = cell(testStats, 'sd');
+    qs('testMedian').textContent = cell(testStats, 'median');
+    qs('gapValid').textContent = gap('valid');
+    qs('gapMissing').textContent = gap('missing');
+    qs('gapMean').textContent = gap('mean');
+    qs('gapSD').textContent = gap('sd');
+    qs('gapMedian').textContent = gap('median');
+  }
+  function paintClusterPanel() {
+    var generated = draft().generated;
+    var on = state.method === 'cluster' && generated && generated.clusters;
+    qs('clusterPanel').hidden = !on;
+    if (!on) return;
+    var byCluster = state.clusterView === 'cluster';
+    qs('clusterOverall').setAttribute('aria-selected', byCluster ? 'false' : 'true');
+    qs('clusterBy').setAttribute('aria-selected', byCluster ? 'true' : 'false');
+    qs('clusterTableWrap').hidden = !byCluster;
+    qs('numOverall').hidden = byCluster;
+    if (!byCluster) return;
+    var rows = generated.clusters.slice();
+    var dir = state.clusterSortDir || 1;
+    rows.sort(function (a, b) {
+      if (state.clusterSort === 'source') return (a.source - b.source) * dir || (a.label < b.label ? -1 : 1);
+      return (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) * dir;
+    });
+    var col = columnIndex(state.diagnostic);
+    qs('clusterBody').innerHTML = rows.map(function (row) {
+      var values = col < 0 ? [] : row.indices.map(function (index) {
+        return Engine.numericCell(state.rows[index] ? state.rows[index][col] : null);
+      }).filter(function (value) { return value != null; });
+      var sourceMean = values.length ? formatStat(Engine.meanSd(values).mean) : '—';
+      return '<tr><td><bdi>' + esc(row.label) + '</bdi></td><td>' + row.source.toLocaleString() + '</td><td>' + (row.selected ? 'Yes' : 'No') + '</td><td class="samp-col-source">' + sourceMean + '</td><td class="samp-col-sample">' + (row.selected ? sourceMean : '—') + '</td></tr>';
+    }).join('');
+  }
+  function headerNnText() {
     var sourceN = state.rows.length;
     if (!sourceN) return '';
-    return size.ok
-      ? '(N=' + sourceN.toLocaleString() + ', n=' + size.n.toLocaleString() + ')'
-      : '(N=' + sourceN.toLocaleString() + ')';
+    var detail = headlineCount();
+    return detail ? '(N=' + sourceN.toLocaleString() + ', ' + detail + ')' : '(N=' + sourceN.toLocaleString() + ')';
   }
   function headerNnHtml() {
-    var size = readSize();
     var sourceN = state.rows.length;
     if (!sourceN) return '';
     var source = '<span class="samp-n-source">N=' + sourceN.toLocaleString() + '</span>';
-    if (!size.ok) return '(' + source + ')';
-    return '(' + source + ', <span class="samp-n-sample">n=' + size.n.toLocaleString() + '</span>)';
+    var detail = headlineCount();
+    if (!detail) return '(' + source + ')';
+    return '(' + source + ', <span class="samp-n-sample">' + detail + '</span>)';
   }
   function syncHeader() {
     if (!window.StatisticoHeader) return;
@@ -738,6 +1000,19 @@
       qs('chart').innerHTML = '<p class="samp-note">No categorical field is available.</p>';
       return;
     }
+    if (state.method === 'split' && draft().generated && draft().generated.testIndices) {
+      var trainShares = Engine.groupShares(keys, draft().generated.trainIndices);
+      var testMap = {};
+      Engine.groupShares(keys, draft().generated.testIndices).forEach(function (row) { testMap[row.key] = row; });
+      var shownSplit = trainShares.slice(0, 12);
+      qs('chart').innerHTML = shownSplit.map(function (row) {
+        var test = testMap[row.key] || { sample: 0, samplePct: 0 };
+        var gap = row.samplePct - test.samplePct;
+        return '<div class="samp-group"><strong><bdi>' + esc(Engine.stratumLabel(row.key)) + '</bdi></strong>'
+          + '<p class="samp-note">Source ' + row.source.toLocaleString() + ' · Training ' + row.sample.toLocaleString() + ' (' + row.samplePct.toFixed(1) + '%) · Test ' + test.sample.toLocaleString() + ' (' + test.samplePct.toFixed(1) + '%) · Training − test ' + signedPp(gap) + ' pp</p></div>';
+      }).join('') + (trainShares.length > shownSplit.length ? '<p class="samp-note">Showing 12 of ' + trainShares.length + ' levels.</p>' : '');
+      return;
+    }
     var shares = Engine.groupShares(keys, indices);
     var drawn = !!(indices && indices.length);
     var shown = shares.slice(0, 12);
@@ -769,6 +1044,49 @@
     }
     var N = state.rows.length;
     var n = size.n;
+    if (state.method === 'split') {
+      if (!generated) { board.innerHTML = ''; return; }
+      var splitHtml = '<p class="samp-help">Training ' + generated.n.toLocaleString() + ' · Test ' + generated.test.toLocaleString() + '.</p>';
+      if (generated.classes) {
+        splitHtml += '<table class="samp-table"><thead><tr><th>Class</th><th>Source</th><th>Training</th><th>Test</th></tr></thead><tbody>' + generated.classes.map(function (row) {
+          var trainPct = row.source ? (100 * row.train / row.source).toFixed(1) : '0.0';
+          var testPct = row.source ? (100 * row.test / row.source).toFixed(1) : '0.0';
+          return '<tr><td><bdi>' + esc(row.label) + '</bdi></td><td>' + row.source.toLocaleString() + '</td><td>' + row.train.toLocaleString() + ' · ' + trainPct + '%</td><td>' + row.test.toLocaleString() + ' · ' + testPct + '%</td></tr>';
+        }).join('') + '</tbody></table>';
+      }
+      if (generated.groups) {
+        splitHtml += '<p class="samp-note">' + generated.groups.length.toLocaleString() + ' groups. Training groups and test groups do not share an entity.</p>';
+      }
+      board.innerHTML = splitHtml;
+      return;
+    }
+    if (state.method === 'cluster') {
+      if (!generated) { board.innerHTML = ''; return; }
+      board.innerHTML = '<p class="samp-help">Inclusion probability k/M = ' + (100 * generated.inclusion).toFixed(1) + '%. Row share n/N = ' + (100 * generated.rowFraction).toFixed(1) + '%.</p>'
+        + '<p class="samp-note">Stratified sampling draws inside groups. Cluster sampling keeps each selected group whole.</p>'
+        + (generated.warnings && generated.warnings.length ? '<p class="samp-note">' + esc(generated.warnings[0]) + '</p>' : '');
+      return;
+    }
+    if (state.method === 'random' && draft().replacement) {
+      var html = '<p class="samp-help">Each draw picks one eligible row. A row can appear more than once. d/N is not coverage.</p>';
+      if (generated && generated.draws) {
+        html += '<p class="samp-note">Unique coverage ' + (100 * generated.coverage).toFixed(1) + '% (' + generated.unique.toLocaleString() + ' of N). Undrawn rows ' + generated.undrawn.toLocaleString() + '. Expected unique rows ' + formatStat(generated.expectedUnique) + '.</p>';
+        html += '<div class="samp-tabs" role="group" aria-label="Draw display"><button type="button" id="drawOrder" aria-selected="' + (state.drawView === 'order' ? 'true' : 'false') + '">Draw order</button><button type="button" id="drawFreq" aria-selected="' + (state.drawView === 'order' ? 'false' : 'true') + '">Frequencies</button></div>';
+        if (state.drawView === 'order') html += positionMarks(generated.draws);
+        else {
+          var freqRows = generated.frequencies.filter(function (item) { return item.count > 0; });
+          var shownFreq = freqRows.slice(0, 12);
+          html += '<table class="samp-table"><thead><tr><th>Source row</th><th>Draws</th><th>Share</th></tr></thead><tbody>' + shownFreq.map(function (item) {
+            return '<tr><td>' + (item.index + 1).toLocaleString() + '</td><td>' + item.count.toLocaleString() + '</td><td>' + (100 * item.share).toFixed(1) + '%</td></tr>';
+          }).join('') + '</tbody></table>';
+          if (freqRows.length > shownFreq.length) html += '<p class="samp-note">Showing 12 of ' + freqRows.length.toLocaleString() + ' drawn rows. Frequencies sum to d.</p>';
+        }
+      }
+      board.innerHTML = html;
+      if (qs('drawOrder')) qs('drawOrder').addEventListener('click', function () { state.drawView = 'order'; render(); });
+      if (qs('drawFreq')) qs('drawFreq').addEventListener('click', function () { state.drawView = 'freq'; render(); });
+      return;
+    }
     if (state.method === 'random') {
       board.innerHTML = '<p class="samp-help">Each row has an equal chance of ' + ((100 * n) / N).toFixed(1) + '% (n/N).</p>'
         + (indices ? '<p class="samp-note">' + indices.length.toLocaleString() + ' distinct rows, without replacement, in source order.</p>' + positionMarks(indices) : '');
@@ -984,12 +1302,13 @@
     var columnCount = state.headers.length;
     var columnLabel = columnCount + (columnCount === 1 ? ' variable' : ' variables');
     var sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + (size.ok ? ' · n=' + size.n.toLocaleString() : '')) : '';
+    if (state.method === 'split' && generated && generated.test != null) sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + ' · train=' + generated.n.toLocaleString()) : '';
+    if (state.method === 'cluster' && generated) sizeLabel = state.rows.length ? ('N=' + state.rows.length.toLocaleString() + ' · n=' + generated.indices.length.toLocaleString()) : '';
     qs('sourceLine').textContent = state.rows.length
       ? (sizeLabel + ' · ' + columnLabel + ' · ' + (state.address || 'Active Range'))
       : 'No source loaded. Open this module from a worksheet range.';
-    qs('sourceCount').textContent = state.rows.length ? state.rows.length.toLocaleString() : '—';
-    qs('sampleCount').textContent = indices ? indices.length.toLocaleString() : '—';
-    qs('fraction').textContent = indices && size.ok ? size.fractionText : '—';
+    paintHeadline(size, indices, generated);
+    syncDesignControls(size);
     var diag = columnIndex(state.diagnostic);
     var sourceStats = diag >= 0 ? Engine.numericSummary(state.rows, null, diag) : null;
     var sampleStats = diag >= 0 && indices ? Engine.numericSummary(state.rows, indices, diag) : null;
@@ -1010,8 +1329,10 @@
     qs('sampleSD').textContent = summaryCell(sampleStats, 'sd', true);
     qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
     qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
+    paintComparisonColumns(sampleStats);
     paintBalance(indices, generated);
     paintStratumMeans(indices, generated);
+    paintClusterPanel();
     qs('compareStratumMeans').hidden = !(state.method === 'strat' && activeStrata().length && numericNames().length && indices);
     renderChart(inspectKeys(), indices);
     renderDesign(size, indices, generated);
@@ -1027,14 +1348,18 @@
     if (qs('retainedFields')) qs('retainedFields').textContent = state.headers.length ? ('Retained fields: ' + state.headers.join(', ')) : '';
     qs('methodActions').hidden = state.view === 'review';
     qs('reviewActions').hidden = state.view !== 'review';
-    qs('inspectTitle').textContent = 'Inspect sample';
+    qs('inspectTitle').textContent = state.method === 'split' ? 'Inspect split' : 'Inspect sample';
     qs('btnResample').disabled = !check.ok;
     var exportReady = check.ok && !state.pendingWrite;
     qs('btnRange').hidden = !(state.demo && state.office);
     var methodLabel = TITLES[state.method];
     if (check.ok) {
       var sourceLabel = state.address || (state.demo ? 'Demo' : 'Active Range');
-      qs('reviewState').textContent = methodLabel + ' · ' + sourceLabel + ' · N=' + state.rows.length.toLocaleString() + ' · n=' + indices.length.toLocaleString() + ' · Seed ' + draft().seed;
+      var countText = 'n=' + indices.length.toLocaleString();
+      if (state.method === 'split' && generated) countText = 'train=' + generated.n.toLocaleString() + ' · test=' + generated.test.toLocaleString();
+      if (state.method === 'random' && draft().replacement && generated) countText = 'd=' + generated.n.toLocaleString() + ' · unique=' + generated.unique.toLocaleString();
+      if (state.method === 'cluster' && generated) countText = 'k=' + generated.k + '/' + generated.clusterCount + ' · n=' + generated.indices.length.toLocaleString();
+      qs('reviewState').textContent = methodLabel + ' · ' + sourceLabel + ' · N=' + state.rows.length.toLocaleString() + ' · ' + countText + ' · Seed ' + draft().seed;
     } else {
       qs('reviewState').textContent = 'The sample is not ready.';
     }
@@ -1143,9 +1468,22 @@
     return columns;
   }
   function exportRoles(indices) {
+    var generated = draft().generated;
+    if (state.method === 'split') {
+      var splitRoles = ['training', 'test'];
+      if (state.exportReport) splitRoles.push('splitReport');
+      return splitRoles;
+    }
+    if (state.method === 'random' && draft().replacement) {
+      var drawRoles = ['sample'];
+      if (state.exportReport) drawRoles.push('report');
+      return drawRoles;
+    }
     var roles = ['sample'];
     if (state.exportReport) roles.push('report');
-    if (state.exportRemainder && indices && indices.length !== state.rows.length) roles.push('remainder');
+    var census = !!(indices && indices.length === state.rows.length);
+    if (state.method === 'cluster' && generated && generated.k === generated.clusterCount) census = true;
+    if (state.exportRemainder && indices && !census) roles.push('remainder');
     return roles;
   }
   function worksheetActionLabel(count) {
@@ -1160,24 +1498,48 @@
       var index = roles.indexOf(role);
       return index >= 0 && names[index] ? names[index] : fallback;
     }
-    var census = !!(indices && indices.length === state.rows.length);
+    var generated = draft().generated;
+    var split = state.method === 'split';
+    var replaced = state.method === 'random' && draft().replacement;
+    var census = !!(indices && state.rows.length && indices.length === state.rows.length && !replaced);
+    if (state.method === 'cluster' && generated && generated.k === generated.clusterCount) census = true;
+    if (qs('exportTestOption')) qs('exportTestOption').hidden = !split;
+    if (qs('exportRemainderOption')) qs('exportRemainderOption').hidden = split || replaced;
     if (qs('exportReport')) qs('exportReport').checked = !!state.exportReport;
     if (qs('exportRemainder')) {
       qs('exportRemainder').disabled = census || !check.ok;
       qs('exportRemainder').checked = !!state.exportRemainder && !census;
     }
     var countLabel = indices ? indices.length.toLocaleString() : '0';
-    qs('exportSampleTitle').textContent = nameFor('sample', 'Created Sample') + ' · Required';
-    qs('exportSampleDetail').textContent = countLabel + ' selected rows with the original columns';
-    qs('exportReportTitle').textContent = state.exportReport ? nameFor('report', 'Sampling report') : 'Sampling report';
-    qs('exportReportDetail').textContent = 'Method, seed, balance, and source row numbers';
+    if (split && generated) {
+      qs('exportSampleTitle').textContent = nameFor('training', 'Training') + ' · Required';
+      qs('exportSampleDetail').textContent = generated.n.toLocaleString() + ' training rows with the original columns';
+      qs('exportTestTitle').textContent = nameFor('test', 'Test') + ' · Required';
+      qs('exportTestDetail').textContent = generated.test.toLocaleString() + ' test rows with the original columns';
+      qs('exportReportTitle').textContent = state.exportReport ? nameFor('splitReport', 'Split report') : 'Split report';
+      qs('exportReportDetail').textContent = 'Strategy, seed, class or group counts, and row mapping';
+    } else if (replaced && generated) {
+      qs('exportSampleTitle').textContent = nameFor('sample', 'Created Sample') + ' · Required';
+      qs('exportSampleDetail').textContent = generated.n.toLocaleString() + ' draws in draw order, repeats kept';
+      qs('exportReportTitle').textContent = state.exportReport ? nameFor('report', 'Sampling report') : 'Sampling report';
+      qs('exportReportDetail').textContent = 'Method, seed, and draw frequencies';
+    } else {
+      qs('exportSampleTitle').textContent = nameFor('sample', 'Created Sample') + ' · Required';
+      qs('exportSampleDetail').textContent = countLabel + ' selected rows with the original columns';
+      qs('exportReportTitle').textContent = state.exportReport ? nameFor('report', 'Sampling report') : 'Sampling report';
+      qs('exportReportDetail').textContent = 'Method, seed, balance, and source row numbers';
+    }
     if (census) {
       qs('exportRemainderTitle').textContent = 'Remaining rows';
-      qs('exportRemainderDetail').textContent = 'Unavailable. This sample includes every eligible row.';
-    } else {
+      qs('exportRemainderDetail').textContent = state.method === 'cluster'
+        ? 'Unavailable. This sample includes every eligible cluster.'
+        : 'Unavailable. This sample includes every eligible row.';
+    } else if (!split && !replaced) {
       qs('exportRemainderTitle').textContent = state.exportRemainder ? nameFor('remainder', 'Remaining rows') : 'Remaining rows';
       var outside = indices ? Math.max(0, state.rows.length - indices.length) : 0;
-      qs('exportRemainderDetail').textContent = outside.toLocaleString() + ' eligible rows outside this sample';
+      qs('exportRemainderDetail').textContent = state.method === 'cluster'
+        ? outside.toLocaleString() + ' rows in clusters that were not selected'
+        : outside.toLocaleString() + ' eligible rows outside this sample';
     }
     var action = proposed.ok ? worksheetActionLabel(names.length) : 'Create worksheets';
     qs('btnExport').textContent = action;
@@ -1266,6 +1628,7 @@
     };
   }
   function fitSnapshot() {
+    if (state.method === 'split' || state.method === 'cluster' || (state.method === 'random' && draft().replacement)) return null;
     var kind = state.inspectTab === 'cat' ? 'cat' : 'num';
     var cached = state.fitCache[kind];
     if (!cached || cached.key !== fitCacheKey(kind) || !cached.scores) return null;
@@ -1289,7 +1652,7 @@
     var size = readSize();
     var generated = draft().generated;
     var now = Date.now();
-    return {
+    var spec = {
       headers: state.headers,
       rows: state.rows,
       indices: indices,
@@ -1315,8 +1678,45 @@
       means: meansSnapshot(indices),
       fit: fitSnapshot(),
       runId: Engine.makeRunId(Number(draft().seed) || 0, now),
-      time: new Date(now).toISOString()
+      time: new Date(now).toISOString(),
+      algorithm: generated && generated.algorithm,
+      warnings: generated && generated.warnings,
+      clusters: generated && generated.clusters,
+      clusterLabel: state.method === 'cluster' ? draft().clusterField : '',
+      clusterCount: generated && generated.clusterCount,
+      clustersSelected: generated && generated.k,
+      inclusion: generated && generated.inclusion != null ? ((100 * generated.inclusion).toFixed(1) + '%') : ''
     };
+    if (state.method === 'split' && generated) {
+      spec.design = 'split';
+      spec.trainIndices = generated.trainIndices;
+      spec.testIndices = generated.testIndices;
+      spec.requested = draft().splitMode === 'percent'
+        ? (draft().splitPercent + '% training')
+        : (generated.n.toLocaleString() + ' training rows');
+      spec.split = {
+        strategy: generated.strategy,
+        requested: spec.requested,
+        train: generated.n,
+        test: generated.test,
+        classes: generated.classes,
+        groups: generated.groups,
+        groupOverlap: generated.groups ? 'None. No entity is in both sets.' : ''
+      };
+    }
+    if (state.method === 'random' && draft().replacement && generated) {
+      spec.design = 'replacement';
+      spec.draws = generated.draws;
+      spec.frequencies = generated.frequencies;
+      spec.unique = generated.unique;
+      spec.repeated = generated.repeated;
+      spec.undrawn = generated.undrawn;
+      spec.coverage = (100 * generated.coverage).toFixed(1) + '%';
+      spec.expectedUnique = generated.expectedUnique == null ? '' : generated.expectedUnique.toFixed(2);
+      spec.requested = generated.n.toLocaleString() + ' draws';
+      spec.includeRemainder = false;
+    }
+    return spec;
   }
   function requestSheetNames() {
     if (!state.office) {
@@ -1392,12 +1792,14 @@
     state.rows = rows || [];
     state.address = address || '';
     state.demo = !!demo;
-    state.drafts = { random: blankDraft(), strat: blankDraft(), sys: blankDraft() };
+    state.drafts = { random: blankDraft(), strat: blankDraft(), sys: blankDraft(), cluster: blankDraft(), split: blankDraft() };
     var nDefault = Engine.defaultSampleSize(state.rows.length);
     ['random', 'strat', 'sys'].forEach(function (key) {
       state.drafts[key].count = String(nDefault);
       state.drafts[key].percent = '20';
     });
+    state.clusterView = 'overall';
+    state.drawView = 'order';
     state.diagnostic = '';
     state.group = '';
     state.groupPicked = false;
@@ -1444,7 +1846,7 @@
       if (msg.ok) {
         if (draft().generated && draft().generated.signature === msg.signature) state.writtenSignature = msg.signature;
         var parts = (msg.sheets || []).map(function (sheet) {
-          if (sheet.role === 'report' || sheet.rows == null) return sheet.name;
+          if (sheet.role === 'report' || sheet.role === 'splitReport' || sheet.rows == null) return sheet.name;
           return sheet.name + ' (' + Number(sheet.rows).toLocaleString() + ' rows)';
         });
         setStatus('Created ' + (parts.join(', ') || 'the worksheets') + '. ' + (msg.activated || 'Sample') + ' is active. The original worksheet was not changed.');
@@ -1532,6 +1934,87 @@
       setStatus('Waiting for the Active Range…');
     });
     qs('btnClose').addEventListener('click', closeModule);
+    document.querySelectorAll('input[name="replacementMode"]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!input.checked) return;
+        draft().replacement = input.value === 'with';
+        if (draft().replacement && !draft().draws) draft().draws = String(state.rows.length || '');
+        scheduleDraw(0);
+      });
+    });
+    qs('drawsInput').addEventListener('input', function () {
+      draft().draws = qs('drawsInput').value;
+      scheduleDraw(250);
+    });
+    qs('useSourceSize').addEventListener('click', function () {
+      draft().draws = String(state.rows.length || '');
+      scheduleDraw(0);
+    });
+    document.querySelectorAll('input[name="splitMode"]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!input.checked) return;
+        var current = readSize();
+        draft().splitMode = input.value === 'count' ? 'count' : 'percent';
+        if (current.ok && draft().splitMode === 'count') draft().splitCount = String(current.n);
+        if (current.ok && draft().splitMode === 'percent') {
+          var kept = numberOrNull(draft().splitPercent);
+          var trial = Engine.resolveTrainingSize({ rowCount: state.rows.length, sizeMode: 'percent', percent: kept, seed: 1 });
+          if (!trial.ok || trial.n !== current.n) {
+            var p;
+            for (p = 1; p <= 99; p++) {
+              var next = Engine.resolveTrainingSize({ rowCount: state.rows.length, sizeMode: 'percent', percent: p, seed: 1 });
+              if (next.ok && next.n === current.n) { draft().splitPercent = String(p); break; }
+            }
+          }
+        }
+        var after = readSize();
+        if (!current.ok || !after.ok || current.n !== after.n) scheduleDraw(0);
+        else render();
+      });
+    });
+    qs('splitPercent').addEventListener('input', function () {
+      draft().splitPercent = qs('splitPercent').value;
+      draft().splitMode = 'percent';
+      scheduleDraw(250);
+    });
+    qs('splitCount').addEventListener('input', function () {
+      draft().splitCount = qs('splitCount').value;
+      draft().splitMode = 'count';
+      scheduleDraw(250);
+    });
+    qs('splitStrategy').addEventListener('change', function () {
+      draft().splitStrategy = qs('splitStrategy').value;
+      scheduleDraw(0);
+    });
+    qs('classInput').addEventListener('change', function () {
+      draft().classField = qs('classInput').value;
+      scheduleDraw(0);
+    });
+    qs('entityInput').addEventListener('change', function () {
+      draft().entityField = qs('entityInput').value;
+      scheduleDraw(0);
+    });
+    qs('clusterInput').addEventListener('change', function () {
+      draft().clusterField = qs('clusterInput').value;
+      draft().clusterK = '';
+      scheduleDraw(0);
+    });
+    qs('clusterK').addEventListener('input', function () {
+      draft().clusterK = qs('clusterK').value;
+      scheduleDraw(250);
+    });
+    qs('clusterOverall').addEventListener('click', function () { state.clusterView = 'overall'; render(); });
+    qs('clusterBy').addEventListener('click', function () { state.clusterView = 'cluster'; render(); });
+    qs('clusterSortId').addEventListener('click', function () {
+      state.clusterSortDir = state.clusterSort === 'id' ? -state.clusterSortDir : 1;
+      state.clusterSort = 'id';
+      render();
+    });
+    qs('clusterSortSize').addEventListener('click', function () {
+      state.clusterSortDir = state.clusterSort === 'source' ? -state.clusterSortDir : -1;
+      state.clusterSort = 'source';
+      render();
+    });
   }
   function registerGuide() {
     if (!window.StatisticoHeader || typeof StatisticoHeader._ensureModuleGuideScript !== 'function') return;
@@ -1547,7 +2030,7 @@
             title: 'What it does',
             paragraphs: [
               'Simple random selects distinct rows with equal probability. Stratified random splits the rows by a column you choose, allocates the sample in proportion to those groups, and draws at random inside each group. Systematic sampling steps through the current row order from a random start.',
-              'A ready range draws on its own. Review & export lists the worksheets and writes them only after you confirm. Sample is required. A Sampling report is included unless you clear it. Remaining rows is optional and is unavailable when the sample already includes every row. The original worksheet is not changed, and the write does not draw again.'
+              'A ready range draws on its own. Review & export lists the worksheets and writes them only after you confirm. A sample, or both training and test, is required. The report is included unless you clear it. Remaining rows is optional for a sample that leaves rows out, and is unavailable for a with-replacement draw or a split. The original worksheet is not changed, and the write does not draw again.'
             ]
           },
           {
@@ -1557,7 +2040,8 @@
               'A blank stratification cell is its own group. A rare group can receive zero rows. The module does not force one row into every group.',
               'Systematic sampling follows the current order. A repeating pattern in that order can make the sample unrepresentative.',
               'A similar mean or a similar group mix does not prove the sample represents a larger population.',
-              'With replacement, cluster sampling, and a training/testing split are not in this version.'
+              'With replacement draws one row at a time and can repeat a row. Cluster sampling keeps each selected group whole. A train/test split puts every row into one set and does not fit a model.',
+              'A random or class-stratified split is not a chronological split. Keeping groups together does not balance classes. Fit preprocessing on the training rows only.'
             ]
           }
         ]

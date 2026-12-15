@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261211samp1"/>
   <link rel="stylesheet" href="../shared-config.css?v=20261211samp1"/>
-  <link rel="stylesheet" href="sampling.css?v=20261215msg1"/>
+  <link rel="stylesheet" href="sampling.css?v=20261215ext1"/>
   <script src="../shared-brand-logo.js?v=20261211samp1"></script>
   <script src="../shared-header.js?v=20261211samp1"></script>
-  <script src="sampling-engine.js?v=20261215tab1"></script>
+  <script src="sampling-engine.js?v=20261215ext1"></script>
 </head>
 <body class="sb-page">
   <div class="sb-layout">
@@ -38,6 +38,19 @@
             <button type="button" class="sb-item" data-view="sys" id="nav-sys">
               <i class="fa-solid fa-bars-staggered sb-item-icon"></i>
               <span class="sb-item-copy"><span class="sb-item-label">Systematic</span><span class="sb-item-description">Select at regular intervals.</span></span>
+            </button>
+            <button type="button" class="sb-item" data-view="cluster" id="nav-cluster">
+              <i class="fa-solid fa-sitemap sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Cluster sampling</span><span class="sb-item-description">Select whole groups.</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="sb-group is-open">
+          <div class="sb-group-title">Data partitioning</div>
+          <div class="sb-items-rail">
+            <button type="button" class="sb-item" data-view="split" id="nav-split">
+              <i class="fa-solid fa-code-branch sb-item-icon"></i>
+              <span class="sb-item-copy"><span class="sb-item-label">Train/test split</span><span class="sb-item-description">Partition every row into two sets.</span></span>
             </button>
           </div>
         </div>
@@ -73,6 +86,58 @@
               <input id="percentInput" type="number" min="0.1" max="100" step="0.1" value="20" />
             </div>
             <p class="samp-size-note" id="sizeNote"></p>
+            <div class="samp-choice-row" id="replacementField" role="radiogroup" aria-label="Replacement" hidden>
+              <label><input type="radio" name="replacementMode" value="without" checked /> Without replacement</label>
+              <label><input type="radio" name="replacementMode" value="with" /> With replacement</label>
+            </div>
+            <div class="samp-field" id="drawsField" hidden>
+              <label for="drawsInput">Number of draws (d)</label>
+              <input id="drawsInput" type="number" min="1" step="1" />
+              <button type="button" class="cfg-btn" id="useSourceSize">Use source size</button>
+              <p class="samp-note" id="drawsNote">Each draw picks one eligible row. A row can appear more than once.</p>
+            </div>
+            <div id="splitControls" hidden>
+              <div class="samp-choice-row" role="radiogroup" aria-label="Training size unit">
+                <label><input type="radio" name="splitMode" value="percent" checked /> Percent</label>
+                <label><input type="radio" name="splitMode" value="count" /> Rows</label>
+              </div>
+              <div class="samp-field" id="splitPercentField">
+                <label for="splitPercent">Training share</label>
+                <input id="splitPercent" type="number" min="1" max="99" step="1" value="80" />
+              </div>
+              <div class="samp-field" id="splitCountField" hidden>
+                <label for="splitCount">Training rows</label>
+                <input id="splitCount" type="number" min="1" step="1" />
+              </div>
+              <div class="samp-field">
+                <label for="splitStrategy">Split strategy</label>
+                <select id="splitStrategy">
+                  <option value="random">Random</option>
+                  <option value="strat">Stratified by class</option>
+                  <option value="group">Keep groups together</option>
+                </select>
+              </div>
+              <div class="samp-field" id="classField" hidden>
+                <label for="classInput">Class</label>
+                <select id="classInput"></select>
+              </div>
+              <div class="samp-field" id="entityField" hidden>
+                <label for="entityInput">Entity ID</label>
+                <select id="entityInput"></select>
+              </div>
+              <p class="samp-note" id="splitExplain"></p>
+            </div>
+            <div id="clusterControls" hidden>
+              <div class="samp-field">
+                <label for="clusterInput">Cluster ID</label>
+                <select id="clusterInput"></select>
+              </div>
+              <div class="samp-field">
+                <label for="clusterK">Number of clusters (k)</label>
+                <input id="clusterK" type="number" min="1" step="1" />
+              </div>
+              <p class="samp-note" id="clusterMeta"></p>
+            </div>
             <details class="samp-seed" id="seedDisclosure">
               <summary id="seedCaption">Seed 42</summary>
               <label for="seedInput">Random seed</label>
@@ -101,6 +166,13 @@
                   <small id="exportSampleDetail">Selected rows with the original columns</small>
                 </span>
               </label>
+              <label class="samp-export-option" id="exportTestOption" hidden>
+                <input id="exportTestSheet" type="checkbox" checked disabled>
+                <span class="samp-export-copy">
+                  <span class="samp-export-title" id="exportTestTitle">Test · Required</span>
+                  <small id="exportTestDetail">Rows held out of training</small>
+                </span>
+              </label>
               <label class="samp-export-option">
                 <input id="exportReport" type="checkbox" checked>
                 <span class="samp-export-copy">
@@ -108,7 +180,7 @@
                   <small id="exportReportDetail">Method, seed, balance, and source row numbers</small>
                 </span>
               </label>
-              <label class="samp-export-option">
+              <label class="samp-export-option" id="exportRemainderOption">
                 <input id="exportRemainder" type="checkbox">
                 <span class="samp-export-copy">
                   <span class="samp-export-title" id="exportRemainderTitle">Remaining rows</span>
@@ -141,10 +213,12 @@
               </p>
             </div>
             <div class="samp-metrics">
-              <div class="samp-metric is-source"><small>Source (N)</small><strong id="sourceCount">—</strong></div>
-              <div class="samp-metric is-sample"><small>Sample (n)</small><strong id="sampleCount">—</strong></div>
-              <div class="samp-metric"><small>Fraction</small><strong id="fraction">—</strong></div>
+              <div class="samp-metric is-source"><small id="metricSourceLabel">Source (N)</small><strong id="sourceCount">—</strong></div>
+              <div class="samp-metric is-sample"><small id="metricSampleLabel">Sample (n)</small><strong id="sampleCount">—</strong></div>
+              <div class="samp-metric" id="metricThird"><small id="metricThirdLabel">Fraction</small><strong id="fraction">—</strong></div>
             </div>
+            <div class="samp-splitbar" id="splitBar" hidden><i id="splitTrain" class="is-train"></i><i id="splitTest" class="is-test"></i></div>
+            <p class="samp-note" id="splitBarLabel" hidden></p>
             <div class="samp-tabs" role="tablist" aria-label="Inspection">
               <button type="button" id="tabNum" role="tab" aria-selected="true">Numerical</button>
               <button type="button" id="tabCat" role="tab" aria-selected="false">Categorical</button>
@@ -172,16 +246,37 @@
               </details>
               <p class="samp-note" id="numReason" hidden></p>
               <table class="samp-table">
-                <thead><tr><th id="compareCol">Statistic</th><th class="samp-col-source">Source (N)</th><th class="samp-col-sample">Sample (n)</th></tr></thead>
+                <thead><tr><th id="compareCol">Statistic</th><th class="samp-col-source" id="sourceColHead">Source (N)</th><th class="samp-col-sample" id="sampleColHead">Sample (n)</th><th class="samp-col-test" id="testColHead" hidden>Test</th><th class="samp-col-gap" id="gapColHead" hidden>Training − test</th></tr></thead>
                 <tbody>
-                  <tr><td>Valid</td><td class="samp-col-source" id="sourceValid">—</td><td class="samp-col-sample" id="sampleValid">—</td></tr>
-                  <tr><td>Missing</td><td class="samp-col-source" id="sourceMissing">—</td><td class="samp-col-sample" id="sampleMissing">—</td></tr>
-                  <tr><td>Mean</td><td class="samp-col-source" id="sourceMean">—</td><td class="samp-col-sample" id="sampleMean">—</td></tr>
-                  <tr><td>SD</td><td class="samp-col-source" id="sourceSD">—</td><td class="samp-col-sample" id="sampleSD">—</td></tr>
-                  <tr><td>Median</td><td class="samp-col-source" id="sourceMedian">—</td><td class="samp-col-sample" id="sampleMedian">—</td></tr>
+                  <tr><td>Valid</td><td class="samp-col-source" id="sourceValid">—</td><td class="samp-col-sample" id="sampleValid">—</td><td class="samp-col-test" id="testValid" hidden>—</td><td class="samp-col-gap" id="gapValid" hidden>—</td></tr>
+                  <tr><td>Missing</td><td class="samp-col-source" id="sourceMissing">—</td><td class="samp-col-sample" id="sampleMissing">—</td><td class="samp-col-test" id="testMissing" hidden>—</td><td class="samp-col-gap" id="gapMissing" hidden>—</td></tr>
+                  <tr><td>Mean</td><td class="samp-col-source" id="sourceMean">—</td><td class="samp-col-sample" id="sampleMean">—</td><td class="samp-col-test" id="testMean" hidden>—</td><td class="samp-col-gap" id="gapMean" hidden>—</td></tr>
+                  <tr><td>SD</td><td class="samp-col-source" id="sourceSD">—</td><td class="samp-col-sample" id="sampleSD">—</td><td class="samp-col-test" id="testSD" hidden>—</td><td class="samp-col-gap" id="gapSD" hidden>—</td></tr>
+                  <tr><td>Median</td><td class="samp-col-source" id="sourceMedian">—</td><td class="samp-col-sample" id="sampleMedian">—</td><td class="samp-col-test" id="testMedian" hidden>—</td><td class="samp-col-gap" id="gapMedian" hidden>—</td></tr>
                 </tbody>
               </table>
               <p class="samp-note">Descriptive comparison only. SD is the sample standard deviation and needs two values. Identifiers are excluded.</p>
+              <div id="clusterPanel" hidden>
+                <div class="samp-tabs" role="group" aria-label="Cluster summary">
+                  <button type="button" id="clusterOverall" aria-selected="true">Overall</button>
+                  <button type="button" id="clusterBy" aria-selected="false">By cluster</button>
+                </div>
+                <p class="samp-note" id="clusterDependence">Rows in a cluster are selected together. The mean below describes the drawn rows. It is not an independent-row standard error.</p>
+                <div class="samp-table-scroll" id="clusterTableWrap" hidden>
+                  <table class="samp-table">
+                    <thead>
+                      <tr>
+                        <th><button type="button" class="cfg-btn" id="clusterSortId">Cluster ID</button></th>
+                        <th><button type="button" class="cfg-btn" id="clusterSortSize">Rows</button></th>
+                        <th>Selected</th>
+                        <th class="samp-col-source">Source mean</th>
+                        <th class="samp-col-sample">Sample mean</th>
+                      </tr>
+                    </thead>
+                    <tbody id="clusterBody"></tbody>
+                  </table>
+                </div>
+              </div>
               </div>
               <div id="stratumMeans" hidden>
                 <div class="samp-similarity">
@@ -249,6 +344,6 @@
       </footer>
     </div>
   </div>
-  <script src="sampling-app.js?v=20261215cfg1"></script>
+  <script src="sampling-app.js?v=20261215ext1"></script>
 </body>
 </html>

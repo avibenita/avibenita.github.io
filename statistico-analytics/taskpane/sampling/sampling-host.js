@@ -94,7 +94,9 @@
         function writeAt(index) {
           if (index >= requested.length) {
             var sample = null;
-            created.forEach(function (item) { if (item.role === 'sample') sample = item; });
+            created.forEach(function (item) {
+              if (!sample && (item.role === 'training' || item.role === 'sample')) sample = item;
+            });
             if (sample) sample.sheet.activate();
             return ctx.sync().then(function () {
               return {
@@ -117,7 +119,7 @@
             created.push({
               name: name,
               role: spec.role,
-              rows: spec.role === 'report' ? null : values.length - 1,
+              rows: (spec.role === 'report' || spec.role === 'splitReport') ? null : values.length - 1,
               sheet: sheet
             });
             range.values = values;

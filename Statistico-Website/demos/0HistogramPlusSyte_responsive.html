@@ -94,19 +94,63 @@
       border-bottom: 0 !important;
       min-height: 0 !important;
       flex: 1 1 auto;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden;
+    }
+    body.embedded-hero #histogram-panel .panel-heading,
+    body.embedded-hero #statistics-panel .panel-heading {
+      padding: 5px 12px !important;
+      font-size: 13px !important;
     }
     body.embedded-hero #histogram-panel .panel-body {
+      flex: 1 1 auto;
       min-height: 0 !important;
       height: auto !important;
       display: flex !important;
       flex-direction: column !important;
-      gap: 6px !important;
-      padding-bottom: 10px !important;
+      gap: 4px !important;
+      padding: 6px 10px 6px !important;
+      overflow: hidden;
+    }
+    body.embedded-hero #statistics-panel .panel-body {
+      padding: 4px 8px 6px !important;
+    }
+    body.embedded-hero #statistics-panel th,
+    body.embedded-hero #statistics-panel td {
+      padding: 4px 6px !important;
+    }
+    body.embedded-hero .controls {
+      margin-bottom: 0 !important;
+    }
+    body.embedded-hero .range-block {
+      flex: 0 0 auto;
+      position: relative;
+      z-index: 2;
+      background: var(--panel-bg);
+    }
+    body.embedded-hero .range-compare th,
+    body.embedded-hero .range-compare td {
+      padding: 3px 6px;
+    }
+    body.embedded-hero .range-verdict,
+    body.embedded-hero .range-note {
+      margin-top: 3px;
     }
     body.embedded-hero #histogram {
-      min-height: 150px !important;
-      max-height: 190px;
-      margin-top: 4px !important;
+      flex: 1 1 auto !important;
+      min-height: 96px !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 !important;
+      overflow: hidden;
+      position: relative;
+      z-index: 1;
+    }
+    body.embedded-hero #histogram svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
     body.embedded-hero #range-question {
       position: absolute;
@@ -1433,16 +1477,15 @@ function createResponsiveSVG() {
     const containerWidth = histogramContainer.clientWidth;
     if (containerWidth <= 0) return null;
     
-    // Calculate appropriate height:
-    // in hero embed mode, keep chart slightly shorter to avoid bottom overlap
-    const desiredHeight = isHeroEmbed ? 300 : 380;
+    const boxHeight = histogramContainer.clientHeight;
+    const desiredHeight = isHeroEmbed ? Math.max(120, boxHeight || 140) : 380;
     
     // Set the dimensions and margins for the graph
     const margin = {
-        top: isHeroEmbed ? 36 : 20,
+        top: isHeroEmbed ? 20 : 20,
         right: Math.max(10, containerWidth * 0.02),
-        bottom: isHeroEmbed ? 58 : 50,
-        left: Math.max(10, containerWidth * 0.02)
+        bottom: isHeroEmbed ? 28 : 50,
+        left: Math.max(8, containerWidth * 0.02)
     };
     
     // Responsive width/height
@@ -1454,6 +1497,8 @@ function createResponsiveSVG() {
         .append("svg")
         .attr("viewBox", `0 0 ${width + margin.left + margin.right} ${height + margin.top + margin.bottom}`)
         .attr("preserveAspectRatio", "xMidYMid meet")
+        .style("width", "100%")
+        .style("height", isHeroEmbed ? "100%" : "auto")
         .append("g")
         .attr("transform", `translate(${margin.left},${margin.top})`);
     
@@ -1641,10 +1686,14 @@ function updateHistogram(data, numBins, showNormalDist) {
     
     // If SVG components don't exist or the container size has changed significantly, recreate them
     const currentContainerWidth = histogramContainer.clientWidth;
-    if (!svgComponents || Math.abs(currentContainerWidth - (svgComponents.lastContainerWidth || 0)) > 50) {
+    const currentContainerHeight = histogramContainer.clientHeight;
+    const widthChanged = Math.abs(currentContainerWidth - (svgComponents && svgComponents.lastContainerWidth || 0)) > 50;
+    const heightChanged = isHeroEmbed && Math.abs(currentContainerHeight - (svgComponents && svgComponents.lastContainerHeight || 0)) > 16;
+    if (!svgComponents || widthChanged || heightChanged) {
         svgComponents = createResponsiveSVG();
         if (svgComponents) {
             svgComponents.lastContainerWidth = currentContainerWidth;
+            svgComponents.lastContainerHeight = currentContainerHeight;
         }
     }
     

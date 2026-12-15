@@ -1,5 +1,5 @@
 /**
- * Statistico Analytics - Universal Saved Analyses Manager
+ * Core statistical analysis - Universal Saved Analyses Manager
  * 
  * Manages saving and loading analysis configurations across all modules
  * using Office.context.document.settings (workbook-specific storage)

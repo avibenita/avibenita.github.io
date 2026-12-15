@@ -1,6 +1,6 @@
 # Office.js Setup Guide
 
-Complete guide to deploy Statistico Analytics as an Excel add-in using GitHub Pages.
+Complete guide to deploy Core statistical analysis as an Excel add-in using GitHub Pages.
 
 ## 📋 Table of Contents
 
@@ -174,7 +174,7 @@ Wait 1-2 minutes for GitHub Pages to update.
    - Restart Excel
    - Go to **Insert** tab → **My Add-ins**
    - Select **Shared Folder**
-   - Choose **Statistico Analytics**
+   - Choose **Core statistical analysis**
    - Click **Add**
 
 ### Mac Excel

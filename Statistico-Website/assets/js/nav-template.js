@@ -34,14 +34,14 @@ const NAV_TEMPLATE = `
         <div class="nav-products" id="nav-products">
           <span class="nav-products-label">Products</span>
           <div class="nav-products-row" id="nav-products-row">
-            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Statistico Analytics">
+            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Core statistical analysis">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="2.5" y1="13" x2="13.5" y2="13"/>
                 <rect x="3" y="8" width="2.5" height="5" rx="0.4"/>
                 <rect x="7" y="5" width="2.5" height="8" rx="0.4"/>
                 <rect x="11" y="2" width="2.5" height="11" rx="0.4"/>
               </svg>
-              Analytics
+              Core statistical analysis
             </a>
             <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Statistico Calculators">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2238,7 +2238,7 @@ const FOOTER_TEMPLATE = `
     <div class="footer-grid">
       <div class="footer-section">
         <h4>Products</h4>
-        <a href="/Statistico-Website/index-Analytics.html" id="footer-link-analytics">Statistico Analytics</a>
+        <a href="/Statistico-Website/index-Analytics.html" id="footer-link-analytics">Core statistical analysis</a>
         <a href="/Statistico-Website/index-Calculators.html" id="footer-link-calculators">Statistico Calculators</a>
         <a href="/Statistico-Website/index-specialized-applications.html" id="footer-link-addins">Statistico Specialized Applications</a>
       </div>
@@ -2626,7 +2626,7 @@ function resolveTrailCrumbs() {
   if (analyticsModules[file]) {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Analytics', href: links.analytics },
+      { label: 'Core statistical analysis', href: links.analytics },
       { label: analyticsModules[file] }
     ];
   }
@@ -2672,14 +2672,14 @@ function resolveTrailCrumbs() {
   if (file === 'index-Analytics.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Analytics' }
+      { label: 'Core statistical analysis' }
     ];
   }
 
   if (file === 'index-Analytics-launcher.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Analytics', href: links.analytics },
+      { label: 'Core statistical analysis', href: links.analytics },
       { label: 'Platform' }
     ];
   }

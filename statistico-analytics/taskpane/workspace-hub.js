@@ -3,7 +3,7 @@
   var CLUSTERS = [
     {
       id: "analytics",
-      title: "Analytics",
+      title: "Core statistical analysis",
       subtitle: "Statistical analysis modules for Excel workflows",
       icon: "fa-chart-line",
       color: "#f97316",

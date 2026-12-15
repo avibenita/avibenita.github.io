@@ -1,6 +1,6 @@
 /* global Office */
 /**
- * Analytics hub: loads module cards from modules.config.json (single source of truth).
+ * Core statistical analysis hub: loads module cards from modules.config.json (single source of truth).
  * Ribbon entries are declared separately in manifest.xml — see modules.config.json → ribbonMenu.
  */
 

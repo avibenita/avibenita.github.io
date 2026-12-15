@@ -240,7 +240,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
           a.href = specialized
             ? 'https://statistico.live/Statistico-Website/index-specialized-applications.html'
             : 'https://statistico.live/Statistico-Website/index-Analytics.html';
-          a.innerHTML = specialized ? '← Back to Specialized Tools' : '← Back to Analytics';
+          a.innerHTML = specialized ? '← Back to Specialized Tools' : '← Back to Core statistical analysis';
           if (bar) bar.insertBefore(a, bar.firstChild);
           else sidebarFooter.insertBefore(a, sidebarFooter.firstChild);
           return true;
@@ -1195,7 +1195,7 @@ const StatisticoHeader = {
       'survey-text': 'Survey Text Explorer',
       'map-charts': 'Map Charts'
     };
-    return moduleNames[this.module] || this.module || 'Analytics';
+    return moduleNames[this.module] || this.module || 'Core statistical analysis';
   },
 
   _aboutButtonLabel(moduleName) {

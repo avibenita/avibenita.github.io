@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Data Input Panel** is a shared, reusable component that provides consistent data selection across all Statistico Analytics modules.
+The **Data Input Panel** is a shared, reusable component that provides consistent data selection across all Core statistical analysis modules.
 
 It includes three mutually exclusive options:
 1. **Named Range** - Select from Excel named ranges

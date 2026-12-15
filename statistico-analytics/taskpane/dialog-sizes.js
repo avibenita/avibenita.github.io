@@ -1,6 +1,6 @@
 /**
 
- * Shared Office dialog dimension presets for Statistico Analytics.
+ * Shared Office dialog dimension presets for Core statistical analysis.
 
  *
 

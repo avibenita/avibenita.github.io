@@ -98,7 +98,7 @@ gap: 6px    /* Between form elements (was 8-10px) */
 │                         │
 │   [Large Logo: 64px]    │  ← Takes vertical space
 │                         │
-│   Analytics Hub         │  ← 20px title
+│   Core statistical analysis         │  ← 20px title
 │   Guided Workflows      │  ← 12px subtitle
 │                         │
 ├─────────────────────────┤
@@ -116,7 +116,7 @@ gap: 6px    /* Between form elements (was 8-10px) */
 #### After (Minimal):
 ```
 ┌─────────────────────────┐
-│ 📊 Statistico Analytics │  ← Compact 12px header
+│ 📊 Core statistical analysis │  ← Compact 12px header
 │ Select an analysis      │  ← 11px subtitle
 ├─────────────────────────┤
 │ ┌─────────────────────┐ │

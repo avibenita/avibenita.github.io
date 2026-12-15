@@ -1,6 +1,6 @@
 # Module Creation Guide
 
-Step-by-step guide to creating a new analysis module in Statistico Analytics.
+Step-by-step guide to creating a new analysis module in Core statistical analysis.
 
 ## Table of Contents
 
@@ -49,7 +49,7 @@ cp ../templates/module-template.js my-analysis/my-analysis.js
 
 **my-analysis.html**:
 ```html
-<title>My Analysis - Statistico Analytics</title>
+<title>My Analysis - Core statistical analysis</title>
 
 <!-- Update imports -->
 <script type="module">

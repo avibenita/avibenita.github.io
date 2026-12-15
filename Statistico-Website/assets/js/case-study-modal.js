@@ -1,6 +1,6 @@
 /**
- * Framed workspace modal for Analytics module overview "Start Case Study" CTAs.
- * Opens the demo dialog in-page (same framed view as the Analytics hub) instead of a new tab.
+ * Framed workspace modal for Core statistical analysis module overview "Start Case Study" CTAs.
+ * Opens the demo dialog in-page (same framed view as the Core statistical analysis hub) instead of a new tab.
  */
 (function () {
   'use strict';

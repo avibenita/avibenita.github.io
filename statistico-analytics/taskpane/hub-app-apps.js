@@ -1,6 +1,6 @@
 /* global Office */
 /**
- * Analytics hub: loads module cards from modules.config.json (single source of truth).
+ * Core statistical analysis hub: loads module cards from modules.config.json (single source of truth).
  * Ribbon entries are declared separately in manifest.xml — see modules.config.json → ribbonMenu.
  */
 
@@ -916,7 +916,7 @@ const PREPARE_CATEGORY_TILES = [
     ]
   }
 ];
-/* Three top-level clusters, mirroring the website: Analytics Suite /
+/* Three top-level clusters, mirroring the website: Core statistical analysis /
    Calculators Hub / Specialized Tools. */
 let HUB_CLUSTER_TILES = {
   analytics: HUB_CATEGORY_TILES,

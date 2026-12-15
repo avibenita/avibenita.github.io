@@ -1,6 +1,6 @@
 # Development Guide
 
-This guide covers the development workflow, best practices, and architectural decisions for the Statistico Analytics project.
+This guide covers the development workflow, best practices, and architectural decisions for the Core statistical analysis project.
 
 ## Table of Contents
 

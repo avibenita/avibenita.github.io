@@ -137,7 +137,7 @@ curl -X POST http://localhost:8080 \
   -d '{"mode":"observed","f_statistic":12.45,"df_between":2,"df_error":38,"n":20,"k":3}'
 ```
 
-## Integration with Statistico Analytics
+## Integration with Core statistical analysis
 
 This function integrates with the dependent (repeated measures) module to provide:
 1. Real-time power calculations after running RM-ANOVA

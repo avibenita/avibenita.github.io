@@ -3,7 +3,7 @@
   SHARED DATA INPUT PANEL LOGIC
   ================================================================
   Handles Named Range, Used Range, and Use Selection functionality
-  Common across all Statistico Analytics modules
+  Common across all Core statistical analysis modules
   ================================================================
 */
 

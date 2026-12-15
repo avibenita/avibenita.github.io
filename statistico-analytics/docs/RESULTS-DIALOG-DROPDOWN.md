@@ -2,7 +2,7 @@
 
 ## Overview
 
-All Statistico Analytics modules share a **universal dropdown navigation system** in their results dialogs. This provides a consistent user experience and allows users to switch between different analysis views without closing the dialog.
+All Core statistical analysis modules share a **universal dropdown navigation system** in their results dialogs. This provides a consistent user experience and allows users to switch between different analysis views without closing the dialog.
 
 ---
 

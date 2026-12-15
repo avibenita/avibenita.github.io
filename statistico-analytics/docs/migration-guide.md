@@ -1,6 +1,6 @@
 # Migration Guide
 
-Guide for migrating existing analysis modules to the new unified Statistico Analytics architecture.
+Guide for migrating existing analysis modules to the new unified Core statistical analysis architecture.
 
 ## Table of Contents
 

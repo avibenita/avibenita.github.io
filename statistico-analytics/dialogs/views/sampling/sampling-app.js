@@ -605,6 +605,8 @@
   var drawSerial = 0;
   var drawDebounce = 0;
   var ringSettleTimer = 0;
+  var resampleBusy = false;
+  var resampleSpin = null;
   var ringStartedAt = 0;
 
   function setStatus(text, warn) {
@@ -659,6 +661,7 @@
     el.setAttribute('aria-live', announce ? 'polite' : 'off');
   }
   function cancelPendingDraw() {
+    resampleBusy = false;
     if (drawDebounce) {
       clearTimeout(drawDebounce);
       drawDebounce = 0;
@@ -1448,6 +1451,7 @@
     if (id !== drawSerial || version !== state.sourceVersion) return;
     var result = Engine.sample(request);
     if (id !== drawSerial || version !== state.sourceVersion) return;
+    resampleBusy = false;
     if (!result.ok) {
       if (state.drafts[method]) state.drafts[method].generated = null;
       paintDraw('warn', result.message, true);
@@ -1523,10 +1527,30 @@
     if (exportCheck().ok) quietReady();
     else scheduleDraw(0);
   }
+  function spinResampleIcon() {
+    var mark = qs('btnResample') && qs('btnResample').querySelector('.samp-resample-mark');
+    if (!mark || reducedMotion() || typeof mark.animate !== 'function') return;
+    if (resampleSpin) {
+      resampleSpin.onfinish = null;
+      resampleSpin.cancel();
+      resampleSpin = null;
+    }
+    resampleSpin = mark.animate(
+      [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+      { duration: 700, easing: 'cubic-bezier(.25,.65,.3,1)' }
+    );
+    resampleSpin.onfinish = function () {
+      resampleSpin = null;
+      if (resampleBusy) spinResampleIcon();
+    };
+  }
   function resample() {
     if (!exportCheck().ok) return;
     draft().seed = String((Number(draft().seed) + 1) >>> 0);
     scheduleDraw(0);
+    if (!drawDebounce) return;
+    resampleBusy = true;
+    spinResampleIcon();
   }
   function download(name, type, content) {
     var url = URL.createObjectURL(new Blob([content], { type: type }));

@@ -345,28 +345,24 @@
 
   <!-- Controls -->
   <div class="controls">
-    <!-- Row 1: Correlation type -->
     <div class="controls-row">
       <div class="control-group">
-        <label>Correlation Type:</label>
-        <div class="radio-bar">
-          <label><input type="radio" name="corrType" value="Pearson"  checked onchange="recalculate()"><span>Pearson</span></label>
-          <label><input type="radio" name="corrType" value="Spearman"        onchange="recalculate()"><span>Spearman</span></label>
-          <label><input type="radio" name="corrType" value="Kendall"         onchange="recalculate()"><span>Kendall</span></label>
-          <label><input type="radio" name="corrType" value="Biweight"        onchange="recalculate()"><span>Biweight</span></label>
-        </div>
-      </div>
-    </div>
-    <!-- Row 2: View + Highlight + Toggles -->
-    <div class="controls-row">
-      <div class="control-group">
-        <label for="matrixViewSelect">View:</label>
-        <select id="matrixViewSelect" class="matrix-view-select" onchange="setMatrixView(this.value)">
-          <option value="table" selected>Table</option>
-          <option value="pairs">Pairs</option>
-          <option value="heatmap">Heatmap</option>
-          <option value="scatters">Scatters</option>
+        <label for="corrTypeSelect">Correlation Type:</label>
+        <select id="corrTypeSelect" class="matrix-view-select" onchange="recalculate()">
+          <option value="Pearson" selected>Pearson</option>
+          <option value="Spearman">Spearman</option>
+          <option value="Kendall">Kendall</option>
+          <option value="Biweight">Biweight</option>
         </select>
+      </div>
+      <div class="control-group">
+        <label>View:</label>
+        <div class="radio-bar" role="radiogroup" aria-label="View">
+          <label><input type="radio" name="matrixView" value="table" checked onchange="setMatrixView(this.value)"><span>Table</span></label>
+          <label><input type="radio" name="matrixView" value="pairs" onchange="setMatrixView(this.value)"><span>Pairs</span></label>
+          <label><input type="radio" name="matrixView" value="heatmap" onchange="setMatrixView(this.value)"><span>Heatmap</span></label>
+          <label><input type="radio" name="matrixView" value="scatters" onchange="setMatrixView(this.value)"><span>Scatters</span></label>
+        </div>
       </div>
       <div class="control-group">
         <span class="slider-label">Highlight r &#8805;</span>
@@ -829,7 +825,7 @@
      CONTROLS
   ════════════════════════════════════════════════════════════════ */
   function recalculate() {
-    var sel = document.querySelector('input[name="corrType"]:checked');
+    var sel = document.getElementById('corrTypeSelect');
     currentType = sel ? sel.value : 'Pearson';
     buildCorrelationMatrix();
   }
@@ -840,8 +836,9 @@
     document.getElementById('pairsView').style.display    = view === 'pairs'    ? 'block' : 'none';
     document.getElementById('heatmapView').style.display  = view === 'heatmap'  ? 'block' : 'none';
     document.getElementById('scattersView').style.display = view === 'scatters' ? 'block' : 'none';
-    var select = document.getElementById('matrixViewSelect');
-    if (select && select.value !== view) select.value = view;
+    document.querySelectorAll('input[name="matrixView"]').forEach(function (radio) {
+      radio.checked = radio.value === view;
+    });
     if (view === 'scatters') renderScatterGrid();
     toggleDisplay();
     applyThresholdFilter();

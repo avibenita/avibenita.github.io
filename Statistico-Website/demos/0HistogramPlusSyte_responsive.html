@@ -113,6 +113,29 @@
       padding: 6px 10px 6px !important;
       overflow: hidden;
     }
+    body.embedded-hero #statistics-panel:not(.is-open) .panel-body {
+      display: none !important;
+    }
+    body.embedded-hero #statistics-panel.is-open .panel-body {
+      display: block !important;
+    }
+    body.embedded-hero #snapshot-toggle {
+      display: inline-flex !important;
+      align-items: center;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      padding: 2px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--header-color, var(--text-primary));
+      cursor: pointer;
+    }
+    body.embedded-hero #snapshot-toggle:focus-visible {
+      outline: 2px solid var(--accent-1);
+      outline-offset: 2px;
+    }
     body.embedded-hero #statistics-panel .panel-body {
       padding: 4px 8px 6px !important;
     }
@@ -1374,7 +1397,7 @@
     <!-- Descriptive Statistics Panel -->
     <div class="panel" id="statistics-panel" style="margin: 10px 15px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--panel-shadow);">
       <div class="panel-heading" style="padding: 10px 16px; background: var(--header-bg); color: var(--header-color); border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px;">
-        <span style="justify-self: start;">Data Snapshot</span>
+        <span style="justify-self: start; display: flex; align-items: center; gap: 8px;">Data Snapshot <button type="button" id="snapshot-toggle" class="snapshot-toggle" hidden aria-expanded="false">Show snapshot</button></span>
         <select onchange="updateDecimalAll(this.value)" style="justify-self: end; padding: 4px 8px; font-size: 12px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px;">
           <option value="0">0</option>
           <option value="1">1</option>
@@ -1433,7 +1456,7 @@
         </div>
 
         <div class="range-block">
-          <p id="range-question" class="range-question">Which moves more when you leave out the highest values, the mean or the median?</p>
+          <p id="range-question" class="range-question">Which changes more when you leave out the highest values, the mean or the median?</p>
           <div class="range-controls">
             <label for="leftTruncation">Lower limit <strong id="leftRangeValue">0</strong></label>
             <input type="range" id="leftTruncation" min="0" max="100" value="0" step="1" aria-label="Lower limit">
@@ -1655,6 +1678,25 @@ let updateTimer = null; // For debouncing updates
 let hasPlayedInitialBinsAnimation = false;
 let binsAnimationTimer = null;
 const isHeroEmbed = new URLSearchParams(window.location.search).get('embed') === 'hero';
+if (isHeroEmbed) {
+    const snapshotToggle = document.getElementById('snapshot-toggle');
+    const snapshotPanel = document.getElementById('statistics-panel');
+    if (snapshotToggle && snapshotPanel) {
+        snapshotToggle.addEventListener('click', function () {
+            const open = snapshotPanel.classList.toggle('is-open');
+            snapshotToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            snapshotToggle.textContent = open ? 'Hide snapshot' : 'Show snapshot';
+            window.setTimeout(function () {
+                svgComponents = null;
+                updateHistogram(
+                    currentData,
+                    +d3.select('#numBins').property('value'),
+                    d3.select('#showNormal').property('checked')
+                );
+            }, 40);
+        });
+    }
+}
 
 function cacheSharedHistogramData(values) {
     try {

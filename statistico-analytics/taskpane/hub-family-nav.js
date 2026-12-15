@@ -378,7 +378,7 @@
       var purposeAttr = detail ? ' data-purpose="' + escapeHtml(detail) + '"' : "";
       html += '<button type="button" class="hub-family-module' + (mod.locked ? " hub-family-module--locked" : "") + '" data-module-id="' + escapeHtml(mod.id) + '"' + purposeAttr + ' onclick="launchHubFamilyModule(\'' + jsId(mod.id) + '\')">';
       html += "<span>" + escapeHtml(indexedName(mod.code, mod.label)) + (mod.mark ? "<sup>TM</sup>" : "") + badges + "</span>";
-      if (detail) html += '<span class="hub-family-note" title="' + escapeHtml(detail) + '" aria-hidden="true">i</span>';
+      if (detail) html += '<span class="hub-family-note" data-st-tip="' + escapeHtml(detail) + '" data-st-tip-place="above" aria-hidden="true">i</span>';
       html += '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>';
       html += "</button>";
     });

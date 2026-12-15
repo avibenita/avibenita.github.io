@@ -50,6 +50,13 @@
         opacity: 1;
         transform: translateY(0);
       }
+      .st-tooltip[data-place="above"] {
+        transform: translateY(-4px);
+      }
+      .st-tooltip[data-place="above"][data-visible="1"] {
+        opacity: 1;
+        transform: translateY(0);
+      }
       .st-tt-title {
         display: block;
         font-size: 12px;
@@ -178,7 +185,7 @@
 
   function prepareElement(el) {
     if (!el) return;
-    if (el.closest && el.closest(".hub-family-module")) return;
+    if (el.closest && el.closest(".hub-family-module") && !(el.classList && el.classList.contains("hub-family-note"))) return;
     if (isTabControl(el)) {
       clearTabTooltip(el);
       return;
@@ -227,22 +234,46 @@
     ).forEach(prepareElement);
   }
 
+  function prefersAbove(anchor) {
+    return !!(anchor && anchor.getAttribute('data-st-tip-place') === 'above');
+  }
+
+  function applyTipMeasure(anchor, node) {
+    if (prefersAbove(anchor)) {
+      node.setAttribute('data-place', 'above');
+      node.style.setProperty('box-sizing', 'border-box', 'important');
+      node.style.setProperty('max-width', '188px', 'important');
+      node.style.setProperty('min-width', '0', 'important');
+      node.style.setProperty('width', 'max-content', 'important');
+    } else {
+      node.removeAttribute('data-place');
+      node.style.removeProperty('box-sizing');
+      node.style.removeProperty('max-width');
+      node.style.removeProperty('min-width');
+      node.style.removeProperty('width');
+    }
+  }
+
   function positionTooltip(anchor, node) {
     const margin = 8;
     const rect = anchor.getBoundingClientRect();
     const nodeRect = node.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const above = prefersAbove(anchor);
 
-    let top = rect.bottom + margin;
+    let top = above ? rect.top - nodeRect.height - margin : rect.bottom + margin;
     const leftCentered = rect.left + (rect.width / 2) - (nodeRect.width / 2);
     let left = Math.max(margin, Math.min(leftCentered, vw - nodeRect.width - margin));
 
-    if (top + nodeRect.height > vh - margin) {
+    if (above) {
+      if (top < margin) top = rect.bottom + margin;
+    } else if (top + nodeRect.height > vh - margin) {
       top = rect.top - nodeRect.height - margin;
-      if (top < margin) {
-        top = Math.max(margin, vh - nodeRect.height - margin);
-      }
+    }
+    if (top < margin) top = margin;
+    if (top + nodeRect.height > vh - margin) {
+      top = Math.max(margin, vh - nodeRect.height - margin);
     }
 
     node.style.left = `${Math.round(left)}px`;
@@ -262,6 +293,7 @@
       node.textContent = text;
     }
     node.setAttribute('data-visible', '0');
+    applyTipMeasure(anchor, node);
     node.style.left = '-9999px';
     node.style.top = '-9999px';
     activeAnchor = anchor;

@@ -89,10 +89,10 @@
     ".hub-family-group:first-child .hub-family-divider{margin-top:2px;}",
     ".hub-family-module{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 8px;width:100%;min-width:0;min-height:32px;padding:6px 10px;border:0;border-radius:8px;background:rgba(255,255,255,.03);color:#f8fafc;text-align:left;cursor:pointer;font:inherit;font-size:13px;font-weight:600;line-height:1.3;box-shadow:inset 0 -1px 0 rgba(148,163,184,.12);transition:background 160ms ease,color 160ms ease;}",
     ".hub-family-group .hub-family-module:last-child{box-shadow:none;}",
-    ".hub-family-note{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid rgba(148,163,184,.38);color:#8ea0b5;font-size:9px;font-weight:700;font-style:italic;line-height:1;}",
+    ".hub-family-note{position:relative;z-index:1;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:8px;border-radius:50%;border:1px solid rgba(148,163,184,.38);color:#8ea0b5;font-size:9px;font-weight:700;font-style:italic;line-height:1;cursor:help;}",
     ".hub-family-module:hover .hub-family-note{color:#d7e6ee;border-color:color-mix(in srgb, var(--hub-family-accent) 50%, #8ea0b5);}",
     ".hub-family-module:hover,.hub-family-module:focus-visible{background:color-mix(in srgb, var(--hub-family-accent) 24%, #121a28);color:#f8fafc;}",
-    ".hub-family-module span{flex:1 1 auto;display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;}",
+    ".hub-family-module > span:not(.hub-family-note){flex:1 1 auto;display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;}",
     ".hub-family-module sup{font-size:.65em;line-height:0;margin-left:1px;}",
     ".hub-family-module i{flex:0 0 auto;font-size:10px;color:#6b7c90;transition:color 180ms ease,transform 180ms cubic-bezier(.22,.61,.36,1);}",
     ".hub-family-module:hover i,.hub-family-module:focus-visible i{color:color-mix(in srgb, var(--hub-family-accent) 72%, #fff);transform:translateX(3px);}",
@@ -1288,6 +1288,9 @@ function renderFamilyNavigation() {
   syncAnalyticsAllBar();
   var advisor = document.getElementById("advisorStrip");
   if (advisor) advisor.style.display = "none";
+  if (window.StatisticoTooltip && typeof window.StatisticoTooltip.refresh === "function") {
+    window.StatisticoTooltip.refresh(holder);
+  }
 }
 
 function hubLaunchStillCurrent(launchEpoch) {

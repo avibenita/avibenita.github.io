@@ -1396,6 +1396,324 @@
     return job;
   }
 
+  // Display bins only. Means, the CDF gap, and total variation use the raw values.
+  var GAP_EXACT_BUDGET = 20000;
+  var GAP_DRAWS = 5000;
+  var GAP_TOLERANCE = 1e-9;
+
+  function finiteValues(list) {
+    var out = [];
+    var i;
+    for (i = 0; i < (list ? list.length : 0); i++) {
+      var value = list[i];
+      if (typeof value === 'number' && isFinite(value)) out.push(value);
+    }
+    return out;
+  }
+
+  function edgeText(value) {
+    if (typeof value !== 'number' || !isFinite(value)) return '';
+    if (Math.abs(value - Math.round(value)) <= 1e-9) return String(Math.round(value));
+    return String(Number(value.toPrecision(4)));
+  }
+
+  function distributionFrame(values) {
+    var finite = finiteValues(values);
+    if (!finite.length) return { ok: false, kind: 'unavailable', message: 'No valid values' };
+    var min = finite[0];
+    var max = finite[0];
+    var integers = true;
+    var i;
+    for (i = 0; i < finite.length; i++) {
+      if (finite[i] < min) min = finite[i];
+      if (finite[i] > max) max = finite[i];
+      if (Math.abs(finite[i] - Math.round(finite[i])) > 1e-9) integers = false;
+    }
+    if (Math.abs(max - min) <= 1e-9) {
+      return { ok: true, kind: 'constant', bins: 1, min: min, max: max, labels: [edgeText(min)] };
+    }
+    var span = Math.round(max) - Math.round(min);
+    if (integers && span >= 1 && span <= 11) {
+      var labels = [];
+      var level;
+      var start = Math.round(min);
+      var end = Math.round(max);
+      for (level = start; level <= end; level++) labels.push(String(level));
+      return { ok: true, kind: 'rating', bins: labels.length, min: start, max: end, labels: labels };
+    }
+    var width = (max - min) / 12;
+    var edges = [];
+    for (i = 0; i <= 12; i++) edges.push(min + width * i);
+    edges[12] = max;
+    var continuous = [];
+    for (i = 0; i < 12; i++) {
+      var last = i === 11;
+      continuous.push(edgeText(edges[i]) + ' to ' + edgeText(edges[i + 1]) + (last ? ', including ' + edgeText(max) : ''));
+    }
+    return { ok: true, kind: 'continuous', bins: 12, min: min, max: max, width: width, edges: edges, labels: continuous };
+  }
+
+  function binIndex(value, frame) {
+    if (!frame || !frame.ok) return -1;
+    if (frame.kind === 'constant') return 0;
+    if (frame.kind === 'rating') {
+      var index = Math.round(value) - frame.min;
+      if (index < 0 || index >= frame.bins) return -1;
+      return index;
+    }
+    if (!(frame.width > 0)) return 0;
+    if (value >= frame.max - 1e-9) return frame.bins - 1;
+    var scaled = Math.floor((value - frame.min) / frame.width + 1e-10);
+    if (scaled < 0) scaled = 0;
+    if (scaled >= frame.bins) scaled = frame.bins - 1;
+    return scaled;
+  }
+
+  function histogramCounts(values, frame) {
+    if (!frame || !frame.ok) return { ok: false, counts: [], valid: 0, percents: [] };
+    var counts = [];
+    var i;
+    for (i = 0; i < frame.bins; i++) counts.push(0);
+    var finite = finiteValues(values);
+    for (i = 0; i < finite.length; i++) {
+      var index = binIndex(finite[i], frame);
+      if (index >= 0) counts[index] += 1;
+    }
+    var percents = counts.map(function (count) {
+      return finite.length ? (100 * count) / finite.length : 0;
+    });
+    return { ok: true, counts: counts, valid: finite.length, percents: percents };
+  }
+
+  function sharedPercentScale(groups) {
+    var max = 0;
+    (groups || []).forEach(function (hist) {
+      if (!hist || !hist.percents) return;
+      hist.percents.forEach(function (pct) {
+        if (typeof pct === 'number' && pct > max) max = pct;
+      });
+    });
+    return max;
+  }
+
+  function absoluteMeanGap(sourceValues, sampleValues) {
+    var source = finiteValues(sourceValues);
+    var sample = finiteValues(sampleValues);
+    if (!source.length || !sample.length) return { ok: false, message: 'Mean gap unavailable' };
+    var sourceMean = meanSd(source).mean;
+    var sampleMean = meanSd(sample).mean;
+    return {
+      ok: true,
+      gap: Math.abs(sampleMean - sourceMean),
+      sourceMean: sourceMean,
+      sampleMean: sampleMean,
+      sourceValid: source.length,
+      sampleValid: sample.length
+    };
+  }
+
+  function totalVariation(sourceCounts, sampleCounts) {
+    if (!sourceCounts || !sampleCounts || sourceCounts.length !== sampleCounts.length || !sourceCounts.length) {
+      return { ok: false, message: 'Total variation is unavailable.' };
+    }
+    var N = 0;
+    var n = 0;
+    var i;
+    for (i = 0; i < sourceCounts.length; i++) {
+      var Ns = sourceCounts[i];
+      var ns = sampleCounts[i];
+      if (!Number.isInteger(Ns) || !Number.isInteger(ns) || Ns < 0 || ns < 0) {
+        return { ok: false, message: 'Total variation is unavailable.' };
+      }
+      N += Ns;
+      n += ns;
+    }
+    if (N < 1 || n < 1) return { ok: false, message: 'Total variation is unavailable.' };
+    var overlap = 0;
+    for (i = 0; i < sourceCounts.length; i++) overlap += Math.min(sourceCounts[i] / N, sampleCounts[i] / n);
+    var gap = 1 - overlap;
+    if (Math.abs(gap) <= GAP_TOLERANCE) gap = 0;
+    if (gap < 0) gap = 0;
+    if (gap > 1) gap = 1;
+    return { ok: true, gap: gap, overlap: overlap, N: N, n: n };
+  }
+
+  function selectionGap(statistic, payload, indices) {
+    if (!payload || !indices || !indices.length) return null;
+    var chosen = [];
+    var i;
+    for (i = 0; i < indices.length; i++) chosen.push(payload[indices[i]]);
+    if (statistic === 'tv') {
+      var shares = groupShares(payload, indices);
+      if (!shares.length) return null;
+      var tv = totalVariation(shares.map(function (row) { return row.source; }), shares.map(function (row) { return row.sample; }));
+      return tv.ok ? tv.gap : null;
+    }
+    if (statistic === 'cdf') {
+      var sim = cumulativeSimilarity(payload, chosen);
+      return sim.ok ? sim.D : null;
+    }
+    var gap = absoluteMeanGap(payload, chosen);
+    return gap.ok ? gap.gap : null;
+  }
+
+  function finiteGaps(gaps) {
+    var out = [];
+    var i;
+    for (i = 0; i < (gaps ? gaps.length : 0); i++) {
+      if (typeof gaps[i] === 'number' && isFinite(gaps[i])) out.push(gaps[i]);
+    }
+    return out;
+  }
+
+  function tailCount(observed, gaps) {
+    var tail = 0;
+    var first = null;
+    var variable = false;
+    var i;
+    for (i = 0; i < gaps.length; i++) {
+      if (first == null) first = gaps[i];
+      else if (Math.abs(gaps[i] - first) > GAP_TOLERANCE) variable = true;
+      if (gaps[i] + GAP_TOLERANCE >= observed) tail += 1;
+    }
+    return { tail: tail, variable: variable, valid: gaps.length };
+  }
+
+  function referenceTail(observed, gaps) {
+    var finite = finiteGaps(gaps);
+    if (typeof observed !== 'number' || !isFinite(observed) || !finite.length) {
+      return { ok: false, message: 'No usable reference draws.' };
+    }
+    var count = tailCount(observed, finite);
+    return {
+      ok: true,
+      exact: false,
+      probability: (1 + count.tail) / (1 + count.valid),
+      tail: count.tail,
+      valid: count.valid,
+      variable: count.variable
+    };
+  }
+
+  function exactTail(observed, gaps) {
+    var finite = finiteGaps(gaps);
+    if (typeof observed !== 'number' || !isFinite(observed) || !finite.length) {
+      return { ok: false, message: 'No usable reference draws.' };
+    }
+    var count = tailCount(observed, finite);
+    return {
+      ok: true,
+      exact: true,
+      probability: count.tail / count.valid,
+      tail: count.tail,
+      valid: count.valid,
+      variable: count.variable
+    };
+  }
+
+  function combinationsFeasible(n, k) {
+    if (!Number.isInteger(n) || !Number.isInteger(k) || k < 0 || n < 0 || k > n) return false;
+    if (k === 0 || k === n) return true;
+    return logChoose(n, k) <= Math.log(GAP_EXACT_BUDGET);
+  }
+
+  function enumerateCombinations(n, k, visit) {
+    if (!Number.isInteger(n) || !Number.isInteger(k) || k < 0 || k > n) return;
+    if (k === 0) {
+      visit([]);
+      return;
+    }
+    var idx = [];
+    var i;
+    for (i = 0; i < k; i++) idx.push(i);
+    while (true) {
+      visit(idx);
+      var pos = k - 1;
+      while (pos >= 0 && idx[pos] === n - k + pos) pos -= 1;
+      if (pos < 0) return;
+      idx[pos] += 1;
+      for (i = pos + 1; i < k; i++) idx[i] = idx[i - 1] + 1;
+    }
+  }
+
+  function collectCombinationGaps(statistic, payload, enumerate) {
+    var gaps = [];
+    var discarded = 0;
+    enumerate(function (indices) {
+      var gap = selectionGap(statistic, payload, indices);
+      if (gap == null) discarded += 1;
+      else gaps.push(gap);
+    });
+    return { ok: true, exact: true, gaps: gaps, discarded: discarded };
+  }
+
+  function exactDesignGaps(request) {
+    if (!request || !request.payload) return { ok: false, exact: false };
+    var statistic = request.statistic === 'cdf' || request.statistic === 'tv' ? request.statistic : 'mean';
+    var payload = request.payload;
+    var n = request.n;
+    if (request.design === 'srs') {
+      if (!combinationsFeasible(payload.length, n)) return { ok: false, exact: false };
+      return collectCombinationGaps(statistic, payload, function (visit) {
+        enumerateCombinations(payload.length, n, function (idx) {
+          var chosen = [];
+          var i;
+          for (i = 0; i < idx.length; i++) chosen.push(idx[i]);
+          visit(chosen);
+        });
+      });
+    }
+    if (request.design === 'cluster') {
+      var collected = collectTypedGroups(request.clusterValues || []);
+      if (collected.blanks) {
+        return { ok: false, exact: false, message: collected.blanks.toLocaleString() + ' cluster IDs are blank. Fill every cluster ID. Blank IDs are not grouped together.' };
+      }
+      var order = collected.order;
+      if (!combinationsFeasible(order.length, n)) return { ok: false, exact: false };
+      return collectCombinationGaps(statistic, payload, function (visit) {
+        enumerateCombinations(order.length, n, function (idx) {
+          var chosen = [];
+          var i;
+          var j;
+          for (i = 0; i < idx.length; i++) {
+            var members = collected.groups[order[idx[i]]].indices;
+            for (j = 0; j < members.length; j++) chosen.push(members[j]);
+          }
+          visit(chosen);
+        });
+      });
+    }
+    if (request.design === 'strat') {
+      var strata = request.strata;
+      if (!strata || strata.length !== payload.length) return { ok: false, exact: false, message: 'Choose a stratification column.' };
+      var grouped = groupStrata(strata);
+      var counts = grouped.order.map(function (key) { return grouped.groups[key].length; });
+      var alloc = allocateProportional(counts, n);
+      if (!alloc.ok) return { ok: false, exact: false, message: alloc.message };
+      var log = 0;
+      var s;
+      for (s = 0; s < counts.length; s++) log += logChoose(counts[s], alloc.counts[s]);
+      if (log > Math.log(GAP_EXACT_BUDGET)) return { ok: false, exact: false };
+      return collectCombinationGaps(statistic, payload, function (visit) {
+        function walk(stratum, chosen) {
+          if (stratum === grouped.order.length) {
+            visit(chosen);
+            return;
+          }
+          var pool = grouped.groups[grouped.order[stratum]];
+          enumerateCombinations(pool.length, alloc.counts[stratum], function (local) {
+            var next = chosen.slice();
+            var i;
+            for (i = 0; i < local.length; i++) next.push(pool[local[i]]);
+            walk(stratum + 1, next);
+          });
+        }
+        walk(0, []);
+      });
+    }
+    return { ok: false, exact: false };
+  }
+
   function keepColumns(headers, rows, indexes) {
     var wanted = {};
     (indexes || []).forEach(function (index) {
@@ -2156,6 +2474,16 @@
     cumulativeSimilarity: cumulativeSimilarity,
     midrankPercentile: midrankPercentile,
     compareSimilarities: compareSimilarities,
+    GAP_DRAWS: GAP_DRAWS,
+    distributionFrame: distributionFrame,
+    histogramCounts: histogramCounts,
+    sharedPercentScale: sharedPercentScale,
+    absoluteMeanGap: absoluteMeanGap,
+    totalVariation: totalVariation,
+    selectionGap: selectionGap,
+    referenceTail: referenceTail,
+    exactTail: exactTail,
+    exactDesignGaps: exactDesignGaps,
     prepareSrsBalance: prepareSrsBalance,
     continueSrsBalance: continueSrsBalance,
     srsBalanceProbability: srsBalanceProbability,

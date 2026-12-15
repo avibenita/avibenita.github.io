@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   'use strict';
 
   var Engine = window.StatisticoSampling;
@@ -69,7 +69,12 @@
     fitSerial: { num: 0, cat: 0 },
     fitCache: { num: null, cat: null },
     fitJob: { num: '', cat: '' },
-    fitBlock: { num: null, cat: null }
+    fitBlock: { num: null, cat: null },
+    gapStat: 'mean',
+    gapSerial: { num: 0, cat: 0 },
+    gapCache: { num: null, cat: null },
+    gapJob: { num: '', cat: '' },
+    dist: null
   };
 
   function draft() { return state.drafts[state.method]; }
@@ -602,6 +607,327 @@
     }
     paintFit(kind);
   }
+  function gapEls(kind) {
+    var prefix = kind === 'num' ? 'num' : 'cat';
+    return { details: qs(prefix + 'Gap'), text: qs(prefix + 'GapText') };
+  }
+  function cancelGap(kind) {
+    state.gapSerial[kind] += 1;
+    state.gapJob[kind] = '';
+  }
+  function rowNumbers(column) {
+    return state.rows.map(function (row) {
+      return Engine.numericCell(row ? row[column] : null);
+    });
+  }
+  function gapPayload(kind) {
+    if (kind === 'num') return rowNumbers(columnIndex(state.diagnostic));
+    return inspectKeys();
+  }
+  function gapStatistic(kind) {
+    return kind === 'num' ? (state.gapStat === 'cdf' ? 'cdf' : 'mean') : 'tv';
+  }
+  function observedGap(kind) {
+    var generated = draft().generated;
+    if (!generated || !generated.indices) return null;
+    return Engine.selectionGap(gapStatistic(kind), gapPayload(kind), generated.indices);
+  }
+  function gapKey(kind) {
+    var size = readSize();
+    var strata = state.method === 'strat' ? activeStrata().join('\u001f') : '';
+    var field = kind === 'num' ? state.diagnostic : state.group;
+    var cluster = state.method === 'cluster' ? [draft().clusterField, size.ok ? size.n : ''].join('\u001f') : '';
+    var replaced = state.method === 'random' && draft().replacement ? 'with' : 'without';
+    return [state.sourceVersion, sourceKey(), state.method, size.ok ? size.n : '', replaced, strata, cluster, field, gapStatistic(kind), 'gap-v1'].join('|');
+  }
+  function gapBlock(kind) {
+    if (!state.rows.length) return 'Load a source before checking the gap.';
+    if (state.method === 'split') return 'A train/test split is not a draw from this sampling design, so this check is hidden.';
+    var generated = draft().generated;
+    var size = readSize();
+    if (!generated || !size.ok) return 'The sample is not ready, so this check is hidden.';
+    if (state.method === 'cluster' && generated.k === generated.clusterCount) {
+      return 'Every eligible cluster is included, so the gap does not vary. This check is hidden.';
+    }
+    if (state.method !== 'cluster' && !(state.method === 'random' && draft().replacement) && size.n === state.rows.length) {
+      return 'Every eligible row is included, so the gap does not vary. This check is hidden.';
+    }
+    if (kind === 'num') {
+      var values = gapPayload('num').filter(function (value) { return typeof value === 'number' && isFinite(value); });
+      if (!values.length) return 'This field has no valid score, so the gap is unavailable.';
+      var first = values[0];
+      if (values.every(function (value) { return Math.abs(value - first) <= 1e-9; })) {
+        return 'Every valid value is equal, so the gap does not vary. This check is hidden.';
+      }
+      return '';
+    }
+    var keys = gapPayload('cat');
+    if (!state.group || !keys.length) return 'Choose a categorical field.';
+    var levels = Object.create(null);
+    keys.forEach(function (key) { levels[Engine.stratumKey(key)] = true; });
+    if (Object.keys(levels).length <= 1) return 'This field has one level, so the gap does not vary. This check is hidden.';
+    if (state.method === 'strat' && activeStrata().length && Engine.countsFixedByStrata(keys.map(function (key) { return Engine.stratumKey(key); }), strataKeys(activeStrata()))) {
+      return 'These counts are fixed by the stratification, so the gap does not vary. This check is hidden.';
+    }
+    return '';
+  }
+  function gapName(kind) {
+    if (kind === 'cat') return 'Total variation';
+    return state.gapStat === 'cdf' ? 'Maximum absolute empirical CDF gap' : 'Absolute mean difference';
+  }
+  function gapFigure(value) {
+    if (typeof value !== 'number' || !isFinite(value) || Math.abs(value) < 1e-9) return '0';
+    var abs = Math.abs(value);
+    return abs >= 0.01 ? value.toFixed(2) : value.toPrecision(3);
+  }
+  function designSentence() {
+    var size = readSize();
+    var count = size.ok ? size.n.toLocaleString() : '';
+    if (state.method === 'random' && draft().replacement) return 'The reference is ' + count + ' with-replacement draws, and repeats stay in the draw';
+    if (state.method === 'random') return 'The reference is simple random samples of ' + count + ' distinct rows, including rows with a missing score';
+    if (state.method === 'strat') return 'The reference keeps the stratified quotas, then draws inside each group';
+    if (state.method === 'sys') return 'The reference keeps source order and uses a random start';
+    if (state.method === 'cluster') return 'The reference draws ' + count + ' clusters and keeps every eligible row of each chosen cluster';
+    return 'The reference follows the current sampling design';
+  }
+  function tailSentence(kind) {
+    if (kind === 'cat') return 'The tail counts a total variation at least this large. Total variation is 1 minus the overlap, as a fraction.';
+    if (state.gapStat === 'cdf') return 'The tail counts a gap at least this large. It is the largest absolute difference between the empirical distributions, on unrounded values, with every tied value moved together.';
+    return 'The tail counts a gap at least this large. Each mean leaves missing scores out.';
+  }
+  function writeGap(kind, observed, cache) {
+    var el = gapEls(kind);
+    var name = gapName(kind);
+    if (observed == null) {
+      el.text.textContent = name + ' is unavailable for this draw.';
+      return;
+    }
+    if (!cache.gaps.length) {
+      var none = 'No reference draw had a usable value, so the check is hidden.';
+      if (cache.discarded) none += ' ' + cache.discarded.toLocaleString() + ' draws had no valid score and were left out.';
+      if (cache.failed) none += ' ' + cache.failed.toLocaleString() + ' draws could not be formed.';
+      el.text.textContent = none;
+      return;
+    }
+    var report = cache.exact ? Engine.exactTail(observed, cache.gaps) : Engine.referenceTail(observed, cache.gaps);
+    if (!report.ok) {
+      el.text.textContent = 'The check is hidden. There are no usable reference draws.';
+      return;
+    }
+    if (!report.variable) {
+      el.text.textContent = name + ' is ' + gapFigure(observed) + '. Every reference draw has the same gap, so a tail probability is omitted.';
+      return;
+    }
+    var lines = [name + ' ' + gapFigure(observed) + '.', designSentence() + '.'];
+    if (cache.discarded) lines.push(cache.discarded.toLocaleString() + ' draws had no valid score and were left out.');
+    if (cache.failed) lines.push(cache.failed.toLocaleString() + ' draws could not be formed and were left out.');
+    if (cache.exact) {
+      lines.push('Exact. ' + report.tail.toLocaleString() + ' of ' + report.valid.toLocaleString() + ' equally likely draws have a gap at least this large. p = ' + report.probability.toFixed(4) + '.');
+    } else {
+      lines.push(Engine.GAP_DRAWS.toLocaleString() + ' reference draws use a stream separate from the live seed. ' + report.valid.toLocaleString() + ' had a usable value.');
+      lines.push('p = (1 + ' + report.tail.toLocaleString() + ') / (1 + ' + report.valid.toLocaleString() + ') = ' + report.probability.toFixed(4) + '. The comparison is made before rounding.');
+    }
+    lines.push(tailSentence(kind));
+    lines.push('Exploratory: the field and the seed are chosen in this view.');
+    lines.push('This is not proof that the sample matches the source.');
+    el.text.textContent = lines.join(' ');
+  }
+  function runGap(kind, key) {
+    var id = ++state.gapSerial[kind];
+    state.gapJob[kind] = key;
+    var statistic = gapStatistic(kind);
+    var payload = gapPayload(kind).slice();
+    var template = currentRequest(readSize());
+    var gaps = [];
+    var discarded = 0;
+    var failed = 0;
+    var next = 0;
+    var draws = Engine.GAP_DRAWS;
+    var el = gapEls(kind);
+    function finish() {
+      if (id !== state.gapSerial[kind]) return;
+      state.gapJob[kind] = '';
+      state.gapCache[kind] = { key: key, gaps: gaps, discarded: discarded, failed: failed, exact: false };
+      if (!el.details.open) return;
+      writeGap(kind, observedGap(kind), state.gapCache[kind]);
+    }
+    function step() {
+      if (id !== state.gapSerial[kind]) return;
+      var end = Math.min(draws, next + 80);
+      var i;
+      for (i = next; i < end; i++) {
+        var request = Object.assign({}, template);
+        request.seed = Engine.referenceSeed(i);
+        var drawn = Engine.sample(request);
+        if (!drawn.ok) failed += 1;
+        else {
+          var gap = Engine.selectionGap(statistic, payload, drawn.indices);
+          if (gap == null) discarded += 1;
+          else gaps.push(gap);
+        }
+      }
+      next = end;
+      if (next < draws) {
+        if (el.details.open) el.text.textContent = 'Comparing reference draw ' + next.toLocaleString() + ' of ' + draws.toLocaleString() + '…';
+        setTimeout(step, 0);
+        return;
+      }
+      finish();
+    }
+    if (el.details.open) el.text.textContent = 'Comparing reference draw 0 of ' + draws.toLocaleString() + '…';
+    setTimeout(step, 0);
+  }
+  function paintGap(kind) {
+    var el = gapEls(kind);
+    if (!el.details || !el.details.open) return;
+    var block = gapBlock(kind);
+    if (block) {
+      cancelGap(kind);
+      el.text.textContent = block;
+      return;
+    }
+    var observed = observedGap(kind);
+    if (observed == null) {
+      cancelGap(kind);
+      el.text.textContent = gapName(kind) + ' is unavailable for this draw.';
+      return;
+    }
+    var key = gapKey(kind);
+    var cached = state.gapCache[kind];
+    if (cached && cached.key === key && cached.gaps) {
+      writeGap(kind, observed, cached);
+      return;
+    }
+    if (state.gapJob[kind] === key) return;
+    var exact = Engine.exactDesignGaps({
+      design: state.method === 'random' && !draft().replacement ? 'srs' : state.method,
+      statistic: gapStatistic(kind),
+      payload: gapPayload(kind),
+      n: readSize().n,
+      strata: state.method === 'strat' ? strataKeys(activeStrata()) : null,
+      clusterValues: state.method === 'cluster' ? columnValues(draft().clusterField) : null
+    });
+    if (exact && exact.message && !exact.exact) {
+      cancelGap(kind);
+      el.text.textContent = exact.message;
+      return;
+    }
+    if (exact && exact.exact) {
+      cancelGap(kind);
+      state.gapCache[kind] = { key: key, gaps: exact.gaps, discarded: exact.discarded || 0, failed: 0, exact: true };
+      writeGap(kind, observed, state.gapCache[kind]);
+      return;
+    }
+    runGap(kind, key);
+  }
+  function syncGap(kind) {
+    var el = gapEls(kind);
+    if (!el.details) return;
+    var show = state.rows.length > 0 && state.method !== 'split' ? !!draft().generated : state.rows.length > 0 && state.method === 'split';
+    el.details.hidden = !show;
+    if (!show || !el.details.open) return;
+    paintGap(kind);
+  }
+  function distCaption(bin) {
+    var dist = state.dist;
+    if (!dist || bin == null || dist.frame.labels[bin] == null) return '';
+    var label = dist.frame.labels[bin];
+    var prefix = dist.frame.kind === 'rating' ? ('Rating ' + label) : (dist.frame.kind === 'constant' ? ('Value ' + label) : label);
+    var parts = dist.columns.map(function (column) {
+      if (!column.hist || !column.hist.valid) return column.name + ' unavailable';
+      var count = column.hist.counts[bin] || 0;
+      var pct = column.hist.percents[bin] || 0;
+      return column.name + ' ' + count.toLocaleString() + ' of ' + column.hist.valid.toLocaleString() + ' (' + pct.toFixed(1) + '%)';
+    });
+    return prefix + ' · ' + parts.join(' · ');
+  }
+  function sparkMarkup(frame, hist, scale) {
+    if (!hist || !hist.valid) return 'Unavailable';
+    var bins = frame.bins;
+    var slot = bins <= 6 ? 30 : 14;
+    var bar = bins <= 6 ? 22 : 10;
+    var width = bins * slot;
+    var labeled = frame.kind === 'rating' || frame.kind === 'constant';
+    var parts = ['<svg class="samp-spark" dir="ltr" viewBox="0 0 ' + width + ' 64" role="group">'];
+    var i;
+    for (i = 0; i < bins; i++) {
+      var pct = hist.percents[i] || 0;
+      var h = scale > 0 ? (50 * pct) / scale : 0;
+      if (h < 0) h = 0;
+      if (h > 50) h = 50;
+      var x = i * slot + (slot - bar) / 2;
+      var caption = distCaption(i);
+      parts.push('<g class="samp-bin" data-bin="' + i + '" tabindex="0" role="img" aria-label="' + esc(caption) + '">');
+      parts.push('<title>' + esc(caption) + '</title>');
+      parts.push('<rect class="samp-hit" x="' + (i * slot) + '" y="0" width="' + slot + '" height="50" fill="transparent"></rect>');
+      parts.push('<rect class="samp-bar" x="' + x.toFixed(2) + '" y="' + (50 - h).toFixed(2) + '" width="' + bar + '" height="' + h.toFixed(2) + '" rx="1.5"></rect>');
+      if (labeled) parts.push('<text x="' + (i * slot + slot / 2) + '" y="62" text-anchor="middle" font-size="12" fill="currentColor">' + esc(frame.labels[i]) + '</text>');
+      parts.push('</g>');
+    }
+    parts.push('</svg>');
+    return parts.join('');
+  }
+  function showDistBin(bin) {
+    var row = qs('distRow');
+    if (!row) return;
+    row.querySelectorAll('.samp-bin').forEach(function (el) {
+      el.classList.toggle('is-hot', el.getAttribute('data-bin') === String(bin));
+    });
+    row.querySelectorAll('.samp-spark').forEach(function (svg) { svg.classList.add('is-active'); });
+    var note = qs('distReadout');
+    var text = distCaption(Number(bin));
+    if (!note) return;
+    note.hidden = !text;
+    note.textContent = text;
+  }
+  function clearDistBin() {
+    var row = qs('distRow');
+    if (row) {
+      row.querySelectorAll('.samp-bin').forEach(function (el) { el.classList.remove('is-hot'); });
+      row.querySelectorAll('.samp-spark').forEach(function (svg) { svg.classList.remove('is-active'); });
+    }
+    var note = qs('distReadout');
+    if (note) {
+      note.hidden = true;
+      note.textContent = '';
+    }
+  }
+  function paintDistribution(indices) {
+    clearDistBin();
+    var col = columnIndex(state.diagnostic);
+    var sourceCell = qs('sourceDist');
+    var sampleCell = qs('sampleDist');
+    var testCell = qs('testDist');
+    if (col < 0 || !state.rows.length) {
+      state.dist = null;
+      if (sourceCell) sourceCell.textContent = '—';
+      if (sampleCell) sampleCell.textContent = '—';
+      if (testCell) testCell.textContent = '—';
+      return;
+    }
+    var aligned = rowNumbers(col);
+    var frame = Engine.distributionFrame(aligned);
+    if (!frame.ok) {
+      state.dist = null;
+      sourceCell.textContent = 'Unavailable';
+      sampleCell.textContent = indices ? 'Unavailable' : '—';
+      if (testCell) testCell.textContent = 'Unavailable';
+      return;
+    }
+    var split = state.method === 'split' && draft().generated && draft().generated.testIndices;
+    var columns = [{ name: 'Source', values: aligned }];
+    if (indices) columns.push({ name: split ? 'Training' : 'Sample', values: indices.map(function (index) { return aligned[index]; }) });
+    else columns.push({ name: 'Sample', values: null });
+    if (split) columns.push({ name: 'Test', values: draft().generated.testIndices.map(function (index) { return aligned[index]; }) });
+    columns.forEach(function (column) {
+      column.hist = column.values ? Engine.histogramCounts(column.values, frame) : null;
+    });
+    var scale = Engine.sharedPercentScale(columns.map(function (column) { return column.hist; }));
+    state.dist = { frame: frame, columns: columns };
+    sourceCell.innerHTML = sparkMarkup(frame, columns[0].hist, scale);
+    sampleCell.innerHTML = columns[1].values ? sparkMarkup(frame, columns[1].hist, scale) : '—';
+    if (testCell) testCell.innerHTML = split ? sparkMarkup(frame, columns[2].hist, scale) : '—';
+  }
   var drawSerial = 0;
   var drawDebounce = 0;
   var ringSettleTimer = 0;
@@ -926,7 +1252,7 @@
   }
   function paintComparisonColumns(sampleStats) {
     var split = state.method === 'split' && draft().generated && draft().generated.testIndices;
-    ['testColHead', 'gapColHead', 'testValid', 'gapValid', 'testMissing', 'gapMissing', 'testMean', 'gapMean', 'testSD', 'gapSD', 'testMedian', 'gapMedian'].forEach(function (id) {
+    ['testColHead', 'gapColHead', 'testDist', 'gapDist', 'testValid', 'gapValid', 'testMissing', 'gapMissing', 'testMean', 'gapMean', 'testSD', 'gapSD', 'testMedian', 'gapMedian'].forEach(function (id) {
       if (qs(id)) qs(id).hidden = !split;
     });
     if (qs('sampleColHead')) qs('sampleColHead').textContent = split ? 'Training' : 'Sample (n)';
@@ -1405,8 +1731,11 @@
     qs('sampleSD').textContent = summaryCell(sampleStats, 'sd', true);
     qs('sourceMedian').textContent = summaryCell(sourceStats, 'median', false);
     qs('sampleMedian').textContent = summaryCell(sampleStats, 'median', true);
+    paintDistribution(indices);
     paintComparisonColumns(sampleStats);
     paintBalance(indices, generated);
+    syncGap('num');
+    syncGap('cat');
     paintStratumMeans(indices, generated);
     paintClusterPanel();
     qs('compareStratumMeans').hidden = !(state.method === 'strat' && activeStrata().length && numericNames().length && indices);
@@ -2008,6 +2337,44 @@
     });
     qs('numFit').addEventListener('toggle', function () { onFitToggle('num'); });
     qs('catFit').addEventListener('toggle', function () { onFitToggle('cat'); });
+    qs('numGap').addEventListener('toggle', function () {
+      if (!qs('numGap').open) { cancelGap('num'); return; }
+      paintGap('num');
+    });
+    qs('catGap').addEventListener('toggle', function () {
+      if (!qs('catGap').open) { cancelGap('cat'); return; }
+      paintGap('cat');
+    });
+    document.querySelectorAll('input[name="numGapStat"]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!input.checked) return;
+        state.gapStat = input.value === 'cdf' ? 'cdf' : 'mean';
+        if (qs('numGap').open) paintGap('num');
+      });
+    });
+    var distRow = qs('distRow');
+    function distBin(event) {
+      var node = event.target && event.target.closest ? event.target.closest('.samp-bin') : null;
+      return node ? node.getAttribute('data-bin') : '';
+    }
+    function onDistPoint(event) {
+      var bin = distBin(event);
+      if (bin !== '') showDistBin(bin);
+    }
+    distRow.addEventListener('mouseover', onDistPoint);
+    distRow.addEventListener('focus', onDistPoint, true);
+    distRow.addEventListener('mouseout', function (event) {
+      var next = event.relatedTarget;
+      if (next && distRow.contains(next)) return;
+      if (distRow.contains(document.activeElement)) return;
+      clearDistBin();
+    });
+    distRow.addEventListener('focusin', onDistPoint);
+    distRow.addEventListener('focusout', function (event) {
+      var next = event.relatedTarget;
+      if (next && distRow.contains(next)) return;
+      clearDistBin();
+    });
     qs('exportReport').addEventListener('change', function () {
       state.exportReport = qs('exportReport').checked;
       render();
@@ -2126,6 +2493,7 @@
               'A blank stratification cell is its own group. A rare group can receive zero rows. The module does not force one row into every group.',
               'Systematic sampling follows the current order. A repeating pattern in that order can make the sample unrepresentative.',
               'A similar mean or a similar group mix does not prove the sample represents a larger population.',
+              'The distribution bars count valid values on one shared scale. The gap check is the share of draws from this design with a gap at least as large. It is not proof that the sample matches the source.',
               'With replacement draws one row at a time and can repeat a row. Cluster sampling keeps each selected group whole. A train/test split puts every row into one set.',
               'A random or class-stratified split is not a chronological split. Keeping groups together does not balance classes. Fit preprocessing on the training rows only.'
             ]

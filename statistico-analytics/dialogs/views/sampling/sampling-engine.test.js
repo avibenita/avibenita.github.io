@@ -818,4 +818,94 @@ describe('sampling extensions', () => {
     });
     expect(quiet.names).toEqual(['Training', 'Test']);
   });
+
+  test('ratings, shared bins, and a constant field stay on the source scale', () => {
+    var ratings = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
+    var frame = S.distributionFrame(ratings);
+    expect(frame.kind).toBe('rating');
+    expect(frame.labels).toEqual(['1', '2', '3', '4', '5']);
+    var source = S.histogramCounts(ratings, frame);
+    var sample = S.histogramCounts([1, 1, 2, 2], frame);
+    expect(source.percents).toEqual([20, 20, 20, 20, 20]);
+    expect(sample.counts).toEqual([2, 2, 0, 0, 0]);
+    expect(sample.percents[0]).toBe(50);
+    expect(S.sharedPercentScale([source, sample])).toBe(50);
+    var missing = S.histogramCounts([1, null, 1, 2], frame);
+    expect(missing.valid).toBe(3);
+    expect(missing.counts[0]).toBe(2);
+    var constant = S.distributionFrame([4, 4, 4]);
+    expect(constant.kind).toBe('constant');
+    expect(constant.bins).toBe(1);
+    expect(S.histogramCounts([4], constant).percents).toEqual([100]);
+    expect(S.distributionFrame([null, null]).ok).toBe(false);
+    var wide = S.distributionFrame([0, 3, 12]);
+    expect(wide.kind).toBe('continuous');
+    expect(wide.bins).toBe(12);
+    var peak = S.histogramCounts([0, 12], wide);
+    expect(peak.counts[0]).toBe(1);
+    expect(peak.counts[11]).toBe(1);
+    expect(peak.counts.reduce(function (sum, count) { return sum + count; }, 0)).toBe(2);
+    var redraw = S.histogramCounts([12], wide);
+    expect(redraw.counts.length).toBe(12);
+    expect(redraw.counts[11]).toBe(1);
+  });
+
+  test('the rating example has exact mean-gap probability 2/210', () => {
+    var values = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
+    var means = S.absoluteMeanGap(values, [1, 1, 2, 2]);
+    expect(means.sourceMean).toBe(3);
+    expect(means.sampleMean).toBe(1.5);
+    expect(means.gap).toBe(1.5);
+    var binned = Math.abs((5 / 12) - 3);
+    expect(Math.abs(means.gap - binned)).toBeGreaterThan(1);
+    var exact = S.exactDesignGaps({ design: 'srs', statistic: 'mean', payload: values, n: 4 });
+    expect(exact.exact).toBe(true);
+    expect(exact.discarded).toBe(0);
+    expect(exact.gaps.length).toBe(210);
+    var report = S.exactTail(1.5, exact.gaps);
+    expect(report.tail).toBe(2);
+    expect(report.valid).toBe(210);
+    expect(report.probability).toBeCloseTo(2 / 210, 12);
+    var zero = S.exactTail(0, exact.gaps);
+    expect(zero.variable).toBe(true);
+    expect(zero.probability).toBe(1);
+    var pairs = S.exactDesignGaps({ design: 'srs', statistic: 'mean', payload: [1, 2, 3, 4], n: 2 });
+    expect(S.exactTail(1, pairs.gaps)).toMatchObject({ tail: 2, valid: 6, probability: 1 / 3 });
+    var missing = S.exactDesignGaps({ design: 'srs', statistic: 'mean', payload: [1, null, 3, null], n: 2 });
+    expect(missing.discarded).toBe(1);
+    expect(missing.gaps.length).toBe(5);
+    expect(S.exactTail(1, missing.gaps).probability).toBeCloseTo(4 / 5, 12);
+  });
+
+  test('gap tails keep ties, a zero gap, and the simulation formula', () => {
+    var tied = S.referenceTail(1, [1, 1, 0.5]);
+    expect(tied.tail).toBe(2);
+    expect(tied.probability).toBeCloseTo(3 / 4, 12);
+    var near = S.referenceTail(1, [1 + 1e-12, 1 - 1e-6]);
+    expect(near.tail).toBe(1);
+    expect(S.referenceTail(0, [1, 2]).probability).toBe(1);
+    expect(S.referenceTail(3, [1, 2]).probability).toBeCloseTo(1 / 3, 12);
+    expect(S.cumulativeSimilarity([0, 1, 1, 1], [1]).D).toBeCloseTo(0.25, 8);
+    expect(S.cumulativeSimilarity([1, 1, 1], [1]).D).toBe(0);
+    expect(S.totalVariation([5, 5], [4, 0]).gap).toBeCloseTo(0.5, 12);
+    expect(S.absoluteMeanGap([1, 100], [1, 1, 100]).gap).toBeCloseTo(16.5, 8);
+    var strat = S.exactDesignGaps({
+      design: 'strat', statistic: 'mean', payload: [1, 5, 1, 5], n: 2, strata: ['A', 'A', 'B', 'B']
+    });
+    expect(strat.gaps.slice().sort(function (a, b) { return a - b; })).toEqual([0, 0, 2, 2]);
+    expect(S.exactTail(2, strat.gaps).probability).toBe(0.5);
+    var cluster = S.exactDesignGaps({
+      design: 'cluster', statistic: 'mean', payload: [1, 2, 9], n: 1, clusterValues: ['A', 'B', 'C']
+    });
+    expect(S.exactTail(5, cluster.gaps)).toMatchObject({ tail: 1, valid: 3 });
+    var big = [];
+    var i;
+    for (i = 0; i < 30; i++) big.push(i);
+    expect(S.exactDesignGaps({ design: 'srs', statistic: 'mean', payload: big, n: 10 }).exact).toBe(false);
+    var systematic = S.sample({ method: 'sys', seed: S.referenceSeed(0), n: 2, rowCount: 10 });
+    var again = S.sample({ method: 'sys', seed: S.referenceSeed(0), n: 2, rowCount: 10 });
+    expect(systematic.indices).toEqual(again.indices);
+    expect(systematic.indices[0]).toBeLessThan(systematic.indices[1]);
+    expect(S.referenceSeed(0)).not.toBe(42);
+  });
 });

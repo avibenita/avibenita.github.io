@@ -74,7 +74,14 @@
     gapSerial: { num: 0, cat: 0 },
     gapCache: { num: null, cat: null },
     gapJob: { num: '', cat: '' },
-    dist: null
+    dist: null,
+    patternPrev: null,
+    patternPin: '',
+    patternZoom: '',
+    patternQuery: '',
+    patternIdsOpen: false,
+    patternCards: null,
+    patternList: []
   };
 
   function draft() { return state.drafts[state.method]; }
@@ -932,6 +939,7 @@
   var drawDebounce = 0;
   var ringSettleTimer = 0;
   var resampleBusy = false;
+  var patternResample = false;
   var resampleSpin = null;
   var ringStartedAt = 0;
 
@@ -1399,12 +1407,470 @@
         + sampleRow + '</div>';
     }).join('') + (shares.length > shown.length ? '<p class="samp-note">Showing 12 of ' + shares.length + ' levels.</p>' : '');
   }
-  function positionMarks(indices) {
-    var labels = (indices || []).slice(0, 40).map(function (index) {
-      return '<span class="samp-pos on">' + (index + 1) + '</span>';
+  function spanLabel(start, end) {
+    if (end <= start) return 'Empty range';
+    if (end === start + 1) return Engine.sourceRowLabel(start, state.address, state.demo);
+    if (state.demo) return 'Demo rows ' + (start + 1).toLocaleString() + '–' + end.toLocaleString();
+    var first = Engine.sourceRowLabel(start, state.address, false);
+    var last = Engine.sourceRowLabel(end - 1, state.address, false);
+    if (/^\d+$/.test(first) && /^\d+$/.test(last)) return 'Rows ' + Number(first).toLocaleString() + '–' + Number(last).toLocaleString();
+    return first + '–' + last;
+  }
+  function memberLabel(indices) {
+    if (!indices.length) return 'Empty range';
+    var last = indices[indices.length - 1];
+    if (last - indices[0] + 1 === indices.length) return spanLabel(indices[0], last + 1);
+    return Engine.sourceRowLabel(indices[0], state.address, state.demo) + ' … ' + Engine.sourceRowLabel(last, state.address, state.demo);
+  }
+  function patternOptions() {
+    var options = [{ value: 'order', label: 'Source order' }];
+    if (state.method === 'strat' && activeStrata().length) options.push({ value: 'design', label: 'Sampling strata' });
+    if (state.method === 'cluster' && draft().clusterField) options.push({ value: 'design', label: 'Clusters' });
+    categoricalNames().forEach(function (name) {
+      options.push({ value: 'field:' + name, label: 'Group by ' + name });
+    });
+    return options;
+  }
+  function patternChoice() {
+    var options = patternOptions();
+    var wanted = draft().patternGroup || '';
+    var i;
+    for (i = 0; i < options.length; i++) if (options[i].value === wanted) return wanted;
+    if (state.method === 'strat' && activeStrata().length) return 'design';
+    if (state.method === 'cluster' && draft().clusterField) return 'design';
+    return 'order';
+  }
+  function patternSignature() {
+    var size = readSize();
+    return [
+      state.sourceVersion,
+      sourceKey(),
+      state.method,
+      size.ok ? size.n : '',
+      state.method === 'random' && draft().replacement ? 'replace' : '',
+      state.method === 'strat' ? activeStrata().join('\u001f') : '',
+      state.method === 'cluster' ? (draft().clusterField || '') : '',
+      state.method === 'split' ? (draft().splitStrategy || '') : '',
+      patternChoice()
+    ].join('|');
+  }
+  function orderBuckets() {
+    return Engine.sourceRanges(state.rows.length, 10).map(function (range) {
+      var indices = [];
+      var i;
+      for (i = range.start; i < range.end; i++) indices.push(i);
+      return { label: spanLabel(range.start, range.end), indices: indices, planned: null };
+    });
+  }
+  function fieldBuckets(name) {
+    var order = [];
+    var groups = Object.create(null);
+    columnValues(name).forEach(function (value, index) {
+      var key = Engine.stratumKey(value);
+      if (!groups[key]) {
+        groups[key] = [];
+        order.push(key);
+      }
+      groups[key].push(index);
+    });
+    return order.map(function (key) {
+      return { label: Engine.stratumLabel(key), indices: groups[key], planned: null };
+    });
+  }
+  function stratBuckets() {
+    var names = activeStrata();
+    var keys = names.length ? strataKeys(names) : [];
+    var order = [];
+    var groups = Object.create(null);
+    keys.forEach(function (key, index) {
+      if (!groups[key]) {
+        groups[key] = [];
+        order.push(key);
+      }
+      groups[key].push(index);
+    });
+    var planned = Object.create(null);
+    var size = readSize();
+    if (size.ok && keys.length) {
+      var plan = Engine.planAllocation(keys, size.n);
+      if (plan.ok) plan.rows.forEach(function (row) { planned[row.key] = row.planned; });
+    }
+    return order.map(function (key) {
+      return { label: Engine.stratumLabel(key), indices: groups[key], planned: Object.prototype.hasOwnProperty.call(planned, key) ? planned[key] : null };
+    });
+  }
+  function clusterBuckets() {
+    var generated = draft().generated;
+    if (generated && generated.clusters && generated.clusters.length) {
+      var listed = generated.clusters.map(function (row) {
+        return { label: row.label, indices: row.indices.slice(), planned: null };
+      });
+      return listed;
+    }
+    var order = [];
+    var groups = Object.create(null);
+    var blank = [];
+    columnValues(draft().clusterField).forEach(function (value, index) {
+      var key = Engine.typedKey(value);
+      if (key.missing) {
+        blank.push(index);
+        return;
+      }
+      if (!groups[key.id]) {
+        groups[key.id] = { label: key.label, indices: [] };
+        order.push(key.id);
+      }
+      groups[key.id].indices.push(index);
+    });
+    var buckets = order.map(function (id) {
+      return { label: groups[id].label, indices: groups[id].indices, planned: null };
+    });
+    if (blank.length) buckets.push({ label: 'Blank ID', indices: blank, planned: null });
+    return buckets;
+  }
+  function patternModel() {
+    var choice = patternChoice();
+    var buckets = [];
+    var note = '';
+    if (choice === 'design' && state.method === 'strat') {
+      buckets = stratBuckets();
+      note = 'These groups are the sampling strata, including groups with no selected rows.';
+    } else if (choice === 'design' && state.method === 'cluster') {
+      buckets = clusterBuckets();
+      note = 'These groups are the clusters in the design. A selected cluster includes every one of its rows.';
+      if (buckets.some(function (bucket) { return bucket.label === 'Blank ID'; })) note += ' Blank IDs are not a cluster.';
+    } else if (choice.indexOf('field:') === 0) {
+      var field = choice.slice(6);
+      buckets = fieldBuckets(field);
+      note = 'Grouped by ' + field + ' for display only. The sampling design is unchanged.';
+    } else {
+      buckets = orderBuckets();
+      note = 'Consecutive ranges in source order. These ranges are not sampling strata.';
+    }
+    if (state.method === 'sys' && choice !== 'order') note += ' Systematic spacing is easier to see in source order.';
+    if (!buckets.length) {
+      buckets = orderBuckets();
+      note = 'Consecutive ranges in source order. These ranges are not sampling strata.';
+    }
+    buckets.forEach(function (bucket, index) { bucket.id = 'b' + index; });
+    return { choice: choice, note: note, buckets: buckets };
+  }
+  function patternStatus(generated) {
+    var counts = Object.create(null);
+    var test = Object.create(null);
+    if (!generated || !generated.indices) return { counts: counts, test: test, ready: false, draws: 0, unique: 0, testCount: 0 };
+    if (state.method === 'split') {
+      generated.indices.forEach(function (index) { counts[index] = 1; });
+      (generated.testIndices || []).forEach(function (index) { test[index] = 1; });
+      return { counts: counts, test: test, ready: true, draws: generated.indices.length, unique: generated.indices.length, testCount: (generated.testIndices || []).length };
+    }
+    if (state.method === 'random' && draft().replacement && generated.draws) {
+      generated.draws.forEach(function (index) { counts[index] = (counts[index] || 0) + 1; });
+      return { counts: counts, test: test, ready: true, draws: generated.draws.length, unique: Object.keys(counts).length, testCount: 0 };
+    }
+    generated.indices.forEach(function (index) { counts[index] = 1; });
+    return { counts: counts, test: test, ready: true, draws: generated.indices.length, unique: generated.indices.length, testCount: 0 };
+  }
+  function patternSnapshot() {
+    if (!exportCheck().ok) return null;
+    var status = patternStatus(draft().generated);
+    if (!status.ready) return null;
+    return { signature: patternSignature(), counts: status.counts };
+  }
+  function markKind(index, status) {
+    if (state.method === 'split') {
+      if (status.counts[index]) return 'train';
+      if (status.test[index]) return 'test';
+      return 'off';
+    }
+    var count = status.counts[index] || 0;
+    if (count > 1) return 'repeat';
+    if (count === 1) return 'on';
+    return 'off';
+  }
+  function rowTip(index, status) {
+    var label = Engine.sourceRowLabel(index, state.address, state.demo);
+    var kind = markKind(index, status);
+    var count = status.counts[index] || 0;
+    if (kind === 'train') return label + ' · Training';
+    if (kind === 'test') return label + ' · Test';
+    if (count > 1) return label + ' · ' + count.toLocaleString() + ' draws';
+    if (count === 1) return label + ' · Selected';
+    return label + ' · Unselected';
+  }
+  function tally(indices, status) {
+    var selected = 0;
+    var draws = 0;
+    var train = 0;
+    var testing = 0;
+    indices.forEach(function (index) {
+      var count = status.counts[index] || 0;
+      draws += count;
+      if (state.method === 'split') {
+        if (count) train += 1;
+        else if (status.test[index]) testing += 1;
+      } else if (count) selected += 1;
+    });
+    return { selected: selected, draws: draws, train: train, testing: testing, eligible: indices.length };
+  }
+  function patternSvg(indices, status, previous) {
+    var cols = 10;
+    var rows = Math.max(1, Math.ceil(indices.length / cols));
+    var parts = ['<svg class="samp-pattern-svg" dir="ltr" viewBox="0 0 ' + (cols * 10) + ' ' + (rows * 10) + '" role="img">'];
+    indices.forEach(function (index, offset) {
+      var kind = markKind(index, status);
+      var count = status.counts[index] || 0;
+      var size = kind === 'off' ? 5 : 8;
+      var x = (offset % cols) * 10 + 5;
+      var y = Math.floor(offset / cols) * 10 + 5;
+      var changed = previous && (previous.counts[index] || 0) !== count ? ' is-new' : '';
+      var tip = rowTip(index, status);
+      parts.push('<rect class="samp-mark is-' + kind + changed + '" data-index="' + index + '" data-count="' + count + '" data-tip="' + esc(tip) + '" x="' + (x - size / 2) + '" y="' + (y - size / 2) + '" width="' + size + '" height="' + size + '" rx="1.4"><title>' + esc(tip) + '</title></rect>');
+      if (count > 1) parts.push('<circle class="samp-dot" cx="' + x + '" cy="' + y + '" r="1.5"></circle>');
+    });
+    parts.push('</svg>');
+    return parts.join('');
+  }
+  function patternChangeText() {
+    var prev = state.patternPrev;
+    var now = patternSnapshot();
+    if (!prev || !now || prev.signature !== now.signature) return '';
+    var keys = Object.create(null);
+    Object.keys(prev.counts).forEach(function (key) { keys[key] = true; });
+    Object.keys(now.counts).forEach(function (key) { keys[key] = true; });
+    if (state.method === 'random' && draft().replacement) {
+      var rose = 0;
+      var fell = 0;
+      Object.keys(keys).forEach(function (key) {
+        var before = prev.counts[key] || 0;
+        var after = now.counts[key] || 0;
+        if (after > before) rose += 1;
+        else if (after < before) fell += 1;
+      });
+      if (!rose && !fell) return 'Draw counts are unchanged.';
+      return 'Draw count rose on ' + rose.toLocaleString() + ' rows and fell on ' + fell.toLocaleString() + ' rows.';
+    }
+    var retained = 0;
+    var added = 0;
+    var dropped = 0;
+    Object.keys(keys).forEach(function (key) {
+      var before = (prev.counts[key] || 0) > 0;
+      var after = (now.counts[key] || 0) > 0;
+      if (before && after) retained += 1;
+      else if (after) added += 1;
+      else if (before) dropped += 1;
+    });
+    if (state.method === 'split') {
+      return retained.toLocaleString() + ' training rows retained · ' + added.toLocaleString() + ' added to training · ' + dropped.toLocaleString() + ' moved to test.';
+    }
+    return retained.toLocaleString() + ' retained · ' + added.toLocaleString() + ' newly selected · ' + dropped.toLocaleString() + ' dropped.';
+  }
+  function patternMembership(status) {
+    var rows = [];
+    var i;
+    for (i = 0; i < state.rows.length; i++) {
+      var count = status.counts[i] || 0;
+      var label = Engine.sourceRowLabel(i, state.address, state.demo);
+      if (state.method === 'split') {
+        if (count) rows.push(label + ' · Training');
+        else if (status.test[i]) rows.push(label + ' · Test');
+        continue;
+      }
+      if (!count) continue;
+      rows.push(count > 1 ? (label + ' × ' + count.toLocaleString()) : label);
+    }
+    return rows;
+  }
+  function patternListView() {
+    var query = String(state.patternQuery || '').trim().toLowerCase();
+    var rows = state.patternList || [];
+    var shown = [];
+    rows.forEach(function (text) {
+      if (!query || text.toLowerCase().indexOf(query) >= 0) shown.push(text);
+    });
+    var count = query
+      ? (shown.length.toLocaleString() + (shown.length === 1 ? ' match' : ' matches'))
+      : (rows.length.toLocaleString() + (rows.length === 1 ? ' row ID' : ' row IDs'));
+    return { count: count, body: shown.length ? shown.join('\n') : (query ? 'No matching row IDs.' : 'No selected rows.') };
+  }
+  function paintPatternList() {
+    var view = patternListView();
+    var count = qs('patternIdCount');
+    var list = qs('patternIdList');
+    if (count) count.textContent = view.count;
+    if (list) list.textContent = view.body;
+  }
+  function writePatternRead(summary, ids) {
+    var box = qs('patternRead');
+    if (!box) return;
+    var text = box.querySelector('p');
+    var list = box.querySelector('div');
+    if (text) text.textContent = summary || '';
+    if (list) list.textContent = ids || '';
+  }
+  function bucketCopy(bucket, stats) {
+    var rate = stats.eligible ? (100 * (state.method === 'split' ? stats.train : stats.selected) / stats.eligible) : 0;
+    var summary = bucket.label + ' · ';
+    if (state.method === 'split') summary += stats.train.toLocaleString() + ' training · ' + stats.testing.toLocaleString() + ' test · ' + stats.eligible.toLocaleString() + ' rows';
+    else if (state.method === 'random' && draft().replacement) summary += stats.selected.toLocaleString() + ' of ' + stats.eligible.toLocaleString() + ' rows · ' + stats.draws.toLocaleString() + ' draws';
+    else summary += stats.selected.toLocaleString() + ' of ' + stats.eligible.toLocaleString() + ' · ' + rate.toFixed(1) + '%';
+    if (bucket.planned != null) summary += ' · planned ' + bucket.planned.toLocaleString();
+    return summary;
+  }
+  function bucketIds(indices, status) {
+    var lines = [];
+    indices.forEach(function (index) {
+      var count = status.counts[index] || 0;
+      var label = Engine.sourceRowLabel(index, state.address, state.demo);
+      if (state.method === 'split') {
+        if (count) lines.push(label + ' · Training');
+        else if (status.test[index]) lines.push(label + ' · Test');
+        return;
+      }
+      if (!count) return;
+      lines.push(count > 1 ? (label + ' × ' + count.toLocaleString()) : label);
+    });
+    return lines.join('\n');
+  }
+  function patternLegend() {
+    if (state.method === 'split') return '<span class="samp-swatch is-train"></span> Training <span class="samp-swatch is-test"></span> Test';
+    var html = '<span class="samp-swatch is-off"></span> Unselected <span class="samp-swatch is-on"></span> Selected';
+    if (state.method === 'random' && draft().replacement) html += ' <span class="samp-swatch is-repeat"></span> Repeated draw';
+    return html;
+  }
+  function patternTotals(status) {
+    if (!status.ready) return 'No committed draw. Selected marks stay off until the draw finishes.';
+    if (state.method === 'split') return status.unique.toLocaleString() + ' training · ' + status.testCount.toLocaleString() + ' test';
+    if (state.method === 'random' && draft().replacement) return status.draws.toLocaleString() + ' draws · ' + status.unique.toLocaleString() + ' unique rows';
+    return status.unique.toLocaleString() + ' selected of ' + state.rows.length.toLocaleString();
+  }
+  function patternHtml(generated) {
+    if (!state.rows.length) return '';
+    var model = patternModel();
+    var status = patternStatus(generated);
+    var previous = state.patternPrev && status.ready && state.patternPrev.signature === patternSignature() ? state.patternPrev : null;
+    var zoomId = '';
+    var zoomFrom = 0;
+    var zoomTo = 0;
+    if (state.patternZoom) {
+      var zoomParts = state.patternZoom.split('\u001f');
+      model.buckets.forEach(function (bucket) {
+        if (bucket.id === zoomParts[0]) zoomId = bucket.id;
+      });
+      zoomFrom = Number(zoomParts[1]);
+      zoomTo = Number(zoomParts[2]);
+      if (!zoomId || !(zoomTo > zoomFrom)) state.patternZoom = '';
+    }
+    var cards = Object.create(null);
+    var map = model.buckets.filter(function (bucket) { return !state.patternZoom || bucket.id === zoomId; }).map(function (bucket) {
+      var indices = bucket.indices;
+      var zoomed = state.patternZoom && bucket.id === zoomId;
+      if (zoomed) indices = bucket.indices.slice(zoomFrom, zoomTo);
+      var stats = tally(indices, status);
+      var visibleLabel = zoomed ? memberLabel(indices) : bucket.label;
+      var summary = bucketCopy({ label: visibleLabel, planned: zoomed ? null : bucket.planned }, stats);
+      cards[bucket.id] = { summary: summary, ids: bucketIds(indices, status) };
+      var countLabel = state.method === 'split'
+        ? (stats.train.toLocaleString() + ' · ' + stats.testing.toLocaleString())
+        : stats.selected.toLocaleString();
+      var body = '';
+      if (zoomed || bucket.indices.length <= 100) body = patternSvg(indices, status, previous);
+      else {
+        var chunks = [];
+        var offset = 0;
+        while (offset < bucket.indices.length) {
+          var slice = bucket.indices.slice(offset, offset + 100);
+          var piece = tally(slice, status);
+          var rate = piece.eligible ? (100 * (state.method === 'split' ? piece.train : piece.selected) / piece.eligible) : 0;
+          var copy = memberLabel(slice) + ' · ';
+          if (state.method === 'split') copy += piece.train.toLocaleString() + ' training · ' + piece.testing.toLocaleString() + ' test · Aggregated';
+          else if (state.method === 'random' && draft().replacement) copy += piece.selected.toLocaleString() + ' of ' + piece.eligible.toLocaleString() + ' · ' + piece.draws.toLocaleString() + ' draws · Aggregated';
+          else copy += piece.selected.toLocaleString() + ' of ' + piece.eligible.toLocaleString() + ' · Aggregated';
+          chunks.push('<button type="button" class="samp-agg-cell" data-bucket="' + bucket.id + '" data-zoom="' + esc(bucket.id + '\u001f' + offset + '\u001f' + (offset + slice.length)) + '"><span class="samp-agg-fill" style="width:' + rate.toFixed(1) + '%"></span><span class="samp-agg-copy">' + esc(copy) + '</span></button>');
+          offset += slice.length;
+        }
+        body = '<div class="samp-agg">' + chunks.join('') + '</div>';
+      }
+      return '<div class="samp-bucket" data-bucket="' + bucket.id + '"><button type="button" class="samp-bucket-hit" data-bucket="' + bucket.id + '" aria-pressed="' + (state.patternPin === bucket.id ? 'true' : 'false') + '" aria-label="' + esc(summary) + '"><span class="samp-bucket-label"><bdi>' + esc(visibleLabel) + '</bdi></span><span class="samp-bucket-count">' + countLabel + '</span>' + (zoomed || bucket.indices.length <= 100 ? body : '') + '</button>' + (zoomed || bucket.indices.length <= 100 ? '' : body) + '</div>';
     }).join('');
-    var more = indices && indices.length > 40 ? '<p class="samp-note">+' + (indices.length - 40).toLocaleString() + ' further selected positions.</p>' : '';
-    return '<div class="samp-positions">' + labels + '</div>' + more;
+    state.patternCards = cards;
+    if (state.patternPin && !cards[state.patternPin]) state.patternPin = '';
+    state.patternList = patternMembership(status);
+    var pinned = state.patternPin ? cards[state.patternPin] : null;
+    var listed = patternListView();
+    var options = patternOptions().map(function (option) {
+      return '<option value="' + esc(option.value) + '"' + (option.value === model.choice ? ' selected' : '') + '>' + esc(option.label) + '</option>';
+    }).join('');
+    var change = patternChangeText();
+    return '<section class="samp-pattern" id="patternMap" data-selected="' + status.unique + '" data-draws="' + status.draws + '">'
+      + '<div class="samp-pattern-bar"><label class="samp-pattern-group">Show <select id="patternGroup">' + options + '</select></label><p class="samp-pattern-legend">' + patternLegend() + '</p></div>'
+      + '<p class="samp-note">' + esc(model.note) + '</p>'
+      + '<p class="samp-pattern-total">' + esc(patternTotals(status)) + '</p>'
+      + (change ? '<p id="patternChange" class="samp-note" aria-live="polite">' + esc(change) + '</p>' : '<p id="patternChange" class="samp-note" aria-live="polite"></p>')
+      + (state.patternZoom ? '<button type="button" class="samp-pattern-back" data-pattern-back>All groups</button>' : '')
+      + '<div class="samp-pattern-map">' + map + '</div>'
+      + '<div id="patternRead" class="samp-pattern-read" aria-live="polite"><p>' + esc(pinned ? pinned.summary : 'Hover a range for a summary. Click to pin it and read its row IDs.') + '</p><div>' + esc(pinned ? pinned.ids : '') + '</div></div>'
+      + '<details id="patternIds"' + (state.patternIdsOpen ? ' open' : '') + '><summary>Row IDs</summary><label class="samp-pattern-find">Find <input id="patternFind" type="search" value="' + esc(state.patternQuery) + '"></label><p id="patternIdCount">' + esc(listed.count) + '</p><div id="patternIdList" class="samp-pattern-idlist">' + esc(listed.body) + '</div></details>'
+      + '</section>';
+  }
+  function onPatternClick(event) {
+    var back = event.target.closest ? event.target.closest('[data-pattern-back]') : null;
+    if (back) {
+      state.patternZoom = '';
+      render();
+      return;
+    }
+    var zoom = event.target.closest ? event.target.closest('[data-zoom]') : null;
+    if (zoom) {
+      state.patternZoom = zoom.getAttribute('data-zoom') || '';
+      render();
+      var backButton = qs('designBoard') && qs('designBoard').querySelector('[data-pattern-back]');
+      if (backButton) backButton.focus();
+      return;
+    }
+    var hit = event.target.closest ? event.target.closest('.samp-bucket-hit') : null;
+    if (!hit) return;
+    var id = hit.getAttribute('data-bucket') || '';
+    state.patternPin = state.patternPin === id ? '' : id;
+    render();
+    var next = qs('designBoard') && qs('designBoard').querySelector('.samp-bucket-hit[data-bucket="' + id + '"]');
+    if (next) next.focus();
+  }
+  function onPatternChange(event) {
+    if (!event.target || event.target.id !== 'patternGroup') return;
+    draft().patternGroup = event.target.value;
+    state.patternPin = '';
+    state.patternZoom = '';
+    render();
+  }
+  function onPatternInput(event) {
+    if (!event.target || event.target.id !== 'patternFind') return;
+    state.patternQuery = event.target.value;
+    paintPatternList();
+  }
+  function onPatternPoint(event) {
+    if (state.patternPin) return;
+    var mark = event.target.closest ? event.target.closest('.samp-mark') : null;
+    if (mark) {
+      writePatternRead(mark.getAttribute('data-tip') || '', '');
+      return;
+    }
+    var hit = event.target.closest ? event.target.closest('.samp-bucket-hit') : null;
+    if (!hit || !state.patternCards) return;
+    var card = state.patternCards[hit.getAttribute('data-bucket')];
+    if (card) writePatternRead(card.summary, '');
+  }
+  function onPatternToggle(event) {
+    if (event.target && event.target.id === 'patternIds') state.patternIdsOpen = !!event.target.open;
+  }
+  function onPatternKey(event) {
+    if (event.key !== 'Escape') return;
+    var tag = event.target && event.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (!state.patternPin && !state.patternZoom) return;
+    if (state.patternPin) state.patternPin = '';
+    else state.patternZoom = '';
+    render();
   }
   function countWord(count, label) {
     var word = String(label || 'cluster');
@@ -1449,7 +1915,7 @@
     var N = state.rows.length;
     var n = size.n;
     if (state.method === 'split') {
-      if (!generated) { board.innerHTML = ''; return; }
+      if (!generated) { board.innerHTML = patternHtml(null); return; }
       var splitHtml = '';
       if (generated.classes) {
         splitHtml += '<table class="samp-table"><thead><tr><th>Class</th><th>Source</th><th>Training</th><th>Test</th></tr></thead><tbody>' + generated.classes.map(function (row) {
@@ -1461,37 +1927,26 @@
       if (generated.groups) {
         splitHtml += '<p class="samp-note">' + generated.groups.length.toLocaleString() + ' groups. Training groups and test groups do not share an entity.</p>';
       }
-      board.innerHTML = splitHtml;
+      board.innerHTML = splitHtml + patternHtml(generated);
       return;
     }
     if (state.method === 'cluster') {
-      if (!generated) { board.innerHTML = ''; return; }
-      board.innerHTML = clusterBoard(generated, N);
+      if (!generated) { board.innerHTML = patternHtml(null); return; }
+      board.innerHTML = clusterBoard(generated, N) + patternHtml(generated);
       return;
     }
     if (state.method === 'random' && draft().replacement) {
       var html = '<p class="samp-help">Each draw picks one eligible row. A row can appear more than once. d/N is not coverage.</p>';
       if (generated && generated.draws) {
         html += '<p class="samp-note">Unique coverage ' + (100 * generated.coverage).toFixed(1) + '% (' + generated.unique.toLocaleString() + ' of N). Undrawn rows ' + generated.undrawn.toLocaleString() + '. Expected unique rows ' + formatStat(generated.expectedUnique) + '.</p>';
-        html += '<div class="samp-tabs" role="group" aria-label="Draw display"><button type="button" id="drawOrder" aria-selected="' + (state.drawView === 'order' ? 'true' : 'false') + '">Draw order</button><button type="button" id="drawFreq" aria-selected="' + (state.drawView === 'order' ? 'false' : 'true') + '">Frequencies</button></div>';
-        if (state.drawView === 'order') html += positionMarks(generated.draws);
-        else {
-          var freqRows = generated.frequencies.filter(function (item) { return item.count > 0; });
-          var shownFreq = freqRows.slice(0, 12);
-          html += '<table class="samp-table"><thead><tr><th>Source row</th><th>Draws</th><th>Share</th></tr></thead><tbody>' + shownFreq.map(function (item) {
-            return '<tr><td>' + (item.index + 1).toLocaleString() + '</td><td>' + item.count.toLocaleString() + '</td><td>' + (100 * item.share).toFixed(1) + '%</td></tr>';
-          }).join('') + '</tbody></table>';
-          if (freqRows.length > shownFreq.length) html += '<p class="samp-note">Showing 12 of ' + freqRows.length.toLocaleString() + ' drawn rows. Frequencies sum to d.</p>';
-        }
       }
-      board.innerHTML = html;
-      if (qs('drawOrder')) qs('drawOrder').addEventListener('click', function () { state.drawView = 'order'; render(); });
-      if (qs('drawFreq')) qs('drawFreq').addEventListener('click', function () { state.drawView = 'freq'; render(); });
+      board.innerHTML = html + patternHtml(generated);
       return;
     }
     if (state.method === 'random') {
       board.innerHTML = '<p class="samp-help">Each row has an equal chance of ' + ((100 * n) / N).toFixed(1) + '% (n/N).</p>'
-        + (indices ? '<p class="samp-note">' + indices.length.toLocaleString() + ' distinct rows, without replacement, in source order.</p>' + positionMarks(indices) : '');
+        + (indices ? '<p class="samp-note">' + indices.length.toLocaleString() + ' distinct rows, without replacement, in source order.</p>' : '')
+        + patternHtml(generated);
       return;
     }
     if (state.method === 'sys') {
@@ -1500,19 +1955,18 @@
       if (generated && generated.start != null && indices) {
         var first = indices.slice(0, 8).map(function (index) { return index + 1; }).join(', ');
         html += '<p class="samp-note">Random start at source position ' + (Math.floor(generated.start) + 1) + '. First selected positions: ' + first + '.</p>';
-        html += positionMarks(indices);
       }
-      board.innerHTML = html;
+      board.innerHTML = html + patternHtml(generated);
       return;
     }
     var names = activeStrata();
     if (!names.length) {
-      board.innerHTML = '<p class="samp-note">Choose at least one categorical field.</p>';
+      board.innerHTML = '<p class="samp-note">Choose at least one categorical field.</p>' + patternHtml(generated);
       return;
     }
     var plan = Engine.planAllocation(strataKeys(names), n);
     if (!plan.ok) {
-      board.innerHTML = '<p class="samp-note">' + esc(plan.message) + '</p>';
+      board.innerHTML = '<p class="samp-note">' + esc(plan.message) + '</p>' + patternHtml(generated);
       return;
     }
     var drawn = {};
@@ -1540,6 +1994,7 @@
     body += '<tr><td>Total</td><td class="samp-col-source">' + totals.source.toLocaleString() + '</td><td class="samp-col-source">100%</td><td class="samp-col-planned">' + totals.planned.toLocaleString() + '</td><td class="samp-col-sample">' + (indices ? totals.got.toLocaleString() : '—') + '</td></tr>';
     var windowRows = plan.rows.length > 8 ? plan.rows.length : 0;
     board.innerHTML = '<p class="samp-help">' + esc(names.join(' × ')) + '</p><p class="samp-note">' + esc(note) + '</p>'
+      + patternHtml(generated)
       + (windowRows ? '<p class="samp-note">All ' + plan.rows.length + ' cells are listed. Totals cover every cell.</p>' : '')
       + '<div class="samp-preview"><table class="samp-table"><thead><tr><th>Group</th><th class="samp-col-source">Source</th><th class="samp-col-source">Source %</th><th class="samp-col-planned">Planned n</th><th class="samp-col-sample">Drawn n</th></tr></thead><tbody>'
       + body + '</tbody></table></div>';
@@ -1805,6 +2260,7 @@
     }, wait);
   }
   function scheduleDraw(delay) {
+    if (!patternResample) state.patternPrev = null;
     if (!state.rows.length) {
       rejectDraw('Open this module from a worksheet range.');
       return;
@@ -1848,6 +2304,10 @@
       return;
     }
     var previous = state.method;
+    if (view !== previous) {
+      state.patternPin = '';
+      state.patternZoom = '';
+    }
     state.method = view;
     state.view = view;
     render();
@@ -1874,8 +2334,12 @@
   }
   function resample() {
     if (!exportCheck().ok) return;
+    patternResample = true;
+    state.patternPrev = patternSnapshot();
     draft().seed = String((Number(draft().seed) + 1) >>> 0);
     scheduleDraw(0);
+    patternResample = false;
+    if (!drawDebounce) state.patternPrev = null;
     if (!drawDebounce) return;
     resampleBusy = true;
     spinResampleIcon();
@@ -2236,6 +2700,11 @@
     state.meanMode = 'overall';
     state.method = 'random';
     state.view = 'random';
+    state.patternPrev = null;
+    state.patternPin = '';
+    state.patternZoom = '';
+    state.patternQuery = '';
+    state.patternIdsOpen = false;
     state.sourceVersion += 1;
     setStatus('');
     scheduleDraw(0);
@@ -2468,6 +2937,20 @@
       state.clusterSort = 'source';
       render();
     });
+    var board = qs('designBoard');
+    if (board) {
+      board.addEventListener('click', onPatternClick);
+      board.addEventListener('change', onPatternChange);
+      board.addEventListener('input', onPatternInput);
+      board.addEventListener('mouseover', onPatternPoint);
+      board.addEventListener('focusin', onPatternPoint);
+      board.addEventListener('toggle', onPatternToggle);
+      board.addEventListener('mouseleave', function () {
+        if (state.patternPin) return;
+        writePatternRead('Hover a range for a summary. Click to pin it and read its row IDs.', '');
+      });
+    }
+    document.addEventListener('keydown', onPatternKey);
   }
   function registerGuide() {
     if (!window.StatisticoHeader || typeof StatisticoHeader._ensureModuleGuideScript !== 'function') return;
@@ -2494,6 +2977,7 @@
               'Systematic sampling follows the current order. A repeating pattern in that order can make the sample unrepresentative.',
               'A similar mean or a similar group mix does not prove the sample represents a larger population.',
               'The distribution bars count valid values on one shared scale. The gap check is the share of draws from this design with a gap at least as large. It is not proof that the sample matches the source.',
+              'The sampling pattern maps every eligible row in the committed draw. Grouping by a field in that map does not change the design, the seed, or the exported rows.',
               'With replacement draws one row at a time and can repeat a row. Cluster sampling keeps each selected group whole. A train/test split puts every row into one set.',
               'A random or class-stratified split is not a chronological split. Keeping groups together does not balance classes. Fit preprocessing on the training rows only.'
             ]

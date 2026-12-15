@@ -2040,6 +2040,24 @@
     return 'Eligible position ' + position;
   }
 
+  function sourceRanges(count, limit) {
+    var n = count | 0;
+    var cap = limit == null ? 10 : (limit | 0);
+    if (n < 1 || cap < 1) return [];
+    var buckets = Math.min(cap, n);
+    var base = Math.floor(n / buckets);
+    var extra = n % buckets;
+    var ranges = [];
+    var start = 0;
+    var i;
+    for (i = 0; i < buckets; i++) {
+      var size = base + (i < extra ? 1 : 0);
+      ranges.push({ start: start, end: start + size });
+      start += size;
+    }
+    return ranges;
+  }
+
   function fitsSheet(values) {
     if (!values || !values.length || !values[0] || !values[0].length) return 'A worksheet was empty.';
     if (values.length > EXCEL_MAX_ROWS) return 'A worksheet would exceed ' + EXCEL_MAX_ROWS.toLocaleString() + ' rows. Reduce the draw or clear the report. Nothing was written.';
@@ -2503,6 +2521,8 @@
     exportWorkbook: exportWorkbook,
     exportRecovery: exportRecovery,
     demoTable: demoTable,
-    columnProfile: columnProfile
+    columnProfile: columnProfile,
+    sourceRowLabel: sourceRowLabel,
+    sourceRanges: sourceRanges
   };
 });

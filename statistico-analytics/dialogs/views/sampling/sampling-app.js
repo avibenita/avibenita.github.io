@@ -1242,7 +1242,7 @@
       qs('exportRemainder').checked = !!state.exportRemainder && !census;
     }
     var countLabel = indices ? indices.length.toLocaleString() : '0';
-    qs('exportSampleTitle').textContent = nameFor('sample', 'Sample') + ' · Required';
+    qs('exportSampleTitle').textContent = nameFor('sample', 'Created Sample') + ' · Required';
     qs('exportSampleDetail').textContent = countLabel + ' selected rows with the original columns';
     qs('exportReportTitle').textContent = state.exportReport ? nameFor('report', 'Sampling report') : 'Sampling report';
     qs('exportReportDetail').textContent = 'Method, seed, balance, and source row numbers';

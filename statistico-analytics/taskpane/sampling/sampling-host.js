@@ -87,6 +87,7 @@
         var proposed = engine.proposeWorkbookNames(requested.map(function (sheet) { return sheet.role; }), existing);
         if (!proposed.ok) return { ok: false, error: proposed.message || 'The worksheet names could not be reserved. Nothing was written.' };
         var created = [];
+        var runColor = engine.tabColorForSuffix ? engine.tabColorForSuffix(proposed.suffix) : '';
         function fail(message) {
           return { ok: false, error: message + ' ' + engine.exportRecovery(created.map(function (item) { return item.name; })) };
         }
@@ -110,6 +111,7 @@
           if (!values || !values.length || !values[0] || !values[0].length) return fail('A worksheet was empty.');
           if (values.length > 1048576 || values[0].length > 16384) return fail('A worksheet would exceed Excel’s size limit.');
           var sheet = worksheets.add(name);
+          if (runColor) sheet.tabColor = runColor;
           var range = sheet.getRangeByIndexes(0, 0, values.length, values[0].length);
           return ctx.sync().then(function () {
             created.push({

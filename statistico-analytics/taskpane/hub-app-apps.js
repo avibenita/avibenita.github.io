@@ -907,7 +907,7 @@ const PREPARE_CATEGORY_TILES = [
     info: [
       "Same rows, options, and seed select the same rows",
       "The preview does not write to Excel",
-      "Review & export creates Sample and a Sampling report. Remaining rows is optional."
+      "Review & export creates Created Sample and a Sampling report. Remaining rows is optional."
     ],
     modules: [
       { id: "data-sampling", label: "Data Sampling", tip: "Draw a reproducible sample from the Active Range and review it before writing worksheets." }

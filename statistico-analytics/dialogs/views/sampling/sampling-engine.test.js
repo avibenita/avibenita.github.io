@@ -454,7 +454,12 @@ describe('data sampling engine', () => {
       time: '2026-12-14T19:00:00.000Z'
     });
     expect(book.ok).toBe(true);
-    expect(book.names).toEqual(['Sample', 'Sampling report']);
+    expect(book.names).toEqual(['Created Sample', 'Sampling report']);
+    expect(S.tabColorForSuffix('')).toBe('#FFA578');
+    expect(S.tabColorForSuffix('2')).toBe('#78C8FF');
+    expect(S.tabColorForSuffix('3')).toBe('#98C379');
+    expect(S.tabColorForSuffix('4')).toBe('#78E4BA');
+    expect(S.tabColorForSuffix('5')).toBe('#FFA578');
     expect(book.sheets[0].values).toHaveLength(201);
     expect(book.sheets[0].values[1][0]).toBe(String(table.rows[draw.indices[0]][0]));
     expect(book.sheets[0].values[1][1]).toBe(table.rows[draw.indices[0]][1]);
@@ -475,7 +480,7 @@ describe('data sampling engine', () => {
       includeReport: true,
       includeRemainder: true
     }));
-    expect(withRest.names).toEqual(['Sample', 'Sampling report', 'Remaining rows']);
+    expect(withRest.names).toEqual(['Created Sample', 'Sampling report', 'Remaining rows']);
     expect(withRest.sheets[2].values).toHaveLength(801);
     var chosen = {};
     draw.indices.forEach(function (index) { chosen[index] = true; });
@@ -490,7 +495,7 @@ describe('data sampling engine', () => {
       includeReport: false,
       includeRemainder: false
     });
-    expect(one.names).toEqual(['Sample']);
+    expect(one.names).toEqual(['Created Sample']);
 
     var census = S.exportWorkbook({
       headers: table.headers,
@@ -500,7 +505,7 @@ describe('data sampling engine', () => {
       includeRemainder: true
     });
     expect(census.remainderDisabled).toBe(true);
-    expect(census.names).toEqual(['Sample']);
+    expect(census.names).toEqual(['Created Sample']);
   });
 
   test('keeps duplicate values, blanks, and formula text safe, and suffixes colliding names together', () => {
@@ -534,10 +539,10 @@ describe('data sampling engine', () => {
     var mapping = report.sheets[1].values.filter(function (row) { return row[0] === 2; });
     expect(mapping[0][2]).toBe('3');
 
-    var named = S.proposeWorkbookNames(['sample', 'report', 'remainder'], ['Sample']);
-    expect(named.names).toEqual(['Sample 2', 'Sampling report 2', 'Remaining rows 2']);
-    var taken = S.proposeWorkbookNames(['sample', 'report'], ['Sample', 'Sample 2', 'Sampling report 2']);
-    expect(taken.names).toEqual(['Sample 3', 'Sampling report 3']);
+    var named = S.proposeWorkbookNames(['sample', 'report', 'remainder'], ['Created Sample']);
+    expect(named.names).toEqual(['Created Sample 2', 'Sampling report 2', 'Remaining rows 2']);
+    var taken = S.proposeWorkbookNames(['sample', 'report'], ['Created Sample', 'Created Sample 2', 'Sampling report 2']);
+    expect(taken.names).toEqual(['Created Sample 3', 'Sampling report 3']);
 
     var finger = S.sourceFingerprint(headers, rows);
     rows[2][0] = 'changed';

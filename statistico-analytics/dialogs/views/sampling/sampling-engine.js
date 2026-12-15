@@ -924,10 +924,17 @@
 
   var SAMPLER_VERSION = 'sampling-906-1';
   var SHEET_TITLES = {
-    sample: 'Sample',
+    sample: 'Created Sample',
     report: 'Sampling report',
     remainder: 'Remaining rows'
   };
+  var TAB_COLORS = ['#FFA578', '#78C8FF', '#98C379', '#78E4BA'];
+
+  function tabColorForSuffix(suffix) {
+    var n = suffix ? Number(suffix) : 1;
+    if (!isFinite(n) || n < 1) n = 1;
+    return TAB_COLORS[(Math.floor(n) - 1) % TAB_COLORS.length];
+  }
 
   function sourceFingerprint(headers, rows) {
     var h = 2166136261;
@@ -1321,6 +1328,7 @@
     excelMatrix: excelMatrix,
     complementIndices: complementIndices,
     proposeWorkbookNames: proposeWorkbookNames,
+    tabColorForSuffix: tabColorForSuffix,
     makeRunId: makeRunId,
     buildReport: buildReport,
     exportWorkbook: exportWorkbook,

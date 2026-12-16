@@ -400,6 +400,9 @@
     .compare-strip .to { color: var(--accent-1); font-weight: 750; }
     .compare-note { font-size: 12px; color: var(--text-primary); }
     .transform-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; flex: 1 1 auto; min-height: 240px; }
+    .transform-grid.is-current-only { grid-template-rows: 1fr; }
+    .transform-card[hidden],
+    .transform-block[hidden] { display: none !important; }
     .transform-card { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: rgba(0,0,0,0.18); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 2px; }
     .transform-kicker { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
     .transform-card.current .transform-kicker { color: #22d3ee; }
@@ -1786,6 +1789,25 @@ const tooltip = d3.select("body")
     .attr("class", "tooltip")
     .style("opacity", 0);
 
+// Seeded lognormal sample. Every value is positive, so log, square root, and Box-Cox can run.
+function generateHeroSample() {
+    let seed = 20261216;
+    function rnd() {
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    const values = [];
+    for (let i = 0; i < 160; i++) {
+        const u1 = Math.max(rnd(), 1e-9);
+        const u2 = rnd();
+        const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+        values.push(Math.exp(1.6 + 0.7 * z));
+    }
+    return values;
+}
+
 // Generate normal distribution data
 function generateNormalData(n, mean = 0, stddev = 1) {
     return Array.from({length: n}, () => {
@@ -2656,7 +2678,10 @@ function paintTransforms() {
         note.hidden = !block;
         note.textContent = block || '';
     }
-    if (grid) grid.hidden = !!block;
+    if (grid) grid.classList.toggle('is-current-only', !!block);
+    document.querySelectorAll('.transform-card.transformed').forEach(function (card) {
+        card.hidden = !!block;
+    });
     const currentColor = '#22d3ee';
     const nextColor = 'rgb(255,165,120)';
     const originalHost = document.getElementById('originalHist');
@@ -2672,6 +2697,9 @@ function paintTransforms() {
     if (!block) {
         if (nextHost) nextHost.innerHTML = miniHistogramSvg(next, nextColor, nextBox);
         if (nextQq) nextQq.innerHTML = miniQqSvg(next, nextColor, nextQqBox);
+    } else {
+        if (nextHost) nextHost.innerHTML = '';
+        if (nextQq) nextQq.innerHTML = '';
     }
     const needsMeasure = !block && [originalBox, qqBox, nextBox, nextQqBox].some(function (box) { return !box.measured; });
     if (!needsMeasure) paintTransforms._tries = 0;
@@ -2807,15 +2835,17 @@ function loadSimulatedData() {
     try {
         baselineSummary = null;
         setDemoStatus('loading');
-        // Use a normal distribution for deterministic on-load experience
-        const dataType = 'normal';
+        // The homepage sample is a positive lognormal so the transformations can run.
+        const dataType = isHeroEmbed ? 'hero' : 'normal';
         
         // Random sample size between 100-500
         const sampleSize = Math.floor(Math.random() * 400) + 100;
         
         let simulatedData;
         
-        switch(dataType) {
+        if (dataType === 'hero') {
+            simulatedData = generateHeroSample();
+        } else switch(dataType) {
             case 'normal':
                 // Random mean between 20-80, stddev between 5-25
                 const mean = Math.random() * 60 + 20;
@@ -2893,6 +2923,7 @@ function loadSimulatedData() {
         
         // Update variable name to indicate the distribution type
         const distributionNames = {
+            'hero': 'Sample',
             'normal': 'Normal Distribution',
             'skewed': 'Right-Skewed Data',
             'uniform': 'Uniform Distribution', 

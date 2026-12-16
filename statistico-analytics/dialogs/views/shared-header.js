@@ -4306,7 +4306,17 @@ const StatisticoHeader = {
    */
   _LAYOUT_DENSITY_LIMITS: { width: 1680, height: 860, hysteresis: 24 },
   _LAYOUT_DENSITY_OVERRIDE_KEY: 'statistico.layoutDensity.override',
-  _LAYOUT_DIAGNOSTICS_ENABLED: true,
+  _LAYOUT_DIAGNOSTICS_ENABLED: false,
+
+  _layoutDiagnosticsEnabled() {
+    if (this._LAYOUT_DIAGNOSTICS_ENABLED) return true;
+    try {
+      const flag = new URLSearchParams(window.location.search).get('layoutDiag');
+      return flag === '1' || flag === 'true';
+    } catch (_e) {
+      return false;
+    }
+  },
 
   resolveLayoutDensity(width, height, previous) {
     const w = (typeof width === 'number' && width > 0) ? width : (window.innerWidth || 0);
@@ -4432,7 +4442,7 @@ const StatisticoHeader = {
   },
 
   _renderLayoutDiagnostics(density, override) {
-    if (!this._LAYOUT_DIAGNOSTICS_ENABLED || !document.body) return;
+    if (!this._layoutDiagnosticsEnabled() || !document.body) return;
     if (/[?&]embed=1(&|$)/.test(window.location.search)) return;
     let box = document.getElementById('stLayoutDiag');
     if (!box) {
@@ -8403,6 +8413,13 @@ const StatisticoHeader = {
   },
 
   _compressResultsPane(pane, right) {
+    if (document.documentElement.getAttribute('data-density') === 'compact'
+        && pane.querySelector('#decision-result, #whatif-toggle, #byGroupPanel-stats, #dspPairSection')) {
+      this._clearResultsFitOnPane(pane);
+      pane.style.setProperty('overflow-x', 'hidden', 'important');
+      pane.style.setProperty('overflow-y', 'auto', 'important');
+      return;
+    }
     const workspaceTab = this._resultsFitWorkspaceTab();
     if (workspaceTab && this._resultsFitTouchesWorkspace(pane, workspaceTab)) {
       this._clearResultsFitOnPane(pane);

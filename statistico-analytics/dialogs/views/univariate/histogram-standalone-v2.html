@@ -1589,7 +1589,13 @@
         const dr = diag.getBoundingClientRect();
         if (dr.height > 8 && dr.width > 8) limit = Math.min(limit, dr.top - 6);
       }
-      return Math.max(minH, Math.floor(limit - top - controlsH - 8));
+      // Leave the binning and range row in the pane, then give the plot the rest.
+      // 160px of plot plus the compact axis margins is the floor; a shorter pane
+      // scrolls instead of covering the controls.
+      const available = Math.floor(limit - top - controlsH - 8);
+      const plotFloor = 268;
+      if (available >= plotFloor) return available;
+      return Math.max(plotFloor, Math.min(minH, available > 0 ? available : plotFloor));
     }
 
     function compactHistogramChartOptions(categories) {
@@ -1722,19 +1728,27 @@
         });
       }
       if (chartEl) {
-        chartEl.style.removeProperty('max-height');
-        chartEl.style.removeProperty('min-height');
-        chartEl.style.setProperty('height', getCompactChartHeight() + 'px', 'important');
+        chartEl.style.setProperty('height', '100%', 'important');
+        chartEl.style.setProperty('max-height', '100%', 'important');
+        chartEl.style.setProperty('min-height', '0', 'important');
       }
       requestAnimationFrame(function () {
-        const nextH = getCompactChartHeight();
-        if (chartEl) chartEl.style.setProperty('height', nextH + 'px', 'important');
+        const nextH = chartEl ? chartEl.clientHeight : getCompactChartHeight();
         const nextW = chartEl ? chartEl.clientWidth : null;
         if (histogramChart && histogramChart.setSize) {
-          histogramChart.setSize(nextW || null, nextH, false);
+          histogramChart.setSize(nextW || null, Math.max(nextH, 1), false);
         } else if (typeof Highcharts !== 'undefined') {
           Highcharts.charts.forEach(function (c) { if (c && c.reflow) c.reflow(); });
         }
+        if (!histogramChart || !histogramChart.plotBox || histogramChart.plotBox.height >= 160) return;
+        const grown = Math.ceil(nextH + (160 - histogramChart.plotBox.height) + 8);
+        if (chartEl) {
+          chartEl.style.setProperty('height', grown + 'px', 'important');
+          chartEl.style.setProperty('max-height', 'none', 'important');
+        }
+        const container = document.getElementById('results-container');
+        if (container) container.style.setProperty('overflow-y', 'auto', 'important');
+        if (histogramChart.setSize) histogramChart.setSize(nextW || null, grown, false);
       });
     }
 
@@ -2329,6 +2343,17 @@
     let sliderTimeout = null;
 
     function createHistogram() {
+      if (typeof Highcharts === 'undefined') {
+        if (!createHistogram._hooked) {
+          createHistogram._hooked = true;
+          const tag = document.querySelector('script[src*="code.highcharts.com/highcharts.js"]');
+          if (tag) tag.addEventListener('load', function () { createHistogram(); });
+        }
+        createHistogram._waits = (createHistogram._waits || 0) + 1;
+        if (createHistogram._waits < 80) setTimeout(createHistogram, 250);
+        return;
+      }
+      createHistogram._waits = 0;
       if (window.UniLive && UniLive.groupedActive()) {
         if (histogramChart) {
           try { histogramChart.destroy(); } catch (_e) {}

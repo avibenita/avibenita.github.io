@@ -2739,7 +2739,17 @@
       initHeader();
       const whatIfToggle = document.getElementById('whatif-toggle');
       if (whatIfToggle) {
+        const collapseWhatIf = function () {
+          const body = document.getElementById('whatif-body');
+          if (!body || whatIfToggle.dataset.userToggled === '1') return;
+          if (document.documentElement.getAttribute('data-density') !== 'compact') return;
+          whatIfToggle.setAttribute('aria-expanded', 'false');
+          body.hidden = true;
+        };
+        collapseWhatIf();
+        window.addEventListener('statistico:densitychange', collapseWhatIf);
         whatIfToggle.addEventListener('click', function () {
+          whatIfToggle.dataset.userToggled = '1';
           const body = document.getElementById('whatif-body');
           const expanded = whatIfToggle.getAttribute('aria-expanded') === 'true';
           whatIfToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');

@@ -26,6 +26,8 @@ test.describe('all views compact shell', () => {
           note = `HTTP ${response ? response.status() : 'none'}`;
         } else {
           await page.waitForFunction(() => document.documentElement.hasAttribute('data-density'), null, { timeout: 8000 }).catch(() => {});
+          await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())).catch(() => {});
+          await page.waitForTimeout(200);
           const measured = await page.evaluate(() => {
             const density = document.documentElement.getAttribute('data-density');
             const diag = document.getElementById('stLayoutDiag');

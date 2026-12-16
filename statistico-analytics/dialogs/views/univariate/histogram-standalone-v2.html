@@ -50,6 +50,7 @@
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <link rel="stylesheet" href="uni-live.css?v=20261130tf1">
+  <link rel="stylesheet" href="univariate-workspace.css?v=20261216compact1">
   <script src="uni-live-math.js?v=20261130live1"></script>
   <script src="uni-live.js?v=20261204mode1"></script>
   <style>
@@ -1560,7 +1561,82 @@
       }
     }
 
+    function isCompactLayout() {
+      return document.documentElement.getAttribute('data-density') === 'compact';
+    }
+
+    function getCompactChartMinHeight() {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue('--st-density-chart-min').trim();
+      const n = parseFloat(raw);
+      return Math.max(Number.isFinite(n) && n > 0 ? n : 250, 280);
+    }
+
+    function getCompactChartHeight() {
+      const chartEl = document.getElementById('histogram-chart');
+      const minH = getCompactChartMinHeight();
+      if (!chartEl) return Math.max(minH, 460);
+      const panelBody = chartEl.closest('.panel-body');
+      const controls = panelBody ? panelBody.querySelector('.controls') : null;
+      const controlsH = controls && controls.offsetParent !== null ? controls.offsetHeight : 0;
+      const results = document.getElementById('results-container');
+      const rightCol = document.querySelector('.right-col');
+      const floorEl = results && results.classList.contains('show') ? results : rightCol;
+      const floor = floorEl ? floorEl.getBoundingClientRect().bottom : window.innerHeight;
+      const top = chartEl.getBoundingClientRect().top;
+      let limit = floor;
+      const diag = document.getElementById('stLayoutDiag');
+      if (diag) {
+        const dr = diag.getBoundingClientRect();
+        if (dr.height > 8 && dr.width > 8) limit = Math.min(limit, dr.top - 6);
+      }
+      return Math.max(minH, Math.floor(limit - top - controlsH - 8));
+    }
+
+    function compactHistogramChartOptions(categories) {
+      const el = document.getElementById('histogram-chart');
+      const widthPx = (el && el.clientWidth) || window.innerWidth || 800;
+      const budget = categories.length ? widthPx / categories.length : widthPx;
+      const horizontal = categories.length <= 10 && budget >= 66;
+      return {
+        chart: {
+          spacingTop: 8,
+          spacingBottom: 16,
+          spacingLeft: 8,
+          spacingRight: 12,
+          marginBottom: horizontal ? 72 : 108,
+          marginTop: 28
+        },
+        xAxis: {
+          title: { style: { fontSize: '14px' }, margin: 8 },
+          labels: {
+            rotation: horizontal ? 0 : -35,
+            step: categories.length > 14 ? 2 : 1,
+            style: { fontSize: horizontal ? '12px' : '13px' }
+          }
+        },
+        yAxis: {
+          title: { style: { fontSize: '14px' }, margin: 8 },
+          labels: { style: { fontSize: '13px' } }
+        },
+        legend: {
+          align: 'right',
+          verticalAlign: 'top',
+          layout: 'horizontal',
+          floating: true,
+          x: 0,
+          y: 0,
+          margin: 0,
+          padding: 2,
+          itemMarginBottom: 0,
+          itemDistance: 12,
+          itemStyle: { fontSize: '12px' },
+          navigation: { enabled: false }
+        }
+      };
+    }
+
     function getHistogramChartHeight() {
+      if (isCompactLayout()) return getCompactChartHeight();
       const panel = document.getElementById('histogram-panel');
       if (!panel) return 360;
       const heading = panel.querySelector('.panel-heading');
@@ -1580,6 +1656,10 @@
       container.style.width = '';
       const chartPanel = document.getElementById('histogram-panel');
       const chartEl = document.getElementById('histogram-chart');
+      if (isCompactLayout()) {
+        fitCompactLayout(chartPanel, chartEl);
+        return;
+      }
       if (chartPanel) {
         const paneRect = container.getBoundingClientRect();
         const top = chartPanel.getBoundingClientRect().top;
@@ -1611,8 +1691,62 @@
         } else if (typeof Highcharts !== 'undefined') {
           Highcharts.charts.forEach(function (c) { if (c && c.reflow) c.reflow(); });
         }
+        // Forced Spacious on a short dialog used to pin the chart into the
+        // leftover pane, which left an inner plot of about 50px. Grow the
+        // chart and scroll the results card instead. A pane that already
+        // has a full plot is left as fitted.
+        if (!histogramChart || !histogramChart.plotBox || histogramChart.plotBox.height >= 160) {
+          container.style.removeProperty('overflow-y');
+          return;
+        }
+        const next = Math.ceil(chartH + (160 - histogramChart.plotBox.height) + 8);
+        if (chartEl) {
+          chartEl.style.setProperty('height', next + 'px', 'important');
+          chartEl.style.setProperty('min-height', '0', 'important');
+        }
+        if (chartPanel) {
+          chartPanel.style.setProperty('height', 'auto', 'important');
+          chartPanel.style.setProperty('max-height', 'none', 'important');
+          chartPanel.style.setProperty('min-height', '0', 'important');
+          chartPanel.style.setProperty('overflow', 'visible', 'important');
+        }
+        container.style.setProperty('overflow-y', 'auto', 'important');
+        if (histogramChart.setSize) histogramChart.setSize(null, next, false);
       });
     }
+
+    function fitCompactLayout(chartPanel, chartEl) {
+      if (chartPanel) {
+        ['height', 'max-height', 'min-height', 'flex', 'overflow'].forEach(function (prop) {
+          chartPanel.style.removeProperty(prop);
+        });
+      }
+      if (chartEl) {
+        chartEl.style.removeProperty('max-height');
+        chartEl.style.removeProperty('min-height');
+        chartEl.style.setProperty('height', getCompactChartHeight() + 'px', 'important');
+      }
+      requestAnimationFrame(function () {
+        const nextH = getCompactChartHeight();
+        if (chartEl) chartEl.style.setProperty('height', nextH + 'px', 'important');
+        const nextW = chartEl ? chartEl.clientWidth : null;
+        if (histogramChart && histogramChart.setSize) {
+          histogramChart.setSize(nextW || null, nextH, false);
+        } else if (typeof Highcharts !== 'undefined') {
+          Highcharts.charts.forEach(function (c) { if (c && c.reflow) c.reflow(); });
+        }
+      });
+    }
+
+    function onLayoutDensityChange() {
+      if (window.UniWorkspaceLayer) window.UniWorkspaceLayer.sync();
+      const container = document.getElementById('results-container');
+      if (!container || !container.classList.contains('show') || !currentData.length) return;
+      applyHistogramChrome();
+      createHistogram();
+      fitLayout();
+    }
+    window.addEventListener('statistico:densitychange', onLayoutDensityChange);
 
     function attachLayoutObserver() {
       if (window._histLayoutObserver) return;
@@ -2356,7 +2490,7 @@
         }
       }
 
-      histogramChart = Highcharts.chart('histogram-chart', {
+      const chartOptions = {
         chart: {
           backgroundColor: '#242C37',
           style: { fontFamily: 'Inter, Segoe UI, system-ui, sans-serif' },
@@ -2480,7 +2614,9 @@
         },
         series: series,
         credits: { enabled: false }
-      });
+      };
+      if (isCompactLayout()) Highcharts.merge(true, chartOptions, compactHistogramChartOptions(categories));
+      histogramChart = Highcharts.chart('histogram-chart', chartOptions);
 
       if (!isSliderMoving) setTimeout(fitLayout, 100);
     }
@@ -2785,6 +2921,7 @@
     window.registerHeaderActions = registerHeaderActions;
     bindRangeDrag();
     </script>
+    <script src="univariate-workspace.js?v=20261216compact1"></script>
 
   </div><!-- end right-col -->
 </body>

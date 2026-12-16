@@ -200,7 +200,31 @@
     navigationObserver.observe(document.body, { subtree: true, childList: true });
   }
 
+  function isCompact() {
+    return document.documentElement.getAttribute('data-density') === 'compact';
+  }
+
+  function syncHistogramDensity() {
+    var active = isCompact();
+    document.body.classList.toggle('uni-workspace-v1', active);
+    if (active) {
+      ensureSummary();
+      syncSummary();
+      observeSummaryValues();
+    }
+  }
+
   function init() {
+    if (document.getElementById('histogram-chart')) {
+      syncHistogramDensity();
+      window.addEventListener('statistico:densitychange', syncHistogramDensity);
+      window.UniWorkspaceLayer = { sync: syncHistogramDensity, isCompact: isCompact };
+      window.setTimeout(function () {
+        if (isCompact()) syncSummary();
+        refit();
+      }, 250);
+      return;
+    }
     document.body.classList.add('uni-workspace-v1');
     ensureSummary();
     syncSummary();

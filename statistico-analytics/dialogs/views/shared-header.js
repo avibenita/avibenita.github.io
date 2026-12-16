@@ -4352,13 +4352,27 @@ const StatisticoHeader = {
     const override = this.getLayoutDensityOverride();
     const density = opts.density
       || (override !== 'auto' ? override : this.resolveLayoutDensity(opts.width, opts.height, prev));
-    html.setAttribute('data-density-source', override === 'auto' && !opts.density ? 'auto' : 'forced');
+    const nextSource = override === 'auto' && !opts.density ? 'auto' : 'forced';
+    const prevSource = html.getAttribute('data-density-source');
+    html.setAttribute('data-density-source', nextSource);
     this._renderLayoutDiagnostics(density, override);
-    if (!force && prev === density) return density;
+    // Compact → Auto at the same resolved density still has to drop a forced
+    // fit. The diagnostic label changes before this return, so a no-op here
+    // leaves the previous geometry in place.
+    if (!force && prev === density) {
+      if (prevSource !== nextSource) this._snapDensityChrome();
+      if (prevSource !== nextSource && opts.reflow !== false && typeof window.fitLayout === 'function') {
+        try { window.fitLayout(); } catch (_eFitSame) {}
+      }
+      return density;
+    }
     html.setAttribute('data-density', density);
     try {
       window.dispatchEvent(new CustomEvent('statistico:densitychange', { detail: { density: density, previous: prev } }));
     } catch (_e) {}
+    // After listeners toggle the workspace class, or the width transition
+    // keeps the previous mode's used width.
+    this._snapDensityChrome();
     if (opts.reflow !== false) {
       try { this._fitResultsToOneView(); } catch (_e2) {}
       if (typeof window.fitLayout === 'function') {
@@ -4371,6 +4385,17 @@ const StatisticoHeader = {
       }
     }
     return density;
+  },
+
+  // The sidebar width transitions between token values. Changing the token
+  // mid-transition leaves the used width on the previous mode.
+  _snapDensityChrome() {
+    const nav = document.querySelector('.sb-nav');
+    if (!nav) return;
+    const prev = nav.style.transition;
+    nav.style.transition = 'none';
+    void nav.offsetWidth;
+    nav.style.transition = prev;
   },
 
   _installLayoutDensityWatcher() {

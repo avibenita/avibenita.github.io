@@ -2416,6 +2416,23 @@ const StatisticoHeader = {
     }
 
     if (this.module === 'regression') {
+      if (globalThis.__regPublicPreset === 'retail') {
+        return {
+          logoIcon: 'fa-chart-line',
+          logoSub: 'Regression',
+          menuTitle: 'Menu',
+          groups: [
+            {
+              title: 'Walkthrough',
+              items: [
+                { type: 'tab', tab: 'results-overview', navTab: 'model-results', id: 'modelResultsNavBtn', icon: 'fa-square-poll-vertical', label: 'Model Results', description: 'Coefficients, contribution, and the equation', active: true },
+                { type: 'tab', tab: 'diag-influence', navTab: 'diagnostics', icon: 'fa-triangle-exclamation', label: 'Influence', description: "Cook's distance and one-store comparisons" },
+                { type: 'tab', tab: 'pred-scenario', navTab: 'predictions', icon: 'fa-crosshairs', label: 'Predictions', description: 'Scenario engine and response surface' }
+              ]
+            }
+          ]
+        };
+      }
       const onByGroup = this.currentView === 'regression-by-group';
       const resultsFile = 'regression/regression-coefficients.html';
       const resultItem = (tab, opts) => {
@@ -8647,7 +8664,7 @@ const StatisticoHeader = {
   },
 
   _ensureRegressionPowerNav(nav) {
-    if (this.module !== 'regression' || !nav) return;
+    if (this.module !== 'regression' || !nav || globalThis.__regPublicPreset === 'retail') return;
     if (document.getElementById('regPowerNavBtn')) return;
     const rail = nav.querySelector('.sb-group .sb-items-rail')
       || (document.getElementById('regSidebarMain') && document.getElementById('regSidebarMain').querySelector('.sb-group .sb-items-rail'));

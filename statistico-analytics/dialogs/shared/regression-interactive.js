@@ -3,7 +3,7 @@
  * predictions for the linear regression workspace.
  *
  * Point predictions use the same column rules as the scenario design row:
- * numeric values, reference-coded factors, and interaction products.
+ * numeric values, fixed-scale terms, powers, reference-coded factors, and interaction products.
  * A missing numeric is not treated as zero unless the caller asks for that
  * legacy scenario fallback.
  */
@@ -83,14 +83,37 @@
     };
   }
 
+  function scaledValue(spec, inputs) {
+    var raw = Number(inputs[spec.source]);
+    if (!finite(raw)) return NaN;
+    var center = Number(spec.center);
+    var scale = Number(spec.scale);
+    if (!finite(center) || !finite(scale) || scale === 0) return NaN;
+    return (raw - center) / scale;
+  }
+
   function termValue(col, inputs, missingNumeric) {
     if (!col) return NaN;
+    inputs = inputs || {};
     if (col.kind === 'numeric') {
       var num = Number(inputs[col.name]);
       if (finite(num)) return num;
       return missingNumeric === 'zero' ? 0 : NaN;
     }
     if (col.kind === 'dummy') return String(inputs[col.factor]) === String(col.level) ? 1 : 0;
+    if (col.kind === 'scaled') {
+      var scaled = scaledValue(col, inputs);
+      if (finite(scaled)) return scaled;
+      return missingNumeric === 'zero' ? 0 : NaN;
+    }
+    if (col.kind === 'power') {
+      var base = scaledValue(col, inputs);
+      if (!finite(base)) return missingNumeric === 'zero' ? 0 : NaN;
+      var power = Number(col.power);
+      if (power === 2) return base * base;
+      if (!finite(power)) return NaN;
+      return Math.pow(base, power);
+    }
     if (col.kind === 'interaction') {
       var prod = 1;
       var factors = col.factors || [];
@@ -128,13 +151,17 @@
       seen[name] = true;
       names.push(name);
     }
+    function addFactor(factor) {
+      if (!factor) return;
+      if (factor.kind === 'numeric') add(factor.name);
+      else if (factor.kind === 'dummy') add(factor.factor);
+      else if (factor.kind === 'scaled' || factor.kind === 'power') add(factor.source);
+    }
     (columns || []).forEach(function (col) {
       if (col.kind === 'numeric') add(col.name);
       else if (col.kind === 'dummy') add(col.factor);
-      (col.factors || []).forEach(function (factor) {
-        if (factor.kind === 'numeric') add(factor.name);
-        else if (factor.kind === 'dummy') add(factor.factor);
-      });
+      else if (col.kind === 'scaled' || col.kind === 'power') add(col.source);
+      (col.factors || []).forEach(addFactor);
     });
     return names;
   }
@@ -280,20 +307,26 @@
     return unit ? (body + ' (' + unit + ')') : body;
   }
 
+  function mentionsAxis(spec, xName, yName) {
+    if (!spec) return false;
+    var names = [spec.name, spec.source, spec.factor];
+    var i;
+    for (i = 0; i < names.length; i++) {
+      if (names[i] && (names[i] === xName || names[i] === yName)) return true;
+    }
+    return false;
+  }
+
   function surfaceIsPlane(columns, xName, yName) {
     var cols = columns || [];
     var i;
     for (i = 0; i < cols.length; i++) {
       var col = cols[i];
+      if (col.kind === 'power' && mentionsAxis(col, xName, yName)) return false;
       if (col.kind === 'interaction') {
-        var names = [];
-        (col.factors || []).forEach(function (factor) {
-          var factorName = factor.name || factor.factor;
-          if (factorName) names.push(factorName);
-        });
         var hits = 0;
-        names.forEach(function (factorName) {
-          if (factorName === xName || factorName === yName) hits += 1;
+        (col.factors || []).forEach(function (factor) {
+          if (mentionsAxis(factor, xName, yName)) hits += 1;
         });
         if (hits >= 2) return false;
       }
@@ -303,6 +336,18 @@
       }
     }
     return true;
+  }
+
+  function dependentBlock(columns, excluded, key) {
+    if (!key) return [];
+    var dropped = excluded || new Set();
+    var names = [];
+    (columns || []).forEach(function (col) {
+      if (!col || !col.parents || dropped.has(col.key)) return;
+      if (col.parents.indexOf(key) < 0) return;
+      names.push(col.name || col.key);
+    });
+    return names;
   }
 
   function convexHull(points) {
@@ -374,7 +419,9 @@
     sse: sse,
     fitSimple: fitSimple,
     squareSides: squareSides,
+    termValue: termValue,
     predict: predict,
+    dependentBlock: dependentBlock,
     varyingInputs: varyingInputs,
     overlayEligible: overlayEligible,
     holdingFixed: holdingFixed,

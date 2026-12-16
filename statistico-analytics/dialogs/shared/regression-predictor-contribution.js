@@ -80,6 +80,8 @@
             kind: factor && factor.kind,
             name: factor && factor.name,
             factor: factor && factor.factor,
+            source: factor && factor.source,
+            groupLabel: factor && factor.groupLabel,
             level: factor && factor.level != null ? String(factor.level) : factor && factor.level
           };
         });
@@ -91,6 +93,8 @@
         name: name,
         kind: col.kind,
         factor: col.factor,
+        source: col.source,
+        groupLabel: col.groupLabel,
         level: col.level != null ? String(col.level) : col.level,
         sourceIndex: col.sourceIndex,
         factors: factors
@@ -122,6 +126,14 @@
       return group;
     }
 
+    function ownerId(part) {
+      if (!part) return null;
+      if (part.kind === 'numeric' && part.name) return String(part.name);
+      if (part.kind === 'dummy' && part.factor) return String(part.factor);
+      if ((part.kind === 'scaled' || part.kind === 'power') && part.source) return String(part.source);
+      return null;
+    }
+
     for (var i = 0; i < columns.length; i++) {
       var col = columns[i];
       if (!col || !col.key || !col.name) return null;
@@ -130,9 +142,16 @@
         if (!numeric) return null;
         numeric.mainKeys.push(col.key);
         numeric.columns.push(col);
+      } else if (col.kind === 'scaled' || col.kind === 'power') {
+        var sourceId = ownerId(col);
+        if (!sourceId) return null;
+        var source = addMain(sourceId, col.groupLabel || sourceId, 'numeric');
+        if (!source) return null;
+        if (col.kind === 'scaled' || !source.mainKeys.length) source.mainKeys.push(col.key);
+        source.columns.push(col);
       } else if (col.kind === 'dummy') {
         if (!col.factor) return null;
-        var factor = addMain(String(col.factor), String(col.factor), 'factor');
+        var factor = addMain(String(col.factor), col.groupLabel || String(col.factor), 'factor');
         if (!factor) return null;
         factor.mainKeys.push(col.key);
         factor.columns.push(col);
@@ -142,15 +161,13 @@
         var seen = Object.create(null);
         for (var f = 0; f < col.factors.length; f++) {
           var part = col.factors[f];
-          var ownerId = null;
-          if (part && part.kind === 'numeric' && part.name) ownerId = String(part.name);
-          else if (part && part.kind === 'dummy' && part.factor) ownerId = String(part.factor);
-          if (!ownerId || seen[ownerId]) {
-            if (!ownerId) return null;
+          var partOwner = ownerId(part);
+          if (!partOwner || seen[partOwner]) {
+            if (!partOwner) return null;
             continue;
           }
-          seen[ownerId] = true;
-          owners.push(ownerId);
+          seen[partOwner] = true;
+          owners.push(partOwner);
         }
         if (!owners.length) return null;
         pending.push({ col: col, owners: owners });

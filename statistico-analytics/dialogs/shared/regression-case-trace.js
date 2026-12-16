@@ -23,7 +23,7 @@
     }
   }
 
-  var ID_HEADER = /^(id|case|case[\s_-]?id|obs|observation|row[\s_-]?id|rowid)$/i;
+  var ID_HEADER = /^(id|case|case[\s_-]?id|obs|observation|row[\s_-]?id|rowid|store_id)$/i;
 
   function stampIdentity(rows, address, rowIds, headers) {
     var list = Array.isArray(rows) ? rows : [];
@@ -101,6 +101,19 @@
     var strValue = String(value);
     for (var i = 1; i < categories.length; i++) dummies.push(strValue === String(categories[i]) ? 1 : 0);
     return dummies;
+  }
+
+  function designInputsReady(columns, inputs) {
+    var pending = (columns || []).slice();
+    while (pending.length) {
+      var col = pending.pop();
+      if (!col) return false;
+      if (col.kind === 'numeric' && !Number.isFinite(Number(inputs[col.name]))) return false;
+      if ((col.kind === 'scaled' || col.kind === 'power') && !Number.isFinite(Number(inputs[col.source]))) return false;
+      if (col.kind === 'dummy' && (inputs[col.factor] == null || inputs[col.factor] === '')) return false;
+      if (col.kind === 'interaction') pending.push.apply(pending, col.factors || []);
+    }
+    return true;
   }
 
   function factorMap(row, categoricalInfo) {
@@ -182,6 +195,14 @@
       if (isNaN(yVal)) continue;
       var xRow = [];
       var validRow = true;
+      var designColumns = input.designColumns;
+      if (Array.isArray(designColumns) && designColumns.length) {
+        var derivedInputs = {};
+        for (var h = 0; h < headers.length; h++) derivedInputs[headers[h]] = row[h];
+        if (!designInputsReady(designColumns, derivedInputs)) continue;
+        xRow = designRowFromInputs(derivedInputs, designColumns);
+        if (!xRow || xRow.length !== designColumns.length || xRow.some(function (v) { return !Number.isFinite(v); })) continue;
+      } else {
       for (var nx = 0; nx < xnIndices.length; nx++) {
         var val = parseFloat(row[xnIndices[nx]]);
         if (isNaN(val)) { validRow = false; break; }
@@ -214,6 +235,7 @@
           dums1.forEach(function (d1) { dums2.forEach(function (d2) { xRow.push(d1 * d2); }); });
         }
       }
+      }
       var ident = Object.assign({}, stamped.entries[i], { analyzed: true, analyzedIndex: cases.length });
       ident.factors = factorMap(row, categoricalInfo);
       cases.push(ident);
@@ -236,31 +258,48 @@
     };
   }
 
+  function localTermValue(col, inputs) {
+    if (!col) return NaN;
+    if (col.kind === 'numeric') {
+      var num = Number(inputs[col.name]);
+      return Number.isFinite(num) ? num : NaN;
+    }
+    if (col.kind === 'dummy') return String(inputs[col.factor]) === String(col.level) ? 1 : 0;
+    if (col.kind === 'scaled' || col.kind === 'power') {
+      var raw = Number(inputs[col.source]);
+      var center = Number(col.center);
+      var scale = Number(col.scale);
+      if (!Number.isFinite(raw) || !Number.isFinite(center) || !Number.isFinite(scale) || scale === 0) return NaN;
+      var scaled = (raw - center) / scale;
+      if (col.kind === 'scaled') return scaled;
+      var power = Number(col.power);
+      if (power === 2) return scaled * scaled;
+      return Number.isFinite(power) ? Math.pow(scaled, power) : NaN;
+    }
+    if (col.kind === 'interaction') {
+      var prod = 1;
+      var factors = col.factors || [];
+      for (var i = 0; i < factors.length; i++) {
+        var part = localTermValue(factors[i], inputs);
+        if (!Number.isFinite(part)) return NaN;
+        prod *= part;
+      }
+      return prod;
+    }
+    return NaN;
+  }
+
   function designRowFromInputs(inputs, columns) {
     inputs = inputs || {};
-    return (columns || []).map(function (col) {
-      if (col.kind === 'numeric') {
-        var num = Number(inputs[col.name]);
-        return Number.isFinite(num) ? num : NaN;
-      }
-      if (col.kind === 'dummy') return String(inputs[col.factor]) === String(col.level) ? 1 : 0;
-      if (col.kind === 'interaction') {
-        var prod = 1;
-        var factors = col.factors || [];
-        for (var i = 0; i < factors.length; i++) {
-          var f = factors[i];
-          if (f.kind === 'numeric') {
-            var v = Number(inputs[f.name]);
-            if (!Number.isFinite(v)) return NaN;
-            prod *= v;
-          } else if (f.kind === 'dummy') {
-            prod *= String(inputs[f.factor]) === String(f.level) ? 1 : 0;
-          }
-        }
-        return prod;
-      }
-      return NaN;
-    });
+    var host = typeof globalThis !== 'undefined' ? globalThis : this;
+    var api = host && host.StatisticoRegressionInteractive;
+    if (api && typeof api.termValue === 'function') {
+      return (columns || []).map(function (col) {
+        var value = api.termValue(col, inputs, 'nan');
+        return Number.isFinite(value) ? value : NaN;
+      });
+    }
+    return (columns || []).map(function (col) { return localTermValue(col, inputs); });
   }
 
   function withIntercept(row, includeIntercept) {
@@ -296,12 +335,18 @@
       return { ok: true, estimate: yhat, ci: null, ciReason: 'The confidence interval for the fitted mean is undefined for this fit.', level: 1 - alpha };
     }
     var tcrit = tInverse(alpha / 2, df);
+    var sePrediction = Math.sqrt(mse * (1 + quad));
+    var pi = Number.isFinite(sePrediction) && Number.isFinite(tcrit)
+      ? [yhat - tcrit * sePrediction, yhat + tcrit * sePrediction]
+      : null;
     return {
       ok: true,
       estimate: yhat,
       se: se,
+      sePrediction: Number.isFinite(sePrediction) ? sePrediction : null,
       level: 1 - alpha,
       ci: [yhat - tcrit * se, yhat + tcrit * se],
+      pi: pi,
       ciReason: ''
     };
   }

@@ -27,19 +27,26 @@
   
   <!-- Regression computation library -->
   <script src="../../../src/shared/js/core/regression-compute.js"></script>
-  <script src="../../shared/regression-case-trace.js?v=20261130rmse"></script>
-  <script src="../../shared/regression-predictor-contribution.js?v=20261127cat"></script>
+  <script src="../../shared/regression-case-trace.js?v=20261216retail"></script>
+  <script src="../../shared/regression-predictor-contribution.js?v=20261216retail3"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261105factor"></script>
-  <script src="../../shared/regression-interactive.js?v=20261130frame"></script>
+  <script src="../../shared/regression-interactive.js?v=20261216retail"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
 
   <!-- Shared Header -->
+  <script>
+    (function () {
+      var q = window.location.search || '';
+      var retail = /(?:^|[?&])embed=1(?:&|$)/.test(q) && /(?:^|[?&])demo=1(?:&|$)/.test(q) && /(?:^|[?&])preset=retail(?:&|$)/.test(q);
+      if (retail) window.__regPublicPreset = 'retail';
+    })();
+  </script>
   <link rel="stylesheet" href="../shared-header.css?v=20261127adj" />
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261215core1"></script>
+  <script src="../shared-header.js?v=20261216retail"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
@@ -1398,6 +1405,39 @@
       overflow: hidden !important;
       max-height: 380px;
     }
+    body.reg-retail-preset #predSurfaceChart,
+    body.reg-retail-preset #predSurfaceChart .highcharts-container,
+    body.reg-retail-preset #predSurfaceChart .highcharts-root {
+      height: min(68vh, 760px);
+      min-height: 520px;
+      max-height: none;
+    }
+    #regRetailBar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0;
+      padding: 8px 14px;
+      background: var(--surface-1);
+      border-bottom: 1px solid var(--border);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+    #regRetailBar[hidden] { display: none !important; }
+    #regRetailPrompt {
+      margin: 12px 16px 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--panel-radius);
+      background: var(--surface-1);
+      color: var(--text-primary);
+    }
+    #regRetailPrompt strong { color: var(--accent-1); }
+    .reg-retail-switch { display: inline-flex; gap: 6px; }
+    .reg-retail-switch button.is-on { border-color: var(--accent-1); color: var(--accent-1); }
+    .reg-scale-note { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
     #tab-predictions .tab-panel.ix-workspace,
     #tab-predictions .ws-shell {
       flex: 1 1 auto;
@@ -7219,7 +7259,13 @@
       const hidden = document.getElementById('regressionEquation');
       const hasContent = Boolean((plainText || '').trim() || (html || '').trim());
       if (hidden) hidden.textContent = plainText || '';
-      if (formula) formula.innerHTML = html || plainText || 'Awaiting regression results…';
+      if (formula) {
+        formula.innerHTML = html || plainText || 'Awaiting regression results…';
+        const scaleNote = window.__regPublicPreset === 'retail' && receivedModelSpec && receivedModelSpec.scaleNote;
+        if (scaleNote && html) {
+          formula.insertAdjacentHTML('beforeend', '<div class="reg-scale-note">' + escapeHtmlText(scaleNote) + '</div>');
+        }
+      }
       if (section) section.style.display = hasContent ? 'block' : 'none';
     }
 
@@ -8541,6 +8587,7 @@ ${sectionsHtml}
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.init('regression-results', '', 0, 'regression');
         document.body.classList.add('sb-page');
+        if (window.__regPublicPreset === 'retail') document.body.classList.add('reg-retail-preset');
         if (typeof StatisticoHeader.getDecimalPreference === 'function') {
           globalDecimalPrecision = StatisticoHeader.getDecimalPreference();
         }
@@ -9006,6 +9053,8 @@ ${sectionsHtml}
       // Replace the simple interaction names with expanded ones in variableNames
       // (remove the simple ones we pushed, then add expanded)
       variableNames.splice(variableNames.length - interactionNames.length, interactionNames.length, ...interactionColumnNames);
+      const designColumns = Array.isArray(rawSpec.designColumns) ? rawSpec.designColumns : null;
+      if (designColumns) variableNames.splice(0, variableNames.length, ...designColumns.map(function (col) { return col.name; }));
       
       console.log('📋 Final variable names:', variableNames);
       
@@ -9026,9 +9075,10 @@ ${sectionsHtml}
         identity: receivedRegressionData._caseIdentity,
         hostIdsValid: receivedRegressionData._caseHostIdsValid,
         yIndex: yIndex,
-        xnIndices: xnIndices,
+        xnIndices: designColumns ? [] : xnIndices,
         categoricalInfo: categoricalInfo,
-        interactionInfo: interactionInfo,
+        interactionInfo: designColumns ? [] : interactionInfo,
+        designColumns: designColumns,
         preExcludedIndexes: receivedRegressionData.excludedSourceIndexes || receivedRegressionData.preExcludedIndexes || []
       });
       if (!traced.ok) {
@@ -9117,7 +9167,7 @@ ${sectionsHtml}
         // Store global variables for predictions module
         window.globalRegressionResults = results;
         window.globalYVar = y;
-        window.globalXnVars = xn;
+        window.globalXnVars = designColumns && Array.isArray(rawSpec.sliderSources) ? rawSpec.sliderSources.slice() : xn;
         window.globalXcVars = xc;
         window.globalCategoricalInfo = categoricalInfo;
         window.globalInteractions = interactions || [];
@@ -9191,7 +9241,7 @@ ${sectionsHtml}
         };
         storeRegressionResultsForAI(_statsForAI, _coeffRowsForAI);
 
-        const _columnSpecs = buildRegColumnSpecs(xnSorted, categoricalInfo, interactionInfo);
+        const _columnSpecs = designColumns ? designColumns.slice() : buildRegColumnSpecs(xnSorted, categoricalInfo, interactionInfo);
         const _matrixCols = xMatrix[0] ? xMatrix[0].length : 0;
         const _specReady = _columnSpecs.length === _matrixCols;
         if (!_specReady) {
@@ -9219,6 +9269,7 @@ ${sectionsHtml}
         window._regCaseCatalog = window._regPendingCaseCatalog || null;
         if (window._regCaseSession) window._regCaseSession.datasetReplaced(window._regCaseCatalog);
         renderRegCaseDock();
+        if (typeof retailFinishPreset === 'function') retailFinishPreset();
         
         hideAnalysisLoading();
         
@@ -9338,9 +9389,18 @@ ${sectionsHtml}
       if (!design || !Array.isArray(design.columns)) return null;
       const excluded = window._regExcluded || new Set();
       const columns = design.columns.filter(c => !excluded.has(c.key));
-      const xn = columns.filter(c => c.kind === 'numeric').map(c => c.name);
+      const xn = [];
       const xc = [];
+      function addSlider(name) {
+        if (name && xn.indexOf(name) < 0) xn.push(name);
+      }
       columns.forEach(c => {
+        if (c.kind === 'numeric') addSlider(c.name);
+        if (c.kind === 'scaled' || c.kind === 'power') addSlider(c.source);
+        (c.factors || []).forEach(function (factor) {
+          if (factor.kind === 'numeric') addSlider(factor.name);
+          if (factor.kind === 'scaled' || factor.kind === 'power') addSlider(factor.source);
+        });
         if (c.kind === 'dummy' && c.factor && xc.indexOf(c.factor) === -1) xc.push(c.factor);
       });
       const interactionColumnNames = columns.filter(c => c.kind === 'interaction').map(c => c.name);
@@ -9876,8 +9936,12 @@ ${sectionsHtml}
         persistSessionJson('regressionNavData', window.regressionNavData);
       }
       updateCoefIncludeStatus();
+      const retailRecompare = window.__regPublicPreset === 'retail' && window._regCaseSession
+        && window._regCaseSession.state().comparison
+        && window._regCaseSession.state().comparison.payload;
       if (window._regCaseSession) window._regCaseSession.specChanged();
       renderRegCaseDock();
+      if (retailRecompare && typeof compareWithoutSelectedCase === 'function') compareWithoutSelectedCase();
       applyRegCaseHighlight();
       return true;
     }
@@ -9886,6 +9950,20 @@ ${sectionsHtml}
       const design = window._regFullDesign;
       if (!design || !key) return;
       const excluded = window._regExcluded || (window._regExcluded = new Set());
+      if (!wantIncluded && window.StatisticoRegressionInteractive && StatisticoRegressionInteractive.dependentBlock) {
+        const blocked = StatisticoRegressionInteractive.dependentBlock(design.columns, excluded, key);
+        if (blocked.length) {
+          const box = document.querySelector(`.coef-include-check[data-term-key="${CSS.escape(key)}"]`);
+          if (box) box.checked = true;
+          setCoefIncludeStatus(
+            '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>'
+            + escapeHtmlText(blocked.join(' and '))
+            + ' still use this term, so it stays in the model until those terms are dropped.</span>',
+            true
+          );
+          return;
+        }
+      }
       const wasExcluded = excluded.has(key);
       if (wantIncluded) excluded.delete(key);
       else excluded.add(key);
@@ -10335,7 +10413,7 @@ ${sectionsHtml}
       const ancovaGroupNav = document.getElementById('ancovaGroupNav');
       if (ancovaGroupNav) {
         // ANCOVA requires BOTH categorical factors AND continuous covariates
-        const hasANCOVA = xnVars.length > 0 && xcVars.length > 0;
+        const hasANCOVA = window.__regPublicPreset !== 'retail' && xnVars.length > 0 && xcVars.length > 0;
         ancovaGroupNav.style.display = hasANCOVA ? '' : 'none';
         console.log(`🎯 ANCOVA group ${hasANCOVA ? 'shown' : 'hidden'} (${xnVars.length} continuous, ${xcVars.length} categorical)`);
       }
@@ -10450,8 +10528,11 @@ ${sectionsHtml}
         variable: allVars[i] || `X${i}`,
         coefficient: coef
       }));
-      const equationHtml = buildRegressionEquationHtml(yVarName, equationTerms);
-      const equationPlain = buildRegressionEquationPlain(yVarName, equationTerms);
+      const equationY = window.__regPublicPreset === 'retail' && window.StatisticoRegressionInteractive
+        ? StatisticoRegressionInteractive.fieldLabel(yVarName)
+        : yVarName;
+      const equationHtml = buildRegressionEquationHtml(equationY, equationTerms);
+      const equationPlain = buildRegressionEquationPlain(equationY, equationTerms);
       updateInlineRegressionEquation(equationHtml, equationPlain);
       
       console.log('✅ Results displayed in UI');
@@ -11116,9 +11197,14 @@ ${sectionsHtml}
         return;
       }
       if (!window._regCaseSession || !caseKey) return;
+      const replaceOmission = window.__regPublicPreset === 'retail'
+        && window._regCaseSession.state().comparison
+        && window._regCaseSession.state().comparison.payload
+        && window._regCaseSession.selectedKey() !== caseKey;
       window._regCaseSession.select(caseKey);
       renderRegCaseDock();
       applyRegCaseHighlight();
+      if (replaceOmission) compareWithoutSelectedCase();
       const row = document.querySelector('.res-outliers-table tr.reg-case-selected');
       if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
     }
@@ -11174,8 +11260,12 @@ ${sectionsHtml}
     };
     window.closeRegComparison = function () {
       if (!window._regCaseSession) return;
+      window._regRetailFit = 'all';
       window._regCaseSession.closeComparison();
       renderRegCaseDock();
+      if (window.predictionsLoaded && typeof updatePrediction === 'function') {
+        try { updatePrediction(); } catch (_e) {}
+      }
     };
     window._regArmCaseFailure = function () {
       if (window._regCaseSession) window._regCaseSession.armFailure();
@@ -11320,6 +11410,7 @@ ${sectionsHtml}
     }
 
     function renderRegCaseDock() {
+      if (typeof renderRetailFitSwitch === 'function') renderRetailFitSwitch();
       const dock = document.getElementById('regCaseDock');
       if (!dock || typeof StatisticoCaseTrace === 'undefined' || !window._regCaseSession) return;
       const session = window._regCaseSession;
@@ -11435,7 +11526,9 @@ ${sectionsHtml}
           + '</div></div>';
       }
       return '<div class="reg-sens" id="regSensitivity">'
-        + '<div class="reg-sens-head"><h3>Influence sensitivity</h3><button type="button" class="reg-case-btn" onclick="closeRegComparison()">Reset comparison</button></div>'
+        + '<div class="reg-sens-head"><h3>Influence sensitivity</h3><button type="button" class="reg-case-btn" onclick="closeRegComparison()">'
+        + (window.__regPublicPreset === 'retail' ? 'Restore all' : 'Reset comparison')
+        + '</button></div>'
         + '<p class="reg-sens-samples"><span>Original fit · n = ' + escapeHtmlText(String(payload.nOriginal)) + '</span><span>Without ' + escapeHtmlText(omitted) + ' · n = ' + escapeHtmlText(String(payload.nTemporary)) + '</span></p>'
         + '<p class="reg-case-note">' + escapeHtmlText(payload.note || '') + '</p>'
         + '<div class="reg-sens-block"><h4>Model fit</h4>' + rows.join('') + '</div>'
@@ -11515,7 +11608,7 @@ ${sectionsHtml}
       const leverageCut = 3 * d.k / d.n;
 
       document.getElementById('resInfluentialPanel').innerHTML = `
-          <p class="res-leverage-note">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. A case is not called influential only because its leverage is high. Compare without this case keeps the original fit and shows a temporary refit.</p>
+          <p class="res-leverage-note">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. A case is not called influential only because its leverage is high. Compare without this case keeps the original fit and shows a temporary refit.${window.__regPublicPreset === 'retail' ? ' Thresholds are review aids. The comparison does not remove the store from the source data.' : ''}</p>
           <div class="chart-panel chart-panel--solo res-hist-panel">
             <div class="chart-panel-h">
               <i class="fa-solid fa-chart-simple"></i> Cook's Distance by Observation
@@ -11543,7 +11636,7 @@ ${sectionsHtml}
                       : { status: '—', action: '—', influential: false, leverageOnly: false };
                     const cls = judged.influential ? 'res-high-influence' : (judged.leverageOnly ? 'res-high-leverage' : '');
                     const status = escapeHtmlText(judged.status).replace(/Cook's D > /g, "Cook's D &gt; ");
-                    const action = judged.action;
+                    const action = (window.__regPublicPreset === 'retail' && judged.action === 'Consider exclusion') ? 'Review' : judged.action;
                     const on = !!(o.key && selectedKeys.indexOf(o.key) >= 0);
                     const keyAttr = o.key ? ` data-case-key="${escapeHtmlText(o.key)}" tabindex="0" aria-selected="${on?'true':'false'}"` : '';
                     const check = o.key ? `<input type="checkbox" class="reg-case-check" data-case-key="${escapeHtmlText(o.key)}"${on?' checked':''} aria-label="Include ${escapeHtmlText(o.label)} in the comparison">` : '';
@@ -11575,7 +11668,7 @@ ${sectionsHtml}
           selectRegCase(row.getAttribute('data-case-key'));
         });
       }
-      Highcharts.chart('resCooksChart',{chart:{type:'column',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Observation',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:'#aaa'},enabled:d.n<=100}},yAxis:{title:{text:"Cook's Distance",style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},min:0,max:yAxis.max,tickInterval:yAxis.tickInterval,plotLines:[{value:0.5,color:'#f59e0b',width:2,dashStyle:'Solid',label:{text:'0.5',align:'right',style:{color:'#f59e0b',fontSize:'10px',fontWeight:'bold'}},zIndex:5},{value:1.0,color:'#ef4444',width:2,dashStyle:'Solid',label:{text:'1.0',align:'right',style:{color:'#ef4444',fontSize:'10px',fontWeight:'bold'}},zIndex:5}]},legend:{enabled:false},plotOptions:{column:{pointPadding:0,borderWidth:0,groupPadding:0,shadow:false,pointWidth:d.n>100?2:null,cursor:'pointer',point:{events:{click:regCaseClick}}}},series:[{name:"Cook's Distance",data:cooksBarData,dataLabels:{style:{color:'#fff',textOutline:'none',fontSize:'10px'}}}],tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){const name=this.point&&this.point.options&&this.point.options.name;return`<b>${name||('Obs '+this.x)}</b><br>Cook's D: <b>${this.y.toFixed(4)}</b>`;}},credits:{enabled:false}});
+      Highcharts.chart('resCooksChart',{chart:{type:'column',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Observation',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:'#aaa'},enabled:d.n<=100}},yAxis:{title:{text:"Cook's Distance",style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},min:0,max:yAxis.max,tickInterval:yAxis.tickInterval,plotLines:[{value:0.5,color:'#f59e0b',width:2,dashStyle:'Solid',label:{text:'0.5',align:'right',style:{color:'#f59e0b',fontSize:'10px',fontWeight:'bold'}},zIndex:5},{value:1.0,color:'#ef4444',width:2,dashStyle:'Solid',label:{text:'1.0',align:'right',style:{color:'#ef4444',fontSize:'10px',fontWeight:'bold'}},zIndex:5}]},legend:{enabled:false},plotOptions:{column:{pointPadding:0,borderWidth:0,groupPadding:0,shadow:false,pointWidth:d.n>100?2:null,cursor:'pointer',point:{events:{click:regCaseClick}}}},series:[{name:"Cook's Distance",data:cooksBarData,dataLabels:{enabled:window.__regPublicPreset==='retail',formatter:function(){var n=this.point&&(this.point.name||(this.point.options&&this.point.options.name));return this.y>1&&n?n:null;},style:{color:'#fff',textOutline:'none',fontSize:'10px'}}}],tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){const name=this.point&&this.point.options&&this.point.options.name;return`<b>${name||('Obs '+this.x)}</b><br>Cook's D: <b>${this.y.toFixed(4)}</b>`;}},credits:{enabled:false}});
       renderRegInfluenceChrome();
       if (_resOriginalResults) _resShowBulkComparison();
       renderRegCaseDock();
@@ -13394,6 +13487,23 @@ ${sectionsHtml}
       });
       predictionData.numericRanges = numericRanges;
       resetResponseSurfaceAxes();
+      if (window.__regPublicPreset === 'retail' && receivedModelSpec) {
+        const state = predSurfaceState();
+        const surface = receivedModelSpec.surface || {};
+        state.view = 'surface';
+        state.mode = surface.mode || '3d';
+        if (surface.xName) state.xName = surface.xName;
+        if (surface.yName) state.yName = surface.yName;
+        if (!window._regRetailCameraSet) {
+          state.alpha = Number.isFinite(surface.alpha) ? surface.alpha : 28;
+          state.beta = Number.isFinite(surface.beta) ? surface.beta : 55;
+          window._regRetailCameraSet = true;
+        }
+        if (!window._regRetailScenarioApplied && receivedModelSpec.scenario) {
+          predictionData.currentInputs = Object.assign({}, receivedModelSpec.scenario);
+          window._regRetailScenarioApplied = true;
+        }
+      }
       if (!predictionData.profileVar || !xnVars.includes(predictionData.profileVar)) {
         predictionData.profileVar = xnVars[0] || null;
       }
@@ -13435,7 +13545,7 @@ ${sectionsHtml}
         const span = range.max - range.min;
         const meanPct = span ? ((range.mean - range.min) / span) * 100 : 0;
         const startPct = span ? ((start - range.min) / span) * 100 : 0;
-        const step = span / 100;
+        const step = window.__regPublicPreset === 'retail' ? 0.01 : span / 100;
         const meanLabelStyle = meanPct < 8
           ? 'left:0;transform:none'
           : (meanPct > 92 ? 'right:0;left:auto;transform:none' : ('left:' + meanPct + '%'));
@@ -13565,7 +13675,7 @@ ${sectionsHtml}
       let prediction = null;
       if (!noLevels) {
         try {
-          prediction = calculatePrediction(inputs);
+          prediction = calculatePrediction(inputs, (typeof retailSurfaceResults === 'function' && retailSurfaceResults()) || undefined);
         } catch (err) {
           console.error('calculatePrediction failed:', err);
         }
@@ -13582,11 +13692,14 @@ ${sectionsHtml}
         const ciEl = document.getElementById('confidenceInterval');
         const piEl = document.getElementById('predictionInterval');
         const cap = document.getElementById('predFocusCaption');
-        if (predEl) predEl.textContent = prediction.value.toFixed(2);
-        if (ciEl) ciEl.textContent =
-          `[${prediction.ci_lower.toFixed(2)}, ${prediction.ci_upper.toFixed(2)}]`;
-        if (piEl) piEl.textContent =
-          `[${prediction.pi_lower.toFixed(2)}, ${prediction.pi_upper.toFixed(2)}]`;
+        const digits = window.__regPublicPreset === 'retail' ? 3 : 2;
+        if (predEl) predEl.textContent = prediction.value.toFixed(digits);
+        if (ciEl) ciEl.textContent = Number.isFinite(prediction.ci_lower) && Number.isFinite(prediction.ci_upper)
+          ? `[${prediction.ci_lower.toFixed(digits)}, ${prediction.ci_upper.toFixed(digits)}]`
+          : 'Unavailable';
+        if (piEl) piEl.textContent = Number.isFinite(prediction.pi_lower) && Number.isFinite(prediction.pi_upper)
+          ? `[${prediction.pi_lower.toFixed(digits)}, ${prediction.pi_upper.toFixed(digits)}]`
+          : 'Unavailable';
         if (cap) {
           const labels = (predictionData.categoricalVars || []).map(v => inputs[v]).filter(v => v != null && v !== '');
           cap.hidden = !labels.length;
@@ -13608,6 +13721,7 @@ ${sectionsHtml}
         console.error('updatePredictionProfileChart failed:', err);
       }
       try { updateResponseSurface(); } catch (err) { console.error('updateResponseSurface failed:', err); }
+      if (typeof renderRetailFitSwitch === 'function') renderRetailFitSwitch();
     }
     // Expose on window so inline handlers (legacy) and other modules can call it.
     window.updatePrediction = updatePrediction;
@@ -13645,6 +13759,11 @@ ${sectionsHtml}
       const order = [];
       (window._regActiveColumns || []).forEach(function (col) {
         if (col.kind === 'numeric' && order.indexOf(col.name) < 0) order.push(col.name);
+        if ((col.kind === 'scaled' || col.kind === 'power') && col.source && order.indexOf(col.source) < 0) order.push(col.source);
+        (col.factors || []).forEach(function (factor) {
+          if (factor.kind === 'numeric' && factor.name && order.indexOf(factor.name) < 0) order.push(factor.name);
+          if ((factor.kind === 'scaled' || factor.kind === 'power') && factor.source && order.indexOf(factor.source) < 0) order.push(factor.source);
+        });
       });
       (predictionData.numericVars || []).forEach(function (name) {
         if (order.indexOf(name) < 0) order.push(name);
@@ -13690,10 +13809,53 @@ ${sectionsHtml}
       if (Number.isFinite(an) && Number.isFinite(en) && /^-?\d/.test(String(expected))) return Math.abs(an - en) <= 1e-6;
       return String(actual) === String(expected);
     }
+    function retailComparisonPayload() {
+      const session = window._regCaseSession;
+      const comparison = session && session.state().comparison;
+      return comparison && comparison.payload ? comparison.payload : null;
+    }
+    function retailSurfaceResults() {
+      if (window.__regPublicPreset !== 'retail' || window._regRetailFit !== 'omit') return null;
+      const payload = retailComparisonPayload();
+      if (!payload || payload.status !== 'ready' || !payload.temporaryResults) return null;
+      return payload.temporaryResults;
+    }
+    function retailScenarioInputs() {
+      const current = predictionData.currentInputs || {};
+      if (Object.keys(current).length) return current;
+      return (receivedModelSpec && receivedModelSpec.scenario) || {};
+    }
+    function surfacePlotHeight() {
+      if (window.__regPublicPreset !== 'retail') return 380;
+      const viewport = window.innerHeight || 800;
+      return Math.max(520, Math.min(760, Math.round(viewport * 0.62)));
+    }
     function surfaceCaseRows() {
       const data = window.regressionData;
       if (!data || !Array.isArray(data.xMatrix) || !Array.isArray(data.yVector)) return [];
       const cols = window._regActiveColumns || [];
+      const usesSource = cols.some(function (col) {
+        return col && (col.source || (col.factors || []).some(function (factor) { return factor && factor.source; }));
+      });
+      if (usesSource) {
+        const headers = window.globalRawHeaders || [];
+        const rawRows = _usedModelRows || [];
+        const rows = [];
+        for (let i = 0; i < data.yVector.length && i < rawRows.length; i++) {
+          const raw = rawRows[i];
+          const inputs = {};
+          headers.forEach(function (name, index) { inputs[name] = raw[index]; });
+          if (!Number.isFinite(data.yVector[i])) continue;
+          rows.push({
+            index: i,
+            inputs: inputs,
+            observed: data.yVector[i],
+            caseKey: regCaseKeyAt(i),
+            name: regCaseLabelAt(i)
+          });
+        }
+        return rows;
+      }
       const rows = [];
       for (let i = 0; i < data.xMatrix.length; i++) {
         const row = data.xMatrix[i];
@@ -13921,21 +14083,35 @@ ${sectionsHtml}
       if (extended) notes.push('Part of this range is beyond the observed predictor values.');
       if (state.mode === '3d') notes.push('Height shows the predicted outcome. Drag to turn the view.');
       const markerInputs = Object.assign({}, inputs);
-      const marker = calculatePrediction(markerInputs);
+      const marker = calculatePrediction(markerInputs, retailSurfaceResults() || undefined);
       if (!marker || !Number.isFinite(marker.value)) {
         if (copyEl) copyEl.textContent = 'Prediction unavailable for this scenario. The surface is not shown.';
         disposeResponseSurface();
         return;
       }
       notes.unshift('Current predicted outcome: ' + formatNumber(marker.value) + '.');
-      function predictAt(x, y) {
+      function predictAt(x, y, resultsOverride) {
         const next = Object.assign({}, inputs);
         next[xName] = x;
         next[yName] = y;
-        const point = calculatePrediction(next);
+        const point = calculatePrediction(next, resultsOverride || retailSurfaceResults() || undefined);
         return point && Number.isFinite(point.value) ? point.value : null;
       }
-      const hull = api.convexHull(surfaceCaseRows().map(function (row) {
+      function hullRows() {
+        let rows = surfaceCaseRows();
+        if (window.__regPublicPreset !== 'retail') return rows;
+        const held = inputs.region;
+        if (held != null && held !== '' && xName !== 'region' && yName !== 'region') {
+          rows = rows.filter(function (row) { return String(row.inputs.region) === String(held); });
+        }
+        if (window._regRetailFit === 'omit') {
+          const payload = retailComparisonPayload();
+          const omitted = payload && payload.status === 'ready' ? (payload.caseKeys || []) : [];
+          rows = rows.filter(function (row) { return omitted.indexOf(row.caseKey) < 0; });
+        }
+        return rows;
+      }
+      const hull = api.convexHull(hullRows().map(function (row) {
         return { x: Number(row.inputs[xName]), y: Number(row.inputs[yName]) };
       }));
       function supportedAt(x, y) {
@@ -13955,6 +14131,24 @@ ${sectionsHtml}
         });
       });
       if (missing) notes.push(missing + ' surface points are unavailable.');
+      if (window.__regPublicPreset === 'retail') {
+        const payload = retailComparisonPayload();
+        const other = payload && payload.status === 'ready' && payload.temporaryResults
+          ? (window._regRetailFit === 'omit' ? window.regressionResults : payload.temporaryResults)
+          : null;
+        if (other) {
+          ys.forEach(function (y) {
+            xs.forEach(function (x) {
+              const value = predictAt(x, y, other);
+              if (value != null) predVals.push(value);
+            });
+          });
+          const activeLabel = window._regRetailFit === 'omit'
+            ? ('Without ' + (payload.omittedLabel || 'this store') + ' · n = ' + payload.nTemporary)
+            : ('All stores · n = ' + payload.nOriginal);
+          notes.push(activeLabel + '. Both fits share the camera, axes, and color scale. Unsupported combinations are marked for the fit on screen.');
+        }
+      }
       const observedPoints = [];
       const residualSegments = [];
       if (overlay.ok && state.showObserved) {
@@ -14179,12 +14373,12 @@ ${sectionsHtml}
         const chartOptions = {
           chart: {
             type: kind === '3d' ? 'scatter3d' : (kind === 'contour' ? 'heatmap' : 'line'),
-            height: 380,
+            height: surfacePlotHeight(),
             backgroundColor: 'transparent',
             style: { fontFamily: 'inherit' },
             animation: false,
             spacing: [8, 12, 8, 8],
-            marginTop: 32,
+            marginTop: window.__regPublicPreset === 'retail' && kind === '3d' ? 72 : 32,
             marginBottom: kind === '3d' ? 76 : 62,
             marginLeft: kind === '3d' ? 86 : 78
           },
@@ -14228,7 +14422,9 @@ ${sectionsHtml}
                 if (grid[yi][xi] != null && supportedAt(x, y)) colorVals.push(grid[yi][xi]);
               });
             });
-            const scale = colorVals.length ? colorVals : predVals;
+            const scale = (window.__regPublicPreset === 'retail' && predVals.length > colorVals.length)
+              ? predVals
+              : (colorVals.length ? colorVals : predVals);
             const colorLo = Math.min.apply(null, scale);
             const colorHi = Math.max.apply(null, scale);
             chartOptions.colorAxis = {
@@ -14259,7 +14455,14 @@ ${sectionsHtml}
           };
         }
         if (kind === '3d') {
-          chartOptions.chart.options3d = { enabled: true, alpha: state.alpha, beta: state.beta, depth: 110, viewDistance: 6, fitToPlot: true };
+          chartOptions.chart.options3d = {
+            enabled: true,
+            alpha: state.alpha,
+            beta: state.beta,
+            depth: window.__regPublicPreset === 'retail' ? 240 : 110,
+            viewDistance: window.__regPublicPreset === 'retail' ? 4 : 6,
+            fitToPlot: true
+          };
           chartOptions.zAxis = {
             title: titled(yLabel),
             min: yRange.min - yPad,
@@ -14330,8 +14533,8 @@ ${sectionsHtml}
     /**
      * Calculate prediction with confidence and prediction intervals
      */
-    function calculatePrediction(inputs) {
-      const results = window.globalRegressionResults;
+    function calculatePrediction(inputs, resultsOverride) {
+      const results = resultsOverride || window.globalRegressionResults;
       if (!results || !Array.isArray(results.coefficients)) return null;
       const includeIntercept = window.globalIncludeIntercept;
       const cats = predictionData.categoricalVars || [];
@@ -14344,7 +14547,17 @@ ${sectionsHtml}
       // coding, and interactions aligned with the fitted coefficients.
       const xVector = [];
       const useColumns = Array.isArray(window._regActiveColumns);
-      if (useColumns) {
+      const surfaceApi = window.StatisticoRegressionInteractive;
+      const derivedDesign = useColumns && window._regActiveColumns.some(function (col) {
+        return col && (col.kind === 'scaled' || col.kind === 'power' || (col.factors || []).some(function (factor) { return factor && (factor.kind === 'scaled' || factor.kind === 'power'); }));
+      });
+      if (useColumns && surfaceApi && typeof surfaceApi.termValue === 'function') {
+        if (includeIntercept) xVector.push(1);
+        window._regActiveColumns.forEach(function (col) {
+          const value = surfaceApi.termValue(col, inputs, 'zero');
+          xVector.push(Number.isFinite(value) ? value : 0);
+        });
+      } else if (useColumns) {
         if (includeIntercept) xVector.push(1);
         window._regActiveColumns.forEach(col => {
           if (col.kind === 'numeric') {
@@ -14383,7 +14596,6 @@ ${sectionsHtml}
 
       // Point prediction shares the scenario design row, including interactions.
       let prediction = null;
-      const surfaceApi = window.StatisticoRegressionInteractive;
       if (useColumns && surfaceApi && typeof surfaceApi.predict === 'function') {
         prediction = surfaceApi.predict(window._regActiveColumns, includeIntercept, results.coefficients, inputs, { missingNumeric: 'zero' });
       } else {
@@ -14392,6 +14604,22 @@ ${sectionsHtml}
         if (!Number.isFinite(prediction)) prediction = null;
       }
       if (!Number.isFinite(prediction)) return null;
+
+      if (derivedDesign && typeof StatisticoCaseTrace !== 'undefined' && results.XtX_inv) {
+        const xRow = xVector.slice(includeIntercept ? 1 : 0);
+        const exact = StatisticoCaseTrace.meanResponse(results, xRow, includeIntercept);
+        if (exact && exact.ok && Number.isFinite(exact.estimate)) {
+          return {
+            value: exact.estimate,
+            se_mean: exact.se,
+            se_pred: exact.sePrediction,
+            ci_lower: exact.ci ? exact.ci[0] : NaN,
+            ci_upper: exact.ci ? exact.ci[1] : NaN,
+            pi_lower: exact.pi ? exact.pi[0] : NaN,
+            pi_upper: exact.pi ? exact.pi[1] : NaN
+          };
+        }
+      }
 
       // Calculate standard errors using proper MSE
       // MSE = SSR / df_residual (using correct property names from computeOLS)
@@ -14489,7 +14717,7 @@ ${sectionsHtml}
           const inputs = Object.assign({}, predictionData.currentInputs);
           inputs[focal] = x;
           if (level != null) inputs[factor] = level;
-          const p = calculatePrediction(inputs);
+          const p = calculatePrediction(inputs, (typeof retailSurfaceResults === 'function' && retailSurfaceResults()) || undefined);
           if (!p || !Number.isFinite(p.value)) continue;
           mean.push([x, p.value]);
           ci.push([x, p.ci_lower, p.ci_upper]);
@@ -18548,10 +18776,149 @@ ${sectionsHtml}
     }
 
   
+    function retailActive() {
+      return window.__regPublicPreset === 'retail';
+    }
+
+    function renderRetailFitSwitch() {
+      if (!retailActive()) return;
+      let bar = document.getElementById('regRetailBar');
+      if (!bar) {
+        const host = document.querySelector('.card-body') || document.body;
+        bar = document.createElement('div');
+        bar.id = 'regRetailBar';
+        bar.hidden = true;
+        host.insertBefore(bar, host.firstChild);
+        bar.addEventListener('click', function (event) {
+          const button = event.target.closest('[data-retail-fit]');
+          if (!button || button.disabled) return;
+          window._regRetailFit = button.getAttribute('data-retail-fit') === 'omit' ? 'omit' : 'all';
+          renderRetailFitSwitch();
+          if (window.predictionsLoaded && typeof updatePrediction === 'function') {
+            try { updatePrediction(); } catch (_e) {}
+          }
+        });
+      }
+      const payload = typeof retailComparisonPayload === 'function' ? retailComparisonPayload() : null;
+      const ready = payload && payload.status === 'ready' && payload.temporaryResults;
+      const blocked = payload && payload.status !== 'ready';
+      if (!ready && !blocked) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+      const inputs = typeof retailScenarioInputs === 'function' ? retailScenarioInputs() : {};
+      const label = (payload && payload.omittedLabel) || 'this store';
+      let pair = '';
+      if (ready) {
+        const full = calculatePrediction(inputs);
+        const reduced = calculatePrediction(inputs, payload.temporaryResults);
+        const digits = 3;
+        const fullText = full && Number.isFinite(full.value) ? full.value.toFixed(digits) : 'Unavailable';
+        const reducedText = reduced && Number.isFinite(reduced.value) ? reduced.value.toFixed(digits) : 'Unavailable';
+        let diff = 'Unavailable';
+        if (full && reduced && Number.isFinite(full.value) && Number.isFinite(reduced.value)) {
+          const change = reduced.value - full.value;
+          diff = (change > 0 ? '+' : '') + change.toFixed(digits);
+        }
+        const omitOn = window._regRetailFit === 'omit';
+        pair = '<span class="reg-retail-switch">'
+          + '<button type="button" class="reg-case-btn' + (omitOn ? '' : ' is-on') + '" data-retail-fit="all">All stores · n = ' + payload.nOriginal + '</button>'
+          + '<button type="button" class="reg-case-btn' + (omitOn ? ' is-on' : '') + '" data-retail-fit="omit">Without ' + escapeHtmlText(label) + ' · n = ' + payload.nTemporary + '</button>'
+          + '</span>'
+          + '<span>All stores ' + fullText + '</span>'
+          + '<span>Without ' + escapeHtmlText(label) + ' ' + reducedText + '</span>'
+          + '<span>Difference ' + diff + '</span>';
+      } else {
+        window._regRetailFit = 'all';
+        pair = '<span>' + escapeHtmlText((payload && payload.reason) || 'This comparison is unavailable.') + '</span>'
+          + '<button type="button" class="reg-case-btn" data-retail-fit="all" disabled>Without ' + escapeHtmlText(label) + '</button>';
+      }
+      bar.hidden = false;
+      bar.innerHTML = pair;
+    }
+
+    function retailFinishPreset() {
+      if (!retailActive()) return;
+      document.body.classList.add('reg-retail-preset');
+      const promptText = (window.StatisticoRetailRegression && StatisticoRetailRegression.prompt)
+        || 'How much does one store change the sales forecast?';
+      const overview = document.getElementById('tab-results');
+      if (overview && !document.getElementById('regRetailPrompt')) {
+        const prompt = document.createElement('div');
+        prompt.id = 'regRetailPrompt';
+        prompt.innerHTML = '<strong>' + escapeHtmlText(promptText) + '</strong>'
+          + '<div class="reg-scale-note">Synthetic stores, one period. A store left out is a temporary comparison. Reset puts every term and every store back.</div>'
+          + '<button type="button" class="reg-case-btn" id="regRetailReset">Reset</button>';
+        overview.insertBefore(prompt, overview.firstChild);
+        prompt.querySelector('#regRetailReset').addEventListener('click', resetRetailPreset);
+      }
+      try {
+        if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.updateTitle) {
+          StatisticoHeader.updateTitle('Retail regression');
+        }
+      } catch (_e) {}
+      const pageTitle = document.getElementById('page-title');
+      if (pageTitle) pageTitle.textContent = 'Retail regression';
+      const catalog = window._regCaseCatalog;
+      const focus = (window.StatisticoRetailRegression && StatisticoRetailRegression.focusCase) || 'S031';
+      const found = catalog && (catalog.cases || []).find(function (item) { return item.displayLabel === focus; });
+      if (found && window._regCaseSession) window._regCaseSession.select(found.caseKey);
+      renderRegCaseDock();
+      applyRegCaseHighlight();
+    }
+
+    function resetRetailPreset() {
+      if (!retailActive() || !window._regFullDesign) return;
+      window._regRetailFit = 'all';
+      window._regExcluded = new Set();
+      window._regRetailScenarioApplied = false;
+      window._regRetailCameraSet = false;
+      predictionData.currentInputs = {};
+      if (window._regCaseSession) window._regCaseSession.closeComparison();
+      publishIncludedModel();
+      retailFinishPreset();
+      if (window.predictionsLoaded && typeof initializePredictions === 'function') {
+        initializePredictions();
+        window.predictionsLoaded = true;
+      }
+    }
+
     (function () {
       /* __STATISTICO_CASE_STUDY_BOOTSTRAP__ */
       var params = new URLSearchParams(window.location.search);
       if (params.get('embed') !== '1' || params.get('demo') !== '1') return;
+      if (params.get('preset') === 'retail') {
+        function bootRetail() {
+          document.body.classList.add('demo-embed', 'reg-retail-preset');
+          try {
+            if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.updateTitle) {
+              StatisticoHeader.updateTitle('Retail regression');
+            }
+          } catch (_e) {}
+          if (typeof showAnalysisLoading === 'function') showAnalysisLoading('Loading the retail preset…');
+          var script = document.createElement('script');
+          script.src = 'retail-regression-preset.js?v=20261216retail2';
+          script.onload = function () {
+            var pack = window.StatisticoRetailRegression;
+            if (!pack) return;
+            applyRegressionPayload({
+              headers: pack.headers,
+              rows: pack.rows,
+              address: 'Retail-144.csv',
+              modelSpec: pack.modelSpec
+            }, 'Retail-144.csv');
+          };
+          script.onerror = function () {
+            console.error('Retail regression preset failed to load.');
+          };
+          document.body.appendChild(script);
+        }
+        function startRetail() { setTimeout(bootRetail, 50); }
+        if (document.readyState === 'complete' || document.readyState === 'interactive') startRetail();
+        else document.addEventListener('DOMContentLoaded', startRetail);
+        return;
+      }
       function boot() {
         document.body.classList.add('demo-embed');
         try {

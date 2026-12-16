@@ -902,6 +902,7 @@ const StatisticoHeader = {
     this._previewReady = true;
     this._restorePreviewTemplate();
     this._bindLiveControlAiRefresh();
+    this._installLayoutDensityWatcher();
   },
 
   /**
@@ -8304,7 +8305,7 @@ const StatisticoHeader = {
     this._renderSharedSidebar();
     this.applyTabStyle('contained', { savePreference: false });
     this._ensureMinimalStyles();
-    if (this.module === 'univariate') this._installLayoutDensityWatcher();
+    this._installLayoutDensityWatcher();
     this._ensureWorkspaceTabAssets();
     this._ensureHighchartsThemeStyles();
     this._ensurePlainTabUnderlineStyles();
@@ -8437,6 +8438,7 @@ const StatisticoHeader = {
       pane.style.setProperty('overflow-y', 'auto', 'important');
       return;
     }
+    const compact = document.documentElement.getAttribute('data-density') === 'compact';
     const workspaceTab = this._resultsFitWorkspaceTab();
     if (workspaceTab && this._resultsFitTouchesWorkspace(pane, workspaceTab)) {
       this._clearResultsFitOnPane(pane);
@@ -8500,7 +8502,9 @@ const StatisticoHeader = {
     }
 
     extra = overflow();
-    if (extra > 2 && extra <= 240) {
+    // Compact keeps the result section at its content height and scrolls the
+    // pane. A fixed height here clips the decision under the footer.
+    if (!compact && extra > 2 && extra <= 240) {
       const blocks = [...pane.children].filter((child) => {
         if (!child || child.nodeType !== 1 || child.offsetHeight < 40) return false;
         const pos = getComputedStyle(child).position;
@@ -8535,17 +8539,18 @@ const StatisticoHeader = {
       return;
     }
 
+    const paneScroll = compact ? 'auto' : 'hidden';
     if (charts.length && this._fitChartIntoPane(pane, charts[0])) {
       pane.classList.remove('results-fit-scroll');
       pane.style.setProperty('overflow-x', 'hidden', 'important');
-      pane.style.setProperty('overflow-y', 'hidden', 'important');
+      pane.style.setProperty('overflow-y', paneScroll, 'important');
       return;
     }
 
     if (overflow() <= 2) {
       pane.classList.remove('results-fit-scroll');
       pane.style.setProperty('overflow-x', 'hidden', 'important');
-      pane.style.setProperty('overflow-y', 'hidden', 'important');
+      pane.style.setProperty('overflow-y', paneScroll, 'important');
       return;
     }
 

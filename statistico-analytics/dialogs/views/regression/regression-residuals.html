@@ -1175,9 +1175,7 @@
       
       // Initialize shared header + try sessionStorage as fallback
       document.addEventListener('DOMContentLoaded', () => {
-        if (typeof StatisticoHeader !== 'undefined') {
-          StatisticoHeader.init('regression-residuals', '', 0, 'regression');
-        }
+        ensureResidualShell();
         setTimeout(() => {
           if (!residualData) {
             console.log('⏰ Trying sessionStorage as fallback');
@@ -1189,14 +1187,21 @@
       // Initialize Office.js (standalone dialog)
       Office.onReady((info) => {
         console.log('✅ Office.js ready in residual diagnostics');
-        if (typeof StatisticoHeader !== 'undefined') {
-          StatisticoHeader.init('regression-residuals', '', 0, 'regression');
-        }
+        ensureResidualShell();
         loadResidualData();
       });
+      document.addEventListener('DOMContentLoaded', ensureResidualShell);
     } else {
-      // For testing outside Office
-      loadResidualData();
+      document.addEventListener('DOMContentLoaded', () => {
+        ensureResidualShell();
+        loadResidualData();
+      });
+    }
+
+    function ensureResidualShell() {
+      if (typeof StatisticoHeader === 'undefined') return;
+      if (document.documentElement.hasAttribute('data-density')) return;
+      StatisticoHeader.init('regression-residuals', '', 0, 'regression');
     }
 
     function loadResidualData() {

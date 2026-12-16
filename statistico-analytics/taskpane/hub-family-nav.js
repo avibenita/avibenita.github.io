@@ -322,34 +322,38 @@
     );
   }
 
+  function moduleRosterHtml(family) {
+    var names = (family.modules || []).filter(function (mod) {
+      return mod && mod.id && mod.label;
+    });
+    if (!names.length) return "";
+    var html = '<span class="hub-family-roster" aria-hidden="true">';
+    names.forEach(function (mod) {
+      html += "<span>" + escapeHtml(mod.label) + (mod.mark ? "<sup>TM</sup>" : "") + "</span>";
+    });
+    html += "</span>";
+    return html;
+  }
+
   function cardHtml(family, opts) {
     var options = opts || {};
     var headless = !!options.headless;
     var id = jsId(family.id);
-    var helpId = "hub-family-help-" + id;
     var bodyId = "hub-family-body-" + id;
     var html = '<section class="hub-family-card' + (headless ? " is-open" : "") + '" data-family="' + escapeHtml(family.accent || family.id) + '"' + (headless ? " data-family-static" : "") + ">";
     if (!headless) {
       html += '<div class="hub-family-card-head">';
       html += '<button type="button" class="hub-family-toggle" aria-expanded="false" aria-controls="' + bodyId + '" onclick="toggleHubFamilyCard(\'' + id + '\')">';
       html += '<span class="hub-family-icon">' + iconHtml(family.icon) + "</span>";
-      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span></span>";
+      html += '<span class="hub-family-copy"><span class="hub-family-title">' + escapeHtml(family.label) + "</span>";
+      html += moduleRosterHtml(family);
+      html += "</span>";
       html += '<i class="fa-solid fa-chevron-down hub-family-caret" aria-hidden="true"></i>';
       html += "</button>";
-      html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';
       html += "</div>";
     }
-    var helpText = [family.tagline, family.help].filter(function (part, index, list) {
-      return part && list.indexOf(part) === index;
-    }).join(" ");
     html += '<div class="hub-family-body" id="' + bodyId + '"' + (headless ? "" : " hidden") + ">";
     html += '<div class="hub-family-body-clip">';
-    if (headless) {
-      html += '<div class="hub-family-static-tools">';
-      html += '<button type="button" class="hub-family-info" aria-label="About ' + escapeHtml(family.label) + '" aria-controls="' + helpId + '" aria-expanded="false" onclick="toggleHubFamilyHelp(\'' + id + '\')"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>';
-      html += "</div>";
-    }
-    html += '<p class="hub-family-help" id="' + helpId + '" hidden>' + escapeHtml(helpText) + "</p>";
     html += '<div class="hub-family-modules">';
     var groupIndex = 0;
     var groupOpen = false;

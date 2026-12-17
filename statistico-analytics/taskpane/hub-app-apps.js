@@ -5422,7 +5422,7 @@ function licenseBannerText() {
 }
 
 function syncHubLicenseBanner() {
-  var host = document.getElementById("hubStickyChrome") || document.querySelector(".hub-content-panel");
+  var host = document.getElementById("hubBrandBanner");
   var banner = document.getElementById("hubLicenseBanner");
   var text = licenseBannerText();
   if (!text || !host) {
@@ -5433,8 +5433,8 @@ function syncHubLicenseBanner() {
     banner = document.createElement("div");
     banner.id = "hubLicenseBanner";
     banner.className = "hub-license-banner";
-    host.insertBefore(banner, host.firstChild);
   }
+  if (banner.parentElement !== host) host.appendChild(banner);
   if (!banner.querySelector(".hub-license-info")) {
     banner.innerHTML =
       '<span class="hub-license-badge">Early Access</span>' +

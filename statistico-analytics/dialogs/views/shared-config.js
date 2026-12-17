@@ -18,6 +18,9 @@
   function initTooltip() {
     if (window.StatisticoTooltip && typeof window.StatisticoTooltip.init === 'function') {
       window.StatisticoTooltip.init();
+      if (typeof window.StatisticoTooltip.holdOpenTooltip === 'function') {
+        window.StatisticoTooltip.holdOpenTooltip();
+      }
       window.StatisticoTooltip.refresh();
     }
   }
@@ -31,7 +34,7 @@
     if (document.getElementById(scriptId)) return;
     const script = document.createElement('script');
     script.id = scriptId;
-    script.src = resolveAssetUrl('src/shared/js/tooltip-template.js?v=20261123notab');
+    script.src = resolveAssetUrl('src/shared/js/tooltip-template.js?v=20261217tip');
     script.async = true;
     script.onload = initTooltip;
     document.head.appendChild(script);

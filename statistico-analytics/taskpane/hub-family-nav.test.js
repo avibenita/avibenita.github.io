@@ -216,4 +216,35 @@ describe("family home markup", () => {
     expect(html).toContain('onclick="retryHubFamilyModule(\'regression\')"');
     expect(html).toContain("← All families");
   });
+
+  test("opening an input dismisses a visible family tooltip until the pointer moves again", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const html = document.createElement("html");
+    const body = document.createElement("body");
+    html.appendChild(body);
+    body.innerHTML = '<button class="hub-family-note">i<span class="hub-family-tip">Compare paired measurements.</span></button><span class="hub-family-roster is-placed">Included modules</span>';
+    const hide = jest.fn();
+    const doc = {
+      documentElement: html,
+      body: body,
+      activeElement: body,
+      hasFocus: function () { return true; },
+      querySelectorAll: function (sel) { return html.querySelectorAll(sel); },
+      defaultView: { StatisticoTooltip: { hide: hide } }
+    };
+    family.dismissLaunchTooltips(doc, 1000);
+    expect(html.classList.contains("hub-tips-dismissed")).toBe(true);
+    expect(html.querySelector(".hub-family-roster").classList.contains("is-placed")).toBe(false);
+    expect(hide).toHaveBeenCalled();
+    expect(family.releaseLaunchTooltips(doc, 1500)).toBe(false);
+    doc.hasFocus = function () { return false; };
+    expect(family.releaseLaunchTooltips(doc, 2000)).toBe(false);
+    doc.hasFocus = function () { return true; };
+    expect(family.releaseLaunchTooltips(doc, 2000)).toBe(true);
+    expect(html.classList.contains("hub-tips-dismissed")).toBe(false);
+    const source = fs.readFileSync(path.join(__dirname, "hub-app-apps.js"), "utf8");
+    expect(source).toContain("html.hub-tips-dismissed .hub-family-note:hover .hub-family-tip");
+    expect(source).toContain("dismissLaunchTooltips");
+  });
 });

@@ -442,6 +442,41 @@
     return html;
   }
 
+  function dismissLaunchTooltips(doc, now) {
+    var rootDoc = doc || (typeof document !== "undefined" ? document : null);
+    if (!rootDoc || !rootDoc.documentElement) return;
+    var clock = typeof now === "number" ? now : Date.now();
+    var el = rootDoc.documentElement;
+    el.classList.add("hub-tips-dismissed");
+    el.setAttribute("data-hub-tip-hold", String(clock + 800));
+    if (rootDoc.querySelectorAll) {
+      Array.prototype.forEach.call(rootDoc.querySelectorAll(".category-module-btn, .hub-family-note, .hub-family-module"), function (btn) {
+        if (typeof btn.blur === "function") btn.blur();
+      });
+      Array.prototype.forEach.call(rootDoc.querySelectorAll(".hub-family-roster"), function (tip) {
+        tip.classList.remove("is-placed");
+      });
+    }
+    var active = rootDoc.activeElement;
+    if (active && active !== rootDoc.body && typeof active.blur === "function") active.blur();
+    var view = rootDoc.defaultView;
+    if (view && view.StatisticoTooltip && typeof view.StatisticoTooltip.hide === "function") view.StatisticoTooltip.hide();
+  }
+
+  function releaseLaunchTooltips(doc, now) {
+    var rootDoc = doc || (typeof document !== "undefined" ? document : null);
+    if (!rootDoc || !rootDoc.documentElement) return false;
+    var el = rootDoc.documentElement;
+    if (!el.classList.contains("hub-tips-dismissed")) return false;
+    var until = Number(el.getAttribute("data-hub-tip-hold") || 0);
+    var clock = typeof now === "number" ? now : Date.now();
+    if (clock < until) return false;
+    if (typeof rootDoc.hasFocus === "function" && !rootDoc.hasFocus()) return false;
+    el.classList.remove("hub-tips-dismissed");
+    el.removeAttribute("data-hub-tip-hold");
+    return true;
+  }
+
   return {
     RETURN_FAMILY_KEY: RETURN_FAMILY_KEY,
     HOME_FAMILIES: HOME_FAMILIES,
@@ -450,6 +485,8 @@
     buildNavigationModel: buildNavigationModel,
     shouldApplyLaunchResult: shouldApplyLaunchResult,
     renderHomeHtml: renderHomeHtml,
-    renderFamilyHtml: renderFamilyHtml
+    renderFamilyHtml: renderFamilyHtml,
+    dismissLaunchTooltips: dismissLaunchTooltips,
+    releaseLaunchTooltips: releaseLaunchTooltips
   };
 });

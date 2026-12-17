@@ -10,6 +10,19 @@
   let activeAnchor = null;
   let initialized = false;
   let moveCheckRaf = null;
+  let openQuietUntil = 0;
+
+  function holdOpenTooltip() {
+    openQuietUntil = Date.now() + 700;
+    hide();
+    window.setTimeout(function () {
+      if (Date.now() >= openQuietUntil) hide();
+    }, 720);
+  }
+
+  function openingQuiet() {
+    return Date.now() < openQuietUntil;
+  }
 
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return;
@@ -281,7 +294,7 @@
   }
 
   function showFor(anchor) {
-    if (!anchor) return;
+    if (!anchor || openingQuiet()) return;
     prepareElement(anchor);
     const html = resolveHtml(anchor);
     const text = resolveText(anchor);
@@ -347,6 +360,7 @@
   }
 
   function handlePointerOver(ev) {
+    if (openingQuiet()) return;
     const note = familyNoteAt(ev);
     const anchor = note || closestTooltipAnchor(ev.target);
     if (!anchor) return;
@@ -402,7 +416,10 @@
     ensureTooltipNode();
     prepareLegacyElements(document);
 
-    if (initialized) return;
+    if (initialized) {
+      holdOpenTooltip();
+      return;
+    }
     initialized = true;
 
     document.addEventListener('pointerover', handlePointerOver, true);
@@ -424,11 +441,12 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) hide();
     });
+    holdOpenTooltip();
   }
 
   function refresh(scope) {
     prepareLegacyElements(scope && scope.querySelectorAll ? scope : document);
   }
 
-  window.StatisticoTooltip = { init, refresh, hide };
+  window.StatisticoTooltip = { init, refresh, hide, holdOpenTooltip };
 })();

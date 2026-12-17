@@ -101,6 +101,7 @@
     ".hub-family-note{position:absolute;z-index:3;right:28px;top:50%;transform:translateY(-50%);overflow:visible;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:16px;min-width:16px;max-width:16px;height:16px;min-height:16px;max-height:16px;margin:0;padding:0;border-radius:50%;border:1px solid rgba(148,163,184,.38);background:transparent;color:#8ea0b5;font:700 9px/1 inherit;font-style:italic;cursor:help;pointer-events:auto;appearance:none;box-shadow:none;}",
     ".hub-family-tip{display:none;position:absolute;z-index:8;right:0;bottom:calc(100% + 8px);box-sizing:border-box;width:max-content;max-width:188px;margin:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(15,23,42,.12);background:#f8fafc;color:#1e293b;-webkit-text-fill-color:#1e293b;color-scheme:light;forced-color-adjust:none;box-shadow:0 1px 2px rgba(15,23,42,.08),0 12px 32px rgba(15,23,42,.28);font:400 11.5px/1.45 \"Segoe UI\",Tahoma,sans-serif;font-style:normal;letter-spacing:0;text-align:left;text-transform:none;white-space:normal;pointer-events:none;}",
     ".hub-family-note:hover .hub-family-tip,.hub-family-note:focus-visible .hub-family-tip{display:block;}",
+    "html.hub-tips-dismissed .hub-family-tip,html.hub-tips-dismissed .hub-family-note:hover .hub-family-tip,html.hub-tips-dismissed .hub-family-note:focus-visible .hub-family-tip,html.hub-tips-dismissed .hub-family-roster{display:none !important;opacity:0 !important;visibility:hidden !important;}",
     ".hub-family-module-wrap:hover .hub-family-note,.hub-family-note:hover{color:#d7e6ee;border-color:color-mix(in srgb, var(--hub-family-accent) 50%, #8ea0b5);}",
     ".hub-family-module-wrap:hover .hub-family-module{background:color-mix(in srgb, var(--hub-family-accent) 24%, #121a28);color:#f8fafc;}",
     ".hub-family-module-wrap:hover .hub-family-module i{color:color-mix(in srgb, var(--hub-family-accent) 72%, #fff);transform:translateX(3px);}",
@@ -2627,14 +2628,18 @@ function runHubModuleAction(actionKey) {
 }
 
 function dismissHubButtonTooltips() {
-  try {
-    document.querySelectorAll(".category-module-btn").forEach(function (btn) {
-      btn.blur();
-    });
-    if (document.activeElement && typeof document.activeElement.blur === "function") {
-      document.activeElement.blur();
-    }
-  } catch (_e) {}
+  if (window.StatisticoHubFamily && typeof window.StatisticoHubFamily.dismissLaunchTooltips === "function") {
+    window.StatisticoHubFamily.dismissLaunchTooltips(document);
+  } else if (document.documentElement) {
+    document.documentElement.classList.add("hub-tips-dismissed");
+  }
+  if (typeof restoreHubFamilyRoster === "function") restoreHubFamilyRoster();
+}
+
+function releaseHubButtonTooltips() {
+  if (window.StatisticoHubFamily && typeof window.StatisticoHubFamily.releaseLaunchTooltips === "function") {
+    window.StatisticoHubFamily.releaseLaunchTooltips(document);
+  }
 }
 
 function getDialogsBaseUrl() {
@@ -5648,6 +5653,7 @@ Office.onReady(function(info) {
       });
   });
   window.addEventListener("blur", dismissHubButtonTooltips);
+  document.addEventListener("pointermove", releaseHubButtonTooltips, true);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) dismissHubButtonTooltips();
   });

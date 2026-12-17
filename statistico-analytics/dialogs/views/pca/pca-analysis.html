@@ -649,12 +649,30 @@
       background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:10px;
       font-size:13px;
     }
-    .scores-plot-host{ min-height:200px; flex:1 1 auto; display:flex; flex-direction:column; min-width:0; }
-    .scores-plot-host .biplot-container{ flex:1 1 auto; min-height:200px; height:280px; }
-    .biplot-vector-list{ display:flex; gap:6px; overflow-x:auto; margin-top:6px; }
-    .diag-line{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 8px; font-size:14px; }
-    .diag-formula{ margin:0 0 8px; font-size:13px; color:var(--text-secondary); }
-    .flag-nav{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 8px; }
+    #tab-scores.tab-panel.active{ flex:1 1 auto; min-height:0; overflow:hidden; }
+    #tab-scores .inner-pane.active[data-pane="plot"]{ display:flex; flex-direction:column; flex:1 1 auto; min-height:0; }
+    .scores-plot-host{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; min-width:0; }
+    .scores-plot-host .chart-wrap{ flex:1 1 auto; min-height:0; display:flex; padding:0; }
+    .scores-plot-host .biplot-container{ flex:1 1 auto; min-height:0; height:auto; }
+    .biplot-vector-list{ display:flex; gap:6px; overflow-x:auto; margin-top:6px; flex:0 0 auto; }
+    #tab-diagnostics.tab-panel.active{
+      flex:1 1 auto; min-height:0; overflow:hidden;
+      display:grid; grid-template-rows:auto auto auto minmax(0,1fr); gap:8px;
+    }
+    .diag-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-width:0; }
+    .diag-formula{ margin:0; font-size:13px; line-height:1.4; color:var(--text-secondary); max-width:88ch; }
+    .diag-formula:focus{ outline:2px solid var(--accent-1); outline-offset:2px; }
+    .flag-nav{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
+    .flag-readout{ font-size:14px; font-variant-numeric:tabular-nums; color:var(--text-primary); }
+    .diag-more-digits{ background:transparent; border:none; color:var(--accent-2); font-size:13px; cursor:pointer; text-decoration:underline; }
+    .diag-chart-card{ min-width:0; min-height:0; display:flex; flex-direction:column; }
+    .diag-chart-head{ display:flex; justify-content:space-between; align-items:baseline; gap:8px 16px; margin:0 0 4px; }
+    .diag-chart-head strong{ color:var(--accent-1); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .diag-cut{ color:var(--text-secondary); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .diag-swatch{ display:inline-block; width:22px; margin-right:6px; border-top:2px dashed #fbbf24; vertical-align:middle; }
+    #outlierChart.chart-container{ flex:1 1 auto; width:100%; height:auto; min-height:0; }
+    html.pca-zoom-overflow #tab-diagnostics.tab-panel.active,
+    html.pca-zoom-overflow #tab-scores.tab-panel.active{ overflow:auto; }
     .rotation-status{ font-size:13px; color:var(--accent-2); }
     .rotation-error{ font-size:13px; color:var(--danger); margin:0 0 8px; }
     .table-container{ overflow:auto; max-height:min(42vh, 420px); }
@@ -674,7 +692,7 @@
     .sb-page .card{ flex:1; min-width:0; min-height:0; width:100%; display:flex; flex-direction:column; }
     .sb-page .view-container{ flex:1; min-width:0; min-height:0; margin-top:0; padding-top:0; }
     .sb-page .card-body{ min-width:0; min-height:0; overflow:auto; font-size:14px; padding:10px; display:flex; flex-direction:column; }
-    .sb-page .tab-panel.active{ display:flex; flex-direction:column; min-width:0; min-height:0; gap:10px; }
+    .sb-page .tab-panel.active{ display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:10px; }
     html.pca-compact .card-body{ font-size:13px; padding:8px; }
     html.pca-compact .components-layout{ grid-template-columns:minmax(0,1fr); }
     html.pca-compact .chart-wrap, html.pca-compact .scree-wrap{ padding:0; }
@@ -1038,25 +1056,29 @@
 
             <!-- ══ Tab: Diagnostics (distance in PC space) ══ -->
             <section id="tab-diagnostics" class="tab-panel">
-              <p class="diag-line">
-                <span><strong id="outlierCaseCount">...</strong> cases</span>
-                <span>Threshold: above the 90th percentile</span>
-                <span><strong id="outlierFlagCount">...</strong> flagged</span>
-                <button type="button" class="diag-formula-btn" id="diagFormulaBtn" aria-expanded="false" aria-controls="diagFormula" onclick="toggleDiagFormula()">Formula</button>
-              </p>
-              <p id="diagFormula" class="diag-formula" hidden>Σ (score²<sub>k</sub> / λ<sub>k</sub>). A case is flagged when this is strictly greater than the 90th percentile. Ties at the cut are not flagged. Flags invite inspection only.</p>
-              <div class="flag-nav">
-                <button type="button" id="flagPrev" disabled onclick="stepFlaggedCase(-1)">Previous flagged case</button>
-                <button type="button" id="flagNext" disabled onclick="stepFlaggedCase(1)">Next flagged case</button>
-                <span id="flagFocus">No flagged cases</span>
-              </div>
-              <div class="viz-card">
-                <div class="viz-title"><i class="fa-solid fa-stethoscope"></i> Distance in PC Space</div>
-                <div class="chart-wrap components-chart-pane">
-                  <div id="outlierChart" class="chart-container"></div>
+              <div class="diag-head">
+                <div>
+                  <h2 id="diagHeadline" class="pca-result-headline">...</h2>
+                  <p class="pca-result-copy">Larger distances indicate cases farther from the centre in the retained components. Review flagged cases before drawing conclusions.</p>
                 </div>
+                <button type="button" class="diag-formula-btn" id="diagFormulaBtn" aria-expanded="false" aria-controls="diagFormula" onclick="toggleDiagFormula()">Formula</button>
               </div>
-              <div class="section-note">The statistic is the squared Mahalanobis distance in the space of retained components (each score squared, weighted by its component’s eigenvalue). Larger values mean an observation is farther from the centre of the data. Use as a visual guide; formal cut-offs compare against χ² quantiles (Hotelling’s T²).</div>
+              <div id="diagFormula" class="diag-formula" role="region" aria-label="Distance formula" tabindex="-1" hidden></div>
+              <div class="flag-nav" id="flagNav">
+                <button type="button" id="flagPrev" aria-label="Previous flagged case" disabled onclick="stepFlaggedCase(-1)">← Previous</button>
+                <button type="button" id="flagNext" aria-label="Next flagged case" disabled onclick="stepFlaggedCase(1)">Next →</button>
+                <output id="flagFocus" class="flag-readout" for="flagPrev flagNext">No flagged cases</output>
+                <button type="button" id="diagMoreDigits" class="diag-more-digits" hidden onclick="toggleDiagDigits()">More digits</button>
+              </div>
+              <div class="diag-chart-card">
+                <div class="diag-chart-head">
+                  <strong>Squared distance by case</strong>
+                  <span id="diagCutLabel" class="diag-cut"><span class="diag-swatch" aria-hidden="true"></span><span id="diagCutText">90th percentile</span></span>
+                </div>
+                <div id="outlierChart" class="chart-container"></div>
+              </div>
+              <span id="outlierCaseCount" hidden aria-hidden="true">...</span>
+              <span id="outlierFlagCount" hidden aria-hidden="true">...</span>
             </section>
 
             <!-- Hidden: raw data for header “Get data” export (populated via PCA_RAW_DATA) -->
@@ -1611,21 +1633,32 @@
         }
         return { y: s, name: String(r[cols[0]] != null ? r[cols[0]] : idx + 1) };
       });
-      var cats = t2.map(function(p, i) { return p.name; });
+      var cats = t2.map(function(p) { return p.name; });
       var vals = t2.map(function(p) { return p.y; });
       var sorted = vals.slice().sort(function(a, b) { return a - b; });
       var cut = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] : NaN;
       var flagged = [];
       vals.forEach(function(v, i) { if (outlierIsFlagged(v, cut)) flagged.push(i); });
+      var keep = outlierState.focus;
+      var focus = flagged.length ? Math.max(0, Math.min(isFinite(keep) ? keep : 0, flagged.length - 1)) : -1;
       outlierState = {
         values: vals,
         names: cats,
         cut: cut,
         flagged: flagged,
-        focus: flagged.length ? Math.max(0, Math.min(outlierState.focus || 0, flagged.length - 1)) : -1
+        focus: focus,
+        selected: focus >= 0 ? flagged[focus] : -1,
+        retained: retained,
+        cases: rows.length,
+        moreDigits: !!outlierState.moreDigits
       };
       setText("outlierCaseCount", String(rows.length), "...");
       setText("outlierFlagCount", String(flagged.length), "0");
+      writeDiagCopy();
+      var step = Math.max(1, Math.ceil(cats.length / 8));
+      var ticks = [];
+      for (var ti = 0; ti < cats.length; ti += step) ticks.push(ti);
+      if (ticks.length && ticks[ticks.length - 1] !== cats.length - 1) ticks.push(cats.length - 1);
       Highcharts.chart("outlierChart", {
         chart: { type: "column", backgroundColor: "transparent", animation: false, spacing: [8, 8, 8, 8] },
         title: { text: null },
@@ -1633,32 +1666,93 @@
         legend: { enabled: false },
         xAxis: {
           categories: cats,
-          title: { text: "Case", style: { color: "rgba(255,255,255,.85)" } },
-          labels: { enabled: cats.length <= 24, style: { color: "rgba(255,255,255,.65)", fontSize: "9px" }, rotation: cats.length > 12 ? -45 : 0 },
+          tickPositions: ticks,
+          title: { text: "Case", style: { color: "rgba(255,255,255,.85)", fontSize: "11px" } },
+          labels: { enabled: true, style: { color: "rgba(255,255,255,.75)", fontSize: "11px" }, rotation: 0 },
           min: 0,
           max: Math.max(0, cats.length - 1)
         },
         yAxis: {
-          title: { text: "Distance statistic", style: { color: "rgba(255,255,255,.85)" } },
-          labels: { style: { color: "rgba(255,255,255,.78)" } },
+          min: 0,
+          title: { text: "Distance²", style: { color: "rgba(255,255,255,.85)", fontSize: "11px" } },
+          labels: { style: { color: "rgba(255,255,255,.78)", fontSize: "11px" } },
           gridLineColor: "rgba(255,255,255,.1)",
-          plotLines: [{ value: cut, color: "rgba(251,191,36,.9)", dashStyle: "Dash", width: 1.5, zIndex: 4, label: { text: "90th percentile", style: { color: "rgba(251,191,36,.95)", fontSize: "11px" } } }]
+          plotLines: isFinite(cut) ? [{ value: cut, color: "#fbbf24", dashStyle: "Dash", width: 1.5, zIndex: 4 }] : []
         },
-        tooltip: { pointFormat: "<b>Case {point.category}</b><br>Statistic: <b>{point.y:.3f}</b>" },
-        plotOptions: { column: { borderWidth: 0, pointPadding: 0.02, groupPadding: 0.04 } },
+        tooltip: { pointFormat: "<b>Case {point.category}</b><br>Distance²: <b>{point.y:.4f}</b>" },
+        plotOptions: {
+          column: {
+            borderWidth: 0,
+            pointPadding: 0.02,
+            groupPadding: 0.04,
+            cursor: "pointer",
+            point: { events: { click: function() { selectDiagCase(this.index); } } }
+          }
+        },
         series: [{
-          name: "Outlier stat",
+          name: "Distance²",
           data: vals.map(function(v) {
             return { y: v, color: outlierIsFlagged(v, cut) ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)" };
           })
+        }, {
+          type: "scatter",
+          name: "Selected case",
+          data: [],
+          enableMouseTracking: false,
+          marker: { symbol: "circle", radius: 5, lineWidth: 0 }
         }]
       });
       paintFlaggedCase();
     }
 
-    var outlierState = { values: [], names: [], cut: NaN, flagged: [], focus: -1 };
+    var outlierState = { values: [], names: [], cut: NaN, flagged: [], focus: -1, selected: -1, retained: 0, cases: 0, moreDigits: false };
     function outlierIsFlagged(v, cut) {
       return isFinite(v) && isFinite(cut) && v > cut;
+    }
+    function diagDisplay(v) {
+      if (!isFinite(v)) return "—";
+      if (outlierState.moreDigits) {
+        var full = String(v);
+        return full.length > 14 ? v.toPrecision(12) : full;
+      }
+      return formatNumber(v);
+    }
+    function diagRoundingHidesCut() {
+      var cut = outlierState.cut;
+      if (!isFinite(cut)) return false;
+      var shown = formatNumber(cut);
+      return outlierState.values.some(function(v) {
+        return isFinite(v) && v !== cut && formatNumber(v) === shown;
+      });
+    }
+    function writeDiagCopy() {
+      var n = outlierState.cases;
+      var flags = outlierState.flagged.length;
+      var head = document.getElementById("diagHeadline");
+      if (head) {
+        var verb = flags === 1 ? "exceeds" : "exceed";
+        head.textContent = flags + " of " + n + " " + (n === 1 ? "case" : "cases") + " " + verb + " the 90th percentile";
+      }
+      var note = document.getElementById("diagFormula");
+      if (note) {
+        var k = outlierState.retained;
+        var cutFull = isFinite(outlierState.cut) ? String(outlierState.cut) : "—";
+        note.textContent = "Distance² is the sum of squared component scores divided by their eigenvalues, across " +
+          k + " retained component" + (k === 1 ? "" : "s") +
+          ". A case is flagged when its statistic is strictly above the 90th percentile of the charted cases. The cutoff is the order statistic at floor(n × 0.9) in the sorted distances: " +
+          cutFull + ". Ties at the cutoff are not flagged. A flag invites inspection. It does not remove the case.";
+      }
+      var cutText = document.getElementById("diagCutText");
+      if (cutText) cutText.textContent = "90th percentile · " + diagDisplay(outlierState.cut);
+      var more = document.getElementById("diagMoreDigits");
+      if (more) more.hidden = !diagRoundingHidesCut();
+    }
+    function toggleDiagDigits() {
+      outlierState.moreDigits = !outlierState.moreDigits;
+      var more = document.getElementById("diagMoreDigits");
+      if (more) more.textContent = outlierState.moreDigits ? "Fewer digits" : "More digits";
+      writeDiagCopy();
+      paintFlaggedCase();
     }
     function toggleDiagFormula() {
       var note = document.getElementById("diagFormula");
@@ -1667,12 +1761,30 @@
       var open = note.hidden;
       note.hidden = !open;
       if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) note.focus();
+    }
+    function closeDiagFormula() {
+      var note = document.getElementById("diagFormula");
+      var btn = document.getElementById("diagFormulaBtn");
+      if (!note || note.hidden) return;
+      note.hidden = true;
+      if (btn) {
+        btn.setAttribute("aria-expanded", "false");
+        btn.focus();
+      }
     }
     function stepFlaggedCase(dir) {
       if (!outlierState.flagged.length) return;
       var next = outlierState.focus + dir;
       if (next < 0 || next >= outlierState.flagged.length) return;
       outlierState.focus = next;
+      outlierState.selected = outlierState.flagged[next];
+      paintFlaggedCase();
+    }
+    function selectDiagCase(caseIndex) {
+      var at = outlierState.flagged.indexOf(caseIndex);
+      outlierState.selected = caseIndex;
+      if (at >= 0) outlierState.focus = at;
       paintFlaggedCase();
     }
     function paintFlaggedCase() {
@@ -1680,24 +1792,41 @@
       var next = document.getElementById("flagNext");
       var label = document.getElementById("flagFocus");
       var n = outlierState.flagged.length;
+      var selected = outlierState.selected;
       if (prev) prev.disabled = n === 0 || outlierState.focus <= 0;
       if (next) next.disabled = n === 0 || outlierState.focus < 0 || outlierState.focus >= n - 1;
       if (label) {
-        if (!n || outlierState.focus < 0) label.textContent = "No flagged cases";
+        if (selected < 0 || !outlierState.names.length) label.textContent = n ? "No flagged cases" : "No flagged cases";
         else {
-          var row = outlierState.flagged[outlierState.focus];
-          label.textContent = "Case " + outlierState.names[row] + " · " + formatNumber(outlierState.values[row]);
+          var at = outlierState.flagged.indexOf(selected);
+          var bits = [];
+          if (at >= 0) bits.push("Flag " + (at + 1) + " of " + n);
+          bits.push("Case " + outlierState.names[selected]);
+          bits.push("Distance² " + diagDisplay(outlierState.values[selected]));
+          label.textContent = bits.join(" · ");
+          label.title = "Distance² " + outlierState.values[selected];
         }
+        if (!n) label.textContent = "No flagged cases";
       }
       var el = document.getElementById("outlierChart");
       var attr = el && el.getAttribute("data-highcharts-chart");
       var chart = (attr !== null && attr !== "" && typeof Highcharts !== "undefined") ? Highcharts.charts[Number(attr)] : null;
       if (!chart || !chart.series || !chart.series[0]) return;
+      var light = document.documentElement.getAttribute("data-theme") === "light";
+      var outline = light ? "#0D2137" : "#ffffff";
       chart.series[0].data.forEach(function(pt, i) {
         var flagged = outlierIsFlagged(outlierState.values[i], outlierState.cut);
-        var focused = n && outlierState.flagged[outlierState.focus] === i;
-        pt.update({ color: focused ? "rgba(255,165,120,1)" : (flagged ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)") }, false);
+        var focused = selected === i;
+        pt.update({
+          color: focused ? "rgba(255,165,120,1)" : (flagged ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)"),
+          borderColor: focused ? outline : "transparent",
+          borderWidth: focused ? 2 : 0
+        }, false);
       });
+      if (chart.series[1]) {
+        var marker = selected >= 0 ? [{ x: selected, y: outlierState.values[selected], marker: { fillColor: outline } }] : [];
+        chart.series[1].setData(marker, false);
+      }
       chart.redraw();
     }
 
@@ -2911,6 +3040,8 @@
       var co = document.getElementById("contributionChart"); if (co) co.innerHTML = "";
       var oc = document.getElementById("outlierChart"); if (oc) oc.innerHTML = "";
       setText("outlierCaseCount", "—", "—");
+      var diagHead = document.getElementById("diagHeadline"); if (diagHead) diagHead.textContent = "...";
+      var flagLabel = document.getElementById("flagFocus"); if (flagLabel) flagLabel.textContent = "No flagged cases";
       /* view data */
       document.getElementById("viewdataHead").innerHTML = "";
       document.getElementById("viewdataBody").innerHTML = '<tr><td class="hint-empty">Awaiting data…</td></tr>';
@@ -3124,6 +3255,15 @@
       switchTab("summary");
       setDecimalPrecision();
       measurePcaLayout();
+      var formula = document.getElementById("diagFormula");
+      if (formula) formula.addEventListener("keydown", function(ev) {
+        if (ev.key === "Escape") { ev.preventDefault(); closeDiagFormula(); }
+      });
+      var flagNav = document.getElementById("flagNav");
+      if (flagNav) flagNav.addEventListener("keydown", function(ev) {
+        if (ev.key === "ArrowRight") { ev.preventDefault(); stepFlaggedCase(1); }
+        if (ev.key === "ArrowLeft") { ev.preventDefault(); stepFlaggedCase(-1); }
+      });
       if (typeof ResizeObserver !== "undefined") {
         var layoutHost = document.querySelector(".right-col") || document.body;
         var layoutObserver = new ResizeObserver(function() { measurePcaLayout(); });

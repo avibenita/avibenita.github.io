@@ -993,21 +993,18 @@
       color:var(--accent-2);
     }
 
-    .pairs-chart-modal{
-      z-index:1200;
-    }
-
+    .pairs-chart-modal,
     #correlationModal{
-      z-index:1300;
+      z-index:6000;
     }
 
     .pairs-chart-dialog{
       position:relative;
-      width:min(1240px, 96vw);
-      max-width:1240px;
-      margin:20px auto;
+      width:min(1240px, calc(100vw - 24px));
+      max-width:calc(100vw - 24px);
+      margin:12px auto;
       padding:22px 22px 16px;
-      max-height:calc(100vh - 40px);
+      max-height:calc(100vh - 24px);
       overflow:auto;
       background:var(--surface-1);
       border-radius:12px;
@@ -1138,11 +1135,13 @@
 
     .modal-content{
       background:var(--surface-1);
-      margin:5% auto;
+      margin:12px auto;
       padding:25px;
       border-radius:12px;
-      width:min(960px, 94vw);
-      max-width:960px;
+      width:min(960px, calc(100vw - 24px));
+      max-width:calc(100vw - 24px);
+      max-height:calc(100vh - 24px);
+      overflow:auto;
       box-shadow:0 10px 40px rgba(0,0,0,0.5);
       position:absolute;
       animation:modalSlideIn 0.3s ease;
@@ -3166,7 +3165,9 @@
       const modal = document.getElementById('pairsChartModal');
       if (!modal) return;
       renderPartialPairsChart();
+      hoistPartialModals();
       modal.style.display = 'block';
+      placePopup(modal.querySelector('.pairs-chart-dialog'), 1240);
     }
 
     function hidePairsChart() {
@@ -3603,8 +3604,9 @@
 
       renderComparisonScatters(var1Name, var2Name, controlNames, shownPartial, shownRegular);
 
+      hoistPartialModals();
       document.getElementById('correlationModal').style.display = 'block';
-      setTimeout(centerModal, 10);
+      placePopup(document.querySelector('#correlationModal .modal-content'), 960);
     }
 
     /**
@@ -3618,18 +3620,51 @@
     /**
      * Center modal
      */
-    function centerModal() {
-      const modal = document.getElementById('correlationModal');
-      const modalContent = document.querySelector('.modal-content');
-      if (modal && modalContent) {
-        const modalRect = modal.getBoundingClientRect();
-        const centerX = Math.max(12, (modalRect.width - modalContent.offsetWidth) / 2);
-        const centerY = Math.max(12, (modalRect.height - modalContent.offsetHeight) / 2);
-        modalContent.style.left = centerX + 'px';
-        modalContent.style.top = centerY + 'px';
-        modalContent.style.transform = 'none';
-        modalContent.style.margin = '0';
+    function hoistPartialModals() {
+      ['correlationModal', 'pairsChartModal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('lf-content');
+        if (el.parentElement !== document.body) document.body.appendChild(el);
+      });
+    }
+
+    function popupSafeBox() {
+      const side = document.querySelector('.sb-nav');
+      const dock = document.getElementById('sbViewActions') || document.querySelector('.sb-view-dock');
+      const sideRight = side ? Math.max(0, side.getBoundingClientRect().right) : 0;
+      let dockLeft = window.innerWidth;
+      if (dock) {
+        const rect = dock.getBoundingClientRect();
+        if (rect.width > 8 && rect.left > sideRight + 240) dockLeft = rect.left;
       }
+      return {
+        left: Math.round(sideRight + 12),
+        right: Math.round(Math.max(sideRight + 280, dockLeft - 12)),
+        top: 12,
+        bottom: Math.max(232, window.innerHeight - 12)
+      };
+    }
+
+    function placePopup(content, preferredWidth) {
+      if (!content) return;
+      const area = popupSafeBox();
+      const maxW = Math.max(280, area.right - area.left);
+      const maxH = Math.max(220, area.bottom - area.top);
+      content.style.animation = 'none';
+      content.style.transform = 'none';
+      content.style.margin = '0';
+      content.style.width = Math.min(preferredWidth, maxW) + 'px';
+      content.style.maxWidth = maxW + 'px';
+      content.style.maxHeight = maxH + 'px';
+      const width = content.offsetWidth;
+      const height = content.offsetHeight;
+      content.style.left = (area.left + Math.max(0, (maxW - width) / 2)) + 'px';
+      content.style.top = (area.top + Math.max(0, (maxH - height) / 2)) + 'px';
+    }
+
+    function centerModal() {
+      placePopup(document.querySelector('#correlationModal .modal-content'), 960);
     }
 
     // Event listeners. Bind immediately when the document is already parsed,
@@ -3637,6 +3672,7 @@
     function bindPartialModalEvents() {
       if (document.documentElement.dataset.partialModalEvents === '1') return;
       document.documentElement.dataset.partialModalEvents = '1';
+      hoistPartialModals();
       // Toggle checkboxes
       const togglePval = document.getElementById('togglePval');
       const toggleN = document.getElementById('toggleN');
@@ -3698,6 +3734,10 @@
         if (e.key !== 'Escape') return;
         if (modal && modal.style.display === 'block') hideCorrelationModal();
         else if (chartModal && chartModal.style.display === 'block') hidePairsChart();
+      });
+      window.addEventListener('resize', function() {
+        if (modal && modal.style.display === 'block') placePopup(modal.querySelector('.modal-content'), 960);
+        if (chartModal && chartModal.style.display === 'block') placePopup(chartModal.querySelector('.pairs-chart-dialog'), 1240);
       });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindPartialModalEvents);

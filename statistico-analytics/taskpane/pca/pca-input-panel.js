@@ -453,6 +453,7 @@ function buildPcaBundle(headers, rows, modelSpec) {
     eigenvalues: {
       retainedComponents: retained,
       kaiserCount: autoRetained,
+      retentionRule: (isFinite(requestedComps) && requestedComps > 0) ? "requested" : "kaiser",
       cumulativeVariance: eigenTable[Math.max(0, retained - 1)].cumulativePct,
       table: eigenTable
     },

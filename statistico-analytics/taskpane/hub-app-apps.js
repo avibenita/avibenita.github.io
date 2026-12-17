@@ -5456,36 +5456,9 @@ document.addEventListener("keydown", function (e) {
   }
 });
 
-function licenseBannerText() {
-  if (!HUB_LICENSE || HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign") return "";
-  return "Full Statistico functionality is currently available during our Early Access period. We welcome your feedback.";
-}
-
 function syncHubLicenseBanner() {
-  var host = document.getElementById("hubBrandBanner");
   var banner = document.getElementById("hubLicenseBanner");
-  var text = licenseBannerText();
-  if (!text || !host) {
-    if (banner) banner.hidden = true;
-    return;
-  }
-  if (!banner) {
-    banner = document.createElement("div");
-    banner.id = "hubLicenseBanner";
-    banner.className = "hub-license-banner";
-  }
-  if (banner.parentElement !== host) host.appendChild(banner);
-  if (!banner.querySelector(".hub-license-info")) {
-    banner.innerHTML =
-      '<span class="hub-license-badge">Early Access</span>' +
-      '<button type="button" class="hub-license-info" aria-label="About Early Access">i</button>';
-  }
-  var info = banner.querySelector(".hub-license-info");
-  if (info) info.setAttribute("data-st-tip", text);
-  if (window.StatisticoTooltip && typeof window.StatisticoTooltip.refresh === "function") {
-    window.StatisticoTooltip.refresh(banner);
-  }
-  banner.hidden = false;
+  if (banner) banner.remove();
 }
 
 function ensureHubEarlyAccessPanel() {

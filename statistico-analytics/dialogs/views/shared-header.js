@@ -1959,7 +1959,6 @@ const StatisticoHeader = {
       { id: 'correlation-matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
       { id: 'correlation-network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
       { id: 'partial-correlations', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
-      { id: 'taylor-diagram', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
       { id: 'descriptive-stats', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
       { id: 'correlation-by-group', label: 'By Group', file: 'correlations/by-group.html' }
     ];
@@ -2299,8 +2298,7 @@ const StatisticoHeader = {
             items: [
               { type: 'navigate', viewIn: ['correlation-matrix'], file: 'correlations/correlation-matrix-v2.html', icon: 'fa-table-cells', label: 'Pairwise Matrix', description: 'All r-values, p-values, and scatterplots side by side.' },
               { type: 'navigate', viewIn: ['correlation-network'], file: 'correlations/correlation-network.html', icon: 'fa-circle-nodes', label: 'Network Graph', description: 'Strong correlations as a graph: spot clusters and isolates.' },
-              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' },
-              { type: 'navigate', viewIn: ['taylor-diagram'], file: 'correlations/correlation-taylor.html', icon: 'fa-compass-drafting', label: 'Taylor Diagram', description: 'Benchmark each variable against a reference signal.' }
+              { type: 'navigate', viewIn: ['partial-correlations'], file: 'correlations/correlation-partial.html', icon: 'fa-filter', label: 'Partial r', description: 'Net relationships after holding selected covariates fixed.' }
             ]
           },
           {
@@ -5795,7 +5793,6 @@ const StatisticoHeader = {
       { id: 'matrix', label: 'Correlation Matrix', file: 'correlations/correlation-matrix-v2.html' },
       { id: 'network', label: 'Correlation Network', file: 'correlations/correlation-network.html' },
       { id: 'partial', label: 'Partial Correlations', file: 'correlations/correlation-partial.html' },
-      { id: 'taylor', label: 'Taylor Diagram', file: 'correlations/correlation-taylor.html' },
       { id: 'descriptives', label: 'Descriptive Statistics', file: 'correlations/descriptive-stats.html' },
       { id: 'by-group', label: 'By Group', file: 'correlations/by-group.html' }
     ]);

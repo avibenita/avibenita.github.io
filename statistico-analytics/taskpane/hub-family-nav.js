@@ -328,6 +328,7 @@
     });
     if (!names.length) return "";
     var html = '<span class="hub-family-roster" aria-hidden="true">';
+    html += '<span class="hub-family-roster-label">Included modules</span>';
     names.forEach(function (mod) {
       html += "<span>" + escapeHtml(mod.label) + (mod.mark ? "<sup>TM</sup>" : "") + "</span>";
     });

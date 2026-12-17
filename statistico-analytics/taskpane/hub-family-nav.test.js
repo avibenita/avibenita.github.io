@@ -120,9 +120,9 @@ describe("family home markup", () => {
     expect(html).not.toContain("hub-family-help");
     expect(html).not.toContain("fa-circle-info");
     expect(html).not.toContain("Survey Summaries");
-    expect(html).toContain('class="hub-family-roster" aria-hidden="true"><span>Univariate</span><span>Correlations</span>');
-    expect(html.indexOf(">Explore &amp; summarize<")).toBeLessThan(html.indexOf('class="hub-family-roster" aria-hidden="true"><span>Univariate</span>'));
-    expect(html.indexOf('class="hub-family-roster" aria-hidden="true"><span>Univariate</span>')).toBeLessThan(html.indexOf(">101-Univariate<"));
+    expect(html).toContain('class="hub-family-roster" aria-hidden="true"><span class="hub-family-roster-label">Included modules</span><span>Univariate</span><span>Correlations</span>');
+    expect(html.indexOf(">Explore &amp; summarize<")).toBeLessThan(html.indexOf('class="hub-family-roster-label">Included modules</span><span>Univariate</span>'));
+    expect(html.indexOf('class="hub-family-roster-label">Included modules</span><span>Univariate</span>')).toBeLessThan(html.indexOf(">101-Univariate<"));
     expect(html).toContain(">108-Paired / Repeated Measures<");
     expect(html).not.toContain('title="Paired / Repeated Measures"');
     expect(html).toContain(">Across studies<");
@@ -157,8 +157,8 @@ describe("family home markup", () => {
     expect(html.indexOf(">602-Data Sampling<")).toBeLessThan(html.indexOf(">603-Publication Tables<"));
     expect(html.indexOf(">603-Publication Tables<")).toBeLessThan(html.indexOf("Calculators &amp; study planning"));
     expect(html).not.toContain("500-Calculators");
-    expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf('aria-hidden="true"><span>Power &amp; Sample Size</span><span>Precision Planning</span><span>Probability Distributions</span><span>CPk Calculator</span>'));
-    expect(html.indexOf('aria-hidden="true"><span>Power &amp; Sample Size</span>')).toBeLessThan(html.indexOf(">201-Power &amp; Sample Size<"));
+    expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf('Included modules</span><span>Power &amp; Sample Size</span><span>Precision Planning</span><span>Probability Distributions</span><span>CPk Calculator</span>'));
+    expect(html.indexOf('Included modules</span><span>Power &amp; Sample Size</span>')).toBeLessThan(html.indexOf(">201-Power &amp; Sample Size<"));
     expect(html.indexOf(">201-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">204-CPk Calculator<"));
     expect(html.indexOf(">CPk Calculator<")).toBeLessThan(html.indexOf("Specialized applications"));
     expect(html).not.toContain("data-family-static");

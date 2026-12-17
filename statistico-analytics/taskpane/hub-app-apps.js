@@ -77,10 +77,15 @@
     ".hub-family-body-clip{padding:8px 8px 10px;}",
     ".hub-family-card .hub-family-icon{background:color-mix(in srgb, var(--hub-family-accent) 22%, #101a2c);color:var(--hub-family-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--hub-family-accent) 36%, transparent);}",
     ".hub-family-card.is-open .hub-family-icon{background:color-mix(in srgb, var(--hub-family-accent) 34%, #101a2c);}",
-    ".hub-family-roster{display:block;position:absolute;z-index:8;left:12px;top:calc(100% + 6px);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(15,23,42,.12);background:#f8fafc;color:#1e293b;-webkit-text-fill-color:#1e293b;color-scheme:light;forced-color-adjust:none;box-shadow:0 1px 2px rgba(15,23,42,.08),0 12px 32px rgba(15,23,42,.28);font:400 11.5px/1.45 \"Segoe UI\",Tahoma,sans-serif;font-style:normal;letter-spacing:0;text-align:left;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity 140ms ease,transform 140ms ease,visibility 0s linear 140ms;}",
+    ".hub-family-roster{display:block;position:absolute;z-index:30;left:28px;right:auto;top:auto;bottom:calc(100% + 8px);box-sizing:border-box;width:max-content;max-width:calc(100% - 40px);margin:0;padding:8px 10px 9px;border-radius:12px;border:1.5px solid #0e4456;background:#176484;color:#f8fafc;-webkit-text-fill-color:#f8fafc;color-scheme:dark;forced-color-adjust:none;box-shadow:0 1px 2px rgba(8,20,32,.28),0 12px 28px rgba(8,20,32,.38);font:400 11.5px/1.4 \"Segoe UI\",Tahoma,sans-serif;font-style:normal;letter-spacing:0;text-align:left;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity 140ms ease,transform 140ms ease,visibility 0s linear 140ms;}",
+    ".hub-family-roster::before,.hub-family-roster::after{content:\"\";position:absolute;left:16px;border-style:solid;border-color:transparent;}",
+    ".hub-family-roster::before{bottom:-8px;border-width:8px 7px 0;border-top-color:#0e4456;}",
+    ".hub-family-roster::after{bottom:-6px;border-width:7px 6px 0;border-top-color:#176484;}",
     ".hub-family-card:not(.is-open):hover .hub-family-roster,.hub-family-card:not(.is-open) .hub-family-toggle:focus-visible .hub-family-roster{opacity:1;visibility:visible;transform:none;transition-delay:160ms;}",
     ".hub-family-card.is-open .hub-family-roster{display:none;}",
-    ".hub-family-roster span{display:block;white-space:normal;}",
+    ".hub-family-roster-label{display:block;margin:0 0 4px;font-weight:700;letter-spacing:.01em;color:#ffffff;-webkit-text-fill-color:#ffffff;}",
+    ".hub-family-roster>span:not(.hub-family-roster-label){display:block;margin:0 0 1px;padding-left:0.15em;white-space:normal;}",
+    ".hub-family-roster>span:not(.hub-family-roster-label)::before{content:\"\\2022\\00a0\";font-weight:700;}",
     ".hub-family-roster sup{font-size:.65em;line-height:0;margin-left:1px;}",
     ".hub-family-modules{display:flex;flex-direction:column;gap:0;margin:0;}",
     ".hub-family-group{display:flex;flex-direction:column;gap:1px;opacity:0;transform:translateY(-6px);transition:opacity 190ms cubic-bezier(.22,.61,.36,1),transform 210ms cubic-bezier(.22,.61,.36,1);}",
@@ -5365,6 +5370,36 @@ window.closeHubFamily = closeHubFamily;
 window.openHubPower = openHubPower;
 window.launchHubFamilyModule = launchHubFamilyModule;
 window.retryHubFamilyModule = retryHubFamilyModule;
+
+function placeHubFamilyRoster(card) {
+  var tip = card && card.querySelector(".hub-family-roster");
+  var head = card && card.querySelector(".hub-family-card-head");
+  if (!tip || !head || card.classList.contains("is-open")) return;
+  var rect = head.getBoundingClientRect();
+  tip.style.position = "fixed";
+  tip.style.left = Math.round(rect.left + 28) + "px";
+  tip.style.bottom = Math.round(window.innerHeight - rect.top + 6) + "px";
+  tip.style.top = "auto";
+  tip.style.right = "auto";
+  tip.style.maxWidth = Math.round(Math.max(128, rect.width - 40)) + "px";
+  tip.style.zIndex = "30";
+}
+
+document.addEventListener("mouseover", function (e) {
+  var card = e.target && e.target.closest && e.target.closest(".hub-family-card");
+  if (card) placeHubFamilyRoster(card);
+});
+document.addEventListener("focusin", function (e) {
+  var card = e.target && e.target.closest && e.target.closest(".hub-family-card");
+  if (card) placeHubFamilyRoster(card);
+});
+var hubRosterScroll = document.getElementById("hubScrollBody");
+if (hubRosterScroll) {
+  hubRosterScroll.addEventListener("scroll", function () {
+    var card = document.querySelector(".hub-family-card:hover, .hub-family-card:focus-within");
+    if (card) placeHubFamilyRoster(card);
+  }, { passive: true });
+}
 
 document.addEventListener("click", function (e) {
   var toolsWrap = document.getElementById("hubNavToolsWrap");

@@ -192,6 +192,90 @@
       margin-bottom:10px;
     }
 
+    .title-compact,
+    .partial-move-hint,
+    .zone-kicker,
+    .partial-interpret-pop{
+      display:none;
+    }
+
+    .partial-vars-head{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:8px;
+    }
+
+    .zone-count{
+      margin-left:4px;
+      color:var(--text-muted);
+      font-weight:700;
+    }
+
+    .partial-display-options{
+      display:flex;
+      align-items:center;
+    }
+
+    .partial-display-options > summary{
+      display:none;
+    }
+
+    .partial-display-panel{
+      display:flex;
+      align-items:center;
+      gap:15px;
+    }
+
+    html:not([data-density="compact"]) .partial-display-panel{
+      display:flex !important;
+    }
+
+    .partial-move-menu{
+      position:fixed;
+      z-index:20000;
+      display:grid;
+      gap:4px;
+      min-width:140px;
+      padding:8px;
+      border:1px solid var(--border);
+      border-radius:8px;
+      background:var(--surface-1);
+      box-shadow:0 10px 24px rgba(0,0,0,.35);
+    }
+
+    .partial-move-menu[hidden]{ display:none; }
+
+    .partial-move-menu button{
+      border:0;
+      background:transparent;
+      color:var(--text-primary);
+      text-align:left;
+      padding:6px 8px;
+      border-radius:6px;
+      cursor:pointer;
+      font:inherit;
+      font-size:13px;
+      font-weight:700;
+    }
+
+    .partial-move-menu button[aria-current="true"]{
+      background:rgba(255,165,120,.18);
+      color:var(--accent-1);
+    }
+
+    .partial-show-all{
+      margin-top:6px;
+      border:1px solid var(--border);
+      background:transparent;
+      color:var(--text-secondary);
+      border-radius:6px;
+      padding:4px 8px;
+      font-size:12px;
+      font-weight:700;
+      cursor:pointer;
+    }
+
     .variable-capsules,
     .role-items{
       display:flex;
@@ -1517,7 +1601,7 @@
     .right-col{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;}
   </style>
 </head>
-<body>
+<body class="partial-results">
   <!-- ++ Sidebar Navigation ++ -->
   <nav class="sb-nav" id="sidebarNav">
     <div class="sb-logo">
@@ -1552,17 +1636,29 @@
       <!-- Control Variables Panel -->
       <div class="control-panel">
         <div class="partial-workspace">
+          <div class="partial-setup">
+          <div class="partial-vars-head">
+            <div>
+              <div class="workspace-title"><i class="fa-solid fa-grip"></i><span class="title-spacious">Variable Capsules</span><span class="title-compact">Variables</span></div>
+              <div class="workspace-subtitle">Drag a variable into Adjust for to hold it constant, or into Excluded to leave it out.</div>
+              <p class="partial-move-hint">Move variables between the three zones.</p>
+            </div>
+            <details class="partial-interpret-pop">
+              <summary>Current interpretation</summary>
+              <div class="partial-interpret-panel" id="partialInterpretPanel"></div>
+            </details>
+          </div>
           <div>
             <div class="variable-palette">
-              <div class="workspace-title"><i class="fa-solid fa-grip"></i><span>Variable Capsules</span></div>
-              <div class="workspace-subtitle">Drag a variable into Adjust for to hold it constant, or into Excluded to leave it out.</div>
+              <div class="zone-kicker"><span>In matrix</span> <span id="matrixZoneCount"></span></div>
               <div id="variableCapsules" class="variable-capsules" data-role="available" aria-label="Available variables"></div>
+              <button type="button" id="partialShowAllVars" class="partial-show-all" hidden>Show all variables</button>
             </div>
 
             <div class="partial-spatial-row">
               <div id="controlDropZone" class="role-drop-zone control-zone" data-role="control">
                 <div class="drop-zone-content">
-                  <div class="drop-zone-title"><i class="fa-solid fa-filter"></i><span>Adjust for</span></div>
+                  <div class="drop-zone-title"><i class="fa-solid fa-filter"></i><span>Adjust for</span> <span id="controlZoneCount" class="zone-count"></span></div>
                   <div class="drop-zone-copy">Held constant. The results update as soon as a variable is placed here.</div>
                   <div id="controlBucketItems" class="role-items"></div>
                 </div>
@@ -1570,12 +1666,13 @@
 
               <div id="excludedDropZone" class="role-drop-zone excluded-zone" data-role="excluded">
                 <div class="drop-zone-content">
-                  <div class="drop-zone-title"><i class="fa-solid fa-ban"></i><span>Excluded Variables</span></div>
+                  <div class="drop-zone-title"><i class="fa-solid fa-ban"></i><span class="title-spacious">Excluded Variables</span><span class="title-compact">Excluded</span> <span id="excludedZoneCount" class="zone-count"></span></div>
                   <div class="drop-zone-copy">Not used in this calculation. Excluded variables are removed from the matrix.</div>
                   <div id="excludedBucketItems" class="role-items"></div>
                 </div>
               </div>
             </div>
+          </div>
           </div>
 
           <aside class="partial-explain-card" aria-label="Partial correlation role summary">
@@ -1619,20 +1716,25 @@
               <input id="partialThresholdSlider" type="range" min="0" max="1" step="0.05" value="0" oninput="updatePartialThreshold(this.value)">
               <span class="highlight-value" id="partialThresholdValue">0.00</span>
             </label>
-            <label>
-              <input id="togglePval" type="checkbox"/>
-              <span>Show p-values</span>
-            </label>
-            <label>
-              <input id="toggleN" type="checkbox"/>
-              <span>Show df</span>
-            </label>
+            <details class="partial-display-options" id="partialDisplayOptions">
+              <summary>Display options</summary>
+              <div class="partial-display-panel">
+                <label>
+                  <input id="togglePval" type="checkbox"/>
+                  <span>Show p-values</span>
+                </label>
+                <label>
+                  <input id="toggleN" type="checkbox"/>
+                  <span>Show df</span>
+                </label>
+              </div>
+            </details>
           </div>
         </div>
 
         <div class="scroll-hint">
           <span class="scatter-hint-icon" aria-hidden="true"></span>
-          <span id="partialViewHint">Select any correlation to compare it with the unadjusted r</span>
+          <span id="partialViewHint">Select a coefficient to compare it with unadjusted r.</span>
         </div>
 
         <div id="loadingMessage" class="loading">
@@ -1783,7 +1885,11 @@
       // Initialize shared header
       if (typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.init('partial-correlations', 'Partial Correlations', 0, 'correlations');
-        StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Partial Correlations');;
+        StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Partial Correlations');
+        if (typeof StatisticoHeader._installLayoutDensityWatcher === 'function') {
+          StatisticoHeader._installLayoutDensityWatcher();
+        }
+        syncPartialCompactChrome();
       }
 
       // Load from sessionStorage (same-window tab navigation)
@@ -2086,7 +2192,57 @@
         event.dataTransfer.setData('text/plain', String(index));
         event.dataTransfer.effectAllowed = 'move';
       });
+      capsule.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openCapsuleMoveMenu(capsule, index);
+      });
       return capsule;
+    }
+
+    function openCapsuleMoveMenu(anchor, index) {
+      let menu = document.getElementById('partialMoveMenu');
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'partialMoveMenu';
+        menu.className = 'partial-move-menu';
+        menu.setAttribute('role', 'menu');
+        menu.hidden = true;
+        document.body.appendChild(menu);
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && !menu.hidden) {
+            menu.hidden = true;
+            if (menu._anchor) menu._anchor.focus();
+          }
+        });
+        document.addEventListener('pointerdown', (event) => {
+          if (!menu.hidden && !menu.contains(event.target)) menu.hidden = true;
+        });
+      }
+      menu.innerHTML = '';
+      const current = variableRoles[index] || 'available';
+      [['available', 'In matrix'], ['control', 'Adjust for'], ['excluded', 'Excluded']].forEach(([role, label]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('role', 'menuitem');
+        btn.textContent = label;
+        if (current === role) btn.setAttribute('aria-current', 'true');
+        btn.addEventListener('click', () => {
+          menu.hidden = true;
+          setVariableRole(index, role);
+          const next = document.querySelector('.variable-capsule[data-index="' + index + '"]');
+          if (next) next.focus();
+          else anchor.focus();
+        });
+        menu.appendChild(btn);
+      });
+      const rect = anchor.getBoundingClientRect();
+      menu.hidden = false;
+      menu._anchor = anchor;
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 168)) + 'px';
+      menu.style.top = Math.min(rect.bottom + 4, window.innerHeight - 140) + 'px';
+      const first = menu.querySelector('button');
+      if (first) first.focus();
     }
 
     function renderVariableWorkspace() {
@@ -2108,9 +2264,16 @@
       });
 
       if (!available.children.length) available.appendChild(createEmptyMessage('All variables are assigned.'));
-      if (!controlBucket.children.length) controlBucket.appendChild(createEmptyMessage('Drop variables here.'));
-      if (!excludedBucket.children.length) excludedBucket.appendChild(createEmptyMessage('Drop variables here.'));
+      if (!controlBucket.children.length) controlBucket.appendChild(createEmptyMessage('Drop here'));
+      if (!excludedBucket.children.length) excludedBucket.appendChild(createEmptyMessage('Drop here'));
+      const matrixCount = document.getElementById('matrixZoneCount');
+      const controlCount = document.getElementById('controlZoneCount');
+      const excludedCount = document.getElementById('excludedZoneCount');
+      if (matrixCount) matrixCount.textContent = String(available.querySelectorAll('.variable-capsule').length);
+      if (controlCount) controlCount.textContent = String(controlBucket.querySelectorAll('.variable-capsule').length);
+      if (excludedCount) excludedCount.textContent = String(excludedBucket.querySelectorAll('.variable-capsule').length);
       updateExplanationCard();
+      syncChipOverflow();
     }
 
     function createEmptyMessage(text) {
@@ -2181,7 +2344,7 @@
           ? 'Select a plot to compare the unadjusted relationship with the adjusted one'
           : (partialMatrixView === 'pairs'
             ? 'Select any pair to compare the unadjusted and partial correlations'
-            : 'Select any correlation to compare it with the unadjusted r');
+            : 'Select a coefficient to compare it with unadjusted r.');
       }
       if (partialMatrixView === 'scatters') renderPartialScatterGrid();
     }
@@ -2295,7 +2458,68 @@
         const excludeText = excludedNames.length ? `, with ${excludedNames.join(', ')} omitted from the matrix` : '';
         meaning.textContent = `The matrix reflects relationships ${controlText}${excludeText}.`;
       }
+      const panel = document.getElementById('partialInterpretPanel');
+      if (panel) {
+        panel.replaceChildren();
+        [['Adjusting for', controlNames.join(', ') || 'None'], ['Excluded', excludedNames.join(', ') || 'None']].forEach(([label, value]) => {
+          const line = document.createElement('p');
+          const strong = document.createElement('strong');
+          strong.textContent = label;
+          line.append(strong, document.createTextNode(' ' + value));
+          panel.appendChild(line);
+        });
+        const note = document.createElement('p');
+        note.textContent = meaning ? meaning.textContent : '';
+        panel.appendChild(note);
+      }
     }
+
+    function syncChipOverflow() {
+      const box = document.getElementById('variableCapsules');
+      const btn = document.getElementById('partialShowAllVars');
+      if (!box || !btn) return;
+      const compact = document.documentElement.getAttribute('data-density') === 'compact';
+      if (!compact) {
+        btn.hidden = true;
+        return;
+      }
+      requestAnimationFrame(() => {
+        const clipped = !box.classList.contains('is-expanded') && box.scrollHeight > box.clientHeight + 2;
+        btn.hidden = !clipped && !box.classList.contains('is-expanded');
+      });
+    }
+
+    function syncPartialCompactChrome() {
+      const options = document.getElementById('partialDisplayOptions');
+      const compact = document.documentElement.getAttribute('data-density') === 'compact';
+      if (options) {
+        if (!compact) options.open = true;
+        else if (options.dataset.touched !== '1') options.open = false;
+      }
+      const pop = document.querySelector('.partial-interpret-pop');
+      if (pop && compact && pop.dataset.seen !== '1') {
+        pop.open = false;
+        pop.dataset.seen = '1';
+      }
+      syncChipOverflow();
+    }
+
+    document.getElementById('partialShowAllVars').addEventListener('click', () => {
+      const box = document.getElementById('variableCapsules');
+      const btn = document.getElementById('partialShowAllVars');
+      box.classList.toggle('is-expanded');
+      btn.textContent = box.classList.contains('is-expanded') ? 'Show fewer variables' : 'Show all variables';
+    });
+    document.querySelector('.partial-interpret-pop').addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return;
+      event.currentTarget.open = false;
+      const summary = event.currentTarget.querySelector('summary');
+      if (summary) summary.focus();
+    });
+    document.querySelector('#partialDisplayOptions > summary').addEventListener('click', () => {
+      document.getElementById('partialDisplayOptions').dataset.touched = '1';
+    });
+    window.addEventListener('statistico:densitychange', syncPartialCompactChrome);
 
     /**
      * Calculate partial correlation

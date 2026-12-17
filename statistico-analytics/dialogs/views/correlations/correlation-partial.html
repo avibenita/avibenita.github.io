@@ -457,6 +457,131 @@
       box-shadow:0 2px 8px rgba(255,165,120,.35);
     }
 
+    #partialScattersBtn{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+    }
+
+    .view-scatter-icon{
+      width:16px;
+      height:13px;
+      flex:0 0 auto;
+      background-color:currentColor;
+      -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round' d='M3 2.2v14.4H21.2'/%3E%3Ccircle cx='7.1' cy='13.8' r='1.7' fill='black'/%3E%3Ccircle cx='10.4' cy='10.3' r='1.7' fill='black'/%3E%3Ccircle cx='13.3' cy='12.2' r='1.7' fill='black'/%3E%3Ccircle cx='16.6' cy='7.4' r='1.7' fill='black'/%3E%3Ccircle cx='19.8' cy='5.5' r='1.7' fill='black'/%3E%3C/svg%3E");
+      mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round' d='M3 2.2v14.4H21.2'/%3E%3Ccircle cx='7.1' cy='13.8' r='1.7' fill='black'/%3E%3Ccircle cx='10.4' cy='10.3' r='1.7' fill='black'/%3E%3Ccircle cx='13.3' cy='12.2' r='1.7' fill='black'/%3E%3Ccircle cx='16.6' cy='7.4' r='1.7' fill='black'/%3E%3Ccircle cx='19.8' cy='5.5' r='1.7' fill='black'/%3E%3C/svg%3E");
+      -webkit-mask-size:contain;
+      mask-size:contain;
+      -webkit-mask-repeat:no-repeat;
+      mask-repeat:no-repeat;
+      -webkit-mask-position:center;
+      mask-position:center;
+    }
+
+    .matrix-panel.showing-scatters{
+      flex:1 0 auto;
+      min-height:560px;
+    }
+
+    .partial-scatters{
+      flex:1 1 auto;
+      min-height:0;
+      overflow:auto;
+    }
+
+    .partial-scatter-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));
+      gap:12px;
+      align-content:start;
+      padding:2px 2px 12px;
+    }
+
+    .partial-scatter-empty{
+      grid-column:1 / -1;
+      margin:28px 8px;
+      text-align:center;
+      color:var(--text-muted);
+      font-size:14px;
+    }
+
+    button.partial-scatter-card{
+      appearance:none;
+      font:inherit;
+      color:inherit;
+      text-align:left;
+      width:100%;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      margin:0;
+      padding:12px 12px 10px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:var(--surface-1);
+      cursor:pointer;
+      min-width:0;
+    }
+
+    button.partial-scatter-card:hover{
+      border-color:var(--accent-1);
+      background:rgba(255,165,120,0.06);
+    }
+
+    button.partial-scatter-card:focus-visible{
+      outline:2px solid var(--accent-2);
+      outline-offset:2px;
+    }
+
+    button.partial-scatter-card.threshold-highlight{
+      outline:2px solid rgba(255,165,120,0.9);
+      outline-offset:0;
+      box-shadow:inset 0 0 0 1px rgba(255,165,120,0.35);
+    }
+
+    .partial-scatter-head{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+      min-width:0;
+    }
+
+    .partial-scatter-names{
+      min-width:0;
+      font-size:13px;
+      font-weight:700;
+      line-height:1.35;
+      overflow-wrap:anywhere;
+    }
+
+    .partial-scatter-r{
+      flex:0 0 auto;
+      text-align:right;
+      font-size:12px;
+      color:var(--text-muted);
+    }
+
+    .partial-scatter-r strong{
+      display:block;
+      font-size:16px;
+      color:var(--accent-1);
+    }
+
+    .partial-scatter-r.neg strong{ color:var(--accent-2); }
+
+    .partial-scatter-card .pane-scatter{
+      height:158px;
+    }
+
+    .partial-scatter-meta{
+      display:flex;
+      justify-content:space-between;
+      gap:8px;
+      font-size:12px;
+      color:var(--text-muted);
+    }
+
     .highlight-control{
       display:flex;
       align-items:center;
@@ -1486,6 +1611,7 @@
                 <button type="button" id="partialTableBtn" class="active" onclick="setPartialMatrixView('table')">Table</button>
                 <button type="button" id="partialPairsBtn" onclick="setPartialMatrixView('pairs')">Pairs</button>
                 <button type="button" id="partialHeatmapBtn" onclick="setPartialMatrixView('heatmap')">Heatmap</button>
+                <button type="button" id="partialScattersBtn" onclick="setPartialMatrixView('scatters')"><span class="view-scatter-icon" aria-hidden="true"></span>Scatters</button>
               </span>
             </label>
             <label class="highlight-control">
@@ -1535,6 +1661,9 @@
             </thead>
             <tbody id="partialHeatmapBody"></tbody>
           </table>
+        </div>
+        <div class="partial-scatters" id="partialScattersContainer" style="display:none;">
+          <div class="partial-scatter-grid" id="partialScatterGrid"></div>
         </div>
       </div>
     </div>
@@ -2027,25 +2156,98 @@
     }
 
     function setPartialMatrixView(view) {
-      partialMatrixView = view === 'heatmap' ? 'heatmap' : (view === 'pairs' ? 'pairs' : 'table');
+      partialMatrixView = view === 'heatmap' ? 'heatmap' : (view === 'pairs' ? 'pairs' : (view === 'scatters' ? 'scatters' : 'table'));
       const tableContainer = document.getElementById('tableContainer');
       const heatmapContainer = document.getElementById('partialHeatmapContainer');
       const pairsContainer = document.getElementById('partialPairsContainer');
+      const scattersContainer = document.getElementById('partialScattersContainer');
       const tableBtn = document.getElementById('partialTableBtn');
       const heatmapBtn = document.getElementById('partialHeatmapBtn');
       const pairsBtn = document.getElementById('partialPairsBtn');
+      const scattersBtn = document.getElementById('partialScattersBtn');
       const hint = document.getElementById('partialViewHint');
+      const panel = document.querySelector('.matrix-panel');
+      if (panel) panel.classList.toggle('showing-scatters', partialMatrixView === 'scatters');
       if (tableContainer) tableContainer.style.display = partialMatrixView === 'table' ? 'block' : 'none';
       if (heatmapContainer) heatmapContainer.style.display = partialMatrixView === 'heatmap' ? 'block' : 'none';
       if (pairsContainer) pairsContainer.style.display = partialMatrixView === 'pairs' ? 'block' : 'none';
+      if (scattersContainer) scattersContainer.style.display = partialMatrixView === 'scatters' ? 'block' : 'none';
       if (tableBtn) tableBtn.classList.toggle('active', partialMatrixView === 'table');
       if (heatmapBtn) heatmapBtn.classList.toggle('active', partialMatrixView === 'heatmap');
       if (pairsBtn) pairsBtn.classList.toggle('active', partialMatrixView === 'pairs');
+      if (scattersBtn) scattersBtn.classList.toggle('active', partialMatrixView === 'scatters');
       if (hint) {
-        hint.textContent = partialMatrixView === 'pairs'
-          ? 'Select any pair to compare the unadjusted and partial correlations'
-          : 'Select any correlation to compare it with the unadjusted r';
+        hint.textContent = partialMatrixView === 'scatters'
+          ? 'Select a plot to compare the unadjusted relationship with the adjusted one'
+          : (partialMatrixView === 'pairs'
+            ? 'Select any pair to compare the unadjusted and partial correlations'
+            : 'Select any correlation to compare it with the unadjusted r');
       }
+      if (partialMatrixView === 'scatters') renderPartialScatterGrid();
+    }
+
+    function renderPartialScatterGrid() {
+      const grid = document.getElementById('partialScatterGrid');
+      if (!grid) return;
+      const controlNames = getControlIndices().map((index) => variableNames[index]);
+      const adjusted = controlNames.length > 0;
+      grid.innerHTML = '';
+      if (!partialPairRows.length) {
+        const empty = document.createElement('p');
+        empty.className = 'partial-scatter-empty';
+        empty.textContent = 'No pairs to plot for this selection.';
+        grid.appendChild(empty);
+        return;
+      }
+      partialPairRows.forEach((row) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'partial-scatter-card';
+        const shown = Number.isFinite(row.partialR) ? row.partialR : row.r;
+        if (Number.isFinite(shown)) card.dataset.corr = String(shown);
+
+        const head = document.createElement('div');
+        head.className = 'partial-scatter-head';
+        const names = document.createElement('div');
+        names.className = 'partial-scatter-names';
+        names.textContent = row.varA + ' × ' + row.varB;
+        const value = document.createElement('div');
+        value.className = 'partial-scatter-r' + (shown < 0 ? ' neg' : '');
+        const valueLab = document.createElement('span');
+        valueLab.textContent = adjusted ? 'Partial r' : 'r';
+        const valueNum = document.createElement('strong');
+        valueNum.textContent = fmtCorr(shown);
+        value.appendChild(valueLab);
+        value.appendChild(valueNum);
+        head.appendChild(names);
+        head.appendChild(value);
+
+        const cloud = pairCloud(row.varA, row.varB, controlNames);
+        const points = adjusted ? cloud.partial : cloud.raw;
+        const plot = document.createElement('div');
+        plot.className = 'pane-scatter';
+        plot.setAttribute('role', 'img');
+        const xAxis = scatterAxisName(row.varA, adjusted);
+        const yAxis = scatterAxisName(row.varB, adjusted);
+        plot.setAttribute('aria-label', yAxis + ' against ' + xAxis);
+        plot.innerHTML = paneScatterMarkup(points, adjusted ? 'partial' : 'ordinary', xAxis, yAxis);
+
+        const meta = document.createElement('div');
+        meta.className = 'partial-scatter-meta';
+        const pEl = document.createElement('span');
+        pEl.textContent = 'p = ' + formatPartialP(adjusted ? row.partialP : row.p);
+        const nEl = document.createElement('span');
+        nEl.textContent = 'N = ' + (Number.isFinite(row.n) ? Number(row.n).toLocaleString() : '—');
+        meta.appendChild(pEl);
+        meta.appendChild(nEl);
+
+        card.appendChild(head);
+        card.appendChild(plot);
+        card.appendChild(meta);
+        card.addEventListener('click', () => showCorrelationModal(row.idxA, row.idxB, row.varA, row.varB, null));
+        grid.appendChild(card);
+      });
+      applyPartialThreshold();
     }
 
     function updatePartialThreshold(value) {
@@ -2056,7 +2258,7 @@
     }
 
     function applyPartialThreshold() {
-      document.querySelectorAll('#correlationTable td[data-corr], #partialHeatmapTable td[data-corr], #partialPairsTable tr[data-corr]').forEach(cell => {
+      document.querySelectorAll('#correlationTable td[data-corr], #partialHeatmapTable td[data-corr], #partialPairsTable tr[data-corr], #partialScatterGrid .partial-scatter-card[data-corr]').forEach(cell => {
         const corr = Math.abs(parseFloat(cell.dataset.corr || '0'));
         const on = partialThreshold > 0 && corr >= partialThreshold;
         if (cell.tagName === 'TR') cell.classList.toggle('threshold-highlight-row', on);
@@ -3308,6 +3510,7 @@
       }
       const chartModal = document.getElementById('pairsChartModal');
       if (chartModal && chartModal.style.display === 'block' && partialPairRows.length) renderPartialPairsChart();
+      if (partialMatrixView === 'scatters') renderPartialScatterGrid();
       if (typeof Highcharts !== 'undefined' && Highcharts.charts) {
         Highcharts.charts.forEach(function(c) { if (c) {
           var isLight = document.documentElement.getAttribute('data-theme') === 'light';

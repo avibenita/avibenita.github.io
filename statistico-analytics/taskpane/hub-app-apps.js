@@ -82,6 +82,7 @@
     ".hub-family-roster::before{bottom:-8px;border-width:8px 7px 0;border-top-color:#0e4456;}",
     ".hub-family-roster::after{bottom:-6px;border-width:7px 6px 0;border-top-color:#176484;}",
     ".hub-family-card:not(.is-open):hover .hub-family-roster,.hub-family-card:not(.is-open) .hub-family-toggle:focus-visible .hub-family-roster{opacity:1;visibility:visible;transform:none;transition-delay:160ms;}",
+    ".hub-family-roster.is-placed{opacity:1;visibility:visible;transform:none;z-index:80;transition-delay:0s;}",
     ".hub-family-card.is-open .hub-family-roster{display:none;}",
     ".hub-family-roster-label{display:block;margin:0 0 4px;font-weight:700;letter-spacing:.01em;color:#ffffff;-webkit-text-fill-color:#ffffff;}",
     ".hub-family-roster>span:not(.hub-family-roster-label){display:block;margin:0 0 1px;padding-left:0.15em;white-space:normal;}",
@@ -1462,6 +1463,7 @@ function syncFamilyBodyHeight(body) {
 }
 
 function toggleHubFamilyCard(id) {
+  if (typeof restoreHubFamilyRoster === "function") restoreHubFamilyRoster();
   var body = document.getElementById("hub-family-body-" + id);
   if (!body) return;
   var card = body.closest(".hub-family-card");
@@ -5371,10 +5373,44 @@ window.openHubPower = openHubPower;
 window.launchHubFamilyModule = launchHubFamilyModule;
 window.retryHubFamilyModule = retryHubFamilyModule;
 
+var hubRosterTip = null;
+var hubRosterHome = null;
+
+function restoreHubFamilyRoster() {
+  var tip = hubRosterTip;
+  var home = hubRosterHome;
+  hubRosterTip = null;
+  hubRosterHome = null;
+  if (!tip) return;
+  tip.classList.remove("is-placed");
+  tip.style.position = "";
+  tip.style.left = "";
+  tip.style.top = "";
+  tip.style.right = "";
+  tip.style.bottom = "";
+  tip.style.maxWidth = "";
+  tip.style.zIndex = "";
+  if (home && home.isConnected) home.appendChild(tip);
+  else tip.remove();
+}
+
 function placeHubFamilyRoster(card) {
-  var tip = card && card.querySelector(".hub-family-roster");
-  var head = card && card.querySelector(".hub-family-card-head");
-  if (!tip || !head || card.classList.contains("is-open")) return;
+  if (!card || card.classList.contains("is-open")) {
+    restoreHubFamilyRoster();
+    return;
+  }
+  var tip = card.querySelector(".hub-family-roster");
+  if (!tip && hubRosterHome && hubRosterHome.closest && hubRosterHome.closest(".hub-family-card") === card) {
+    tip = hubRosterTip;
+  }
+  var head = card.querySelector(".hub-family-card-head");
+  if (!tip || !head) return;
+  if (hubRosterTip && hubRosterTip !== tip) restoreHubFamilyRoster();
+  if (tip.parentElement !== document.body) {
+    hubRosterHome = tip.parentElement;
+    document.body.appendChild(tip);
+  }
+  hubRosterTip = tip;
   var rect = head.getBoundingClientRect();
   tip.style.position = "fixed";
   tip.style.left = Math.round(rect.left + 28) + "px";
@@ -5382,21 +5418,25 @@ function placeHubFamilyRoster(card) {
   tip.style.top = "auto";
   tip.style.right = "auto";
   tip.style.maxWidth = Math.round(Math.max(128, rect.width - 40)) + "px";
-  tip.style.zIndex = "30";
+  tip.style.zIndex = "80";
+  tip.classList.add("is-placed");
 }
 
 document.addEventListener("mouseover", function (e) {
   var card = e.target && e.target.closest && e.target.closest(".hub-family-card");
   if (card) placeHubFamilyRoster(card);
+  else restoreHubFamilyRoster();
 });
 document.addEventListener("focusin", function (e) {
   var card = e.target && e.target.closest && e.target.closest(".hub-family-card");
   if (card) placeHubFamilyRoster(card);
+  else restoreHubFamilyRoster();
 });
 var hubRosterScroll = document.getElementById("hubScrollBody");
 if (hubRosterScroll) {
   hubRosterScroll.addEventListener("scroll", function () {
     var card = document.querySelector(".hub-family-card:hover, .hub-family-card:focus-within");
+    if (!card && hubRosterHome && hubRosterHome.closest) card = hubRosterHome.closest(".hub-family-card");
     if (card) placeHubFamilyRoster(card);
   }, { passive: true });
 }

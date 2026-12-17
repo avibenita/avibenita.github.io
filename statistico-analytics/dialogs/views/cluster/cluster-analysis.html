@@ -7,6 +7,15 @@
   <meta http-equiv="Expires" content="0"/>
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
   <title id="page-title">Cluster Analysis — Statistico-Interactive (TM)</title>
+  <script>
+    (function () {
+      try {
+        var m = new URLSearchParams(window.location.search).get("lockedMethod");
+        if (m === "hierarchical") document.title = "Hierarchical Clustering";
+        else if (m === "kmeans") document.title = "K-means Clustering";
+      } catch (e) {}
+    })();
+  </script>
   <!-- Results UI: method-group sidebar (K-means / Hierarchical submenus). If you still see Summary/K-means/Hierarchical as three equal rows, this file is not what the add-in loaded. -->
   <script>
     // Public demo/case-study embeds (embed=1) never run inside an Office host.
@@ -21,7 +30,7 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared-header.js?v=20261217hi1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -110,6 +119,13 @@
       display:flex; justify-content:space-between; gap:10px; align-items:center;
       margin:4px 0; padding:3px 0;
       border-bottom:1px solid rgba(255,255,255,.06);
+    }
+    /* Author display:flex beats the user-agent [hidden] rule, so a locked
+       K-means linkage field stayed on screen. This rule wins. */
+    .stat-field[hidden],
+    body.sb-page #tab-overview .stats-container .stat-field[hidden],
+    body.sb-page #tab-km-diagnostics .stats-container .stat-field[hidden]{
+      display:none !important;
     }
     .stat-field:last-child{ border-bottom:none; }
     .stat-label{ font-weight:600; color:var(--text-secondary); font-size:.86rem; }
@@ -636,8 +652,149 @@
     html[data-theme="light"] .km-card{ background:#fff; border-color:rgba(13,33,55,.16); }
     html[data-theme="light"] .km-bar{ background:rgba(13,33,55,.08); }
     html[data-theme="light"] .wf-k-inline input,html[data-theme="light"] .wf-k-inline select,html[data-theme="light"] .km-inline button,html[data-theme="light"] .km-inline select,html[data-theme="light"] .km-search{ background:#fff; color:#0D2137; border-color:rgba(13,33,55,.2); }
-    .wf-assign{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-    @media (max-width: 980px){ .wf-k-grid,.wf-assign{ grid-template-columns:1fr; } }
+    .wf-assign{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+    .wf-slider input[type="number"]{ font-variant-numeric:tabular-nums; }
+    .wf-scale-select{ display:none; align-items:center; gap:6px; font-size:12px; font-weight:700; }
+    .wf-scale-select select{ background:#1c3044; color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:7px; padding:4px 8px; font:inherit; }
+    .km-composition{ display:flex; gap:3px; min-width:0; margin:0 0 8px; }
+    .km-composition button{ flex:var(--w, 1) 1 0; min-width:0; border:0; border-radius:4px; padding:7px 4px; font-size:12px; font-weight:700; color:#14232c; cursor:pointer; }
+    .km-composition button.selected{ box-shadow:inset 0 0 0 2px #fff; }
+    .km-overview-kpis{ display:none; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:0 0 8px; }
+    .km-profile-top,.km-map-split,.km-select-layout{ min-width:0; }
+    .km-map-side,.km-profile-side,.km-select-charts,.km-select-tools{ min-width:0; }
+    .km-select-status{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-top:8px; }
+    .km-select-status .km-quiet{ flex:1 1 220px; margin:0; }
+    .km-metric-switch{ display:none; align-items:center; gap:8px; margin:0 0 8px; font-size:12px; font-weight:700; }
+    .km-assigned{ font-size:22px; font-weight:800; line-height:1.15; }
+    .km-assigned small{ display:block; margin-top:2px; font-size:12px; font-weight:650; color:var(--text-secondary); }
+    details.km-fold > summary{ cursor:pointer; font-weight:700; font-size:12px; color:var(--text-secondary); padding:6px 0; }
+    #kmSepNote:empty{ display:none; }
+    html:not([data-density="compact"]) details.km-fold > summary,
+    html:not([data-density="compact"]) .wf-var-fold > summary{ display:none; }
+    html[data-theme="light"] .wf-scale-select select{ background:#fff; color:#0D2137; border-color:rgba(13,33,55,.2); }
+    /* Lenovo / short window: pack the six K-means views. Spacious keeps the open report. */
+    html[data-density="compact"] .wf-strip{ gap:6px; margin:0 0 8px; padding:6px 8px; }
+    html[data-density="compact"] .wf-scale-btn{ display:none; }
+    html[data-density="compact"] .wf-scale-select{ display:inline-flex; }
+    html[data-density="compact"] .wf-var-fold:not([open]) .wf-features{ display:none; }
+    html[data-density="compact"] .wf-feature b{ display:none; }
+    html[data-density="compact"] .cluster-overview-head{ display:none; }
+    html[data-density="compact"] .cluster-overview-panel{ padding:8px 10px; margin-bottom:8px; }
+    html[data-density="compact"] .km-overview-kpis{ display:grid; }
+    html[data-density="compact"] .km-cards{ grid-template-columns:repeat(3, minmax(0,1fr)); margin:0 0 8px; }
+    html[data-density="compact"] .km-card{ padding:6px 8px; }
+    html[data-density="compact"] .km-card strong{ font-size:1.15rem; }
+    html[data-density="compact"] #tab-overview .section-note,
+    html[data-density="compact"] #tab-km-sizes > .section-note,
+    html[data-density="compact"] #tab-km-map > .section-note,
+    html[data-density="compact"] #tab-wf-assign > .section-note{ display:none; }
+    html[data-density="compact"] .km-profile-top{
+      display:grid; grid-template-columns:minmax(0,1.38fr) minmax(200px,1fr); gap:10px; align-items:start;
+    }
+    html[data-density="compact"] .km-map-split{
+      display:grid; grid-template-columns:minmax(0,1.7fr) minmax(200px,.9fr); gap:10px; align-items:start;
+    }
+    html[data-density="compact"] .km-select-layout{
+      display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:10px; align-items:start;
+    }
+    html[data-density="compact"] .km-metric-switch{ display:flex; }
+    html[data-density="compact"] .wf-k-grid{ grid-template-columns:1fr 1fr; }
+    html[data-density="compact"] .wf-k-grid.km-metrics-elbow .chart-wrap:nth-child(3){ display:none; }
+    html[data-density="compact"] .wf-k-grid.km-metrics-index{ grid-template-columns:1fr; }
+    html[data-density="compact"] .wf-k-grid.km-metrics-index .chart-wrap:nth-child(1),
+    html[data-density="compact"] .wf-k-grid.km-metrics-index .chart-wrap:nth-child(2){ display:none; }
+    html[data-density="compact"] #kmSelectTools .table-container{ max-height:240px; margin-top:0; }
+    html[data-density="compact"] #kmCentroidHeat .km-scroll,
+    html[data-density="compact"] #kmSilhouettePlot{ max-height:220px; overflow:auto; }
+    html[data-density="compact"] .km-metric{ grid-template-columns:minmax(0,92px) minmax(0,1fr) 46px; }
+    html[data-density="compact"] .km-metric span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    html[data-density="compact"] .wf-slider{ grid-template-columns:minmax(72px,1fr) minmax(0,1.2fr) 4.8rem; }
+    html[data-density="compact"] .dx-kpis{ grid-template-columns:repeat(6, minmax(0,1fr)); }
+    html[data-density="compact"] .dx-kpi{ padding:6px 8px; }
+    html[data-density="compact"] .dx-kpi strong{ font-size:1rem; }
+    html[data-density="compact"] .viz-card{ margin-top:0; padding:8px; }
+    html[data-density="compact"] #tab-km-map .viz-title{ align-items:flex-start; }
+    @media (max-width: 980px){
+      .wf-k-grid,.wf-assign{ grid-template-columns:1fr; }
+    }
+    @media (max-width: 760px){
+      html[data-density="compact"] .km-profile-top,
+      html[data-density="compact"] .km-map-split,
+      html[data-density="compact"] .km-select-layout,
+      html[data-density="compact"] .km-overview-kpis,
+      html[data-density="compact"] .km-cards{ grid-template-columns:minmax(0,1fr); }
+    }
+
+    /* Hierarchical results on a laptop-height pane. Navigation, header and
+       the action row take their own height. The active view fills what remains. */
+    body.cluster-hi { font-size: 14px; overflow: hidden; }
+    body.cluster-hi .sb-nav { --sb-w: 176px; }
+    body.cluster-hi .sb-item-description { font-size: 13px; }
+    body.cluster-hi .sb-layout { height: 100%; min-height: 0; }
+    body.cluster-hi .right-col {
+      height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+    }
+    body.cluster-hi .wrap { flex: 1 1 auto; min-height: 0; padding: 8px 10px; overflow: hidden; }
+    body.cluster-hi .wrap > .card { min-height: 0; height: 100%; overflow: hidden; }
+    body.cluster-hi .view-container { margin-top: 0; padding-top: 0; }
+    body.cluster-hi.sb-page .card-body {
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 10px 12px; overflow: hidden;
+    }
+    body.cluster-hi.sb-page .card-body > .tab-panel.active {
+      display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+      height: auto; max-height: none; overflow: hidden;
+    }
+    body.cluster-hi #tab-overview .stats-container,
+    body.cluster-hi #tab-overview .clu-verdict,
+    body.cluster-hi #kmClusterCards { display: none !important; }
+    .hi-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .hi-kpi {
+      background: rgba(255,255,255,.05); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; min-width: 0;
+    }
+    .hi-kpi span { display: block; color: var(--text-secondary); font-size: 13px; font-weight: 650; }
+    .hi-kpi strong { display: block; margin-top: 2px; color: var(--accent-2); font-size: 23px; font-variant-numeric: tabular-nums; }
+    .hi-subnav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+    .hi-subnav button, .hi-action button, .cut-apply-btn {
+      background: rgba(23,59,71,.9); color: var(--accent-2);
+      border: 1px solid rgba(45,212,191,.45); border-radius: 7px;
+      padding: 6px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .hi-subnav button.active { background: rgba(45,212,191,.18); color: var(--text-primary); }
+    .hi-subnav button:focus-visible, .hi-action button:focus-visible, .sb-cluster-nav:focus-visible {
+      outline: 2px solid #35CFFF; outline-offset: 2px;
+    }
+    .hi-action {
+      display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px;
+      background: rgba(255,255,255,.04); margin-bottom: 8px;
+    }
+    .hi-action .hi-step { display: inline-flex; align-items: center; gap: 6px; }
+    .hi-action input[type="range"] { width: 140px; }
+    .hi-compare { flex: 1 1 220px; font-size: 13px; color: var(--text-secondary); }
+    .hi-tree-host { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .hi-tree-host .chart-wrap, .hi-tree-host .chart-container.chart-dendrogram {
+      flex: 1 1 auto; min-height: 0; height: auto;
+    }
+    .hi-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .hi-sizebar { display: block; height: 9px; border-radius: 3px; background: #49cbbb; margin-top: 4px; }
+    .hi-input-bar {
+      display: flex; gap: 10px; align-items: center; justify-content: space-between;
+      font-size: 13px; color: var(--text-secondary);
+    }
+    .hi-editor[hidden] { display: none !important; }
+    .hi-fixed-actions {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; flex: 0 0 auto;
+    }
+    .hi-proj-note { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; }
+    html[data-theme="light"] .hi-kpi { background: #fff; }
+    @media (max-width: 980px) {
+      .hi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-height: 560px) {
+      body.cluster-hi.sb-page .card-body { overflow-y: auto; }
+    }
   </style>
 </head>
 <body data-cluster-results-ui="shared-sidebar-v3">
@@ -683,48 +840,36 @@
         </div>
       </div>
       <div class="sb-group" data-cluster-method="hierarchical">
-        <div class="sb-group-title">Hierarchical</div>
+        <div class="sb-group-title">Results</div>
         <div class="sb-items-rail">
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-overview" onclick="switchClusterView('hi-overview')">
             <i class="fa-solid fa-clipboard-check sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Overview</span><span class="sb-item-description">Data, options, quality, and cluster summary.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Overview</span><span class="sb-item-description">Current cut, sizes, and quality.</span></span>
           </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-dendrogram" onclick="switchClusterView('hi-dendrogram')">
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-select" onclick="switchClusterView('hi-select')">
             <i class="fa-solid fa-diagram-project sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Dendrogram</span><span class="sb-item-description">Merge tree with a draggable cut line to change k.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Cluster Selection</span><span class="sb-item-description">Tree, fit indices, and merge history.</span></span>
           </button>
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-clusters" onclick="switchClusterView('hi-clusters')">
             <i class="fa-solid fa-sitemap sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Clusters</span><span class="sb-item-description">Sizes, suggested k, merge progression, and silhouettes.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Clusters</span><span class="sb-item-description">Size and silhouette for each cluster.</span></span>
           </button>
           <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-profiles" onclick="switchClusterView('hi-profiles')">
             <i class="fa-solid fa-chart-line sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Profiles &amp; Centroids</span><span class="sb-item-description">Mean profiles with the centroid table, standardised or raw.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Profiles</span><span class="sb-item-description">Plot, heatmap, or centroid values.</span></span>
           </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-map" onclick="switchClusterView('hi-map')">
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-separation" onclick="switchClusterView('hi-separation')">
             <i class="fa-solid fa-braille sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Separation &amp; Map</span><span class="sb-item-description">Cases mapped by cluster, plus distances between centroids.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Separation &amp; Diagnostics</span><span class="sb-item-description">Map, centroid distances, and case silhouettes.</span></span>
           </button>
         </div>
       </div>
-      <div class="sb-group" data-cluster-workflow="1">
-        <div class="sb-group-title">Analyst workflow</div>
+      <div class="sb-group" data-cluster-method="hierarchical">
+        <div class="sb-group-title">Utilities</div>
         <div class="sb-items-rail">
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-selection" onclick="switchClusterView('wf-selection')">
-            <i class="fa-solid fa-chart-line sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Cluster Selection</span><span class="sb-item-description">Elbow, silhouette, and a live k cut.</span></span>
-          </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-profiles" onclick="switchClusterView('wf-profiles')">
-            <i class="fa-solid fa-signature sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Cluster Profiles</span><span class="sb-item-description">Snake plot or heatmap, with persona names.</span></span>
-          </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-map" onclick="switchClusterView('wf-map')">
-            <i class="fa-solid fa-braille sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Diagnostics &amp; Map</span><span class="sb-item-description">PCA map, hulls, and silhouette case audit.</span></span>
-          </button>
-          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="workflow" data-nav-key="wf-assign" onclick="switchClusterView('wf-assign')">
+          <button type="button" class="sb-item sb-cluster-nav" data-cluster-method="hierarchical" data-nav-key="hi-assign" onclick="switchClusterView('hi-assign')">
             <i class="fa-solid fa-sliders sb-item-icon"></i>
-            <span class="sb-item-copy"><span class="sb-item-label">Assign &amp; Export</span><span class="sb-item-description">What-if distances and Excel tagging.</span></span>
+            <span class="sb-item-copy"><span class="sb-item-label">Assign &amp; Export</span><span class="sb-item-description">Score a new case, then open Excel export.</span></span>
           </button>
         </div>
       </div>
@@ -745,6 +890,20 @@
                   Overview
                 </div>
                 <div id="kmClusterCards" class="km-cards"></div>
+                <div id="kmComposition" class="km-composition" hidden></div>
+                <div id="kmOverviewKpis" class="km-overview-kpis"></div>
+                <p id="kmSepNote" class="km-quiet"></p>
+                <div id="hiOverviewCompact" hidden>
+                  <div class="hi-kpis" id="hiKpiRow"></div>
+                  <div id="hiOverviewSizes" style="margin-top:10px;"></div>
+                  <p id="hiOverviewJump" class="hi-proj-note"></p>
+                  <details class="hi-details">
+                    <summary>Details</summary>
+                    <div id="hiOverviewDetailBody"></div>
+                  </details>
+                </div>
+                <details class="km-fold" id="kmModelDetails" open>
+                  <summary>Model details and cluster summary</summary>
                 <div class="stats-container">
                   <div class="stat-panel">
                     <div class="stat-panel-heading"><i class="fa-solid fa-database"></i> Data</div>
@@ -788,16 +947,20 @@
                   </div>
                 </div>
                 <div class="section-note" style="margin-top:8px;">The dominant profile flags the variable that most separates each cluster from the overall mean (largest |z|).</div>
+                </details>
               </div>
               <div class="section-note">The menu follows the method selected in setup: <strong>K-means</strong> or <strong>Hierarchical</strong>. Items for the other method stay visible but disabled.</div>
             </section>
 
             <section id="tab-km-sizes" class="tab-panel">
+              <details class="km-fold" open>
+                <summary>Cluster size chart</summary>
               <div class="viz-card">
                 <div class="viz-title"><i class="fa-solid fa-chart-column"></i> Cluster sizes (K-means)</div>
                 <div class="chart-wrap"><div id="kmSizesChart" class="chart-container"></div></div>
               </div>
               <div class="section-note">Counts per cluster from the final K-means assignment.</div>
+              </details>
               <details class="stat-panel" style="margin-top:12px;">
                 <summary class="stat-panel-heading"><i class="fa-solid fa-list"></i> Case assignments <span class="info-icon">i<span class="tip">Which cluster each case was assigned to. Only the first rows are listed. Row numbers match the worksheet.</span></span></summary>
                 <div class="stat-panel-body" style="padding:0;">
@@ -812,6 +975,7 @@
             </section>
 
             <section id="tab-km-profiles" class="tab-panel">
+              <div class="km-profile-top">
               <div class="viz-card">
                 <div class="viz-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   <span style="flex:1;min-width:180px;"><i class="fa-solid fa-chart-line"></i> Cluster profiles (K-means)</span>
@@ -827,13 +991,16 @@
                 <div class="chart-wrap"><div id="kmProfileChart" class="chart-container chart-profile"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="kmProfileNote">Each line is the <strong>mean z-score</strong> by variable within that cluster (pooled SDs on the full sample).</div>
               </div>
-              <div id="kmPersonaHost" class="wf-persona"></div>
-              <div id="kmCentroidHeat"></div>
-              <div class="km-split">
+              <div class="km-profile-side">
+                <div id="kmPersonaHost" class="wf-persona"></div>
                 <div id="kmDisc"></div>
                 <div id="kmPair"></div>
               </div>
+              </div>
+              <div id="kmCentroidHeat"></div>
               <div id="kmDrill"></div>
+              <details class="km-fold" open>
+                <summary>Cluster centers</summary>
               <div class="stat-panel" style="margin-top:12px;">
                 <div class="stat-panel-heading"><i class="fa-solid fa-crosshairs"></i> Cluster centers <span class="info-icon">i<span class="tip">The same values as the lines above, tabulated: each row is a cluster, each column a variable mean. In raw mode this matches SPSS &ldquo;Final Cluster Centers&rdquo; on unstandardised data.</span></span></div>
                 <div class="stat-panel-body" style="padding:0;">
@@ -846,9 +1013,11 @@
                 </div>
               </div>
               <div class="section-note" id="kmCentersNote"></div>
+              </details>
             </section>
 
             <section id="tab-km-map" class="tab-panel">
+              <div class="km-map-split">
               <div class="viz-card">
                 <div class="viz-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   <span style="flex:1;"><i class="fa-solid fa-braille"></i> Cluster map (K-means)</span>
@@ -880,15 +1049,18 @@
                 </div>
                 <div class="chart-wrap"><div id="kmMapChart" class="chart-container chart-map"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="kmMapNote">Each point is a case, coloured by its K-means cluster. Larger semi-transparent markers are the cluster centers.</div>
-                <div id="kmCaseInspect" class="section-note">Select a point, or search a worksheet row, to see original values and distances to every center.</div>
               </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i> Distances between cluster centers <span class="info-icon">i<span class="tip">The numeric companion to the map above: pairwise distances between the final centers, in your setup metric on the analysis matrix. Close pairs on the map should also show small distances here.</span></span></div>
+              <div class="km-map-side">
+              <div class="stat-panel" style="margin-top:0;">
+                <div class="stat-panel-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i> Distances between cluster centers <span class="info-icon">i<span class="tip">The numeric companion to the map: pairwise distances between the final centers, in the fitted feature space. Close pairs on the map should also show small distances here.</span></span></div>
                 <div class="stat-panel-body">
                   <div id="kmSeparationHeatmap" class="heatmap-wrap"><div class="hint-empty">Awaiting K-means output…</div></div>
                 </div>
               </div>
-              <div class="section-note">Larger distances mean better-separated clusters. Deeper blue marks pairs that are farther apart; the palest cells are the closest — least distinct — pairs, so check those for overlap on the map above.</div>
+              <div id="kmCaseInspect" class="section-note">Select a point, or search a worksheet row, to see original values and distances to every center.</div>
+              </div>
+              </div>
+              <div class="section-note">Larger distances mean better-separated clusters. Deeper blue marks pairs that are farther apart; the palest cells are the closest — least distinct — pairs, so check those for overlap on the map.</div>
             </section>
 
             <section id="tab-km-diagnostics" class="tab-panel">
@@ -930,90 +1102,92 @@
               </div>
             </section>
 
-            <section id="tab-hi-dendrogram" class="tab-panel">
-              <div class="viz-card">
-                <div class="viz-title"><i class="fa-solid fa-diagram-project"></i> Dendrogram <span class="info-icon">i<span class="tip">The merge tree: leaves are cases, and branches join at the distance (height) where their clusters merged. The dashed <b>cut line</b> is draggable — move it up or down to see how many clusters each level produces, then apply the new k to recompute the whole module.</span></span></div>
+            <section id="tab-hi-select" class="tab-panel">
+              <div class="hi-action" id="hiSelectAction">
+                <strong id="hiCurrentKLabel">Current cut</strong>
+                <span id="hiJumpNote"></span>
+                <span id="hiSilOpt"></span>
+                <span class="hi-step">
+                  <button type="button" id="hiKDown" aria-label="Preview one fewer cluster">−</button>
+                  <input id="hiKSlider" type="range" min="2" max="10" step="1" value="3" aria-label="Preview cluster count">
+                  <button type="button" id="hiKUp" aria-label="Preview one more cluster">+</button>
+                </span>
+                <button type="button" id="hiPreviewJump">Preview suggested k</button>
+                <button type="button" class="cut-apply-btn" id="hiCutApply" onclick="applyDendroCut()" disabled>Apply</button>
+                <button type="button" id="hiPreviewReset">Reset</button>
+                <div class="hi-compare" id="hiCompare" hidden></div>
+                <span class="section-note" style="margin:0;flex:1 1 180px;" id="hiCutReadout">Drag the cut, the slider, or the arrow keys. Apply commits one cut.</span>
+              </div>
+              <div class="hi-subnav" role="tablist" aria-label="Cluster selection">
+                <button type="button" class="active" data-hi-sub="tree" onclick="setHiSelectSub('tree')">Tree</button>
+                <button type="button" data-hi-sub="fit" onclick="setHiSelectSub('fit')">Fit indices</button>
+                <button type="button" data-hi-sub="merges" onclick="setHiSelectSub('merges')">Merge history</button>
+              </div>
+              <div data-hi-pane="tree" class="hi-tree-host">
                 <div class="chart-wrap"><div id="hiDendrogramChart" class="chart-container chart-dendrogram"></div></div>
-                <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
-                  <span class="section-note" style="margin:0;flex:1;" id="hiCutReadout">Drag the dashed cut line to explore other cluster counts.</span>
-                  <button type="button" class="cut-apply-btn" id="hiCutApply" onclick="applyDendroCut()" disabled>Apply cut</button>
-                </div>
                 <div class="wf-pills" id="hiCutPills"></div>
-                <div class="section-note" id="hiDendroFoot" style="margin-top:8px;margin-bottom:0;">Merge height (y-axis) shows the distance at which clusters combine. A horizontal cut at height <em>h</em> gives the number of clusters at that level; applying a cut re-runs the analysis at the new <em>k</em> and refreshes every page. <span id="hiDendroLargeNote"></span></div>
+                <div class="section-note" id="hiDendroFoot" style="margin:6px 0 0;">Merge height is the distance at which clusters combine. <span id="hiDendroLargeNote"></span></div>
+              </div>
+              <div data-hi-pane="fit" class="hi-scroll" hidden>
+                <div class="hi-subnav" role="group" aria-label="Separation index">
+                  <button type="button" class="active" id="hiIndexCh" onclick="setHiIndexMode('ch')">Calinski–Harabasz</button>
+                  <button type="button" id="hiIndexDb" onclick="setHiIndexMode('db')">Davies–Bouldin</button>
+                </div>
+                <p class="hi-proj-note" id="hiIndexHint">Calinski–Harabasz is higher when clusters are tighter and farther apart. It is one index, not a chosen solution.</p>
+                <div class="chart-wrap"><div id="hiFitWcss" class="chart-container"></div></div>
+                <div class="chart-wrap" style="margin-top:8px;"><div id="hiFitSil" class="chart-container"></div></div>
+                <div class="chart-wrap" style="margin-top:8px;"><div id="hiFitIndex" class="chart-container"></div></div>
+                <div id="hiSuggestedK" hidden></div>
+                <div id="hiSuggestedKNote" hidden></div>
+              </div>
+              <div data-hi-pane="merges" class="hi-scroll" hidden>
+                <div class="chart-wrap"><div id="hiMergeChart" class="chart-container chart-convergence"></div></div>
+                <div class="section-note" id="hiMergeChartNote" style="margin-top:8px;">The marker is the committed cut. A jump is evidence about that merge, not a command to change k.</div>
+                <div class="table-container" style="max-height:220px;">
+                  <table class="analysis-table">
+                    <thead><tr><th>Step</th><th>|A|</th><th>|B|</th><th>|A∪B|</th><th>Height</th></tr></thead>
+                    <tbody id="hiMergeBody"><tr><td colspan="5" class="hint-empty">Awaiting hierarchical output…</td></tr></tbody>
+                  </table>
+                </div>
               </div>
             </section>
 
             <section id="tab-hi-clusters" class="tab-panel">
-              <div class="stats-container">
-                <div class="stat-panel">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-sitemap"></i> Hierarchical</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">Linkage: <span class="info-icon">i<span class="tip">How the distance between two clusters is defined when merging. <b>Average</b> uses the mean pairwise distance (balanced default), <b>single</b> the nearest pair (chains easily), <b>complete</b> the farthest pair (compact clusters).</span></span></span><span class="stat-value" id="hiLinkDisplay">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Merge steps: <span class="info-icon">i<span class="tip">Total number of merges to combine all cases into one cluster (n − 1 steps). The dendrogram shows the height (distance) at which each merge happened.</span></span></span><span class="stat-value" id="hiMergeCount">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Cophenetic correlation: <span class="info-icon">i<span class="tip">How faithfully the dendrogram preserves the original pairwise distances: the correlation between each pair&rsquo;s distance and the height at which they first merge. <b>&ge; 0.75</b> means the tree represents the data well; low values mean the hierarchy distorts the true distances and other linkages may fit better.</span></span></span><span class="stat-value" id="hiCophenetic">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Within-cluster SS (WCSS): <span class="info-icon">i<span class="tip">Total squared distance of each case to its cluster centroid at the chosen cut. Lower is tighter, but it always drops as k grows — compare across k rather than reading it in isolation.</span></span></span><span class="stat-value" id="hiWcss">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Between-cluster SS: <span class="info-icon">i<span class="tip">Spread of the cluster centroids around the overall mean — the part of total variability the clustering captures. Total SS = between SS + within SS.</span></span></span><span class="stat-value" id="hiBss">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Explained variance: <span class="info-icon">i<span class="tip">Between SS as a share of total SS at the chosen cut (like R² for clustering). <b>&ge; 50%</b> is usually a meaningful partition; near 0% means the clusters barely differ from random splits.</span></span></span><span class="stat-value" id="hiExplVar">…</span></div>
-                    <div class="stat-field"><span class="stat-label">Average silhouette: <span class="info-icon">i<span class="tip">Mean silhouette over all cases, from −1 to +1: how much closer each case is to its own cluster than the nearest other cluster. <b>&ge; 0.5</b> reasonable, <b>&ge; 0.7</b> strong, <b>&lt; 0.25</b> little real structure.</span></span></span><span class="stat-value" id="hiSilhouette">…</span></div>
-                  </div>
-                </div>
-              </div>
-              <div class="viz-card">
-                <div class="viz-title"><i class="fa-solid fa-chart-column"></i> Cluster sizes (cut at <em>k</em>)</div>
-                <div class="chart-wrap"><div id="hiSizesChart" class="chart-container"></div></div>
-              </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-wand-magic-sparkles"></i> Suggested k <span class="info-icon">i<span class="tip">Candidate cluster counts scored by the <b>largest linkage jump</b>: the best place to stop merging is just before the biggest jump in merge distance, because that jump means two genuinely different groups were forced together. Click a pill to re-run the whole module at that k.</span></span></div>
-                <div class="stat-panel-body">
-                  <div class="k-pill-row" id="hiSuggestedK"><span class="hint-empty">Awaiting hierarchical output…</span></div>
-                  <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="hiSuggestedKNote"></div>
-                </div>
-              </div>
-              <div class="viz-card" style="margin-top:12px;">
-                <div class="viz-title"><i class="fa-solid fa-wave-square"></i> Merge distance progression <span class="info-icon">i<span class="tip">The hierarchical analogue of a convergence chart: the distance at which each successive merge happened, over the final merges. Flat stretches merge similar groups; a sudden <b>jump</b> means two genuinely different clusters were forced together — the natural place to stop. The marker shows your chosen cut at k.</span></span></div>
-                <div class="chart-wrap"><div id="hiMergeChart" class="chart-container chart-convergence"></div></div>
-                <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="hiMergeChartNote">Rising slowly then jumping sharply is the classic signature of real structure; if the line rises smoothly with no jump, the data may lack distinct clusters. The dashed marker is the cut that produced your k clusters.</div>
-              </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-chart-simple"></i> Silhouette by cluster</div>
-                <div class="stat-panel-body" style="padding:0;">
-                  <div class="table-container" style="margin:0;">
-                    <table class="analysis-table">
-                      <thead><tr><th>Cluster</th><th>Average silhouette</th><th>Reading</th></tr></thead>
-                      <tbody id="hiSilBody"><tr><td colspan="3" class="hint-empty">Awaiting hierarchical output…</td></tr></tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-code-merge"></i> Recent merge steps</div>
-                <div class="stat-panel-body" style="padding:0;">
-                  <div class="table-container" style="margin:0;">
-                    <table class="analysis-table">
-                      <thead><tr><th>Step</th><th>|A|</th><th>|B|</th><th>|A∪B|</th><th>Height</th></tr></thead>
-                      <tbody id="hiMergeBody"><tr><td colspan="5" class="hint-empty">Awaiting hierarchical output…</td></tr></tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-list"></i> Case assignment (same <em>k</em>)</div>
-                <div class="stat-panel-body" style="padding:0;">
-                  <div class="table-container" style="margin:0;">
+              <div class="hi-scroll">
+                <table class="analysis-table" id="hiClusterTable">
+                  <thead><tr><th>Cluster</th><th>Cases</th><th>Share</th><th>Mean silhouette</th></tr></thead>
+                  <tbody id="hiClusterRows"><tr><td colspan="4" class="hint-empty">Awaiting hierarchical output…</td></tr></tbody>
+                </table>
+                <div id="hiCaseList" hidden style="margin-top:10px;">
+                  <div class="viz-title" id="hiCaseTitle">Cases</div>
+                  <div class="table-container" style="max-height:240px;margin:0;">
                     <table class="analysis-table">
                       <thead><tr><th>Case</th><th>Cluster</th></tr></thead>
-                      <tbody id="hiAssignBody"><tr><td colspan="2" class="hint-empty">Awaiting hierarchical output…</td></tr></tbody>
+                      <tbody id="hiAssignBody"><tr><td colspan="2" class="hint-empty">Select a cluster.</td></tr></tbody>
                     </table>
                   </div>
                 </div>
               </div>
-              <div class="section-note">Agglomerative clustering on the same distance definition as in setup. Assignments cut the tree when exactly <em>k</em> groups remain.</div>
+              <span id="hiLinkDisplay" hidden></span>
+              <span id="hiMergeCount" hidden></span>
+              <span id="hiCophenetic" hidden></span>
+              <span id="hiWcss" hidden></span>
+              <span id="hiBss" hidden></span>
+              <span id="hiExplVar" hidden></span>
+              <span id="hiSilhouette" hidden></span>
+              <div id="hiSizesChart" hidden></div>
             </section>
 
             <section id="tab-hi-profiles" class="tab-panel">
-              <div class="viz-card">
+              <div class="hi-subnav" role="tablist" aria-label="Profile display">
+                <button type="button" class="active" data-hi-profile="plot" onclick="setHiProfileSub('plot')">Plot</button>
+                <button type="button" data-hi-profile="heat" onclick="setHiProfileSub('heat')">Heatmap</button>
+                <button type="button" data-hi-profile="values" onclick="setHiProfileSub('values')">Values</button>
+              </div>
+              <div class="wf-persona" id="hiPersonaHost"></div>
+              <div class="viz-card" id="hiProfilePlot">
                 <div class="viz-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <span style="flex:1;min-width:180px;"><i class="fa-solid fa-chart-line"></i> Cluster profiles (hierarchical)</span>
+                  <span style="flex:1;min-width:180px;"><i class="fa-solid fa-chart-line"></i> Cluster profiles</span>
                   <span class="profile-mode-toggle" role="group" aria-label="Profile scale">
                     <button type="button" class="profile-mode-btn active" data-profile-target="hi" data-profile-mode="z" onclick="setProfileMode('hi','z')">Standardised</button>
                     <button type="button" class="profile-mode-btn" data-profile-target="hi" data-profile-mode="raw" onclick="setProfileMode('hi','raw')">Raw means</button>
@@ -1026,7 +1200,8 @@
                 <div class="chart-wrap"><div id="hiProfileChart" class="chart-container chart-profile"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="hiProfileNote">Profiles use the <strong>hierarchical assignment at <em>k</em></strong>; each line is mean z-score by variable (pooled SDs).</div>
               </div>
-              <div class="stat-panel" style="margin-top:12px;">
+              <div id="hiProfileHeat" class="hi-scroll" hidden></div>
+              <div class="stat-panel" id="hiProfileValues" style="margin-top:12px;" hidden>
                 <div class="stat-panel-heading"><i class="fa-solid fa-crosshairs"></i> Cluster centroids <span class="info-icon">i<span class="tip">The same values as the lines above, tabulated: each row is a cluster at the chosen cut, each column a variable mean.</span></span></div>
                 <div class="stat-panel-body" style="padding:0;">
                   <div class="table-container" style="margin:0;">
@@ -1041,7 +1216,13 @@
             </section>
 
             <section id="tab-hi-map" class="tab-panel">
-              <div class="viz-card">
+              <div class="hi-subnav" role="tablist" aria-label="Separation display">
+                <button type="button" class="active" data-hi-sep="map" onclick="setHiSepSub('map')">Map</button>
+                <button type="button" data-hi-sep="distances" onclick="setHiSepSub('distances')">Centroid distances</button>
+                <button type="button" data-hi-sep="silhouettes" onclick="setHiSepSub('silhouettes')">Case silhouettes</button>
+              </div>
+              <p class="hi-proj-note">Projected overlap can differ from separation in the full variable space.</p>
+              <div class="viz-card" data-hi-sep-pane="map">
                 <div class="viz-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   <span style="flex:1;"><i class="fa-solid fa-braille"></i> Cluster map (hierarchical)</span>
                   <span class="map-controls">
@@ -1071,33 +1252,53 @@
                 <div class="chart-wrap"><div id="hiMapChart" class="chart-container chart-map"></div></div>
                 <div class="section-note" style="margin-top:8px;margin-bottom:0;" id="hiMapNote">Each point is a case, coloured by its hierarchical cluster at <em>k</em>. Larger semi-transparent markers are the cluster centroids.</div>
               </div>
-              <div class="stat-panel" style="margin-top:12px;">
-                <div class="stat-panel-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i> Distances between cluster centroids (cut at <em>k</em>) <span class="info-icon">i<span class="tip">The numeric companion to the map above: pairwise distances between the centroids (mean vectors) of each cluster at the chosen cut. Close pairs on the map should also show small distances here.</span></span></div>
+              <div class="stat-panel" data-hi-sep-pane="distances" style="margin-top:12px;" hidden>
+                <div class="stat-panel-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i> Distances between cluster centroids (cut at <em>k</em>) <span class="info-icon">i<span class="tip">Pairwise distances between the centroids (mean vectors) at the committed cut. Deeper blue is farther apart.</span></span></div>
                 <div class="stat-panel-body">
                   <div id="hiSeparationHeatmap" class="heatmap-wrap"><div class="hint-empty">Awaiting hierarchical output…</div></div>
                 </div>
               </div>
-              <div class="section-note">Larger distances mean better-separated clusters. Deeper blue marks pairs that are farther apart; the palest cells are the closest — least distinct — pairs, so check those for overlap on the map above.</div>
+              <div class="section-note" data-hi-sep-pane="distances" hidden>Larger distances mean better-separated clusters. The palest cells are the closest pairs.</div>
+              <div data-hi-sep-pane="silhouettes" class="hi-scroll" hidden>
+                <div id="hiCaseSil"></div>
+              </div>
+              <div class="hi-fixed-actions" id="wfAuditBar" hidden>
+                <button type="button" id="wfHighlightBtn">Highlight in Excel (0 rows)</button>
+                <button type="button" id="wfExcludeBtn">Re-run excluding outliers</button>
+                <button type="button" id="wfResetAudit">Reset</button>
+              </div>
             </section>
 
             <section id="tab-wf-selection" class="tab-panel">
               <div class="viz-card">
                 <div class="viz-title"><i class="fa-solid fa-chart-line"></i> Optimal k — elbow, silhouette, and separation indices</div>
-                <div class="wf-k-grid">
-                  <div class="chart-wrap"><div id="wfElbowChart" class="chart-container"></div></div>
-                  <div class="chart-wrap"><div id="wfSilChart" class="chart-container"></div></div>
-                  <div class="chart-wrap"><div id="wfIndexChart" class="chart-container"></div></div>
+                <div class="km-select-layout">
+                  <div class="km-select-charts">
+                    <label class="km-metric-switch">Charts
+                      <select id="kmMetricView" aria-label="Selection charts">
+                        <option value="elbow">Elbow and silhouette</option>
+                        <option value="index">Separation indices</option>
+                      </select>
+                    </label>
+                    <div class="wf-k-grid km-metrics-elbow" id="wfKGrid">
+                      <div class="chart-wrap"><div id="wfElbowChart" class="chart-container"></div></div>
+                      <div class="chart-wrap"><div id="wfSilChart" class="chart-container"></div></div>
+                      <div class="chart-wrap"><div id="wfIndexChart" class="chart-container"></div></div>
+                    </div>
+                    <div class="wf-k-handle">
+                      <label for="wfKHandle">k</label>
+                      <input id="wfKHandle" type="range" min="2" max="10" step="1" value="3">
+                      <strong id="wfKValue">3</strong>
+                    </div>
+                  </div>
+                  <div id="kmSelectTools" class="km-select-tools" style="display:none">
+                    <div class="table-container"><table class="analysis-table" id="kmCandidates"></table></div>
+                    <p id="kmCandidateNote" class="km-quiet"></p>
+                  </div>
                 </div>
-                <div class="wf-k-handle">
-                  <label for="wfKHandle">k</label>
-                  <input id="wfKHandle" type="range" min="2" max="10" step="1" value="3">
-                  <strong id="wfKValue">3</strong>
-                </div>
-                <div class="section-note" id="wfKStatus">Click a point or drag the orange line. The dataset is re-partitioned at that k without reopening the setup dialog.</div>
-                <div id="kmSelectTools" style="display:none">
-                  <div class="table-container"><table class="analysis-table" id="kmCandidates"></table></div>
-                  <p id="kmCandidateNote" class="km-quiet"></p>
-                  <button type="button" id="kmApplyK" class="cut-apply-btn">Apply selected k</button>
+                <div class="km-select-status">
+                  <p class="km-quiet" id="wfKStatus">Click a point or drag the orange line. Apply commits the preview.</p>
+                  <button type="button" id="kmApplyK" class="cut-apply-btn" hidden>Apply selected k</button>
                 </div>
               </div>
               <div class="viz-card" id="wfDendroCard">
@@ -1141,15 +1342,7 @@
                 <div class="chart-wrap"><div id="wfMapChart" class="chart-container chart-map"></div></div>
                 <div class="section-note" id="wfMapNote"></div>
               </div>
-              <div class="viz-card">
-                <div class="viz-title"><i class="fa-solid fa-chart-simple"></i> Silhouette width by case</div>
-                <div id="wfSilhouettePlot" style="overflow:auto;max-height:420px;"></div>
-                <div class="wf-audit" id="wfAuditBar" hidden>
-                  <button type="button" id="wfHighlightBtn">Highlight in Excel (0 rows)</button>
-                  <button type="button" id="wfExcludeBtn">Re-run Excluding Outliers</button>
-                  <button type="button" id="wfResetAudit">Reset</button>
-                </div>
-              </div>
+              <div id="wfSilhouettePlot" hidden></div>
             </section>
 
             <section id="tab-wf-assign" class="tab-panel">
@@ -1165,7 +1358,7 @@
                   <div id="wfScenarioTable"></div>
                 </div>
               </div>
-              <div class="section-note">Write Cluster Assignments &amp; Distances to Excel lives in Output &amp; Tools. It adds Cluster_ID, Cluster_Name, Distance_to_Centroid, and Silhouette_Score on the active sheet.</div>
+              <div class="section-note">The score uses the nearest centroid in the scaled space. It does not refit the tree and it does not write to Excel. <button type="button" class="profile-mode-btn" onclick="openClusterExcelExport()">Open Excel export</button></div>
             </section>
 
             <div id="cluViewDataSink" class="visually-hidden" aria-hidden="true">
@@ -1210,14 +1403,17 @@
       "km-select": { panelId: "tab-wf-selection", title: "Optimal Cluster Selection" },
       "km-diagnostics": { panelId: "tab-km-diagnostics", title: "Model Diagnostics" },
       "km-assign": { panelId: "tab-wf-assign", title: "Prediction & Assignment" },
-      "hi-overview": { panelId: "tab-overview", title: "Hierarchical · Overview" },
-      "hi-dendrogram": { panelId: "tab-hi-dendrogram", title: "Hierarchical · Dendrogram" },
-      "hi-clusters": { panelId: "tab-hi-clusters", title: "Hierarchical · Clusters" },
-      "hi-profiles": { panelId: "tab-hi-profiles", title: "Hierarchical · Profiles & Centroids" },
-      "hi-map": { panelId: "tab-hi-map", title: "Hierarchical · Separation & Map" },
-      "wf-selection": { panelId: "tab-wf-selection", title: "Cluster Selection" },
-      "wf-profiles": { panelId: "tab-wf-profiles", title: "Cluster Profiles" },
-      "wf-map": { panelId: "tab-wf-map", title: "Diagnostics & Map" },
+      "hi-overview": { panelId: "tab-overview", title: "Overview" },
+      "hi-select": { panelId: "tab-hi-select", title: "Cluster Selection" },
+      "hi-dendrogram": { panelId: "tab-hi-select", title: "Cluster Selection" },
+      "hi-clusters": { panelId: "tab-hi-clusters", title: "Clusters" },
+      "hi-profiles": { panelId: "tab-hi-profiles", title: "Profiles" },
+      "hi-map": { panelId: "tab-hi-map", title: "Separation & Diagnostics" },
+      "hi-separation": { panelId: "tab-hi-map", title: "Separation & Diagnostics" },
+      "hi-assign": { panelId: "tab-wf-assign", title: "Assign & Export" },
+      "wf-selection": { panelId: "tab-hi-select", title: "Cluster Selection" },
+      "wf-profiles": { panelId: "tab-hi-profiles", title: "Profiles" },
+      "wf-map": { panelId: "tab-hi-map", title: "Separation & Diagnostics" },
       "wf-assign": { panelId: "tab-wf-assign", title: "Assign & Export" }
     };
 
@@ -1277,13 +1473,33 @@
       if (!_lockedMethod) return;
       /* Single-method module: the header badge shows the module name, not the shared engine's. */
       var badge = document.getElementById("headerModuleName");
-      if (badge) badge.textContent = _lockedMethod === "hierarchical" ? "Hierarchical Clustering" : "K-means Clustering";
+      var moduleTitle = _lockedMethod === "hierarchical" ? "Hierarchical Clustering" : "K-means Clustering";
+      if (badge) badge.textContent = moduleTitle;
+      document.title = moduleTitle;
       document.querySelectorAll(".sb-group[data-cluster-method]").forEach(function(group) {
         group.style.display = group.getAttribute("data-cluster-method") === _lockedMethod ? "" : "none";
       });
       /* Single-method module: no second group to explain. */
       document.querySelectorAll(".section-note").forEach(function(note) {
         if (note.textContent.indexOf("Items for the other method") >= 0) note.style.display = "none";
+      });
+      document.querySelectorAll(".stat-field").forEach(function (field) {
+        var label = field.querySelector(".stat-label");
+        if (!label || label.textContent.indexOf("Linkage method") < 0) return;
+        field.hidden = _lockedMethod === "kmeans";
+      });
+    }
+
+    var _kmFoldKey = "";
+    function syncKmFolds() {
+      var compact = document.documentElement.getAttribute("data-density") === "compact";
+      var kmeans = _lockedMethod === "kmeans" || _activeClusterMethod === "kmeans";
+      var key = (compact ? "c" : "s") + (kmeans ? "k" : "h");
+      if (key === _kmFoldKey) return;
+      _kmFoldKey = key;
+      document.querySelectorAll("details.km-fold").forEach(function (fold) {
+        if (fold.id === "kmModelDetails" && !kmeans) { fold.open = true; return; }
+        fold.open = !(compact && kmeans);
       });
     }
 
@@ -1297,10 +1513,24 @@
         btn.setAttribute("aria-disabled", dis ? "true" : "false");
       });
       applyLockedMethodUI();
-      document.querySelectorAll(".sb-group[data-cluster-workflow]").forEach(function(group) {
-        group.style.display = _activeClusterMethod === "kmeans" ? "none" : "";
-      });
+      document.body.classList.toggle("cluster-hi", _activeClusterMethod === "hierarchical");
+      var compact = document.getElementById("hiOverviewCompact");
+      if (compact) compact.hidden = _activeClusterMethod !== "hierarchical";
+      if (_activeClusterMethod === "hierarchical") document.title = "Hierarchical Clustering";
       ensureNavKeyAllowed();
+    }
+
+    var HI_NAV_ALIAS = {
+      "hi-dendrogram": "hi-select",
+      "hi-map": "hi-separation",
+      "wf-selection": "hi-select",
+      "wf-profiles": "hi-profiles",
+      "wf-map": "hi-separation",
+      "wf-assign": "hi-assign"
+    };
+    function canonicalClusterNav(navKey) {
+      if (_activeClusterMethod === "kmeans") return navKey;
+      return HI_NAV_ALIAS[navKey] || navKey;
     }
 
     function navKeyAllowed(key) {
@@ -1334,21 +1564,39 @@
 
     function fitClusterCharts() {
       releaseClusterScroll();
+      syncKmFolds();
       if (typeof Highcharts === "undefined" || !Highcharts.charts) return;
+      var compact = document.documentElement.getAttribute("data-density") === "compact";
+      var body = document.querySelector(".card-body");
+      var strip = document.getElementById("wfFeatureStrip");
+      var avail = 0;
+      if (compact && body) avail = body.clientHeight - (strip ? strip.offsetHeight : 0) - 24;
       document.querySelectorAll(".tab-panel.active .chart-container").forEach(function(inner) {
         if (inner.clientWidth < 40) return;
         var chart = null;
         Highcharts.charts.forEach(function(ch) {
           if (ch && ch.renderTo === inner) chart = ch;
         });
-        if (!chart) return;
         var h = inner.classList.contains("chart-map") ? 360
           : inner.classList.contains("chart-profile") ? 300
           : inner.classList.contains("chart-dendrogram") ? 300
           : inner.classList.contains("chart-convergence") ? 240
           : 260;
+        if (compact && avail > 220) {
+          if (inner.id === "kmMapChart") h = Math.max(180, Math.min(300, avail - 28));
+          else if (inner.id === "kmProfileChart") h = Math.max(160, Math.min(220, Math.round(avail * 0.42)));
+          else if (inner.id === "kmConvChart") h = Math.max(140, Math.min(190, Math.round((avail - 110) * 0.46)));
+          else if (inner.id === "wfElbowChart" || inner.id === "wfSilChart" || inner.id === "wfIndexChart") h = Math.max(140, Math.min(200, avail - 150));
+          else if (inner.id === "kmSizesChart") h = 150;
+          else h = Math.max(140, Math.min(h, avail - 80));
+        }
+        if (document.body.classList.contains("cluster-hi") && inner.id === "hiDendrogramChart") {
+          var treeHost = inner.closest(".hi-tree-host");
+          if (treeHost && treeHost.clientHeight > 160) h = Math.max(180, treeHost.clientHeight - 52);
+        }
         inner.style.width = "100%";
         inner.style.height = h + "px";
+        if (!chart) return;
         var targetW = Math.max(40, inner.clientWidth);
         if (Math.abs((chart.chartWidth || 0) - targetW) > 4 || Math.abs((chart.chartHeight || 0) - h) > 4) {
           chart.setSize(targetW, h, false);
@@ -1357,9 +1605,11 @@
     }
 
     function switchClusterView(navKey, silent) {
+      navKey = canonicalClusterNav(navKey);
       var spec = CLUSTER_VIEW_MAP[navKey];
       if (!spec) return;
       if (!silent && !navKeyAllowed(navKey)) return;
+      if (_currentNavKey === "hi-select" && navKey !== "hi-select") hiDiscardPreview();
       _currentNavKey = navKey;
       if (typeof StatisticoHeader !== "undefined") {
         StatisticoHeader.updateTitle(spec.title);
@@ -1370,11 +1620,315 @@
       var ids = spec.panelIds || [spec.panelId];
       document.querySelectorAll(".tab-panel").forEach(function(panel) {
         panel.classList.toggle("active", ids.indexOf(panel.id) >= 0);
+        if (ids.indexOf(panel.id) >= 0) panel.scrollTop = 0;
       });
+      var scroller = document.querySelector(".card-body");
+      if (scroller) scroller.scrollTop = 0;
+      if (document.scrollingElement && document.scrollingElement !== scroller) document.scrollingElement.scrollTop = 0;
+      if (navKey === "hi-select") setHiSelectSub("tree");
+      if (navKey === "hi-profiles") setHiProfileSub("plot");
+      if (navKey === "hi-separation") setHiSepSub("map");
+      if (!silent) {
+        var focusBtn = document.querySelector('button.sb-cluster-nav.active[data-nav-key="' + navKey + '"]');
+        if (focusBtn) focusBtn.focus();
+      }
       if (typeof window.renderClusterWorkflow === "function") window.renderClusterWorkflow();
       if (typeof window.renderKmeansExplore === "function") window.renderKmeansExplore();
       setTimeout(fitClusterCharts, 60);
     }
+
+    var _hiPreviewK = null;
+    var _hiIndexMode = "ch";
+    function hiCommittedK() {
+      var s = lastClusterBundle && lastClusterBundle.summary;
+      var k = s && Number(s.k);
+      return isFinite(k) ? k : null;
+    }
+    function hiSelectionRows() {
+      return (lastClusterBundle && lastClusterBundle.analyst && lastClusterBundle.analyst.selection) || [];
+    }
+    function hiRowForK(k) {
+      var rows = hiSelectionRows();
+      for (var i = 0; i < rows.length; i++) if (Number(rows[i].k) === Number(k)) return rows[i];
+      return null;
+    }
+    function hiShownK() { return _hiPreviewK != null ? _hiPreviewK : hiCommittedK(); }
+    function hiSetPreviewK(k, fromDendro) {
+      k = Math.round(Number(k));
+      var committed = hiCommittedK();
+      if (!isFinite(k) || k < 2) return;
+      _hiPreviewK = (committed != null && k === committed) ? null : k;
+      hiPaintPreview(!!fromDendro);
+    }
+    function hiDiscardPreview() {
+      _hiPreviewK = null;
+      hiPaintPreview(false);
+    }
+    function hiCompareLine(label, k) {
+      var row = hiRowForK(k);
+      var sil = row && row.silhouette != null && isFinite(Number(row.silhouette)) ? formatNumber(row.silhouette) : null;
+      var minSize = row && row.minSize != null && isFinite(Number(row.minSize)) ? Number(row.minSize) : null;
+      var hi = lastClusterBundle && lastClusterBundle.hierarchical;
+      if (minSize == null && hi && hi.dendrogramMerges) {
+        var n = hi.totalCases != null ? hi.totalCases : (lastClusterBundle.summary && lastClusterBundle.summary.caseCount);
+        var sizes = clusterSizesAtCut(hi.dendrogramMerges, n, k);
+        if (sizes.length) minSize = Math.min.apply(null, sizes);
+      }
+      return label + " · k = " + k + " · Mean silhouette " + (sil == null ? "— (not evaluated for this cut)" : sil) + " · Smallest group " + (minSize == null ? "—" : String(minSize));
+    }
+    function hiPaintPreview(fromDendro) {
+      var committed = hiCommittedK();
+      var shown = hiShownK();
+      var slider = document.getElementById("hiKSlider");
+      var rows = hiSelectionRows();
+      var maxK = 2;
+      rows.forEach(function(r) { if (Number(r.k) > maxK) maxK = Number(r.k); });
+      if (shown != null) maxK = Math.max(maxK, shown);
+      if (slider) {
+        slider.max = String(Math.max(2, maxK));
+        if (shown != null) slider.value = String(shown);
+      }
+      var currentLabel = document.getElementById("hiCurrentKLabel");
+      if (currentLabel) currentLabel.textContent = committed != null ? ("Current cut · k = " + committed) : "Current cut";
+      var readout = document.getElementById("hiCutReadout");
+      if (readout) {
+        readout.textContent = _hiPreviewK == null
+          ? "Drag the cut, the slider, or the arrow keys. Apply commits one cut."
+          : ("Preview k = " + _hiPreviewK + ". Apply commits this cut. Reset restores the current cut.");
+      }
+      var applyBtn = document.getElementById("hiCutApply");
+      if (applyBtn) {
+        var can = _hiPreviewK != null && _hiPreviewK >= 2 && _hiPreviewK !== committed;
+        applyBtn.disabled = !can;
+        applyBtn.textContent = can ? ("Apply k = " + _hiPreviewK) : "Apply";
+      }
+      var compare = document.getElementById("hiCompare");
+      if (compare) {
+        if (_hiPreviewK == null || committed == null) compare.hidden = true;
+        else {
+          compare.hidden = false;
+          compare.textContent = hiCompareLine("Current", committed) + "    " + hiCompareLine("Preview", _hiPreviewK);
+        }
+      }
+      var opt = document.getElementById("hiSilOpt");
+      if (opt) {
+        var scored = rows.filter(function(r) { return r.silhouette != null && isFinite(Number(r.silhouette)); });
+        if (!scored.length) opt.textContent = "Silhouette optimum — (no evaluated cuts).";
+        else {
+          var bestSil = scored.reduce(function(m, r) { return Math.max(m, Number(r.silhouette)); }, -Infinity);
+          var ties = scored.filter(function(r) { return Math.abs(Number(r.silhouette) - bestSil) < 1e-9; }).map(function(r) { return "k = " + r.k; });
+          opt.textContent = "Silhouette optimum over evaluated cuts: " + ties.join(" and ") + ".";
+        }
+      }
+      var jumpBtn = document.getElementById("hiPreviewJump");
+      if (jumpBtn) jumpBtn.textContent = window.__hiJumpK != null ? ("Preview k = " + window.__hiJumpK) : "Preview suggested k";
+      if (!fromDendro && shown != null && typeof window.hiMoveDendroToK === "function") window.hiMoveDendroToK(shown);
+    }
+    function setHiSelectSub(mode) {
+      mode = mode === "fit" || mode === "merges" ? mode : "tree";
+      document.querySelectorAll("#tab-hi-select [data-hi-sub]").forEach(function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-hi-sub") === mode);
+      });
+      document.querySelectorAll("#tab-hi-select [data-hi-pane]").forEach(function(pane) {
+        pane.hidden = pane.getAttribute("data-hi-pane") !== mode;
+      });
+      if (mode === "fit") renderHiFit();
+      if (mode === "merges" && lastClusterBundle && lastClusterBundle.hierarchical) {
+        renderMergeProgressionChart(lastClusterBundle.hierarchical, hiCommittedK());
+      }
+      setTimeout(fitClusterCharts, 40);
+    }
+    function setHiIndexMode(mode) {
+      _hiIndexMode = mode === "db" ? "db" : "ch";
+      var ch = document.getElementById("hiIndexCh");
+      var db = document.getElementById("hiIndexDb");
+      if (ch) ch.classList.toggle("active", _hiIndexMode === "ch");
+      if (db) db.classList.toggle("active", _hiIndexMode === "db");
+      var hint = document.getElementById("hiIndexHint");
+      if (hint) {
+        hint.textContent = _hiIndexMode === "db"
+          ? "Davies–Bouldin is lower when clusters are tighter and farther apart. It is one index, not a chosen solution."
+          : "Calinski–Harabasz is higher when clusters are tighter and farther apart. It is one index, not a chosen solution.";
+      }
+      renderHiFit();
+    }
+    function renderHiFit() {
+      if (typeof Highcharts === "undefined") return;
+      var shown = hiShownK();
+      var committed = hiCommittedK();
+      function lines() {
+        var out = [];
+        if (committed != null) out.push({ value: committed, color: "rgba(255,255,255,.45)", dashStyle: "Dash", width: 1, zIndex: 4, label: { text: "Current " + committed, style: { color: "rgba(255,255,255,.7)", fontSize: "10px" } } });
+        if (shown != null) out.push({ value: shown, color: "#f97316", width: 2, zIndex: 5, label: { text: "k = " + shown, style: { color: "#fdba74", fontSize: "10px" } } });
+        return out;
+      }
+      function draw(id, name, color, field, yTitle) {
+        var data = hiSelectionRows().filter(function(r) { return r[field] != null && isFinite(Number(r[field])); }).map(function(r) { return [Number(r.k), Number(r[field])]; });
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (!data.length) { el.innerHTML = '<div class="hint-empty">' + name + " — (not evaluated).</div>"; return; }
+        Highcharts.chart(id, {
+          chart: { backgroundColor: "transparent", animation: false, height: 200 },
+          title: { text: name, style: { color: "rgba(255,255,255,.88)", fontSize: "13px" } },
+          credits: { enabled: false },
+          legend: { enabled: false },
+          xAxis: { min: 2, tickInterval: 1, title: { text: "k" }, plotLines: lines() },
+          yAxis: { title: { text: yTitle }, gridLineColor: "rgba(255,255,255,.08)" },
+          tooltip: { valueDecimals: 3 },
+          plotOptions: { series: { cursor: "pointer", point: { events: { click: function() { hiSetPreviewK(Math.round(this.x)); } } } } },
+          series: [{ name: name, data: data, color: color, marker: { enabled: true, radius: 3 } }]
+        });
+      }
+      draw("hiFitWcss", "WCSS", "#fb923c", "wcss", "Within SS");
+      draw("hiFitSil", "Average silhouette", "#60a5fa", "silhouette", "Silhouette");
+      if (_hiIndexMode === "db") draw("hiFitIndex", "Davies–Bouldin", "#f472b6", "daviesBouldin", "Index (lower is tighter)");
+      else draw("hiFitIndex", "Calinski–Harabasz", "#2dd4bf", "calinskiHarabasz", "Index (higher is tighter)");
+    }
+    function setHiProfileSub(mode) {
+      mode = mode === "heat" || mode === "values" ? mode : "plot";
+      document.querySelectorAll("#tab-hi-profiles [data-hi-profile]").forEach(function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-hi-profile") === mode);
+      });
+      var plot = document.getElementById("hiProfilePlot");
+      var heat = document.getElementById("hiProfileHeat");
+      var values = document.getElementById("hiProfileValues");
+      if (plot) plot.hidden = mode !== "plot";
+      if (heat) heat.hidden = mode !== "heat";
+      if (values) values.hidden = mode !== "values";
+      if (typeof window.renderClusterPersonasInto === "function") window.renderClusterPersonasInto(document.getElementById("hiPersonaHost"));
+      setTimeout(fitClusterCharts, 40);
+    }
+    function setHiSepSub(mode) {
+      mode = mode === "distances" || mode === "silhouettes" ? mode : "map";
+      document.querySelectorAll("#tab-hi-map [data-hi-sep]").forEach(function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-hi-sep") === mode);
+      });
+      document.querySelectorAll("#tab-hi-map [data-hi-sep-pane]").forEach(function(pane) {
+        pane.hidden = pane.getAttribute("data-hi-sep-pane") !== mode;
+      });
+      var audit = document.getElementById("wfAuditBar");
+      if (audit) audit.hidden = mode !== "silhouettes";
+      if (mode === "silhouettes" && typeof window.renderClusterWorkflow === "function") window.renderClusterWorkflow();
+      setTimeout(fitClusterCharts, 40);
+    }
+    function openClusterExcelExport() {
+      var toggle = document.getElementById("sbOutputToolsToggle");
+      var body = document.getElementById("sbOutputToolsBody");
+      if (body && body.hidden && toggle) toggle.click();
+      var btn = document.getElementById("sbWriteClustersBtn");
+      if (btn) btn.focus();
+    }
+    function renderHiBoard() {
+      var b = lastClusterBundle || {};
+      var hi = b.hierarchical;
+      var s = b.summary || {};
+      var q = hi && hi.quality ? hi.quality : {};
+      var kpis = document.getElementById("hiKpiRow");
+      if (kpis && _activeClusterMethod === "hierarchical") {
+        function tile(label, value) { return '<div class="hi-kpi"><span>' + label + "</span><strong>" + value + "</strong></div>"; }
+        kpis.innerHTML = tile("Current k", s.k != null ? String(s.k) : "—")
+          + tile("Cases", s.caseCount != null ? String(s.caseCount) : "—")
+          + tile("Mean silhouette", q.silhouette != null && isFinite(Number(q.silhouette)) ? formatNumber(q.silhouette) : "—")
+          + tile("Explained variance", formatPercent(q.explainedVariance));
+      }
+      var sizes = hi && hi.sizes ? hi.sizes : [];
+      var total = sizes.reduce(function(a, n) { return a + n; }, 0);
+      var colors = ["#49cbbb", "#66afff", "#ffca52", "#fb7185", "#a78bfa", "#4ade80"];
+      var per = q.silhouettePerCluster || [];
+      var prof = hi && hi.profile ? hi.profile : null;
+      function deviation(i) {
+        if (!prof || !prof.series || !prof.series[i]) return "—";
+        var data = prof.series[i].data || [];
+        var bestJ = -1, best = 0;
+        for (var j = 0; j < data.length; j++) {
+          var v = Number(data[j]);
+          if (isFinite(v) && Math.abs(v) > Math.abs(best)) { best = v; bestJ = j; }
+        }
+        if (bestJ < 0) return "—";
+        return (prof.categories[bestJ] || "Variable") + " " + formatNumber(Math.abs(best)) + " SD " + (best >= 0 ? "above" : "below") + " the mean";
+      }
+      var sizesHost = document.getElementById("hiOverviewSizes");
+      if (sizesHost) {
+        if (!sizes.length) sizesHost.innerHTML = "";
+        else {
+          var html = '<table class="analysis-table"><thead><tr><th>Cluster</th><th>Cases</th><th style="width:28%">Share</th><th>Strongest deviation</th></tr></thead><tbody>';
+          sizes.forEach(function(n, i) {
+            var pct = total > 0 ? (100 * n / total) : 0;
+            html += "<tr><td>" + personaShort(i) + "</td><td>" + n + "</td><td>" + Math.round(pct) + '%<i class="hi-sizebar" style="width:' + pct.toFixed(1) + "%;background:" + colors[i % colors.length] + '"></i></td><td>' + deviation(i) + "</td></tr>";
+          });
+          sizesHost.innerHTML = html + "</tbody></table>";
+        }
+      }
+      var rowsHost = document.getElementById("hiClusterRows");
+      if (rowsHost) {
+        if (!sizes.length) rowsHost.innerHTML = '<tr><td colspan="4" class="hint-empty">Awaiting hierarchical output…</td></tr>';
+        else {
+          rowsHost.innerHTML = sizes.map(function(n, i) {
+            var pct = total > 0 ? Math.round(100 * n / total) + "%" : "—";
+            var sil = per[i];
+            var silText = (sil == null || !isFinite(Number(sil))) ? "—" : formatNumber(sil);
+            return '<tr data-cluster="' + i + '" style="cursor:pointer;"><td>' + personaName(i) + "</td><td>" + n + "</td><td>" + pct + "</td><td>" + silText + "</td></tr>";
+          }).join("");
+          rowsHost.querySelectorAll("tr[data-cluster]").forEach(function(tr) {
+            tr.addEventListener("click", function() { showHiCases(Number(tr.getAttribute("data-cluster"))); });
+          });
+        }
+      }
+      var detail = document.getElementById("hiOverviewDetailBody");
+      if (detail) {
+        var labels = (s.variableLabels || []).join(", ") || "—";
+        detail.innerHTML = "<p>WCSS " + (q.withinSS != null ? formatNumber(q.withinSS) : "—")
+          + " · Between SS " + (q.betweenSS != null ? formatNumber(q.betweenSS) : "—")
+          + " · Cophenetic " + (hi && hi.cophenetic != null && isFinite(hi.cophenetic) ? formatNumber(hi.cophenetic) : "—")
+          + "</p><p>Variables: " + labels + "</p>";
+      }
+      var jump = document.getElementById("hiOverviewJump");
+      var jumpNote = document.getElementById("hiJumpNote");
+      var sentence = window.__hiJumpK != null ? ("Largest merge jump suggests k = " + window.__hiJumpK + ".") : "";
+      if (jump) jump.textContent = sentence;
+      if (jumpNote) jumpNote.textContent = sentence;
+      hiPaintPreview(true);
+    }
+    function showHiCases(index) {
+      var hi = lastClusterBundle && lastClusterBundle.hierarchical;
+      var list = document.getElementById("hiCaseList");
+      var body = document.getElementById("hiAssignBody");
+      var title = document.getElementById("hiCaseTitle");
+      if (list) list.hidden = false;
+      if (title) title.textContent = personaName(index) + " cases";
+      if (!body || !hi || !hi.rows) return;
+      var want = index + 1;
+      var rows = hi.rows.filter(function(r) { return Number(r.Cluster) === want; });
+      body.innerHTML = rows.length
+        ? rows.map(function(r) { return "<tr><td>" + r.Case + "</td><td>" + r.Cluster + "</td></tr>"; }).join("")
+        : '<tr><td colspan="2" class="hint-empty">No cases in this cluster.</td></tr>';
+    }
+    function bindHiSelectControls() {
+      if (window.__hiSelectBound) return;
+      window.__hiSelectBound = true;
+      var slider = document.getElementById("hiKSlider");
+      if (slider) slider.addEventListener("input", function() { hiSetPreviewK(Number(slider.value)); });
+      function step(delta) { hiSetPreviewK((hiShownK() || 2) + delta); }
+      var down = document.getElementById("hiKDown");
+      var up = document.getElementById("hiKUp");
+      if (down) down.addEventListener("click", function() { step(-1); });
+      if (up) up.addEventListener("click", function() { step(1); });
+      var reset = document.getElementById("hiPreviewReset");
+      if (reset) reset.addEventListener("click", function() { hiDiscardPreview(); });
+      var preview = document.getElementById("hiPreviewJump");
+      if (preview) preview.addEventListener("click", function() {
+        if (window.__hiJumpK != null) hiSetPreviewK(window.__hiJumpK);
+      });
+      document.addEventListener("keydown", function(e) {
+        if (!document.body.classList.contains("cluster-hi") || _currentNavKey !== "hi-select") return;
+        var tag = e.target && e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") { step(-1); e.preventDefault(); }
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") { step(1); e.preventDefault(); }
+      });
+    }
+    window.hiSetPreviewK = hiSetPreviewK;
+    window.hiDiscardPreview = hiDiscardPreview;
 
     /* Info-icon tooltips: fixed positioning clamped to the viewport, delegated
        so tips inside dynamically rendered panels work too. */
@@ -1434,9 +1988,17 @@
       var q = act.block && act.block.quality;
       if (!q) {
         /* Results computed by an older task-pane engine (no quality field): tell the user how to refresh. */
-        el.innerHTML = act.block
-          ? '<div class="hint-empty" style="color:#fbbf24;">Results came from an outdated add-in version.<br/>Close this dialog and the task pane, reopen the module, and re-run the analysis.<br/>If it persists, clear the Office cache (File &gt; Options &gt; Trust Center &gt; Trusted Add-in Catalogs &gt; "Next time Office starts, clear all previously-started web add-ins cache").</div>'
-          : '<div class="hint-empty">No quality metrics</div>';
+        var failed = bundle && bundle.summary && bundle.summary.verdict;
+        el.textContent = "";
+        var qNote = document.createElement("div");
+        qNote.className = "hint-empty";
+        if (act.block) {
+          qNote.style.color = "#fbbf24";
+          qNote.textContent = "Results came from an outdated add-in version. Close this dialog and the task pane, reopen the module, and re-run the analysis.";
+        } else {
+          qNote.textContent = failed || "No quality metrics";
+        }
+        el.appendChild(qNote);
         return;
       }
       var rows = [];
@@ -1471,7 +2033,7 @@
       var blk = act.block;
       var q = blk && blk.quality;
       if (!blk || !q) {
-        el.textContent = "";
+        el.textContent = s.verdict || "";
         if (s.verdict && window.StatisticoViewReadings) {
           window.StatisticoViewReadings.set(act.method === "hierarchical" ? "cluster-hi-overview" : "cluster-km-overview", [s.verdict]);
         }
@@ -1539,7 +2101,9 @@
       var sizes = blk && blk.sizes ? blk.sizes : [];
       if (!sizes.length) {
         head.innerHTML = "<tr><th></th></tr>";
-        body.innerHTML = '<tr><td class="hint-empty">No cluster summary yet</td></tr>';
+        var emptyNote = (bundle && bundle.summary && bundle.summary.verdict) || "No cluster summary yet";
+        body.innerHTML = '<tr><td class="hint-empty"></td></tr>';
+        body.querySelector(".hint-empty").textContent = emptyNote;
         return;
       }
       var total = sizes.reduce(function(a, b) { return a + b; }, 0);
@@ -2126,6 +2690,7 @@
       if (!row) return;
       var merges = hi && hi.dendrogramMerges;
       if (!merges || merges.length < 2) {
+        window.__hiJumpK = null;
         row.innerHTML = '<span class="hint-empty">No merge history. Re-run the analysis with the current add-in version.</span>';
         if (note) note.textContent = "";
         return;
@@ -2147,18 +2712,17 @@
         if (jumps[kk] == null) continue;
         var cls = "k-pill" + (kk === best ? " suggested" : "") + (kk === kCurrent ? " current" : "");
         var tag = kk === best ? '<span class="k-pill-tag">largest jump</span>' : (kk === kCurrent ? '<span class="k-pill-tag">current</span>' : "");
-        var click = kk === kCurrent ? "" : ' onclick="applyClusterK(' + kk + ')"';
+        var click = ' onclick="hiSetPreviewK(' + kk + ')"';
         pills.push('<button type="button" class="' + cls + '"' + click + ' title="Merge-distance jump: ' + formatNumber(jumps[kk]) + '">k = ' + kk + tag + "</button>");
       }
       row.innerHTML = pills.length ? pills.join("") : '<span class="hint-empty">Too few cases to score candidate k values.</span>';
-      if (note) {
-        if (best != null) {
-          note.innerHTML = "The largest merge-distance jump occurs between <strong>" + best + "</strong> and <strong>" + (best - 1) + "</strong> clusters, supporting <strong>k = " + best + "</strong>."
-            + (kCurrent != null && kCurrent !== best ? " Your current cut uses k = " + kCurrent + " — click a pill to re-run at another k." : " Click a pill to re-run at another k.");
-        } else {
-          note.textContent = "";
-        }
-      }
+      window.__hiJumpK = best;
+      var sentence = best != null ? ("Largest merge jump suggests k = " + best + ".") : "";
+      if (note) note.textContent = sentence;
+      var jump = document.getElementById("hiJumpNote");
+      if (jump) jump.textContent = sentence;
+      var overviewJump = document.getElementById("hiOverviewJump");
+      if (overviewJump) overviewJump.textContent = sentence;
     }
 
     function profileDataFor(target) {
@@ -2229,6 +2793,30 @@
         cNote.innerHTML = raw
           ? "Cluster means in <strong>original units</strong> — comparable to SPSS \u201CFinal Cluster Centers\u201D on unstandardised data."
           : "Mean z-scores per cluster. Cell colour: <span style=\"color:rgba(120,200,255,.95);font-weight:600;\">blue positive</span>, <span style=\"color:rgba(255,120,120,.95);font-weight:600;\">red negative</span>, intensity ∝ magnitude.";
+      }
+      if (target === "hi") {
+        var heat = document.getElementById("hiProfileHeat");
+        if (heat) {
+          if (!categories || !categories.length || !series || !series.length) heat.innerHTML = '<div class="hint-empty">No profile data</div>';
+          else {
+            var unit = raw ? "original units" : "standardised units (z)";
+            var table = '<p class="hi-proj-note">Heatmap values are in ' + unit + '.</p><table class="analysis-table"><thead><tr><th>Cluster</th>';
+            categories.forEach(function(nm) { table += "<th>" + nm + "</th>"; });
+            table += "</tr></thead><tbody>";
+            series.forEach(function(s, idx) {
+              table += "<tr><td>" + personaName(idx) + "</td>";
+              (s.data || []).forEach(function(v) {
+                var n = Number(v);
+                if (!isFinite(n)) { table += "<td>—</td>"; return; }
+                var alpha = Math.min(0.7, Math.abs(n) / (raw ? Math.max(1, Math.abs(n)) : 2.5));
+                var bg = n >= 0 ? "rgba(96,165,250," + alpha.toFixed(2) + ")" : "rgba(251,113,133," + alpha.toFixed(2) + ")";
+                table += '<td style="background:' + bg + ';">' + formatNumber(n) + "</td>";
+              });
+              table += "</tr>";
+            });
+            heat.innerHTML = table + "</tbody></table>";
+          }
+        }
       }
     }
 
@@ -2494,15 +3082,19 @@
         label.setAttribute("y", Math.max(11, y - 5));
         label.textContent = "cut \u2192 " + k + " cluster" + (k === 1 ? "" : "s");
         _dendroCutK = k;
-        if (readout) {
-          readout.innerHTML = k === kCurrent
-            ? "Cut at the current solution (<strong>k = " + k + "</strong>). Drag the dashed line to explore other levels."
-            : "Cut yields <strong>" + k + " cluster" + (k === 1 ? "" : "s") + "</strong> (current k = " + kCurrent + ").";
-        }
-        if (applyBtn) {
-          var can = k >= 2 && k !== kCurrent;
-          applyBtn.disabled = !can;
-          applyBtn.textContent = can ? "Apply k = " + k : "Apply cut";
+        if (!isWorkflow) {
+          if (fromDrag) hiSetPreviewK(k, true);
+        } else {
+          if (readout) {
+            readout.innerHTML = k === kCurrent
+              ? "Cut at the current solution (<strong>k = " + k + "</strong>). Drag the dashed line to explore other levels."
+              : "Cut yields <strong>" + k + " cluster" + (k === 1 ? "" : "s") + "</strong> (current k = " + kCurrent + ").";
+          }
+          if (applyBtn) {
+            var can = k >= 2 && k !== kCurrent;
+            applyBtn.disabled = !can;
+            applyBtn.textContent = can ? "Apply k = " + k : "Apply cut";
+          }
         }
         if (pills && typeof clusterSizesAtCut === "function") {
           var sizes = clusterSizesAtCut(merges, n, k);
@@ -2543,13 +3135,16 @@
         var wasDragging = dragging;
         dragging = false;
         try { svg.releasePointerCapture(e.pointerId); } catch (err) {}
-        if (wasDragging && _dendroCutK >= 2 && _dendroCutK !== kCurrent) applyClusterK(_dendroCutK);
+        if (wasDragging && isWorkflow && _dendroCutK >= 2 && _dendroCutK !== kCurrent) applyClusterK(_dendroCutK);
       }
       svg.addEventListener("pointerup", endDrag);
       svg.addEventListener("pointercancel", endDrag);
 
       var k0 = kCurrent != null && kCurrent >= 1 && kCurrent <= n ? kCurrent : Math.min(3, n);
       setCut(heightForK(k0), false);
+      if (!isWorkflow) {
+        window.hiMoveDendroToK = function(k) { setCut(heightForK(k), false); };
+      }
     }
 
     function clusterSizesAtCut(merges, n, k) {
@@ -2598,7 +3193,8 @@
     }
 
     function applyDendroCut() {
-      if (_dendroCutK != null && _dendroCutK >= 2) applyClusterK(_dendroCutK);
+      var k = _hiPreviewK != null ? _hiPreviewK : _dendroCutK;
+      if (k != null && k >= 2 && k !== hiCommittedK()) applyClusterK(k);
     }
 
     function renderBarChart(id, categories, values, title) {
@@ -2633,6 +3229,7 @@
     window.populateClusterBundle = function populateClusterBundle(data) {
       var bundle = typeof data === "string" ? JSON.parse(data) : data || {};
       lastClusterBundle = bundle;
+      _hiPreviewK = null;
       var s = bundle.summary || {};
       try { console.log("[Statistico cluster results] engine build:", s.engineBuild || "(pre-20260715 — stale add-in session)"); } catch (e) {}
       var lk = s.linkage || "average";
@@ -2751,6 +3348,7 @@
         renderProfileFor("hi");
         populateMapControls("hi");
         renderClusterMap("hi");
+        renderHiBoard();
       } else {
         setText("hiLinkDisplay", "—");
         setText("hiMergeCount", "—");
@@ -2916,6 +3514,11 @@
             switch (message.type) {
               case "CLUSTER_STATUS":
                 var st = (message.payload && message.payload.message) || "Running the analysis…";
+                if (lastClusterBundle) {
+                  var keep = document.getElementById("hiCutReadout");
+                  if (keep) keep.textContent = st;
+                  break;
+                }
                 var vSt = document.getElementById("cluVerdict");
                 if (vSt) vSt.textContent = st;
                 var qSt = document.getElementById("cluQualityBody");
@@ -3151,6 +3754,7 @@
       }
       applyClusterMethodNav(_lockedMethod || "kmeans");
       switchClusterView(_lockedMethod === "hierarchical" ? "hi-overview" : "km-overview", true);
+      bindHiSelectControls();
       setDecimalPrecision();
       if (typeof Office !== "undefined" && typeof Office.onReady === "function") {
         Office.onReady(function() { initOfficeBridge(); });
@@ -3196,7 +3800,7 @@
   </script>
 
   <script src="cluster-stability.js?v=20261207dx"></script>
-  <script src="cluster-workflow.js?v=20261207dx"></script>
-  <script src="cluster-explore.js?v=20261207dx"></script>
+  <script src="cluster-workflow.js?v=20261217hi2"></script>
+  <script src="cluster-explore.js?v=20261217lenovo"></script>
 </body>
 </html>

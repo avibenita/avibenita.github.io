@@ -107,10 +107,16 @@
     ];
     var ratio = Number(a.varianceRatio);
     var warn = isFinite(ratio) && ratio > 10;
+    var keepVarsOpen = !!(strip.querySelector(".wf-var-fold") && strip.querySelector(".wf-var-fold").open);
     var html = '<div class="wf-scale" role="group" aria-label="Scaling">';
     modes.forEach(function (pair) {
       html += '<button type="button" class="wf-scale-btn' + (a.scaling === pair[0] ? " active" : "") + '" data-scale="' + pair[0] + '">' + pair[1] + "</button>";
     });
+    html += '<label class="wf-scale-select">Scaling <select id="wfScaleSelect" aria-label="Scaling">';
+    modes.forEach(function (pair) {
+      html += '<option value="' + pair[0] + '"' + (a.scaling === pair[0] ? " selected" : "") + ">" + pair[1] + "</option>";
+    });
+    html += "</select></label>";
     if (kmeansNav()) {
       var kNow = currentK();
       var maxK = Math.max(kNow, Math.min(10, Math.max(2, (b.summary && b.summary.caseCount || 11) - 1)));
@@ -128,7 +134,8 @@
       html += '<span class="wf-warn" title="Largest raw variance divided by the smallest.">Scale gap ' + ratio.toFixed(1) + "×" +
         (a.scaling === "raw" ? " — raw mode lets large-scale variables dominate" : " — raw variances differ; scaling is on") + "</span>";
     }
-    html += '</div><div class="wf-features">';
+    var includedN = (a.variables || []).filter(function (v) { return v.included; }).length;
+    html += '</div><details class="wf-var-fold"' + (keepVarsOpen ? " open" : "") + '><summary>Variables · ' + includedN + '</summary><div class="wf-features">';
     (a.variables || []).forEach(function (v) {
       var fNum = Number(v.f);
       var f = v.f == null || !isFinite(fNum) ? "—" : (fNum >= 1000 ? ">1000" : fNum.toFixed(2));
@@ -137,12 +144,18 @@
         '<input type="checkbox" data-source="' + v.sourceIndex + '"' + (v.included ? " checked" : "") + ">" +
         "<span>" + v.name + "</span> <b>F " + f + "</b> <b>η² " + eta + "</b></label>";
     });
-    html += "</div>";
+    html += "</div></details>";
     strip.innerHTML = html;
+    var varFold = strip.querySelector(".wf-var-fold");
+    if (varFold && document.documentElement.getAttribute("data-density") !== "compact") varFold.open = true;
     strip.querySelectorAll("[data-scale]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         sendWorkspace({ scaling: btn.getAttribute("data-scale") });
       });
+    });
+    var scaleSelect = document.getElementById("wfScaleSelect");
+    if (scaleSelect) scaleSelect.addEventListener("change", function () {
+      sendWorkspace({ scaling: scaleSelect.value });
     });
     var kInput = document.getElementById("wfStripK");
     if (kInput) kInput.addEventListener("change", function () {
@@ -182,6 +195,37 @@
         });
       });
     });
+    if (!kmeansNav()) {
+      var bar = document.getElementById("hiInputBar");
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "hiInputBar";
+        bar.className = "hi-input-bar";
+        body.insertBefore(bar, strip);
+      }
+      var summary = b.summary || {};
+      var scaleName = { zscore: "Z-scores", minmax: "Min-max", robust: "Robust", raw: "Raw" }[a.scaling] || "Z-scores";
+      var linkName = summary.linkage ? (summary.linkage.charAt(0).toUpperCase() + summary.linkage.slice(1) + " linkage") : "Linkage";
+      var distName = summary.distanceMeasure === "manhattan" ? "Manhattan" : "Euclidean";
+      var included = (a.variables || []).filter(function (v) { return v.included; }).length;
+      var excluded = summary.missingRows != null ? summary.missingRows : 0;
+      bar.innerHTML = "<span>" + linkName + " · " + distName + " · " + scaleName + " · " + included + " variables · " + excluded + " excluded</span>";
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "profile-mode-btn";
+      edit.textContent = "Edit inputs";
+      edit.addEventListener("click", function () {
+        strip.hidden = !strip.hidden;
+        strip.dataset.userOpen = strip.hidden ? "0" : "1";
+      });
+      bar.appendChild(edit);
+      strip.classList.add("hi-editor");
+      strip.hidden = strip.dataset.userOpen !== "1";
+    } else {
+      var oldBar = document.getElementById("hiInputBar");
+      if (oldBar) oldBar.remove();
+      strip.hidden = false;
+    }
   }
 
   function selectionSeries(field) {
@@ -273,6 +317,12 @@
     if (!isFinite(k)) return;
     var handle = document.getElementById("wfKHandle");
     var label = document.getElementById("wfKValue");
+    if (!kmeansNav()) {
+      if (typeof hiSetPreviewK === "function") hiSetPreviewK(k);
+      if (handle) handle.value = String(k);
+      if (label) label.textContent = String(k);
+      return;
+    }
     if (kmeansNav()) {
       window.__kmPreviewK = k;
       if (handle) handle.value = String(k);
@@ -325,7 +375,22 @@
       apply.dataset.bound = "1";
       apply.addEventListener("click", function () {
         var k = shownK();
-        if (k !== currentK()) sendWorkspace({ k: k });
+        if (k === currentK()) return;
+        apply.disabled = true;
+        apply.textContent = "Applying…";
+        sendWorkspace({ k: k });
+      });
+    }
+    var metric = document.getElementById("kmMetricView");
+    if (metric && !metric.dataset.bound) {
+      metric.dataset.bound = "1";
+      metric.addEventListener("change", function () {
+        var grid = document.getElementById("wfKGrid");
+        if (!grid) return;
+        var index = metric.value === "index";
+        grid.classList.toggle("km-metrics-elbow", !index);
+        grid.classList.toggle("km-metrics-index", index);
+        if (typeof fitClusterCharts === "function") setTimeout(fitClusterCharts, 40);
       });
     }
     if (typeof window.renderKmCandidates === "function") window.renderKmCandidates();
@@ -343,6 +408,7 @@
   function renderPersonas() {
     window.renderClusterPersonasInto(document.getElementById("wfPersonaList"));
     window.renderClusterPersonasInto(document.getElementById("kmPersonaHost"));
+    window.renderClusterPersonasInto(document.getElementById("hiPersonaHost"));
   }
 
   window.renderClusterPersonasInto = function (host) {
@@ -660,6 +726,7 @@
   function renderSilhouette() {
     paintSilhouette(document.getElementById("wfSilhouettePlot"));
     paintSilhouette(document.getElementById("kmSilhouettePlot"));
+    paintSilhouette(document.getElementById("hiCaseSil"));
   }
 
   function paintDiagnosticSilhouette(host) {
@@ -768,7 +835,9 @@
       svg.push('<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + Math.max(1, rowH - 0.6).toFixed(1) + '" fill="' + color + '" data-excel-row="' + row.excelRow + '" data-sil="' + s.toFixed(3) + '" data-cluster="' + row.cluster + '" style="cursor:pointer;"><title>Row ' + row.excelRow + " · " + s.toFixed(3) + "</title></rect>");
     });
     svg.push("</svg>");
-    var note = negatives.length + " negative case" + (negatives.length === 1 ? "" : "s") + ".";
+    var eligible = rows.length;
+    var pct = eligible ? (100 * negatives.length / eligible).toFixed(1) : "0.0";
+    var note = negatives.length + " negative case" + (negatives.length === 1 ? "" : "s") + " (" + pct + "% of " + eligible + ").";
     if (onlyNeg) note += " Showing negative cases only.";
     if (omitted > 0) note += " " + omitted + " positive cases are collapsed. All negative cases stay in the plot.";
     host.innerHTML = svg.join("") + '<p class="km-quiet">' + note + "</p>";
@@ -918,6 +987,13 @@
     return { euclid: euclid, maha: maha };
   }
 
+  function displayNumber(v) {
+    if (!isFinite(v)) return "";
+    var abs = Math.abs(v);
+    var digits = abs >= 100 ? 1 : (abs >= 10 ? 2 : 3);
+    return Number(v).toFixed(digits);
+  }
+
   function renderScenario() {
     var host = document.getElementById("wfScenarioInputs");
     var a = bundle() && bundle().analyst;
@@ -933,21 +1009,36 @@
         var lo = col.min, hi = col.max;
         if (!(hi > lo)) { lo = col.mean - 1; hi = col.mean + 1; }
         row.innerHTML = "<span>" + col.name + "</span>" +
-          '<input type="range" min="' + lo + '" max="' + hi + '" step="' + ((hi - lo) / 100) + '" value="' + scenario[j] + '" data-j="' + j + '">' +
-          '<input type="number" step="any" data-num="' + j + '" value="' + Number(scenario[j]) + '">';
+          '<input type="range" min="' + lo + '" max="' + hi + '" step="' + ((hi - lo) / 200) + '" value="' + scenario[j] + '" data-j="' + j + '">' +
+          '<input type="number" step="any" data-num="' + j + '" value="' + displayNumber(scenario[j]) + '">';
         host.appendChild(row);
       });
       host.dataset.built = "1";
       host.querySelectorAll("input").forEach(function (input) {
         input.addEventListener("input", function () {
           var j = Number(input.getAttribute("data-j") || input.getAttribute("data-num"));
+          if (input.type === "number" && String(input.value).trim() === "") {
+            scenario[j] = NaN;
+            scoreScenario();
+            return;
+          }
           scenario[j] = Number(input.value);
           var range = host.querySelector('input[type="range"][data-j="' + j + '"]');
           var num = host.querySelector('input[type="number"][data-num="' + j + '"]');
           if (range && input !== range && isFinite(scenario[j])) range.value = String(scenario[j]);
-          if (num && input !== num && isFinite(scenario[j])) num.value = String(scenario[j]);
+          if (num && input !== num && isFinite(scenario[j]) && document.activeElement !== num) num.value = displayNumber(scenario[j]);
           scoreScenario();
         });
+        if (input.type === "number") {
+          input.addEventListener("focus", function () {
+            var j = Number(input.getAttribute("data-num"));
+            if (isFinite(scenario[j])) input.value = String(scenario[j]);
+          });
+          input.addEventListener("blur", function () {
+            var j = Number(input.getAttribute("data-num"));
+            if (isFinite(scenario[j])) input.value = displayNumber(scenario[j]);
+          });
+        }
       });
     }
     scoreScenario();
@@ -958,6 +1049,11 @@
     var table = document.getElementById("wfScenarioTable");
     var a = bundle() && bundle().analyst;
     if (!out || !a || !a.centroidsWork || !a.centroidsWork.length) return;
+    if (scenario.some(function (v) { return !isFinite(v); })) {
+      out.textContent = "Enter a numeric value for every variable.";
+      if (table) table.innerHTML = "";
+      return;
+    }
     var work = scenario.map(function (v, j) { return toWork(v, j, a.scale); });
     var scored = a.centroidsWork.map(function (center, i) {
       var d = distance(work, center, a.covarianceInv);
@@ -972,16 +1068,24 @@
       if (!col || !isFinite(v)) return;
       if (v < col.min || v > col.max) warnings.push(col.name + " is outside the observed range");
     });
-    out.innerHTML = "<strong>Assigned to " + personaName(best.i) + "</strong>" +
-      (alt ? (". Second nearest: " + personaName(alt.i) + ". Distance margin " + margin.toFixed(3) + ".") : ".") +
-      " Distances are not membership probabilities." +
-      (warnings.length ? ("<br>" + warnings.join(". ") + ".") : "");
-    var html = '<table class="analysis-table"><thead><tr><th>Cluster</th><th>Distance</th><th>Mahalanobis</th></tr></thead><tbody>';
+    var maxD = scored.reduce(function (m, row) { return Math.max(m, row.euclid); }, 0) || 1;
+    var approx = kmeansNav() ? "" : " · new-case approximation, not a new tree cut";
+    out.innerHTML = '<div class="km-assigned" style="color:' + PALETTE[best.i % PALETTE.length] + '">' + personaName(best.i) +
+      "<small>Nearest centroid" + approx + "</small></div>" +
+      (alt ? ('<p class="km-quiet">Second nearest: ' + personaName(alt.i) + " · distance margin " + margin.toFixed(3) + " (how much closer the nearest centroid is). Euclidean distance in the fitted space, not a probability.</p>") : "") +
+      (warnings.length ? ('<p class="km-quiet">' + warnings.join(". ") + ".</p>") : "");
+    var bars = scored.map(function (row) {
+      var pct = Math.max(4, Math.min(100, 100 * row.euclid / maxD));
+      return '<div class="km-metric"><span style="color:' + PALETTE[row.i % PALETTE.length] + '">' + personaName(row.i) +
+        '</span><div class="km-bar"><i style="width:' + pct.toFixed(1) + "%;background:" + PALETTE[row.i % PALETTE.length] + '"></i></div><b>' +
+        row.euclid.toFixed(3) + "</b></div>";
+    }).join("");
+    var html = '<details><summary>Mahalanobis, supplemental</summary><table class="analysis-table"><thead><tr><th>Cluster</th><th>Euclidean</th><th>Mahalanobis</th></tr></thead><tbody>';
     scored.forEach(function (row) {
       html += "<tr><td>" + personaName(row.i) + "</td><td>" + row.euclid.toFixed(3) + "</td><td>" +
         (row.maha == null ? "—" : row.maha.toFixed(3)) + "</td></tr>";
     });
-    if (table) table.innerHTML = html + "</tbody></table>";
+    if (table) table.innerHTML = bars + html + "</tbody></table></details>";
   }
 
   window.resetWorkflowScenario = function () {
@@ -1068,11 +1172,12 @@
     renderFeatureStrip();
     var key = typeof _currentNavKey === "string" ? _currentNavKey : "";
     if (key === "wf-selection" || key === "km-select") renderSelection();
-    if (key === "wf-profiles" || key === "km-profiles") renderProfiles();
+    if (key === "wf-profiles" || key === "km-profiles" || key === "hi-profiles") renderProfiles();
     if (key === "wf-map") { renderMap(); renderSilhouette(); }
+    if (key === "hi-separation") renderSilhouette();
     if (key === "km-map") renderSilhouette();
     if (key === "km-diagnostics") renderSilhouette();
-    if (key === "wf-assign" || key === "km-assign") renderScenario();
+    if (key === "wf-assign" || key === "km-assign" || key === "hi-assign") renderScenario();
     wireAuditButtons();
   };
 
@@ -1085,7 +1190,7 @@
         if (host) host.dataset.built = "";
         scenario = [];
         renderFeatureStrip();
-        if (typeof _currentNavKey === "string" && _currentNavKey.indexOf("wf-") === 0) window.renderClusterWorkflow();
+        if (typeof _currentNavKey === "string" && (_currentNavKey.indexOf("wf-") === 0 || _currentNavKey.indexOf("hi-") === 0)) window.renderClusterWorkflow();
       };
       wrapped._workflow = true;
       window.populateClusterBundle = wrapped;

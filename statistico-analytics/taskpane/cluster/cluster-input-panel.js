@@ -272,6 +272,7 @@ function buildNumericVariableCandidates(headers, rows) {
     let num = 0;
     let nm = 0;
     rows.forEach((r) => {
+      if (!Array.isArray(r)) return;
       const v = r[j];
       if (v === null || v === undefined || v === "") return;
       nm++;
@@ -636,12 +637,16 @@ function orderMergesForCut(merges, n) {
   for (let i = 0; i < mCount; i++) {
     const m = merges[i];
     if (m.left >= n) {
+      const li = m.left - n;
+      if (li < 0 || li >= mCount) return merges;
       pending[i]++;
-      deps[m.left - n].push(i);
+      deps[li].push(i);
     }
     if (m.right >= n) {
+      const ri = m.right - n;
+      if (ri < 0 || ri >= mCount) return merges;
       pending[i]++;
-      deps[m.right - n].push(i);
+      deps[ri].push(i);
     }
   }
   const ready = [];
@@ -731,18 +736,38 @@ function labelsFromTree(merges, n, k) {
 }
 
 function kmeans(Z, k, maxIter, metric, randomFn, initMode) {
-  const n = Z.length;
+  const n = Z && Z.length;
+  if (!n || !Z[0] || !Z[0].length) {
+    return {
+      labels: [],
+      wcss: null,
+      iterations: 0,
+      kUsed: 0,
+      sizes: [],
+      distanceMetric: metric === "manhattan" ? "manhattan" : "euclidean",
+      centroids: [],
+      history: { reassigned: [], wcss: [], centroidSnapshots: [] }
+    };
+  }
   const p = Z[0].length;
   const manhattan = metric === "manhattan";
   const random = typeof randomFn === "function" ? randomFn : Math.random;
-  const kEff = Math.min(Math.max(2, k), n);
+  const kNum = Number(k);
+  const kEff = Math.min(Math.max(2, isFinite(kNum) ? kNum : 2), n);
+  function drawIndex() {
+    const raw = Number(random());
+    if (!isFinite(raw)) return 0;
+    const idx = Math.floor(raw * n);
+    if (idx <= 0) return 0;
+    return idx >= n ? n - 1 : idx;
+  }
   // "kpp" forces k-means++. "random" forces distinct random seeds.
   // Omitted: a supplied rng still uses k-means++ (the k = 2…10 curve).
   // The reported solution keeps the historical unseeded random start when no rng and no init are passed.
   const plus = initMode === "kpp" || (initMode !== "random" && typeof randomFn === "function");
   const centroids = [];
   if (plus) {
-    centroids.push(Z[Math.floor(random() * n)].slice());
+    centroids.push(Z[drawIndex()].slice());
     while (centroids.length < kEff) {
       const weights = Z.map((row) => {
         let best = Infinity;
@@ -757,15 +782,22 @@ function kmeans(Z, k, maxIter, metric, randomFn, initMode) {
         ticket -= weights[i];
         if (ticket <= 0) { pick = i; break; }
       }
-      centroids.push(Z[pick].slice());
+      centroids.push((Z[pick] || Z[0]).slice());
     }
   } else {
     const used = new Set();
-    while (centroids.length < kEff) {
-      const idx = Math.floor(random() * n);
+    let spins = 0;
+    while (centroids.length < kEff && spins < n * 8) {
+      spins++;
+      const idx = drawIndex();
       if (used.has(idx)) continue;
       used.add(idx);
       centroids.push(Z[idx].slice());
+    }
+    for (let i = 0; i < n && centroids.length < kEff; i++) {
+      if (used.has(i)) continue;
+      used.add(i);
+      centroids.push(Z[i].slice());
     }
   }
   let labels = Array(n).fill(0);
@@ -1095,12 +1127,16 @@ function computeKmeansProfileSeries(X, labels, kUsed, p) {
 }
 
 function extractNumericMatrix(headers, rows, spec) {
+  if (!Array.isArray(headers) || !Array.isArray(rows)) {
+    return { names: [], X: [], missingRows: 0, excludedRows: 0, p: 0, indices: [], excelRows: [] };
+  }
   const an = clusterCfg().analysis || {};
   const th = an.numericColumnThreshold != null ? Number(an.numericColumnThreshold) : 0.8;
   const numericFlags = headers.map((_, j) => {
     let num = 0;
     let nm = 0;
     rows.forEach((r) => {
+      if (!Array.isArray(r)) return;
       const v = r[j];
       if (v === null || v === undefined || v === "") return;
       nm++;
@@ -1129,6 +1165,10 @@ function extractNumericMatrix(headers, rows, spec) {
   const origin = rangeStartRow(spec && spec.rangeAddress);
   rows.forEach((r, idx) => {
     const excelRow = origin + 1 + idx;
+    if (!Array.isArray(r)) {
+      missingRows++;
+      return;
+    }
     if (exclude.has(excelRow)) {
       excludedRows++;
       return;
@@ -1276,7 +1316,13 @@ function varianceRatio(X) {
   const variances = sds.map((s) => s * s);
   const pos = variances.filter((v) => v > 1e-12);
   if (pos.length < 2) return { variances, ratio: 1 };
-  return { variances, ratio: Math.max.apply(null, pos) / Math.min.apply(null, pos) };
+  let hi = pos[0];
+  let lo = pos[0];
+  for (let i = 1; i < pos.length; i++) {
+    if (pos[i] > hi) hi = pos[i];
+    if (pos[i] < lo) lo = pos[i];
+  }
+  return { variances, ratio: hi / lo };
 }
 
 function invertMatrix(M) {
@@ -1381,14 +1427,15 @@ async function selectionCurve(workX, metric, method, merges, initMode) {
       calinskiHarabasz: calinskiHarabasz(dec, n, k),
       daviesBouldin: labels && dec ? daviesBouldin(workX, labels, dec, metric) : null,
       sizes,
-      minSize
+      minSize,
+      fit: "curve"
     });
     if ((k % 2) === 0) await new Promise((resolve) => setTimeout(resolve, 0));
   }
   return curve;
 }
 
-async function buildClusterBundle(headers, rows, spec) {
+async function buildClusterBundleBody(headers, rows, spec) {
   spec = Object.assign({}, spec || {});
   spec.rangeAddress = spec.rangeAddress || clusterRangeAddress || "";
   const kReq = spec && isFinite(spec.k) ? Number(spec.k) : 3;
@@ -1478,9 +1525,19 @@ async function buildClusterBundle(headers, rows, spec) {
     }
   }
 
-  const hiK = hi && hi.labels.length ? Math.max.apply(null, hi.labels) + 1 : 0;
+  let hiK = 0;
+  if (hi && hi.labels.length) {
+    let maxLabel = -1;
+    for (let i = 0; i < hi.labels.length; i++) {
+      const c = hi.labels[i];
+      if (c > maxLabel) maxLabel = c;
+    }
+    hiK = maxLabel + 1;
+    if (!isFinite(hiK) || hiK < 0) hiK = 0;
+    if (hiK > hi.labels.length) hiK = hi.labels.length;
+  }
   const hiSizes = Array(hiK).fill(0);
-  if (hi) hi.labels.forEach((c) => { hiSizes[c]++; });
+  if (hi) hi.labels.forEach((c) => { if (c >= 0 && c < hiK) hiSizes[c]++; });
 
   const mergeShow = hi ? hi.merges.slice(-Math.min(maxMergeRows, hi.merges.length)) : [];
 
@@ -1489,8 +1546,14 @@ async function buildClusterBundle(headers, rows, spec) {
   const maxSilhouetteN = lim.maxSilhouetteCases != null ? Number(lim.maxSilhouetteCases) : 1500;
   const kmDecomp = km ? varianceDecomposition(workX, km.labels, km.kUsed) : null;
   const hiDecomp = hi ? varianceDecomposition(workX, hi.labels, hiK) : null;
-  const kmSil = km ? computeSilhouette(workX, km.labels, km.kUsed, metric, maxSilhouetteN) : null;
-  const hiSil = hi ? computeSilhouette(workX, hi.labels, hiK, metric, maxSilhouetteN) : null;
+  let kmSil = null;
+  let hiSil = null;
+  try {
+    kmSil = km ? computeSilhouette(workX, km.labels, km.kUsed, metric, maxSilhouetteN) : null;
+    hiSil = hi ? computeSilhouette(workX, hi.labels, hiK, metric, maxSilhouetteN) : null;
+  } catch (e) {
+    console.error("Cluster silhouette:", e);
+  }
   const kmQuality = km ? {
     converged: km.iterations < maxKmIter,
     iterations: km.iterations,
@@ -1516,7 +1579,12 @@ async function buildClusterBundle(headers, rows, spec) {
 
   const maxScatter = lim.maxScatterPoints != null ? Number(lim.maxScatterPoints) : 2000;
   const scatterN = Math.min(n, maxScatter);
-  const pca = p >= 2 ? pcaTop2(workX) : null;
+  let pca = null;
+  try {
+    pca = p >= 2 ? pcaTop2(workX) : null;
+  } catch (e) {
+    console.error("Cluster map projection:", e);
+  }
   const scatter = {
     varNames: names.slice(),
     points: X.slice(0, scatterN),
@@ -1560,18 +1628,42 @@ async function buildClusterBundle(headers, rows, spec) {
   const profileSeries = km ? computeKmeansProfileSeries(X, km.labels, km.kUsed, p) : [];
 
   const activeLabels = (clusterMethod === "hierarchical" && hi) ? hi.labels : (km ? km.labels : null);
-  const activeK = activeLabels && activeLabels.length ? activeLabels.reduce((m, c) => Math.max(m, c + 1), 0) : 0;
+  let activeK = 0;
+  if (activeLabels && activeLabels.length) {
+    let maxLabel = -1;
+    for (let i = 0; i < activeLabels.length; i++) {
+      const c = activeLabels[i];
+      if (isFinite(c) && c > maxLabel) maxLabel = c;
+    }
+    activeK = maxLabel + 1;
+    if (!isFinite(activeK) || activeK < 1) activeK = 0;
+    else if (activeK > activeLabels.length) activeK = activeLabels.length;
+  }
   const activeDecomp = activeLabels ? varianceDecomposition(workX, activeLabels, activeK) : null;
   const activeSil = clusterMethod === "hierarchical" ? hiSil : kmSil;
-  const selection = await selectionCurve(workX, metric, clusterMethod === "hierarchical" && hi ? "hierarchical" : "kmeans", hi ? hi.merges : null, init);
+  let selection = [];
+  try {
+    selection = await selectionCurve(workX, metric, clusterMethod === "hierarchical" && hi ? "hierarchical" : "kmeans", hi ? hi.merges : null, init);
+  } catch (e) {
+    console.error("Cluster selection curve:", e);
+    selection = [];
+  }
   if (activeDecomp && activeK >= 2) {
     const slot = selection.find((row) => row.k === activeK);
+    const appliedSizes = Array(activeK).fill(0);
+    activeLabels.forEach((c) => { if (c >= 0 && c < activeK) appliedSizes[c]++; });
+    // The k = 2…10 curve uses a seeded k-means++ start and 30 iterations.
+    // Stamp the reported solution onto its own k, including sizes, so that row
+    // is the applied fit rather than a mix of two runs.
     const stamped = {
       k: activeK,
       wcss: activeDecomp.withinSS,
       silhouette: activeSil ? activeSil.average : (slot ? slot.silhouette : null),
       calinskiHarabasz: calinskiHarabasz(activeDecomp, n, activeK),
-      daviesBouldin: daviesBouldin(workX, activeLabels, activeDecomp, metric)
+      daviesBouldin: daviesBouldin(workX, activeLabels, activeDecomp, metric),
+      sizes: appliedSizes,
+      minSize: appliedSizes.length ? appliedSizes.reduce((m, v) => (v < m ? v : m), appliedSizes[0]) : null,
+      fit: "applied"
     };
     if (slot) Object.assign(slot, stamped);
     else selection.push(stamped);
@@ -1667,6 +1759,7 @@ async function buildClusterBundle(headers, rows, spec) {
     if (snaps.length > 1) {
       kmCentroidTrails = Array.from({ length: km.kUsed }, (_, c) => snaps.map((snap) => {
         const cen = snap[c];
+        if (!cen) return [null, null];
         let s1 = 0;
         let s2 = 0;
         for (let j = 0; j < p; j++) {
@@ -1752,6 +1845,41 @@ async function buildClusterBundle(headers, rows, spec) {
     },
     analyst
   };
+}
+
+function clusterFailureBundle(err) {
+  const locked = clusterLockedMethod();
+  const detail = err && err.message ? String(err.message).slice(0, 180) : "unknown error";
+  return {
+    summary: {
+      engineBuild: "20261207a",
+      variableCount: null,
+      caseCount: null,
+      missingRows: null,
+      k: null,
+      standardize: true,
+      scaling: "zscore",
+      linkage: "average",
+      clusterMethod: locked || "kmeans",
+      lockedMethod: locked,
+      distanceMeasure: "euclidean",
+      variableLabels: [],
+      verdict: "The analysis failed: " + detail,
+      correlationMatrix: []
+    },
+    kmeans: null,
+    hierarchical: null,
+    rawData: { columns: [], rows: [], totalCases: 0, displayedCases: 0 }
+  };
+}
+
+async function buildClusterBundle(headers, rows, spec) {
+  try {
+    return await buildClusterBundleBody(headers, rows, spec);
+  } catch (err) {
+    console.error("Cluster analysis failed:", err);
+    return clusterFailureBundle(err);
+  }
 }
 
 function applyClusterWorkspaceMessage(message) {
@@ -2023,10 +2151,33 @@ function sendClusterBundle() {
       const rawData = bundle.rawData;
       const main = Object.assign({}, bundle);
       delete main.rawData;
+      function postBundle(payload) {
+        clusterDialog.messageChild(JSON.stringify({ type: "CLUSTER_BUNDLE", payload: payload }));
+      }
       try {
-        clusterDialog.messageChild(JSON.stringify({ type: "CLUSTER_BUNDLE", payload: main }));
+        postBundle(main);
       } catch (e) {
         console.error("Cluster bundle message:", e);
+        try {
+          const slim = Object.assign({}, main);
+          if (slim.analyst) {
+            slim.analyst = Object.assign({}, slim.analyst, { caseAudit: null, membership: null, covarianceInv: null });
+          }
+          if (slim.scatter && Array.isArray(slim.scatter.points)) {
+            slim.scatter = Object.assign({}, slim.scatter, { points: slim.scatter.points.slice(0, 400) });
+          }
+          if (slim.summary) slim.summary = Object.assign({}, slim.summary, { correlationMatrix: [] });
+          if (slim.kmeans) slim.kmeans = Object.assign({}, slim.kmeans, { centroidTrails: null });
+          postBundle(slim);
+        } catch (e2) {
+          console.error("Cluster bundle slim message:", e2);
+          try {
+            clusterDialog.messageChild(JSON.stringify({
+              type: "CLUSTER_STATUS",
+              payload: { message: "The results were too large to display. Narrow the range and run it again." }
+            }));
+          } catch (e3) { /* dialog closed */ }
+        }
         return;
       }
       if (rawData) {
@@ -2046,9 +2197,14 @@ function sendClusterBundle() {
       }
       try {
         if (clusterDialog) {
+          const detail = err && err.message ? String(err.message).slice(0, 180) : "";
           clusterDialog.messageChild(JSON.stringify({
             type: "CLUSTER_STATUS",
-            payload: { message: "The analysis failed. Close the dialog and run it again." }
+            payload: {
+              message: detail
+                ? "The analysis failed. Close the dialog and run it again. " + detail
+                : "The analysis failed. Close the dialog and run it again."
+            }
           }));
         }
       } catch (e3) { /* ignore */ }

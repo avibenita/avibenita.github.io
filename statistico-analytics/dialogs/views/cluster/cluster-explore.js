@@ -88,6 +88,10 @@
     var b = bundle();
     if (!host || !kmeansActive() || !b || !b.kmeans || !b.kmeans.sizes) {
       if (host) host.innerHTML = "";
+      var emptyComp = document.getElementById("kmComposition");
+      if (emptyComp) { emptyComp.hidden = true; emptyComp.innerHTML = ""; }
+      var emptyKpis = document.getElementById("kmOverviewKpis");
+      if (emptyKpis) emptyKpis.innerHTML = "";
       return;
     }
     var km = b.kmeans;
@@ -120,6 +124,30 @@
         window.kmSelectCluster(Number(btn.getAttribute("data-cluster")));
       });
     });
+    var comp = document.getElementById("kmComposition");
+    if (comp) {
+      comp.hidden = false;
+      comp.innerHTML = km.sizes.map(function (count, i) {
+        return '<button type="button" data-cluster="' + i + '" class="' + (selected === i ? "selected" : "") + '" style="--w:' + count + ';background:' + PALETTE[i % PALETTE.length] + '" title="' + count + ' observations">C' + (i + 1) + ' · ' + (100 * count / n).toFixed(1) + '%</button>';
+      }).join("");
+      comp.querySelectorAll("[data-cluster]").forEach(function (btn) {
+        btn.addEventListener("click", function () { window.kmSelectCluster(Number(btn.getAttribute("data-cluster"))); });
+      });
+    }
+    var kpis = document.getElementById("kmOverviewKpis");
+    var sep = document.getElementById("kmSepNote");
+    var q = km.quality || {};
+    var silN = Number(q.silhouette);
+    var explained = Number(q.explainedVariance);
+    var conv = q.converged === true ? "Yes" : (q.converged === false ? "No" : "—");
+    if (q.iterations != null) conv += " · " + q.iterations;
+    if (kpis) {
+      kpis.innerHTML = '<div class="dx-kpi"><small>Cases</small><strong>' + n + '</strong></div>' +
+        '<div class="dx-kpi"><small>Silhouette</small><strong>' + (isFinite(silN) ? silN.toFixed(3) : "—") + '</strong></div>' +
+        '<div class="dx-kpi" title="Between SS / total SS in the fitted feature space"><small>Explained SS</small><strong>' + (isFinite(explained) ? Math.round(explained * 100) + "%" : "—") + "</strong></div>" +
+        '<div class="dx-kpi"><small>Converged</small><strong>' + conv + "</strong></div>";
+    }
+    if (sep) sep.textContent = isFinite(silN) && silN < 0.25 ? "Average silhouette is below this view's 0.25 threshold." : "";
   }
 
   function paintProfiles() {
@@ -223,10 +251,11 @@
         "</td><td>" + quantile(vals, 0.25).toFixed(2) + "</td><td>" + quantile(vals, 0.5).toFixed(2) +
         "</td><td>" + quantile(vals, 0.75).toFixed(2) + "</td><td>" + quantile(vals, 1).toFixed(2) + "</td></tr>";
     }).join("");
-    host.innerHTML = '<div class="km-block-title">Distribution drill-down</div><div class="km-inline"><select id="kmDrillVar">' + options +
+    var compact = document.documentElement.getAttribute("data-density") === "compact";
+    host.innerHTML = '<details class="km-fold"' + (compact ? "" : " open") + '><summary>Distribution drill-down</summary><div class="km-inline"><select id="kmDrillVar">' + options +
       '</select><span class="km-quiet">' + (total > shown ? ("First " + shown + " of " + total + " cases. ") : "") + "Percentiles use the inclusive linear rank.</span></div>" +
       '<table class="analysis-table"><thead><tr><th>Cluster</th><th>n</th><th>Min</th><th>Q1</th><th>Median</th><th>Q3</th><th>Max</th></tr></thead><tbody>' +
-      table + "</tbody></table>";
+      table + "</tbody></table></details>";
     var sel = document.getElementById("kmDrillVar");
     if (sel) {
       sel.value = String(j);
@@ -287,11 +316,14 @@
     var table = document.getElementById("kmCandidates");
     var note = document.getElementById("kmCandidateNote");
     if (!tools || !table) return;
+    var apply = document.getElementById("kmApplyK");
     if (!kmeansActive()) {
       tools.style.display = "none";
+      if (apply) apply.hidden = true;
       return;
     }
     tools.style.display = "";
+    if (apply) apply.hidden = false;
     var rows = (bundle() && bundle().analyst && bundle().analyst.selection) || [];
     var preview = shownK();
     function num(v, digits) {
@@ -306,12 +338,18 @@
       });
       return pick;
     }
-    table.innerHTML = "<thead><tr><th>k</th><th>WCSS</th><th>Silhouette</th><th>Calinski–Harabasz</th><th>Davies–Bouldin</th><th>Sizes</th><th>Min size</th></tr></thead><tbody>" +
+    var summary = bundle() && bundle().summary;
+    var applied = summary && Number(summary.k);
+    if (!isFinite(applied)) applied = preview;
+    table.innerHTML = '<thead><tr><th>k</th><th>WCSS</th><th>Silhouette</th><th title="Calinski–Harabasz">CH</th><th title="Davies–Bouldin">DB</th><th title="Smallest cluster. The full size list is on the row.">Min n</th></tr></thead><tbody>' +
       rows.map(function (row) {
-        var sizes = Array.isArray(row.sizes) ? row.sizes.join(" / ") : "—";
-        var mark = Number(row.k) === preview ? ' class="km-focus-row"' : "";
-        return "<tr" + mark + ' data-k="' + row.k + '"><td>' + row.k + "</td><td>" + num(row.wcss, 1) + "</td><td>" + num(row.silhouette, 3) +
-          "</td><td>" + num(row.calinskiHarabasz, 2) + "</td><td>" + num(row.daviesBouldin, 3) + "</td><td>" + esc(sizes) +
+        var sizes = Array.isArray(row.sizes) ? row.sizes.join(" / ") : "";
+        var classes = [];
+        if (Number(row.k) === preview) classes.push("km-focus-row");
+        if (row.fit === "applied" || Number(row.k) === applied) classes.push("km-applied");
+        var tag = row.fit === "applied" ? " applied" : (Number(row.k) === preview && Number(row.k) !== applied ? " preview" : "");
+        return '<tr class="' + classes.join(" ") + '" data-k="' + row.k + '" title="' + esc(sizes ? ("Sizes " + sizes) : "") + '"><td>' + row.k + tag + "</td><td>" + num(row.wcss, 1) + "</td><td>" + num(row.silhouette, 3) +
+          "</td><td>" + num(row.calinskiHarabasz, 2) + "</td><td>" + num(row.daviesBouldin, 3) +
           "</td><td>" + (row.minSize == null ? "—" : row.minSize) + "</td></tr>";
       }).join("") + "</tbody>";
     table.querySelectorAll("[data-k]").forEach(function (row) {
@@ -328,18 +366,26 @@
     var missingSil = rows.some(function (row) { return row.silhouette == null; });
     var missingCh = rows.some(function (row) { return row.calinskiHarabasz == null; });
     var missingDb = rows.some(function (row) { return row.daviesBouldin == null; });
-    var bits = ["Preview k = " + preview + "."];
+    var bits = ["Active k = " + applied + ". Preview k = " + preview + "."];
     if (sil) bits.push("Highest silhouette: k = " + sil.k + ".");
     if (ch) bits.push("Highest Calinski–Harabasz: k = " + ch.k + ".");
     if (db) bits.push("Lowest Davies–Bouldin: k = " + db.k + ".");
     if (unique.length > 1) bits.push("The criteria disagree.");
     bits.push("No index establishes a universally optimal k.");
+    bits.push("The applied k row is that solution. Other rows are a separate k-means++ curve.");
     if (missingSil) bits.push("Silhouette is omitted for some k above 400 cases, and is always shown for the applied k.");
     if (missingCh) bits.push("Calinski–Harabasz is undefined when within-cluster SS is 0 or n is not greater than k.");
     if (missingDb) bits.push("Davies–Bouldin is undefined when two centers have distance 0.");
     var small = rows.filter(function (row) { return row.minSize === 0 || (row.minSize != null && row.minSize < 5); }).map(function (row) { return row.k; });
     if (small.length) bits.push("k " + small.join(", ") + " has an empty or very small cluster.");
     note.textContent = bits.join(" ");
+    var status = document.getElementById("wfKStatus");
+    if (status) status.textContent = "Active k " + applied + " · Preview k " + preview + (unique.length > 1 ? " · criteria disagree" : "") + ".";
+    if (apply) {
+      var same = Number(preview) === Number(applied);
+      apply.disabled = !rows.length || same;
+      apply.textContent = same ? "Applied" : "Apply selected k";
+    }
   };
 
   function flowSvg(flows, kRef, kCur) {

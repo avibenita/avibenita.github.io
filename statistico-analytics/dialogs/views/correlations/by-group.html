@@ -2330,8 +2330,10 @@
     }
 
     function renderTableHead() {
+      if (String(sortConfig.key || '').indexOf('overall_') === 0) {
+        sortConfig = { key: 'pair', direction: 'ascending' };
+      }
       const row1 = ['<tr class="group-category-row">', sortThRowspan('pair', 'Pair', 'pair-col', pairFilterSelectHtml())];
-      row1.push(categoryTh('Overall', 'All filtered rows', 3, 'group-category-overall'));
       activeGroups.forEach((g, i) => {
         row1.push(categoryTh(
           groupLevelWithN(g.group, g.n),
@@ -2345,9 +2347,6 @@
       row1.push('<th rowspan="2" class="pattern-col"><span class="th-main">Pattern</span></th></tr>');
 
       const row2 = ['<tr class="group-metric-row">'];
-      row2.push(sortTh('overall_r', 'r', '', 'group-metric-overall group-block-overall-first block-divider-start block-divider-overall metric-col-r'));
-      row2.push(sortTh('overall_p', 'p', '', 'group-metric-overall metric-col-p'));
-      row2.push(sortTh('overall_n', 'n', '', 'group-metric-overall block-divider-end block-divider-overall metric-col-n'));
       activeGroups.forEach((g, i) => {
         const blockFirst = i === 0 ? ' block-divider-start' : '';
         row2.push(sortTh(`group:${i}:r`, 'r', '', `group-metric-col metric-col-r${blockFirst}`));
@@ -2379,11 +2378,6 @@
     function renderTableBody() {
       const rows = getFilteredRows();
       document.getElementById('corrByGroupBody').innerHTML = rows.map((row) => {
-        const overallCells = renderMetricCells(
-          [row.overall.r, row.overall.p, row.overall.n, `Pairwise valid n=${row.overall.n}`],
-          'overall-cell overall-metric',
-          { dividerStart: true, dividerEnd: true, overall: true }
-        );
         const groupCells = row.groupResults.map((gr, i) => renderMetricCells(
           [gr.r, gr.p, gr.n, `${groupLevelWithN(gr.group, gr.n)}: valid pairs`],
           `group-cell${i === 0 ? ' group-block-first' : ''}`,
@@ -2391,7 +2385,6 @@
         )).join('');
         return `<tr class="pair-row" data-var-a="${escapeHtml(row.varA)}" data-var-b="${escapeHtml(row.varB)}">
           <td class="pair-cell" title="${escapeHtml(row.pair)}">${escapeHtml(row.pair)}</td>
-          ${overallCells}
           ${groupCells}
           <td class="chart-cell">
             <button type="button" class="pair-chart-btn" data-var-a="${escapeHtml(row.varA)}" data-var-b="${escapeHtml(row.varB)}" title="Open scatterplot for ${escapeHtml(row.pair)}" aria-label="Open scatterplot for ${escapeHtml(row.pair)}">

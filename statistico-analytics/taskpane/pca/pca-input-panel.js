@@ -358,17 +358,14 @@ function buildPcaBundle(headers, rows, modelSpec) {
     Array.from({ length: retained }, (__, f) => eigVecs[r][f] * Math.sqrt(Math.max(0, eigVals[f])))
   );
 
-  /* ── 4b. Apply rotation ── */
+  /* ── 4b. Apply rotation to the original retained loadings ── */
   const rotationMethod = ((modelSpec && modelSpec.rotationMethod) || "None").trim();
-  let rotatedMatrix = rawLoadingsMatrix.map(r => r.slice());
-  let phi = identity(retained);
-  if (rotationMethod.toLowerCase() === "varimax" && retained >= 2) {
-    rotatedMatrix = varimaxRotate(rawLoadingsMatrix).loadings;
-  } else if (rotationMethod.toLowerCase() === "promax" && retained >= 2) {
-    const pro = promaxRotate(rawLoadingsMatrix, 4);
-    rotatedMatrix = pro.loadings; phi = pro.phi;
-  }
-  const loadingsMatrix = rotatedMatrix;
+  const rotated = (typeof PcaRotation !== "undefined" && PcaRotation.rotateLoadings)
+    ? PcaRotation.rotateLoadings(rawLoadingsMatrix, rotationMethod)
+    : { loadings: rawLoadingsMatrix.map(r => r.slice()), phi: identity(retained), oblique: false, method: "None" };
+  const loadingsMatrix = rotated.loadings;
+  const phi = rotated.phi && rotated.phi.length ? rotated.phi : identity(retained);
+  const rotationOblique = !!rotated.oblique;
 
   /* cross-loading count (|loading| ≥ 0.4 in > 1 component) */
   const crossLoadingCount = numericNames.filter((_, r) => {
@@ -409,10 +406,12 @@ function buildPcaBundle(headers, rows, modelSpec) {
 
   /* ── 6. Biplot data  (scores on PC1/PC2 + loading vectors) ── */
   const biplotScores = scoreRows.map(r => ({ x: r["PC1"] || 0, y: r["PC2"] || 0, label: String(r.Case) }));
+  /* Scores stay on the extracted components. Vectors use the same unrotated loadings. */
   const biplotVectors = numericNames.map((name, r) => ({
     name,
-    x: loadingsMatrix[r][0] || 0,
-    y: loadingsMatrix[r][1] || 0
+    x: rawLoadingsMatrix[r][0] || 0,
+    y: rawLoadingsMatrix[r][1] || 0,
+    basis: "unrotated"
   }));
 
   /* ── 6b. Raw data preview (first 500 rows, all selected numeric cols) ── */
@@ -426,8 +425,11 @@ function buildPcaBundle(headers, rows, modelSpec) {
 
   /* ── 7. Communalities (proportion of variance explained by retained PCs) ── */
   const communalities = numericNames.map((name, r) => {
-    const h2 = loadingsMatrix[r].reduce((a, v) => a + v * v, 0);
-    return { variable: name, h2: Math.min(1, h2), uniqueness: Math.max(0, 1 - h2) };
+    const h2 = (typeof PcaRotation !== "undefined" && PcaRotation.communality)
+      ? PcaRotation.communality(loadingsMatrix[r], phi, rotationOblique)
+      : loadingsMatrix[r].reduce((a, v) => a + v * v, 0);
+    const unexplained = 1 - h2;
+    return { variable: name, h2, unexplained, uniqueness: unexplained };
   });
   const meanH2 = communalities.reduce((a, b) => a + b.h2, 0) / communalities.length;
 
@@ -479,9 +481,11 @@ function buildPcaBundle(headers, rows, modelSpec) {
     biplot: {
       scores: biplotScores,
       vectors: biplotVectors,
+      vectorBasis: "unrotated",
       pc1Variance: eigenTable[0] ? eigenTable[0].variancePct : 0,
       pc2Variance: eigenTable[1] ? eigenTable[1].variancePct : 0
     },
+    rotationRequestId: modelSpec && modelSpec.rotationRequestId != null ? modelSpec.rotationRequestId : null,
     communalities,
     rawData: {
       columns: rawDataCols,
@@ -524,6 +528,7 @@ function openPcaResultsDialog() {
                 const modelSpec = JSON.parse(sessionStorage.getItem("pcaModelSpec") || "{}");
                 if (message.data && message.data.rotationMethod) {
                   modelSpec.rotationMethod = String(message.data.rotationMethod);
+                  if (message.data.requestId != null) modelSpec.rotationRequestId = message.data.requestId;
                   sessionStorage.setItem("pcaModelSpec", JSON.stringify(modelSpec));
                 }
               }

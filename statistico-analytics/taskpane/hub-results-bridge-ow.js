@@ -12,7 +12,7 @@
     independent: ['independent/independent-contract.js', 'independent/independent-input-panel.js'],
     dependent: ['dependent/dependent-input-panel.js'],
     factor: ['factor/factor-input-panel.js'],
-    pca: ['pca/pca-input-panel.js'],
+    pca: ['../dialogs/views/pca/pca-rotation.js?v=20261217rot1', 'pca/pca-input-panel.js?v=20261217rot1'],
     reliability: [
       '../dialogs/views/reliability/reliability-engine.js',
       'reliability/reliability-input-panel.js'

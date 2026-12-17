@@ -851,8 +851,11 @@ const StatisticoHeader = {
     this.sampleSize = sampleSize;
     this._publishedAnalysisN = Number(sampleSize) > 0 ? Number(sampleSize) : 0;
     
-    // Auto-detect module from view name if not specified
-    if (module) {
+    // PCA must not fall through to the univariate sidebar (Distribution / Univariate).
+    const viewKey = String(viewName || '');
+    if (viewKey.includes('pca')) {
+      this.module = 'pca';
+    } else if (module) {
       this.module = module;
     } else if (viewName.includes('regression')) {
       this.module = 'regression';
@@ -2697,7 +2700,8 @@ const StatisticoHeader = {
         logoSub: 'PCA',
         menuTitle: 'Menu',
         groups: [{
-          title: 'Principal Component Analysis',
+          title: 'PCA',
+          accessibleName: 'Principal Component Analysis',
           items: [
             { type: 'tab', tab: 'summary', icon: 'fa-clipboard-check', label: 'Summary', active: true },
             { type: 'tab', tab: 'components', icon: 'fa-chart-line', label: 'Components' },
@@ -4979,8 +4983,11 @@ const StatisticoHeader = {
 
       if (!itemsHtml) return '';
       const title = group.title || '';
+      const accessible = group.accessibleName
+        ? ` aria-label="${String(group.accessibleName).replace(/"/g, '&quot;')}"`
+        : '';
       return `<div class="sb-group is-open" data-sb-group="${this._sidebarGroupKey(title)}">`
-        + `<div class="sb-group-title">${title}</div>`
+        + `<div class="sb-group-title"${accessible}>${title}</div>`
         + `<div class="sb-items-rail">${itemsHtml}</div></div>`;
     }).join('');
 
@@ -10589,11 +10596,11 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'The AI summary drafts a write-up from the current solution: factorability, the factors kept on the scree, the rotation in force, defining loadings, reliability, and cautions. Use the analyst’s factor names and the 2-decimal figures on screen. This view does not choose how many factors to keep; that is done by dragging the scree cutoff.',
       'factor-viewdata':
         'The table is the numeric input used for the analysis. Whole-number source values are shown as integers. Other values are shown to 2 decimal places. Use it to confirm the range, not to interpret factors.',
-      'pca-summary': 'Review sample adequacy, total variance, and the high-level component solution.',
-      'pca-components': 'Use scree/eigenvalue views to judge how many components are worth retaining.',
-      'pca-interpretation': 'Interpret the component solution: rotation choice (varimax, promax, etc.), loading matrix, communalities, Φ matrix, variable contributions, and simple-structure diagnostics. Use this view to decide what each component means.',
-      'pca-scores': 'Read the biplot, score plot, and case-wise score table together: variables and observations in component space, clusters, gradients, and unusual cases.',
-      'pca-diagnostics': 'Use the distance-in-PC-space plot to flag observations that sit far from the centre of the retained component space.',
+      'pca-summary': 'The strip leads with how many components were retained and the percent of variance they explain. Cases, variables, excluded rows, KMO, and Bartlett sit in the same band. The scree elbow names the component where the eigenvalue drop flattens. It is not a suggested count. Retention stays the builder rule: a requested k, otherwise Kaiser (eigenvalue at least 1). Open Components for the scree and the eigenvalue table.',
+      'pca-components': 'Scree and Variance are two charts of the same eigenvalues. Switching them does not change how many components are retained. Scree draws the Kaiser line at eigenvalue 1. Variance adds the cumulative percent on the right axis. The eigenvalue table stays visible. Hover or keyboard focus on a row highlights that component on the chart.',
+      'pca-interpretation': 'None shows the unrotated loadings only. Varimax is an orthogonal rotation with no Kaiser normalization: components stay uncorrelated and each variable’s sum of squared loadings is unchanged. Promax is oblique with power 4. Its table is the pattern matrix P. The correlation matrix Φ has ones on the diagonal. Communality h² is the row sum of squared loadings for None and Varimax, and diag(P Φ Pᵀ) for Promax. Unexplained proportion is 1 − h². Side-by-side names both matrices. Scores are not rotated.',
+      'pca-scores': 'The plot uses the original component scores. Loading vectors are the unrotated loadings on those same axes, so rotation affects the loading table only. X and Y cannot be the same component. With one retained component there is no two-axis plot. Hover or focus a variable for its full name. Close labels are separated with leader lines.',
+      'pca-diagnostics': 'Each case is scored as the sum of squared component scores divided by that component’s eigenvalue. A case is flagged when its statistic is strictly above the 90th percentile of the charted cases. Ties at the cut are not flagged. Previous and Next walk flagged cases in the original case order. A flag invites inspection. It does not drop the case.',
       'anova-overview': 'Review model setup, group structure, alpha, and high-level conclusion.',
       'anova-inference': 'Read omnibus statistics, p-values, degrees of freedom, and variance decomposition.',
       'anova-comparisons': 'Inspect post-hoc contrasts and correction methods to locate group differences.',

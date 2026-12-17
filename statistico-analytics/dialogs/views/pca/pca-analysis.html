@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-  <title id="page-title">Principal Component Analysis — Statistico-Interactive (TM)</title>
+  <title id="page-title">PCA</title>
   <script>
     // Public demo/case-study embeds (embed=1) never run inside an Office host.
     // Skipping office.js avoids its dialog/parent-frame handshake blanking the
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260828viewcta"/>
 
-  <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared-header.js?v=20261217pca"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -473,7 +473,8 @@
     @media (max-width:1100px){ .components-split{ grid-template-columns:1fr; } }
 
     /* Plot Axes only drives the charts — hide it on the score Table tab. */
-    #tab-scores[data-active-pane="table"] #scoresAxesPanel{ display:none; }
+    #tab-scores[data-active-pane="table"] #scoresVectorNote,
+    #tab-scores[data-active-pane="table"] #scoresSinglePc{ display:none; }
 
     /* Sortable case-score table headers */
     #scoresHead th{ cursor:pointer; user-select:none; white-space:nowrap; }
@@ -502,6 +503,7 @@
     }
     :root[data-theme="light"] .axis-select{ background:#fff; color:#1e293b; border-color:#94a3b8; }
     .rotation-view-radios{ display:flex; flex-wrap:wrap; align-items:center; gap:14px; font-size:.8rem; color:var(--text-secondary); }
+    .rotation-view-radios[hidden]{ display:none !important; }
     .rotation-view-radios input{ accent-color:var(--accent-2); }
     .rotation-hint{
       font-size:.82rem; color:var(--text-muted); line-height:1.45; max-width:900px;
@@ -533,7 +535,81 @@
       background:rgba(37,99,235,.12) !important;
       box-shadow:inset 0 0 0 1px rgba(37,99,235,.35);
     }
-    .scree-chart-primary .chart-container{ min-height:300px; height:300px; }
+    .scree-chart-primary .chart-container{ min-height:0; height:100%; }
+    .pca-retention-strip{
+      display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 10px;
+      margin:0 0 10px; font-size:1.05rem; font-weight:650;
+    }
+    .pca-retention-strip strong{ font-size:1.35rem; font-weight:800; color:var(--accent-2); }
+    .pca-strip-sep{ color:var(--text-muted); }
+    .pca-summary-groups{
+      display:flex; flex-wrap:wrap; gap:8px 14px; margin:0 0 8px;
+      font-size:13px; color:var(--text-secondary);
+    }
+    .pca-summary-groups .stat-label{ color:var(--text-muted); margin-right:4px; }
+    .pca-scree-explain{ margin:0 0 10px; font-size:13px; color:var(--text-muted); max-width:92ch; }
+    .open-components-btn, .chart-switch button, .flag-nav button, .vector-focus, .diag-formula-btn{
+      background:rgba(120,200,255,.12); color:var(--text-primary);
+      border:1px solid rgba(120,200,255,.4); border-radius:8px;
+      padding:6px 10px; font-size:13px; cursor:pointer;
+    }
+    .chart-switch button[aria-pressed="true"], .vector-focus:focus, .vector-focus.is-hot{
+      background:rgba(255,165,120,.22); border-color:var(--accent-1);
+    }
+    :root[data-theme="light"] .open-components-btn,
+    :root[data-theme="light"] .chart-switch button,
+    :root[data-theme="light"] .flag-nav button,
+    :root[data-theme="light"] .vector-focus,
+    :root[data-theme="light"] .diag-formula-btn{
+      background:#fff; color:#0D2137; border-color:#94a3b8;
+    }
+    .chart-switch{ display:flex; gap:8px; margin:0 0 8px; }
+    .components-layout{
+      display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+      gap:12px; align-items:stretch; min-width:0; min-height:0;
+    }
+    .components-chart-col, .components-table-col{ min-width:0; min-height:0; }
+    .components-chart-pane{ min-height:180px; height:100%; display:flex; flex-direction:column; }
+    .components-chart-pane .chart-container{ flex:1 1 auto; min-height:180px; height:220px; }
+    .scores-toolbar, .rotation-toolbar{
+      display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px;
+      margin:0 0 10px; padding:8px 10px;
+      background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:10px;
+      font-size:13px;
+    }
+    .scores-plot-host{ min-height:200px; flex:1 1 auto; display:flex; flex-direction:column; min-width:0; }
+    .scores-plot-host .biplot-container{ flex:1 1 auto; min-height:200px; height:280px; }
+    .biplot-vector-list{ display:flex; gap:6px; overflow-x:auto; margin-top:6px; }
+    .diag-line{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 8px; font-size:14px; }
+    .diag-formula{ margin:0 0 8px; font-size:13px; color:var(--text-secondary); }
+    .flag-nav{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 8px; }
+    .rotation-status{ font-size:13px; color:var(--accent-2); }
+    .rotation-error{ font-size:13px; color:var(--danger); margin:0 0 8px; }
+    .table-container{ overflow:auto; max-height:min(42vh, 420px); }
+    .analysis-table{ border-collapse:separate; border-spacing:0; }
+    .analysis-table thead th{
+      position:sticky; top:0; z-index:2; background:var(--surface-2);
+    }
+    .analysis-table th:first-child, .analysis-table td:first-child{
+      position:sticky; left:0; z-index:1; background:var(--surface-1); text-align:left;
+    }
+    .analysis-table thead th:first-child{ z-index:3; }
+    .sb-page .right-col{
+      min-width:0; min-height:0; height:100%;
+      display:grid; grid-template-rows:auto minmax(0,1fr);
+    }
+    .sb-page .wrap{ min-width:0; min-height:0; height:100%; display:flex; padding:8px 10px 10px; }
+    .sb-page .card{ flex:1; min-width:0; min-height:0; width:100%; display:flex; flex-direction:column; }
+    .sb-page .view-container{ flex:1; min-width:0; min-height:0; margin-top:0; padding-top:0; }
+    .sb-page .card-body{ min-width:0; min-height:0; overflow:auto; font-size:14px; padding:10px; display:flex; flex-direction:column; }
+    .sb-page .tab-panel.active{ display:flex; flex-direction:column; min-width:0; min-height:0; gap:10px; }
+    html.pca-compact .card-body{ font-size:13px; padding:8px; }
+    html.pca-compact .components-layout{ grid-template-columns:minmax(0,1fr); }
+    html.pca-compact .chart-wrap, html.pca-compact .scree-wrap{ padding:0; }
+    html.pca-compact .pca-components-summary{ padding:8px; margin-bottom:8px; }
+    html.pca-zoom-overflow .card-body{ overflow:auto; }
+    html.pca-zoom-overflow .components-chart-pane,
+    html.pca-zoom-overflow .scores-plot-host .biplot-container{ min-height:220px; }
     /* Two-line first nav item: matches “Components (Eigenvalues & Scree)” spec */
     .sb-item.sb-item-stack{
       align-items:flex-start;
@@ -572,7 +648,7 @@
     </div>
     <div class="sb-body">
       <div class="sb-group">
-        <div class="sb-group-title">Principal Component Analysis</div>
+        <div class="sb-group-title" aria-label="Principal Component Analysis">PCA</div>
         <div class="sb-items-rail">
           <button type="button" class="sb-item sb-item-stack active" onclick="switchTab('summary')" data-tab="summary" title="Data summary, adequacy tests, retention metrics, and correlation matrix.">
             <i class="fa-solid fa-clipboard-check sb-item-icon"></i>
@@ -631,33 +707,22 @@
                   Run summary
                 </div>
                 <div id="pcaAdequacyVerdict" class="adequacy-verdict" style="display:none;"></div>
-                <div class="stats-container">
-                  <div class="stat-panel">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-database"></i> Data Summary</div>
-                    <div class="stat-panel-body">
-                      <div class="stat-field"><span class="stat-label">Variables:</span><span class="stat-value" id="pcaVarCount">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Cases:</span><span class="stat-value" id="pcaCaseCount">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Excluded Rows:</span><span class="stat-value" id="pcaMissingRows">...</span></div>
-                    </div>
-                  </div>
-                  <div class="stat-panel">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-shield-halved"></i> Adequacy Tests</div>
-                    <div class="stat-panel-body">
-                      <div class="stat-field"><span class="stat-label">KMO:</span><span class="stat-value" id="pcaKmo">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Bartlett Chi² (df):</span><span class="stat-value" id="pcaBartlettChi2">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Bartlett p-value:</span><span class="stat-value" id="pcaBartlettP">...</span></div>
-                    </div>
-                  </div>
-                  <div class="stat-panel">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-layer-group"></i> Component Retention</div>
-                    <div class="stat-panel-body">
-                      <div class="stat-field"><span class="stat-label">Kaiser (≥ 1):</span><span class="stat-value" id="pcaKaiserCount">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Scree Suggestion:</span><span class="stat-value" id="pcaScreeSuggestion">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Components retained:</span><span class="stat-value" id="pcaRetained">...</span></div>
-                      <div class="stat-field"><span class="stat-label">Cumulative Variance:</span><span class="stat-value" id="pcaCumVariance">...</span></div>
-                    </div>
-                  </div>
+                <div class="pca-retention-strip">
+                  <span><strong id="pcaRetained">...</strong> retained</span>
+                  <span class="pca-strip-sep" aria-hidden="true">·</span>
+                  <span><strong id="pcaCumVariance">...</strong> explained</span>
                 </div>
+                <div class="pca-summary-groups">
+                  <span><span class="stat-label">Cases</span><span class="stat-value" id="pcaCaseCount">...</span></span>
+                  <span><span class="stat-label">Variables</span><span class="stat-value" id="pcaVarCount">...</span></span>
+                  <span><span class="stat-label">Excluded</span><span class="stat-value" id="pcaMissingRows">...</span></span>
+                  <span><span class="stat-label">KMO</span><span class="stat-value" id="pcaKmo">...</span></span>
+                  <span><span class="stat-label">Bartlett χ² (df)</span><span class="stat-value" id="pcaBartlettChi2">...</span></span>
+                  <span><span class="stat-label">Bartlett p</span><span class="stat-value" id="pcaBartlettP">...</span></span>
+                  <span><span class="stat-label">Kaiser (λ ≥ 1)</span><span class="stat-value" id="pcaKaiserCount">...</span></span>
+                  <span><span class="stat-label">Scree elbow</span><span class="stat-value" id="pcaScreeSuggestion">...</span></span>
+                </div>
+                <p id="pcaScreeExplain" class="pca-scree-explain"></p>
 
                 <div class="overview-corr-block">
                   <div class="overview-corr-header">
@@ -688,51 +753,49 @@
                   </div>
                 </div>
               </div>
-              <div class="section-note">Open <strong>Components</strong> for the scree plot, full eigenvalue table, and variance chart when choosing <em>k</em>.</div>
+              <button type="button" class="open-components-btn" onclick="switchTab('components')">Open Components</button>
             </section>
 
             <!-- ══ Tab: Components (eigenvalues + scree) ══ -->
             <section id="tab-components" class="tab-panel">
               <div id="componentRetentionHint" class="component-retention-hint" style="display:none;"></div>
-
-              <div class="viz-card scree-chart-primary chart-solo" style="margin-top:0;">
-                <div class="viz-title"><i class="fa-solid fa-chart-line"></i> Scree Plot <span style="font-weight:500;color:var(--text-muted);font-size:.78rem;">(Kaiser line at λ = 1)</span></div>
-                <div class="scree-wrap">
-                  <div id="screeChart" class="chart-container"></div>
-                </div>
-              </div>
-
-              <div class="components-split" style="margin-top:12px;">
-                <div class="stat-panel" style="margin-top:0;">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-table"></i> Eigenvalue Table</div>
-                  <div class="stat-panel-body" style="padding:0;">
-                    <div class="table-container" style="margin:0;">
-                      <table class="analysis-table">
-                        <thead>
-                          <tr>
-                            <th>Component</th>
-                            <th>Eigenvalue</th>
-                            <th>% Variance</th>
-                            <th>Cumulative %</th>
-                            <th>Kaiser (≥1)</th>
-                          </tr>
-                        </thead>
-                        <tbody id="eigenTableBody">
-                          <tr><td colspan="5" class="hint-empty">Awaiting eigenvalue output...</td></tr>
-                        </tbody>
-                      </table>
-                    </div>
+              <div class="components-layout">
+                <div class="components-chart-col">
+                  <div class="chart-switch" role="group" aria-label="Component chart">
+                    <button type="button" id="chartScreeBtn" aria-pressed="true" onclick="setComponentChart('scree')">Scree</button>
+                    <button type="button" id="chartVarBtn" aria-pressed="false" onclick="setComponentChart('variance')">Variance</button>
                   </div>
-                </div>
-                <div class="viz-card" style="margin-top:0;">
-                  <div class="viz-title"><i class="fa-solid fa-chart-bar"></i> Variance Explained per Component</div>
-                  <div class="chart-wrap">
+                  <div id="screeChartPane" class="components-chart-pane">
+                    <div id="screeChart" class="chart-container"></div>
+                  </div>
+                  <div id="varianceChartPane" class="components-chart-pane" hidden>
                     <div id="varianceBarChart" class="chart-container"></div>
                   </div>
                 </div>
+                <div class="components-table-col">
+                  <div class="stat-panel" style="margin-top:0;">
+                    <div class="stat-panel-heading"><i class="fa-solid fa-table"></i> Eigenvalue Table</div>
+                    <div class="stat-panel-body" style="padding:0;">
+                      <div class="table-container" style="margin:0;">
+                        <table class="analysis-table">
+                          <thead>
+                            <tr>
+                              <th>Component</th>
+                              <th>Eigenvalue</th>
+                              <th>% Variance</th>
+                              <th>Cumulative %</th>
+                              <th>Kaiser (≥1)</th>
+                            </tr>
+                          </thead>
+                          <tbody id="eigenTableBody">
+                            <tr><td colspan="5" class="hint-empty">Awaiting eigenvalue output...</td></tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-
-              <div class="section-note">Use the scree plot for the elbow; the Kaiser line marks λ = 1. Hover a scree point to highlight its row in the table. Retained components are emphasised in the chart and table. See <strong>Summary</strong> for data checks, adequacy, and retention counts.</div>
             </section>
 
             <!-- ══ Tab: Loadings & Rotation (rotation, loadings, communalities, Φ, contributions) ══ -->
@@ -748,32 +811,33 @@
                 </button>
               </nav>
 
-              <div class="rotation-toolbar">
+              <div class="rotation-toolbar" id="rotationToolbar">
                 <div>
-                  <label for="rotationMethodSelect">Rotation method</label>
+                  <label for="rotationMethodSelect">Rotation</label>
                   <select id="rotationMethodSelect" class="rotation-method-select" onchange="onRotationMethodChange()">
-                    <option value="None">None (unrotated)</option>
-                    <option value="Varimax">Varimax (orthogonal)</option>
-                    <option value="Promax">Promax (oblique)</option>
+                    <option value="None" selected>None</option>
+                    <option value="Varimax">Varimax</option>
+                    <option value="Promax">Promax</option>
                   </select>
                 </div>
                 <div class="stat-field" style="margin:0;border:none;">
-                  <span class="stat-label">Components rotated:</span>
+                  <span class="stat-label">k</span>
                   <span class="stat-value" id="pcaRotatedK">—</span>
                 </div>
-                <div class="rotation-view-radios">
-                  <span style="font-weight:700;color:var(--text-secondary);">View:</span>
-                  <label><input type="radio" name="rotationViewMode" value="rotated" checked onchange="applyRotationViewMode()"/> Rotated</label>
-                  <label><input type="radio" name="rotationViewMode" value="unrotated" onchange="applyRotationViewMode()"/> Unrotated</label>
-                  <label><input type="radio" name="rotationViewMode" value="both" onchange="applyRotationViewMode()"/> Side-by-side</label>
+                <div class="rotation-view-radios" id="rotationCompare">
+                  <span style="font-weight:700;color:var(--text-secondary);">Compare</span>
+                  <label><input type="radio" name="rotationViewMode" value="rotated" onchange="applyRotationViewMode(true)"/> Rotated</label>
+                  <label><input type="radio" name="rotationViewMode" value="unrotated" checked onchange="applyRotationViewMode(true)"/> Unrotated</label>
+                  <label><input type="radio" name="rotationViewMode" value="both" onchange="applyRotationViewMode(true)"/> Side-by-side</label>
                 </div>
+                <span id="rotationStatus" class="rotation-status" role="status" aria-live="polite"></span>
               </div>
-              <div id="rotationHint" class="rotation-hint">Choose a rotation method; results update immediately. Orthogonal rotations keep components uncorrelated; oblique rotations allow correlation (see Φ when using Promax).</div>
+              <p id="rotationError" class="rotation-error" role="alert" hidden></p>
 
               <div class="inner-pane active" data-pane="loadmatrix">
                 <div id="rotationTableRotWrap">
                   <div class="stat-panel">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-table-columns"></i> Loading Matrix <span id="loadingsRotationBadge" style="font-weight:600;opacity:.85;"></span></div>
+                    <div class="stat-panel-heading"><i class="fa-solid fa-table-columns"></i> <span id="loadingsMatrixTitle">Unrotated loadings</span> <span id="loadingsRotationBadge" style="font-weight:600;opacity:.85;"></span></div>
                     <div class="stat-panel-body" style="padding:0;">
                       <div class="table-container" style="margin:0;">
                         <table class="analysis-table">
@@ -803,7 +867,7 @@
                 </div>
                 <div id="rotationTableBothWrap" style="display:none;">
                   <div class="stat-panel">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-columns"></i> Unrotated vs Rotated</div>
+                    <div class="stat-panel-heading"><i class="fa-solid fa-columns"></i> <span id="sideBySideTitle">Unrotated and rotated loadings</span></div>
                     <div class="stat-panel-body" style="padding:0;">
                       <div class="table-container" style="margin:0;">
                         <table class="analysis-table">
@@ -816,22 +880,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="stats-container" style="margin-top:14px;">
-                  <div class="stat-panel" style="min-width:100%;">
-                    <div class="stat-panel-heading"><i class="fa-solid fa-percentage"></i> Communalities (Variance Explained per Variable)</div>
-                    <div class="stat-panel-body" style="padding:0;">
-                      <div class="table-container" style="margin:0;">
-                        <table class="analysis-table">
-                          <thead><tr><th>Variable</th><th>Communality (h²)</th><th>Uniqueness</th></tr></thead>
-                          <tbody id="communalityBody">
-                            <tr><td colspan="3" class="hint-empty">Awaiting communalities...</td></tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="section-note" style="margin-top:12px;">|Loading| highlighting: <span class="load-strong" style="padding:2px 6px;border-radius:4px;">≥ 0.5</span> strong · <span class="load-mod">0.3 – 0.5</span> moderate · <span class="load-weak">&lt; 0.3</span> weak. Rotation is applied after the number of components <em>k</em> is fixed (see <strong>Summary</strong> and <strong>Components</strong>). Communality = variance of each variable explained by the retained components (for oblique rotations it is computed from the unrotated solution, not by summing squared pattern loadings).</div>
+                <table class="analysis-table" hidden><tbody id="communalityBody"></tbody></table>
               </div>
 
               <div class="inner-pane" data-pane="rotdiag">
@@ -879,34 +928,26 @@
                 </button>
               </nav>
 
-              <div class="stats-container">
-                <div class="stat-panel" id="scoresAxesPanel">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-arrows-up-down-left-right"></i> Plot Axes</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">X-axis:</span><select id="scoreAxisX" class="axis-select" onchange="onScoreAxesChange('x')"></select></div>
-                    <div class="stat-field"><span class="stat-label">Y-axis:</span><select id="scoreAxisY" class="axis-select" onchange="onScoreAxesChange('y')"></select></div>
-                    <div class="stat-field"><span class="stat-label">Loading vectors (biplot):</span><label style="cursor:pointer;"><input type="checkbox" id="showVectorsToggle" checked onchange="onVectorsToggleChange()" style="accent-color:var(--accent-2);"/> Show</label></div>
-                    <div class="stat-field"><span class="stat-label">Variables:</span><span class="stat-value" id="biplotP">...</span></div>
-                  </div>
-                </div>
-                <div class="stat-panel">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-calculator"></i> Score Info</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">Total Cases:</span><span class="stat-value" id="scoreTotalCases">...</span></div>
-                    <div class="stat-field" id="scoreDisplayedRow"><span class="stat-label">Displayed:</span><span class="stat-value" id="scoreDisplayed">...</span></div>
-                    <div class="stat-field"><span class="stat-label">Components:</span><span class="stat-value" id="scoreComponents">...</span></div>
-                  </div>
-                </div>
+              <div class="scores-toolbar" id="scoresAxesPanel">
+                <label>X <select id="scoreAxisX" class="axis-select" onchange="onScoreAxesChange('x')"></select></label>
+                <label id="scoreAxisYWrap">Y <select id="scoreAxisY" class="axis-select" onchange="onScoreAxesChange('y')"></select></label>
+                <label><input type="checkbox" id="showVectorsToggle" checked onchange="onVectorsToggleChange()"/> Show vectors</label>
+                <span>Cases <strong id="scoreTotalCases">...</strong></span>
+                <span id="scoreDisplayedRow">Displayed <strong id="scoreDisplayed">...</strong></span>
+                <span>Components <strong id="scoreComponents">...</strong></span>
+                <span id="biplotP" hidden>...</span>
               </div>
+              <p id="scoresVectorNote" class="pca-scree-explain">Scores are the original components. Vectors are the unrotated loadings on those same axes, so rotation affects the loading table only.</p>
+              <p id="scoresSinglePc" class="pca-scree-explain" hidden>Only one component was retained, so a two-axis score plot is not available. The case scores stay in the table.</p>
 
               <div class="inner-pane active" data-pane="plot">
-                <div class="viz-card" style="margin-top:0;">
+                <div class="viz-card scores-plot-host" style="margin-top:0;">
                   <div class="viz-title"><i class="fa-solid fa-chart-scatter"></i> <span id="scoresPlotTitle">PCA Biplot — Scores + Loading Vectors</span></div>
                   <div class="chart-wrap">
                     <div id="biplotChart" class="biplot-container"></div>
                   </div>
+                  <div id="biplotVectorList" class="biplot-vector-list" aria-label="Loading vectors"></div>
                 </div>
-                <div class="section-note">Grey dots = observations projected onto the two components selected under <strong>Plot Axes</strong>. Scores are computed by projecting standardised observations onto eigenvectors; observations close together are similar in the PCA space. With <strong>loading vectors</strong> shown (biplot), orange lines from the origin (tipped with a marker and label) show how each variable contributes to the two components.</div>
               </div>
 
               <div class="inner-pane" data-pane="table">
@@ -929,19 +970,22 @@
 
             <!-- ══ Tab: Diagnostics (distance in PC space) ══ -->
             <section id="tab-diagnostics" class="tab-panel">
-              <div class="stats-container">
-                <div class="stat-panel" style="min-width:100%;">
-                  <div class="stat-panel-heading"><i class="fa-solid fa-circle-info"></i> Observation Diagnostics (retained PCs)</div>
-                  <div class="stat-panel-body">
-                    <div class="stat-field"><span class="stat-label">Statistic:</span><span class="stat-value" style="font-size:.78rem;">Σ (score²<sub>k</sub> / λ<sub>k</sub>)</span></div>
-                    <div class="stat-field"><span class="stat-label">Cases charted:</span><span class="stat-value" id="outlierCaseCount">...</span></div>
-                  </div>
-                </div>
+              <p class="diag-line">
+                <span><strong id="outlierCaseCount">...</strong> cases</span>
+                <span>Threshold: above the 90th percentile</span>
+                <span><strong id="outlierFlagCount">...</strong> flagged</span>
+                <button type="button" class="diag-formula-btn" id="diagFormulaBtn" aria-expanded="false" aria-controls="diagFormula" onclick="toggleDiagFormula()">Formula</button>
+              </p>
+              <p id="diagFormula" class="diag-formula" hidden>Σ (score²<sub>k</sub> / λ<sub>k</sub>). A case is flagged when this is strictly greater than the 90th percentile. Ties at the cut are not flagged. Flags invite inspection only.</p>
+              <div class="flag-nav">
+                <button type="button" id="flagPrev" disabled onclick="stepFlaggedCase(-1)">Previous flagged case</button>
+                <button type="button" id="flagNext" disabled onclick="stepFlaggedCase(1)">Next flagged case</button>
+                <span id="flagFocus">No flagged cases</span>
               </div>
               <div class="viz-card">
                 <div class="viz-title"><i class="fa-solid fa-stethoscope"></i> Distance in PC Space</div>
-                <div class="chart-wrap">
-                  <div id="outlierChart" class="chart-container" style="min-height:300px;"></div>
+                <div class="chart-wrap components-chart-pane">
+                  <div id="outlierChart" class="chart-container"></div>
                 </div>
               </div>
               <div class="section-note">The statistic is the squared Mahalanobis distance in the space of retained components (each score squared, weighted by its component’s eigenvalue). Larger values mean an observation is farther from the centre of the data. Use as a visual guide; formal cut-offs compare against χ² quantiles (Hotelling’s T²).</div>
@@ -963,6 +1007,7 @@
       </section>
     </div>
 
+  <script src="pca-rotation.js?v=20261217rot1"></script>
   <script>
     /* ─── State ─── */
     var globalDecimalPrecision = "auto";
@@ -1048,6 +1093,7 @@
       if (tabTitles[tabKey] && typeof StatisticoHeader !== "undefined") {
         StatisticoHeader.updateTitle(tabTitles[tabKey]);
       }
+      if (tabTitles[tabKey]) setPcaWindowTitle(tabTitles[tabKey]);
       document.querySelectorAll(".sb-item[data-tab]").forEach(function(btn) {
         btn.classList.toggle("active", btn.getAttribute("data-tab") === tabKey);
       });
@@ -1055,10 +1101,45 @@
         panel.classList.toggle("active", panel.id === "tab-" + tabKey);
       });
       if (typeof Highcharts !== "undefined") {
-        setTimeout(function() {
-          Highcharts.charts.forEach(function(c) { if (c) c.reflow(); });
-        }, 50);
+        setTimeout(function() { reflowPcaCharts(); }, 50);
       }
+    }
+
+    function setPcaWindowTitle(viewLabel) {
+      var title = viewLabel ? ("PCA · " + viewLabel) : "PCA";
+      document.title = title;
+      var el = document.getElementById("page-title");
+      if (el) el.textContent = title;
+    }
+
+    function reflowPcaCharts() {
+      if (typeof Highcharts === "undefined" || !Highcharts.charts) return;
+      Highcharts.charts.forEach(function(c) { if (c) { try { c.reflow(); } catch (e) {} } });
+    }
+
+    var componentChartMode = "scree";
+    function setComponentChart(mode) {
+      componentChartMode = mode === "variance" ? "variance" : "scree";
+      var scree = document.getElementById("screeChartPane");
+      var variance = document.getElementById("varianceChartPane");
+      if (scree) scree.hidden = componentChartMode !== "scree";
+      if (variance) variance.hidden = componentChartMode !== "variance";
+      var screeBtn = document.getElementById("chartScreeBtn");
+      var varBtn = document.getElementById("chartVarBtn");
+      if (screeBtn) screeBtn.setAttribute("aria-pressed", componentChartMode === "scree" ? "true" : "false");
+      if (varBtn) varBtn.setAttribute("aria-pressed", componentChartMode === "variance" ? "true" : "false");
+      setTimeout(reflowPcaCharts, 30);
+    }
+
+    function measurePcaLayout() {
+      var host = document.querySelector(".right-col") || document.querySelector(".card-body");
+      if (!host) return;
+      var box = host.getBoundingClientRect();
+      var compact = box.width < 1100 || box.height < 680;
+      document.documentElement.classList.toggle("pca-compact", compact);
+      var scale = (window.visualViewport && window.visualViewport.scale) || 1;
+      document.documentElement.classList.toggle("pca-zoom-overflow", scale >= 1.5);
+      reflowPcaCharts();
     }
 
     /* ─── Inner (per-view) tab switching ─── */
@@ -1073,9 +1154,7 @@
         pane.classList.toggle("active", pane.getAttribute("data-pane") === paneKey);
       });
       if (typeof Highcharts !== "undefined") {
-        setTimeout(function() {
-          Highcharts.charts.forEach(function(c) { if (c) c.reflow(); });
-        }, 50);
+        setTimeout(reflowPcaCharts, 50);
       }
     }
 
@@ -1131,7 +1210,10 @@
       var previewSize = Math.min(8, labels ? labels.length : matrix.length);
       var previewMatrix = matrix.slice(0, previewSize).map(function(row) { return row.slice(0, previewSize); });
       var previewLabels = (labels || []).slice(0, previewSize);
-      if (preview) preview.innerHTML = buildHeatmapHtml(previewMatrix, previewLabels);
+      if (preview) {
+        preview.innerHTML = buildHeatmapHtml(previewMatrix, previewLabels);
+        preview.style.maxHeight = (labels && labels.length <= 8) ? "none" : "";
+      }
       /* Full: pre-build but keep hidden */
       if (full)    full.innerHTML = buildHeatmapHtml(matrix, labels);
       if (full)    full.style.display = "none";
@@ -1159,6 +1241,21 @@
       if (!row) return;
       if (on) row.classList.add("eigen-row-hover");
       else row.classList.remove("eigen-row-hover");
+    }
+
+    function highlightEigenPoint(idx, on) {
+      highlightEigenTableRow(idx, on);
+      if (typeof Highcharts === "undefined") return;
+      ["screeChart", "varianceBarChart"].forEach(function(id) {
+        var el = document.getElementById(id);
+        var attr = el && el.getAttribute("data-highcharts-chart");
+        var chart = (attr !== null && attr !== "" && Highcharts.charts) ? Highcharts.charts[Number(attr)] : null;
+        if (!chart || !chart.series) return;
+        chart.series.forEach(function(series) {
+          var pt = series.data && series.data[idx];
+          if (pt && pt.setState) pt.setState(on ? "hover" : "");
+        });
+      });
     }
 
     /* ─── Scree + Variance bar charts ─── */
@@ -1209,8 +1306,8 @@
             dataLabels: { enabled: true, formatter: function() { return formatNumber(this.y); }, style: { color: "rgba(200,230,255,.95)", textOutline: "none", fontSize: "10px" } },
             point: {
               events: {
-                mouseOver: function() { highlightEigenTableRow(this.index, true); },
-                mouseOut: function() { highlightEigenTableRow(this.index, false); }
+                mouseOver: function() { highlightEigenPoint(this.index, true); },
+                mouseOut: function() { highlightEigenPoint(this.index, false); }
               }
             }
           }
@@ -1283,7 +1380,12 @@
       var pcs = getScorePcCols();
       if (!pcs.length) { selX.innerHTML = ""; selY.innerHTML = ""; return; }
       if (pcs.indexOf(scoreAxes.x) < 0) scoreAxes.x = pcs[0];
-      if (pcs.indexOf(scoreAxes.y) < 0 || scoreAxes.y === scoreAxes.x) scoreAxes.y = pcs[1] || pcs[0];
+      if (pcs.length < 2) scoreAxes.y = "";
+      else if (pcs.indexOf(scoreAxes.y) < 0 || scoreAxes.y === scoreAxes.x) scoreAxes.y = pcs[scoreAxes.x === pcs[0] ? 1 : 0];
+      var yWrap = document.getElementById("scoreAxisYWrap");
+      if (yWrap) yWrap.hidden = pcs.length < 2;
+      var single = document.getElementById("scoresSinglePc");
+      if (single) single.hidden = pcs.length >= 2;
       [selX, selY].forEach(function(sel, i) {
         sel.innerHTML = "";
         pcs.forEach(function(pc) {
@@ -1296,15 +1398,31 @@
       });
     }
 
+    function otherPc(pcs, value) {
+      for (var i = 0; i < pcs.length; i++) if (pcs[i] !== value) return pcs[i];
+      return "";
+    }
+
     function onScoreAxesChange(changed) {
       var selX = document.getElementById("scoreAxisX");
       var selY = document.getElementById("scoreAxisY");
       if (!selX || !selY) return;
+      var pcs = getScorePcCols();
+      if (pcs.length < 2) {
+        scoreAxes.x = pcs[0] || "PC1";
+        scoreAxes.y = "";
+        var single = document.getElementById("scoresSinglePc");
+        if (single) single.hidden = false;
+        var host = document.getElementById("biplotChart");
+        if (host) host.innerHTML = "";
+        return;
+      }
       var x = selX.value, y = selY.value;
-      /* Same PC on both axes is useless — swap with the previous value instead. */
       if (x === y) {
-        if (changed === "x") { y = scoreAxes.x; selY.value = y; }
-        else { x = scoreAxes.y; selX.value = x; }
+        if (changed === "x") y = otherPc(pcs, x);
+        else x = otherPc(pcs, y);
+        selX.value = x;
+        selY.value = y;
       }
       scoreAxes.x = x;
       scoreAxes.y = y;
@@ -1396,24 +1514,91 @@
       var cats = t2.map(function(p, i) { return p.name; });
       var vals = t2.map(function(p) { return p.y; });
       var sorted = vals.slice().sort(function(a, b) { return a - b; });
-      var cut = sorted[Math.floor(sorted.length * 0.9)] || 0;
+      var cut = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] : NaN;
+      var flagged = [];
+      vals.forEach(function(v, i) { if (outlierIsFlagged(v, cut)) flagged.push(i); });
+      outlierState = {
+        values: vals,
+        names: cats,
+        cut: cut,
+        flagged: flagged,
+        focus: flagged.length ? Math.max(0, Math.min(outlierState.focus || 0, flagged.length - 1)) : -1
+      };
       setText("outlierCaseCount", String(rows.length), "...");
+      setText("outlierFlagCount", String(flagged.length), "0");
       Highcharts.chart("outlierChart", {
-        chart: { type: "column", backgroundColor: "transparent", animation: false, spacing: [12,10,12,10] },
+        chart: { type: "column", backgroundColor: "transparent", animation: false, spacing: [8, 8, 8, 8] },
         title: { text: null },
         credits: { enabled: false },
         legend: { enabled: false },
-        xAxis: { categories: cats, title: { text: "Case", style: { color: "rgba(255,255,255,.85)" } }, labels: { style: { color: "rgba(255,255,255,.65)", fontSize: "9px" }, rotation: -45 } },
-        yAxis: { title: { text: "Distance statistic", style: { color: "rgba(255,255,255,.85)" } }, labels: { style: { color: "rgba(255,255,255,.78)" } }, gridLineColor: "rgba(255,255,255,.1)", plotLines: [{ value: cut, color: "rgba(251,191,36,.75)", dashStyle: "Dash", width: 1, label: { text: "~90th pct", style: { color: "rgba(251,191,36,.9)", fontSize: "9px" } } }] },
-        tooltip: { pointFormat: "<b>{point.category}</b><br>Statistic: <b>{point.y:.3f}</b>" },
-        plotOptions: { column: { borderWidth: 0 } },
+        xAxis: {
+          categories: cats,
+          title: { text: "Case", style: { color: "rgba(255,255,255,.85)" } },
+          labels: { enabled: cats.length <= 24, style: { color: "rgba(255,255,255,.65)", fontSize: "9px" }, rotation: cats.length > 12 ? -45 : 0 },
+          min: 0,
+          max: Math.max(0, cats.length - 1)
+        },
+        yAxis: {
+          title: { text: "Distance statistic", style: { color: "rgba(255,255,255,.85)" } },
+          labels: { style: { color: "rgba(255,255,255,.78)" } },
+          gridLineColor: "rgba(255,255,255,.1)",
+          plotLines: [{ value: cut, color: "rgba(251,191,36,.9)", dashStyle: "Dash", width: 1.5, zIndex: 4, label: { text: "90th percentile", style: { color: "rgba(251,191,36,.95)", fontSize: "11px" } } }]
+        },
+        tooltip: { pointFormat: "<b>Case {point.category}</b><br>Statistic: <b>{point.y:.3f}</b>" },
+        plotOptions: { column: { borderWidth: 0, pointPadding: 0.02, groupPadding: 0.04 } },
         series: [{
           name: "Outlier stat",
           data: vals.map(function(v) {
-            return { y: v, color: v > cut ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)" };
+            return { y: v, color: outlierIsFlagged(v, cut) ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)" };
           })
         }]
       });
+      paintFlaggedCase();
+    }
+
+    var outlierState = { values: [], names: [], cut: NaN, flagged: [], focus: -1 };
+    function outlierIsFlagged(v, cut) {
+      return isFinite(v) && isFinite(cut) && v > cut;
+    }
+    function toggleDiagFormula() {
+      var note = document.getElementById("diagFormula");
+      var btn = document.getElementById("diagFormulaBtn");
+      if (!note) return;
+      var open = note.hidden;
+      note.hidden = !open;
+      if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function stepFlaggedCase(dir) {
+      if (!outlierState.flagged.length) return;
+      var next = outlierState.focus + dir;
+      if (next < 0 || next >= outlierState.flagged.length) return;
+      outlierState.focus = next;
+      paintFlaggedCase();
+    }
+    function paintFlaggedCase() {
+      var prev = document.getElementById("flagPrev");
+      var next = document.getElementById("flagNext");
+      var label = document.getElementById("flagFocus");
+      var n = outlierState.flagged.length;
+      if (prev) prev.disabled = n === 0 || outlierState.focus <= 0;
+      if (next) next.disabled = n === 0 || outlierState.focus < 0 || outlierState.focus >= n - 1;
+      if (label) {
+        if (!n || outlierState.focus < 0) label.textContent = "No flagged cases";
+        else {
+          var row = outlierState.flagged[outlierState.focus];
+          label.textContent = "Case " + outlierState.names[row] + " · " + formatNumber(outlierState.values[row]);
+        }
+      }
+      var el = document.getElementById("outlierChart");
+      var attr = el && el.getAttribute("data-highcharts-chart");
+      var chart = (attr !== null && attr !== "" && typeof Highcharts !== "undefined") ? Highcharts.charts[Number(attr)] : null;
+      if (!chart || !chart.series || !chart.series[0]) return;
+      chart.series[0].data.forEach(function(pt, i) {
+        var flagged = outlierIsFlagged(outlierState.values[i], outlierState.cut);
+        var focused = n && outlierState.flagged[outlierState.focus] === i;
+        pt.update({ color: focused ? "rgba(255,165,120,1)" : (flagged ? "rgba(251,113,133,.82)" : "rgba(120,200,255,.55)") }, false);
+      });
+      chart.redraw();
     }
 
     /* ─── Biplot ─── */
@@ -1422,7 +1607,7 @@
        payload when those tables are unavailable. */
     function buildBiplotData() {
       var b = lastPcaBundle || {};
-      var sc = b.scores, ld = b.loadings;
+      var sc = b.scores, ld = b.unrotatedLoadings || b.loadings;
       if (sc && sc.rows && sc.rows.length && ld && ld.rows && ld.rows.length &&
           (sc.columns || []).indexOf(scoreAxes.x) >= 0 && (sc.columns || []).indexOf(scoreAxes.y) >= 0) {
         var caseCol = (sc.columns && sc.columns[0]) || "Case";
@@ -1436,7 +1621,7 @@
           vectors: ld.rows.map(function(r) {
             var vx = parseMaybeNumber(r[scoreAxes.x]);
             var vy = parseMaybeNumber(r[scoreAxes.y]);
-            return { name: String(r[varCol] != null ? r[varCol] : "—"), x: isFinite(vx) ? vx : 0, y: isFinite(vy) ? vy : 0 };
+            return { name: String(r[varCol] != null ? r[varCol] : "—"), x: isFinite(vx) ? vx : 0, y: isFinite(vy) ? vy : 0, basis: "unrotated" };
           }),
           pc1Variance: pcVariancePct(scoreAxes.x),
           pc2Variance: pcVariancePct(scoreAxes.y)
@@ -1445,8 +1630,49 @@
       return b.biplot ? Object.assign({ xLabel: "PC1", yLabel: "PC2" }, b.biplot) : null;
     }
 
+    var vectorHighlight = -1;
+    function renderVectorFocusList(vectors) {
+      var host = document.getElementById("biplotVectorList");
+      if (!host) return;
+      host.innerHTML = "";
+      (vectors || []).forEach(function(v, i) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vector-focus";
+        btn.textContent = v.name;
+        btn.title = v.name;
+        btn.addEventListener("focus", function() { setVectorHighlight(i); });
+        btn.addEventListener("mouseenter", function() { setVectorHighlight(i); });
+        btn.addEventListener("blur", function() { setVectorHighlight(-1); });
+        btn.addEventListener("mouseleave", function() { setVectorHighlight(-1); });
+        host.appendChild(btn);
+      });
+    }
+    function setVectorHighlight(index) {
+      vectorHighlight = index;
+      var container = document.getElementById("biplotChart");
+      var attr = container && container.getAttribute("data-highcharts-chart");
+      var chart = (attr !== null && attr !== "" && typeof Highcharts !== "undefined") ? Highcharts.charts[Number(attr)] : null;
+      var gfx = chart && chart.pcaVectorGraphics;
+      if (!gfx) return;
+      gfx.forEach(function(g, i) {
+        var hot = index === i;
+        if (g.line) g.line.attr({ "stroke-width": hot ? 3 : 1.5, stroke: hot ? "rgba(255,165,120,1)" : "rgba(255,165,120,.65)" });
+        if (g.label) g.label.css({ fontWeight: hot ? "800" : "700" });
+      });
+      var buttons = document.querySelectorAll("#biplotVectorList .vector-focus");
+      Array.prototype.forEach.call(buttons, function(btn, i) { btn.classList.toggle("is-hot", i === index); });
+    }
+
     function renderBiplot(data) {
       if (typeof Highcharts === "undefined" || !data) return;
+      var pcs = getScorePcCols();
+      if (pcs.length < 2) {
+        var empty = document.getElementById("biplotChart");
+        if (empty) empty.innerHTML = "";
+        renderVectorFocusList([]);
+        return;
+      }
       var scores  = data.scores || [];
       var vectors = showVectors ? (data.vectors || []) : [];
       if (!scores.length && !vectors.length) return;
@@ -1491,15 +1717,12 @@
             name: "Variables",
             type: "scatter",
             data: vectors.map(function(v) {
-              return {
-                x: v.x * scale, y: v.y * scale,
-                varName: v.name, lx: v.x, ly: v.y,
-                dataLabels: { enabled: true, format: v.name, style: { color: "rgba(200,230,255,.95)", textOutline: "none", fontSize: "10px", fontWeight: "700" } }
-              };
+              return { x: v.x * scale, y: v.y * scale, varName: v.name, lx: v.x, ly: v.y };
             }),
             color: "rgba(255,165,120,.92)",
-            marker: { radius: 5, symbol: "triangle" },
-            dataLabels: { enabled: true, useHTML: false, style: { color: "rgba(200,230,255,.95)", textOutline: "none", fontSize: "10px", fontWeight: "700" } }
+            marker: { radius: 4, symbol: "triangle" },
+            dataLabels: { enabled: false },
+            enableMouseTracking: true
           }
         ]
       });
@@ -1507,19 +1730,53 @@
       /* Draw vector arrows via SVG renderer after chart renders.
          Look the chart up via its container — charts created later (score plot,
          contribution, outliers) make "last chart in the registry" the wrong one. */
+      renderVectorFocusList(vectors);
       setTimeout(function() {
         var container = document.getElementById("biplotChart");
         var idxAttr = container ? container.getAttribute("data-highcharts-chart") : null;
         var chart = (idxAttr !== null && idxAttr !== "") ? Highcharts.charts[Number(idxAttr)] : null;
         if (!chart || !chart.xAxis || !chart.xAxis[0]) return;
-        vectors.forEach(function(v) {
-          var x2px = chart.xAxis[0].toPixels(v.x * scale, false);
-          var y2py = chart.yAxis[0].toPixels(v.y * scale, false);
-          var x0px = chart.xAxis[0].toPixels(0, false);
-          var y0py = chart.yAxis[0].toPixels(0, false);
-          chart.renderer.path([["M", x0px, y0py], ["L", x2px, y2py]])
-            .attr({ "stroke": "rgba(255,165,120,.65)", "stroke-width": 1.5, "zIndex": 3 })
+        var originX = chart.xAxis[0].toPixels(0, false);
+        var originY = chart.yAxis[0].toPixels(0, false);
+        var placed = [];
+        var plotLeft = chart.plotLeft + 4;
+        var plotRight = chart.plotLeft + chart.plotWidth - 4;
+        var plotTop = chart.plotTop + 12;
+        var plotBottom = chart.plotTop + chart.plotHeight - 4;
+        chart.pcaVectorGraphics = vectors.map(function(v, i) {
+          var tipX = chart.xAxis[0].toPixels(v.x * scale, false);
+          var tipY = chart.yAxis[0].toPixels(v.y * scale, false);
+          var shortName = String(v.name || "");
+          var est = Math.max(28, shortName.length * 6.4);
+          var goLeft = tipX > chart.plotLeft + chart.plotWidth * 0.55;
+          var labelX = goLeft ? tipX - est - 6 : tipX + 8;
+          var labelY = tipY - 4;
+          labelX = Math.max(plotLeft, Math.min(labelX, plotRight - est));
+          labelY = Math.max(plotTop, Math.min(labelY, plotBottom));
+          var guard = 0;
+          while (guard < 10 && placed.some(function(p) { return Math.abs(p.x - labelX) < est * 0.7 && Math.abs(p.y - labelY) < 14; })) {
+            labelY -= 14;
+            if (labelY < plotTop) labelY = Math.min(plotBottom, tipY + 14 + guard * 12);
+            guard++;
+          }
+          placed.push({ x: labelX, y: labelY, w: est });
+          var line = chart.renderer.path([["M", originX, originY], ["L", tipX, tipY]])
+            .attr({ stroke: "rgba(255,165,120,.65)", "stroke-width": 1.5, zIndex: 3 }).add();
+          var anchorX = goLeft ? labelX + est : labelX;
+          var leader = null;
+          if (Math.abs(anchorX - tipX) > 8 || Math.abs(labelY - tipY) > 10) {
+            leader = chart.renderer.path([["M", tipX, tipY], ["L", anchorX, labelY - 3]])
+              .attr({ stroke: "rgba(255,165,120,.55)", "stroke-width": 1, zIndex: 4 }).add();
+          }
+          var label = chart.renderer.text(shortName, labelX, labelY)
+            .attr({ zIndex: 5 })
+            .css({ color: "rgba(200,230,255,.95)", fontSize: "11px", fontWeight: "700" })
             .add();
+          if (label.on) {
+            label.on("mouseover", function() { setVectorHighlight(i); });
+            label.on("mouseout", function() { setVectorHighlight(-1); });
+          }
+          return { line: line, leader: leader, label: label };
         });
       }, 200);
     }
@@ -1600,9 +1857,12 @@
             var parsed = parseMaybeNumber(raw);
             if (isFinite(parsed) && (typeof raw === "number" || /^-?\d+([.,]\d+)?([eE]-?\d+)?$/.test(String(raw).trim()))) {
               td.textContent = formatNumber(parsed);
+              td.setAttribute("data-full", String(parsed));
               if (isPC) td.className = loadingMagnitudeClass(parsed);
+              if (col === "Variable") td.title = String(raw);
             } else {
               td.textContent = raw;
+              if (String(col) === "Variable") td.title = String(raw);
             }
           }
           tr.appendChild(td);
@@ -1677,18 +1937,24 @@
       setText("pcaRetained",     d.retainedComponents, "...");
       setText("pcaCumVariance",  isFinite(parseMaybeNumber(d.cumulativeVariance)) ? formatNumber(d.cumulativeVariance) + "%" : (d.cumulativeVariance || "..."), "...");
 
-      /* Scree suggestion: elbow = first PC where drop in eigenvalue < previous drop */
+      /* Elbow position: first component where the drop flattens. Not a retention count. */
       var rows = d.table || [];
-      var screeSugg = d.kaiserCount || "—";
+      var elbowPc = null;
       if (rows.length >= 3) {
         var eigs = rows.map(function(r) { return parseMaybeNumber(r.eigenvalue); });
         for (var i = 1; i < eigs.length - 1; i++) {
           var dropBefore = eigs[i - 1] - eigs[i];
           var dropAfter  = eigs[i] - eigs[i + 1];
-          if (dropAfter < dropBefore * 0.5) { screeSugg = i + 1; break; }
+          if (isFinite(dropBefore) && isFinite(dropAfter) && dropAfter < dropBefore * 0.5) { elbowPc = i + 1; break; }
         }
       }
-      setText("pcaScreeSuggestion", screeSugg, "—");
+      setText("pcaScreeSuggestion", elbowPc ? ("PC" + elbowPc) : "—", "—");
+      var explain = document.getElementById("pcaScreeExplain");
+      if (explain) {
+        explain.textContent = elbowPc
+          ? ("PC" + elbowPc + " is where the eigenvalue drop flattens. It is not a suggested count. Retention stays the builder rule: a requested k, otherwise Kaiser (λ ≥ 1).")
+          : "No scree elbow was identified. Retention stays the builder rule: a requested k, otherwise Kaiser (λ ≥ 1).";
+      }
 
       var hint = document.getElementById("componentRetentionHint");
       if (hint) {
@@ -1699,12 +1965,9 @@
           hint.style.display = "";
           var kK = parseMaybeNumber(d.kaiserCount);
           var kR = parseMaybeNumber(d.retainedComponents);
-          var kS = parseMaybeNumber(screeSugg);
-          if (isFinite(kK) && isFinite(kS) && kK === kS) {
-            hint.innerHTML = "Suggested components: <strong>" + kK + "</strong> — Kaiser (λ ≥ 1) and scree elbow agree. This analysis retains <strong>" + (isFinite(kR) ? kR : "—") + "</strong> (change in the builder if needed).";
-          } else {
-            hint.innerHTML = "Kaiser (λ ≥ 1) suggests <strong>" + (isFinite(kK) ? kK : "—") + "</strong>; scree elbow ~<strong>" + (isFinite(kS) ? kS : "—") + "</strong>. Retained for loadings / rotation / scores: <strong>" + (isFinite(kR) ? kR : "—") + "</strong>.";
-          }
+          hint.innerHTML = elbowPc
+            ? ("Scree elbow at <strong>PC" + elbowPc + "</strong> — the eigenvalue drop flattens here. Kaiser (λ ≥ 1) keeps <strong>" + (isFinite(kK) ? kK : "—") + "</strong>. This analysis retains <strong>" + (isFinite(kR) ? kR : "—") + "</strong>.")
+            : ("No scree elbow was identified. Kaiser (λ ≥ 1) keeps <strong>" + (isFinite(kK) ? kK : "—") + "</strong>. This analysis retains <strong>" + (isFinite(kR) ? kR : "—") + "</strong>.");
         }
       }
 
@@ -1719,7 +1982,17 @@
         rows.forEach(function(r, idx) {
           var tr = document.createElement("tr");
           tr.setAttribute("data-pc-index", String(idx));
+          tr.tabIndex = 0;
           tr.className = idx < retainedN ? "eigen-row-retained" : "eigen-row-trail";
+          tr.addEventListener("focus", function() { highlightEigenPoint(idx, true); });
+          tr.addEventListener("blur", function() { highlightEigenPoint(idx, false); });
+          tr.addEventListener("keydown", function(ev) {
+            if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+            ev.preventDefault();
+            var list = Array.prototype.slice.call(document.querySelectorAll("#eigenTableBody tr[data-pc-index]"));
+            var next = list[idx + (ev.key === "ArrowDown" ? 1 : -1)];
+            if (next) next.focus();
+          });
           var isKaiser = parseMaybeNumber(r.eigenvalue) >= 1;
           [r.component || (idx + 1), formatNumber(r.eigenvalue), formatNumber(r.variancePct), formatNumber(r.cumulativePct), isKaiser ? "✔" : ""].forEach(function(v, ci) {
             var td = document.createElement("td");
@@ -1929,21 +2202,34 @@
         return (parseInt(String(a).replace(/\D/g, ""), 10) || 0) - (parseInt(String(b).replace(/\D/g, ""), 10) || 0);
       });
       var varCol = cols[0] || "Variable";
-      var tr = document.createElement("tr");
-      var th0 = document.createElement("th");
-      th0.textContent = varCol;
-      tr.appendChild(th0);
-      pcCols.forEach(function(c) {
-        var th = document.createElement("th");
-        th.textContent = "U-" + c;
-        tr.appendChild(th);
-      });
-      pcCols.forEach(function(c) {
-        var th = document.createElement("th");
-        th.textContent = "R-" + c;
-        tr.appendChild(th);
-      });
+      var methodLabel = "Rotated";
+      var sel = document.getElementById("rotationMethodSelect");
+      if (sel && sel.value) methodLabel = String(sel.value).toLowerCase() === "none" ? "Unrotated" : sel.value;
       head.innerHTML = "";
+      var group = document.createElement("tr");
+      function groupCell(text, span) {
+        var th = document.createElement("th");
+        th.textContent = text;
+        th.colSpan = span;
+        th.scope = "colgroup";
+        return th;
+      }
+      group.appendChild(groupCell("Variable", 1));
+      group.appendChild(groupCell("Unrotated loadings", pcCols.length));
+      group.appendChild(groupCell(methodLabel + " loadings", pcCols.length));
+      if (rotRows[0] && rotRows[0]["h²"] != null) {
+        group.appendChild(groupCell("h²", 1));
+        group.appendChild(groupCell("Unexplained", 1));
+      }
+      head.appendChild(group);
+      var tr = document.createElement("tr");
+      tr.appendChild(groupCell("", 1));
+      pcCols.forEach(function(c) { tr.appendChild(groupCell(c, 1)); });
+      pcCols.forEach(function(c) { tr.appendChild(groupCell(c, 1)); });
+      if (rotRows[0] && rotRows[0]["h²"] != null) {
+        tr.appendChild(groupCell("", 1));
+        tr.appendChild(groupCell("1 − h²", 1));
+      }
       head.appendChild(tr);
       body.innerHTML = "";
       var colCount = 1 + 2 * pcCols.length;
@@ -1969,22 +2255,194 @@
           var td = document.createElement("td");
           var p = parseMaybeNumber(rr[c]);
           td.textContent = isFinite(p) ? formatNumber(p) : "—";
-          if (isFinite(p)) td.className = loadingMagnitudeClass(p);
+          if (isFinite(p)) {
+            td.className = loadingMagnitudeClass(p);
+            td.setAttribute("data-full", String(p));
+          }
           tr2.appendChild(td);
         });
+        ["h²", "Unexplained"].forEach(function(key) {
+          if (!rotRows[0] || rotRows[0][key] == null) return;
+          var td = document.createElement("td");
+          var p = parseMaybeNumber(rr[key]);
+          td.textContent = isFinite(p) ? formatNumber(p) : "—";
+          if (isFinite(p)) td.setAttribute("data-full", String(p));
+          tr2.appendChild(td);
+        });
+        if (ur[varCol] != null) tdV.title = String(ur[varCol]);
         body.appendChild(tr2);
       }
     }
 
-    function onRotationMethodChange() {
-      var sel = document.getElementById("rotationMethodSelect");
-      if (!sel) return;
-      updateRotationHintText(sel.value);
-      sendToHost("pcaRotationChanged", { rotationMethod: sel.value });
+    var rotationEpoch = 0;
+    var appliedRotation = null;
+    var rotationTimer = null;
+
+    function currentRetained() {
+      var k = lastPcaBundle && lastPcaBundle.eigenvalues && lastPcaBundle.eigenvalues.retainedComponents;
+      var n = Number(k);
+      return isFinite(n) ? n : 0;
     }
 
-    function applyRotationViewMode() {
-      var mode = "rotated";
+    function setRotationStatus(text) {
+      var el = document.getElementById("rotationStatus");
+      var bar = document.getElementById("rotationToolbar");
+      if (el) el.textContent = text || "";
+      if (bar) bar.setAttribute("aria-busy", text ? "true" : "false");
+    }
+
+    function setRotationError(text) {
+      var el = document.getElementById("rotationError");
+      if (!el) return;
+      el.hidden = !text;
+      el.textContent = text || "";
+    }
+
+    function unrotatedSource() {
+      var b = lastPcaBundle || {};
+      var block = (b.unrotatedLoadings && b.unrotatedLoadings.rows && b.unrotatedLoadings.rows.length)
+        ? b.unrotatedLoadings : (b.loadings || {});
+      var cols = block.columns || ["Variable"];
+      var pc = cols.filter(function(c) { return /^PC\d+$/i.test(String(c)); });
+      var rows = block.rows || [];
+      return {
+        names: rows.map(function(r) { return r[cols[0]] != null ? String(r[cols[0]]) : "—"; }),
+        pc: pc,
+        matrix: rows.map(function(r) {
+          return pc.map(function(c) {
+            var n = parseMaybeNumber(r[c]);
+            return isFinite(n) ? n : 0;
+          });
+        })
+      };
+    }
+
+    function matrixRows(names, pc, matrix, h2s) {
+      return names.map(function(name, i) {
+        var row = { Variable: name };
+        pc.forEach(function(c, j) { row[c] = matrix[i][j]; });
+        if (h2s) {
+          row["h²"] = h2s[i].h2;
+          row["Unexplained"] = h2s[i].unexplained;
+        }
+        return row;
+      });
+    }
+
+    function syncRotationChrome(method, k) {
+      var chrome = (typeof PcaRotation !== "undefined")
+        ? PcaRotation.rotationChrome(method, k)
+        : { method: "None", heading: "Unrotated", comparisonEnabled: false, forcedView: "unrotated", selectDisabled: !(k >= 2) };
+      var sel = document.getElementById("rotationMethodSelect");
+      if (sel) {
+        sel.disabled = !!chrome.selectDisabled;
+        var target = chrome.selectDisabled ? "None" : chrome.method;
+        for (var i = 0; i < sel.options.length; i++) {
+          if (String(sel.options[i].value).toLowerCase() === String(target).toLowerCase()) sel.selectedIndex = i;
+        }
+      }
+      var compare = document.getElementById("rotationCompare");
+      if (compare) compare.hidden = !chrome.comparisonEnabled;
+      if (!chrome.comparisonEnabled) {
+        /* Comparison stays hidden. The primary table is the unrotated solution and keeps h². */
+        document.querySelectorAll('input[name="rotationViewMode"]').forEach(function(r) { r.checked = r.value === "rotated"; });
+      } else if (!window.__pcaViewChosen) {
+        document.querySelectorAll('input[name="rotationViewMode"]').forEach(function(r) { r.checked = r.value === "rotated"; });
+      }
+      var title = document.getElementById("loadingsMatrixTitle");
+      if (title) title.textContent = chrome.heading === "Unrotated" ? "Unrotated loadings" : (chrome.heading + " loadings");
+      var badge = document.getElementById("loadingsRotationBadge");
+      if (badge) badge.textContent = "";
+      var side = document.getElementById("sideBySideTitle");
+      if (side) side.textContent = "Unrotated loadings and " + chrome.heading + " loadings";
+      setText("pcaRotatedK", k > 0 ? String(k) : "—", "—");
+      return chrome;
+    }
+
+    function buildRotationResult(method) {
+      if (typeof PcaRotation === "undefined") throw new Error("Rotation module is not loaded");
+      var src = unrotatedSource();
+      if (!src.matrix.length || !src.pc.length) throw new Error("Original retained loadings are not available");
+      var rotated = PcaRotation.rotateLoadings(src.matrix, method);
+      var h2s = src.names.map(function(_, i) {
+        var h2 = PcaRotation.communality(rotated.loadings[i], rotated.phi, rotated.oblique);
+        return { h2: h2, unexplained: PcaRotation.unexplainedProportion(h2) };
+      });
+      var cross = src.names.filter(function(_, r) {
+        var count = 0;
+        rotated.loadings[r].forEach(function(v) { if (Math.abs(v) >= 0.4) count++; });
+        return count > 1;
+      }).length;
+      return {
+        method: rotated.method,
+        oblique: rotated.oblique,
+        phi: rotated.phi,
+        names: src.names,
+        pc: src.pc,
+        unrotated: src.matrix,
+        pattern: rotated.loadings,
+        h2s: h2s,
+        crossLoadingCount: cross
+      };
+    }
+
+    function paintRotation(result) {
+      if (!result || !lastPcaBundle) return;
+      var baseCols = ["Variable"].concat(result.pc);
+      var shownCols = baseCols.concat(["h²", "Unexplained"]);
+      var patternRows = matrixRows(result.names, result.pc, result.pattern, result.h2s);
+      var plainRows = matrixRows(result.names, result.pc, result.pattern, null);
+      var unRows = matrixRows(result.names, result.pc, result.unrotated, null);
+      lastPcaBundle.loadings = { columns: baseCols, rows: plainRows };
+      lastPcaBundle.rotation = {
+        rotationMethod: result.method,
+        columns: shownCols,
+        rows: patternRows,
+        phiMatrix: result.phi,
+        crossLoadingCount: result.crossLoadingCount,
+        oblique: result.oblique
+      };
+      lastPcaBundle.communalities = result.names.map(function(name, i) {
+        return { variable: name, h2: result.h2s[i].h2, unexplained: result.h2s[i].unexplained, uniqueness: result.h2s[i].unexplained };
+      });
+      window.populatePcaRotation(lastPcaBundle);
+      syncRotationChrome(result.method, currentRetained());
+      applyRotationViewMode(false);
+      if (lastPcaBundle.eigenvalues) renderContributionChart(lastPcaBundle.loadings, lastPcaBundle.eigenvalues);
+    }
+
+    function onRotationMethodChange() {
+      var sel = document.getElementById("rotationMethodSelect");
+      if (!sel || !lastPcaBundle) return;
+      var epoch = ++rotationEpoch;
+      var previous = appliedRotation;
+      setRotationStatus("Rotating…");
+      setRotationError("");
+      if (rotationTimer) clearTimeout(rotationTimer);
+      rotationTimer = setTimeout(function() {
+        if (epoch !== rotationEpoch) return;
+        try {
+          var chrome = PcaRotation.rotationChrome(sel.value, currentRetained());
+          var result = buildRotationResult(chrome.method);
+          if (epoch !== rotationEpoch) return;
+          var settled = PcaRotation.settleRotation(previous, result, "");
+          paintRotation(settled.applied);
+          appliedRotation = settled.applied;
+          setRotationStatus("");
+          sendToHost("pcaRotationChanged", { rotationMethod: settled.applied.method, requestId: epoch });
+        } catch (err) {
+          if (epoch !== rotationEpoch) return;
+          var failed = PcaRotation.settleRotation(previous, null, (err && err.message) || "Rotation failed");
+          if (failed.applied) paintRotation(failed.applied);
+          setRotationStatus("");
+          setRotationError(failed.error);
+        }
+      }, 0);
+    }
+
+    function applyRotationViewMode(fromUser) {
+      if (fromUser) window.__pcaViewChosen = true;
+      var mode = "unrotated";
       document.querySelectorAll('input[name="rotationViewMode"]').forEach(function(r) {
         if (r.checked) mode = r.value;
       });
@@ -2020,11 +2478,11 @@
 
       /* Badge the applied rotation on the loading-matrix heading so the reader
          knows which solution the matrix reflects. */
+      var ml = method.toLowerCase();
       var loadBadge = document.getElementById("loadingsRotationBadge");
-      if (loadBadge) {
-        var ml = method.toLowerCase();
-        loadBadge.textContent = (ml === "none" || !ml) ? "— Unrotated" : "— " + method;
-      }
+      if (loadBadge) loadBadge.textContent = "";
+      var matrixTitle = document.getElementById("loadingsMatrixTitle");
+      if (matrixTitle) matrixTitle.textContent = (ml === "none" || !ml) ? "Unrotated loadings" : (method + " loadings");
 
       var xc = data.crossLoadingCount;
       /* Guard against the degenerate case: zero cross-loadings caused by nothing
@@ -2104,6 +2562,7 @@
       }
 
       var cols = (data.columns && data.columns.length) ? data.columns : ((bundle.loadings && bundle.loadings.columns) || ["Variable"]);
+      var pcCols = cols.filter(function(c) { return c === cols[0] || /^PC\d+$/i.test(String(c)); });
       var rotRows = (data.rows && data.rows.length) ? data.rows : ((bundle.loadings && bundle.loadings.rows) || []);
       var unRows = (bundle.unrotatedLoadings && bundle.unrotatedLoadings.rows && bundle.unrotatedLoadings.rows.length)
         ? bundle.unrotatedLoadings.rows
@@ -2111,8 +2570,8 @@
 
       renderSimpleTableHead("rotLoadingsHead", cols);
       renderLoadingsTableBodyHighlighted("rotLoadingsBody", rotRows, cols);
-      renderSimpleTableHead("unrotLoadingsHead", cols);
-      renderLoadingsTableBodyHighlighted("unrotLoadingsBody", unRows, cols);
+      renderSimpleTableHead("unrotLoadingsHead", pcCols);
+      renderLoadingsTableBodyHighlighted("unrotLoadingsBody", unRows, pcCols);
       renderSideBySideLoadings(cols, unRows, rotRows);
 
       applyRotationViewMode();
@@ -2213,12 +2672,30 @@
 
     window.populatePcaBundle = function(data) {
       var bundle = typeof data === "string" ? JSON.parse(data) : data || {};
+      if (typeof PcaRotation !== "undefined" &&
+          !PcaRotation.shouldAcceptRotationResponse(rotationEpoch, bundle.rotationRequestId)) {
+        return;
+      }
       lastPcaBundle = bundle;
       window.__pcaResult = bundle;
       if (bundle.overview)      window.populatePcaOverview(bundle.overview);
       if (bundle.eigenvalues)   window.populatePcaEigenvalues(bundle.eigenvalues);
-      if (bundle.rotation || bundle.loadings) window.populatePcaRotation(bundle);
-      if (bundle.communalities) window.populatePcaCommunalities(bundle.communalities);
+      if (typeof PcaRotation !== "undefined" && (bundle.unrotatedLoadings || bundle.loadings)) {
+        try {
+          var method = (rotationEpoch > 0 && appliedRotation) ? appliedRotation.method
+            : ((bundle.rotation && bundle.rotation.rotationMethod) || "None");
+          var result = buildRotationResult(method);
+          var settled = PcaRotation.settleRotation(appliedRotation, result, "");
+          paintRotation(settled.applied);
+          appliedRotation = settled.applied;
+        } catch (err) {
+          if (bundle.rotation || bundle.loadings) window.populatePcaRotation(bundle);
+          setRotationError((err && err.message) || "Rotation failed");
+        }
+      } else if (bundle.rotation || bundle.loadings) {
+        window.populatePcaRotation(bundle);
+      }
+      if (bundle.communalities && !(appliedRotation && appliedRotation.h2s)) window.populatePcaCommunalities(bundle.communalities);
       if (bundle.biplot)        window.populatePcaBiplot(bundle.biplot);
       if (bundle.scores)        window.populatePcaScores(bundle.scores);
       populateAxisSelectors();
@@ -2226,6 +2703,9 @@
 
       /* Render charts: briefly show all panels (and inner panes) so Highcharts gets real dimensions */
       var panels = document.querySelectorAll(".tab-panel, .inner-pane");
+      var variancePane = document.getElementById("varianceChartPane");
+      var varianceWasHidden = variancePane ? variancePane.hidden : false;
+      if (variancePane) variancePane.hidden = false;
       panels.forEach(function(p) { p.style.display = "block"; });
       if (bundle.eigenvalues) {
         renderScreeChart(bundle.eigenvalues);
@@ -2235,6 +2715,8 @@
       if (bundle.loadings && bundle.eigenvalues) renderContributionChart(bundle.loadings, bundle.eigenvalues);
       if (bundle.scores && bundle.eigenvalues)    renderOutlierChart(bundle.scores, bundle.eigenvalues);
       panels.forEach(function(p) { p.style.display = ""; });
+      if (variancePane) variancePane.hidden = varianceWasHidden;
+      setComponentChart(componentChartMode);
     };
 
     window.resetResultsPanel = function() {
@@ -2282,8 +2764,13 @@
       setText("pcaPhiMax", "...", "...");
       var rsel = document.getElementById("rotationMethodSelect");
       if (rsel) rsel.selectedIndex = 0;
+      rotationEpoch = 0;
+      appliedRotation = null;
+      window.__pcaViewChosen = false;
+      setRotationStatus("");
+      setRotationError("");
       document.querySelectorAll('input[name="rotationViewMode"]').forEach(function(r) {
-        r.checked = r.value === "rotated";
+        r.checked = r.value === "unrotated";
       });
       applyRotationViewMode();
       updateRotationHintText("None");
@@ -2352,7 +2839,16 @@
           else vecToggle.removeAttribute("checked");
         }
 
+        var fullCells = Array.prototype.slice.call(document.querySelectorAll("[data-full]"));
+        fullCells.forEach(function(el) {
+          el.setAttribute("data-display", el.textContent);
+          el.textContent = el.getAttribute("data-full");
+        });
         var clone = document.documentElement.cloneNode(true);
+        fullCells.forEach(function(el) {
+          el.textContent = el.getAttribute("data-display");
+          el.removeAttribute("data-display");
+        });
         clone.querySelectorAll("script").forEach(function(s) { s.remove(); });
         ["#sidebarNav", "#header-container"].forEach(function(sel) { var el = clone.querySelector(sel); if (el) el.remove(); });
 
@@ -2478,6 +2974,7 @@
     document.addEventListener("DOMContentLoaded", function() {
       if (typeof StatisticoHeader !== "undefined") {
         StatisticoHeader.init("pca-analysis", "", 0, "pca");
+        setPcaWindowTitle("Summary");
         StatisticoHeader.registerActions({
           getData: function() {
             if (!_vdCols.length || !_vdAllRows.length) return null;
@@ -2502,6 +2999,15 @@
       }
       switchTab("summary");
       setDecimalPrecision();
+      measurePcaLayout();
+      if (typeof ResizeObserver !== "undefined") {
+        var layoutHost = document.querySelector(".right-col") || document.body;
+        var layoutObserver = new ResizeObserver(function() { measurePcaLayout(); });
+        layoutObserver.observe(layoutHost);
+      } else {
+        window.addEventListener("resize", measurePcaLayout);
+      }
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", measurePcaLayout);
       if (typeof Office !== "undefined" && typeof Office.onReady === "function") {
         Office.onReady(function() { initOfficeBridge(); });
       }

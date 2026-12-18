@@ -107,8 +107,11 @@
     .hyp-disclosure[open]>summary{color:#67e8f9;border-color:rgba(103,232,249,.45);}
     .settings-bar .hyp-disclosure .hyp-card{position:absolute;top:calc(100% + 6px);right:0;z-index:30;width:max-content;max-width:min(520px,70vw);margin:0;padding:10px 12px;border:1px solid rgba(120,200,255,.28)!important;border-radius:8px;background:#121820!important;box-shadow:0 8px 24px rgba(0,0,0,.45)!important;display:block;}
     .hyp-disclosure:not([open]) .hyp-card{display:none;}
-    .settings-bar .hyp-disclosure .hyp-row{display:flex;align-items:center;gap:18px;width:100%;min-width:0;flex-wrap:nowrap;}
-    .settings-bar .hyp-disclosure .hyp-main,.settings-bar .hyp-disclosure .h-radio{white-space:nowrap;font-size:13px;}
+    .settings-bar .hyp-disclosure .hyp-card{width:min(420px,70vw);}
+    .settings-bar .hyp-disclosure .hyp-line{margin:0 0 8px;font-size:13px;line-height:1.4;color:var(--text-primary);}
+    .settings-bar .hyp-disclosure .hyp-caption{margin:0 0 4px;font-size:12px;font-weight:650;color:var(--text-muted);}
+    .settings-bar .hyp-disclosure #h1Row{flex-direction:column;align-items:stretch;gap:4px;}
+    .settings-bar .hyp-disclosure .h-radio{white-space:normal;align-items:flex-start;font-size:13px;line-height:1.35;}
     .omnibus-layout{display:flex;flex-direction:column;gap:12px;}
     .omnibus-main{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:24px;align-items:stretch;}
     .omnibus-chart,.omnibus-summary{background:#161d27;border:1px solid rgba(255,255,255,.08);border-radius:10px;box-shadow:none;}
@@ -460,13 +463,13 @@
             <details class="hyp-disclosure" id="setHypWrap">
               <summary>Hypotheses</summary>
               <div class="hyp-card">
-                <div class="hyp-row">
-                  <div class="hyp-block hyp-main"><strong>H0:</strong> <span id="h0Text">Difference = 0</span></div>
-                  <div class="hbox-row hyp-options" id="h1Row">
-                    <label class="h-radio"><input type="radio" name="h1Orientation" value="less"/> Difference &lt; 0</label>
-                    <label class="h-radio"><input type="radio" name="h1Orientation" value="two-sided" checked/> Difference ≠ 0</label>
-                    <label class="h-radio"><input type="radio" name="h1Orientation" value="greater"/> Difference &gt; 0</label>
-                  </div>
+                <p class="hyp-line" id="h0Text">The two means are equal.</p>
+                <p class="hyp-caption" id="h1Caption">Or test that</p>
+                <p class="hyp-line" id="h1Static" hidden>At least one mean differs.</p>
+                <div class="hyp-options" id="h1Row" role="radiogroup" aria-label="The difference being tested">
+                  <label class="h-radio"><input type="radio" name="h1Orientation" value="less"/> <span id="h1Less">The first group has a lower mean.</span></label>
+                  <label class="h-radio"><input type="radio" name="h1Orientation" value="two-sided" checked/> <span id="h1Two">The means differ.</span></label>
+                  <label class="h-radio"><input type="radio" name="h1Orientation" value="greater"/> <span id="h1Greater">The first group has a higher mean.</span></label>
                 </div>
               </div>
             </details>
@@ -661,24 +664,50 @@
         posthocCorrection: (document.getElementById("setPosthocCorrection") || {}).value || "holm"
       };
     }
+    function hypothesisNames(s){
+      s = s || {};
+      var cols = Array.isArray(s.selectedColumns) ? s.selectedColumns : [];
+      return {
+        a: s.groupA || cols[0] || "Group A",
+        b: s.groupB || cols[1] || "Group B"
+      };
+    }
+    function testedClaim(names, parametric, hypothesis){
+      var a = names.a, b = names.b;
+      if (hypothesis === "less") return parametric ? (a + " has a lower mean than " + b) : (a + " tends to be lower than " + b);
+      if (hypothesis === "greater") return parametric ? (a + " has a higher mean than " + b) : (a + " tends to be higher than " + b);
+      return parametric ? (a + " and " + b + " have different means") : (a + " and " + b + " differ");
+    }
     function refreshHypothesisFrames(){
       var h0 = document.getElementById("h0Text");
       var h1Row = document.getElementById("h1Row");
-      var deltaToken = document.getElementById("deltaToken");
+      var h1Static = document.getElementById("h1Static");
+      var caption = document.getElementById("h1Caption");
+      var less = document.getElementById("h1Less");
+      var two = document.getElementById("h1Two");
+      var greater = document.getElementById("h1Greater");
       if (!h0 || !h1Row) return;
+      var names = hypothesisNames((lastBundle && lastBundle.setup) || {});
+      var ranks = primaryFramework === "nonparametric";
       if (currentCompareMode === "k-plus") {
-        h0.textContent = "All groups are equal";
-        if (deltaToken) deltaToken.textContent = "Omnibus";
-        h1Row.innerHTML = '<span class="hyp-h1-text">At least one group differs.</span>';
-      } else if (primaryFramework === "nonparametric") {
-        h0.textContent = "Distributions are identical";
-        if (deltaToken) deltaToken.textContent = "rank shift";
-        h1Row.innerHTML = '<span class="hyp-h1-text">At least one distribution differs.</span>';
-      } else {
-        h0.textContent = "Difference = 0";
-        if (deltaToken) deltaToken.textContent = "mean2-mean1";
-        h1Row.innerHTML = '<span class="hyp-h1-text">The group means differ.</span>';
+        h0.textContent = ranks ? "The group distributions are the same." : "The group means are equal.";
+        h1Row.hidden = true;
+        if (caption) caption.hidden = true;
+        if (h1Static) {
+          h1Static.hidden = false;
+          h1Static.textContent = ranks ? "At least one distribution differs." : "At least one mean differs.";
+        }
+        return;
       }
+      h1Row.hidden = false;
+      if (caption) caption.hidden = false;
+      if (h1Static) h1Static.hidden = true;
+      h0.textContent = ranks
+        ? (names.a + " and " + names.b + " have the same distribution.")
+        : (names.a + " and " + names.b + " have the same mean.");
+      if (less) less.textContent = ranks ? (names.a + " tends to be lower than " + names.b + ".") : (names.a + " has a lower mean than " + names.b + ".");
+      if (two) two.textContent = ranks ? "The distributions differ." : "The means differ.";
+      if (greater) greater.textContent = ranks ? (names.a + " tends to be higher than " + names.b + ".") : (names.a + " has a higher mean than " + names.b + ".");
     }
     function refreshSettingsVisibility(){
       const mode = currentCompareMode || "two-vars";
@@ -979,7 +1008,9 @@
       if (decisionEl) {
         var alphaText = isFinite(alpha) ? String(Math.round(alpha * 1000) / 1000) : "0.05";
         var pText = !isFinite(pVal) ? "p is not available" : (pVal < 0.001 ? "p < 0.001" : "p = " + Number(pVal).toFixed(4));
-        decisionEl.textContent = (isFinite(pVal) && pVal < alpha ? "Reject H0" : "Do not reject H0") + " at α = " + alphaText + " (" + pText + ")";
+        var claim = testedClaim(hypothesisNames(s), primaryParametric, (s && s.hypothesis) || currentHypothesis || "two-sided");
+        var verdict = (isFinite(pVal) && pVal < alpha) ? "Supported" : "Not supported";
+        decisionEl.textContent = verdict + ": " + claim + " at α = " + alphaText + " (" + pText + ").";
         decisionEl.style.color = isFinite(pVal) && pVal < alpha ? "#4ade80" : "#fbbf24";
         decisionEl.style.background = "transparent";
         decisionEl.style.border = "0";

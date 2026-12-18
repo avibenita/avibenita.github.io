@@ -107,8 +107,22 @@ function chiSquarePval(x, df) {
   const z = (Math.pow(x / df, 1 / 3) - (1 - 2 / (9 * df))) / Math.sqrt(2 / (9 * df));
   return Math.max(0, Math.min(1, 1 - normalCdf(z)));
 }
+function reportedP(p) {
+  return typeof p === 'number' && Number.isFinite(p) && p >= 0 && p <= 1;
+}
+function reportedSig(p, alpha) {
+  return reportedP(p) && p < alpha;
+}
+function finiteP(p) {
+  if (typeof p !== 'number' || !Number.isFinite(p)) return null;
+  return Math.max(0, Math.min(1, p));
+}
 function fPval(F, df1, df2) {
-  /* Wilson-Hilferty approximation for F → chi² → p */
+  /* Wilson-Hilferty approximation for F → chi² → p.
+     Non-positive degrees of freedom have no F tail probability. */
+  if (typeof F !== 'number' || !Number.isFinite(F) || F < 0) return NaN;
+  if (typeof df1 !== 'number' || !Number.isFinite(df1) || df1 <= 0) return NaN;
+  if (typeof df2 !== 'number' || !Number.isFinite(df2) || df2 <= 0) return NaN;
   return chiSquarePval(F * df1, df1);
 }
 
@@ -126,16 +140,22 @@ function oneWayAnova(grouped, levels) {
     arr.forEach(v => { ssWithin += (v - m) ** 2; });
   });
   const df1 = k - 1, df2 = N - k;
-  const msBetween = df1 > 0 ? ssBetween / df1 : 0;
-  const msWithin  = df2 > 0 ? ssWithin  / df2 : 0;
+  if (k < 2 || !(df2 > 0)) {
+    return { estimable: false, k, N,
+      ssBetween: null, ssWithin: null, ssTotal: null,
+      df1: null, df2: null, msBetween: null, msWithin: null,
+      F: null, p: null, etaSq: null, omegaSq: null, cohenF: null };
+  }
+  const msBetween = ssBetween / df1;
+  const msWithin  = ssWithin / df2;
   const F = msWithin > 0 ? msBetween / msWithin : 0;
-  const p = fPval(F, df1, df2);
+  const p = finiteP(fPval(F, df1, df2));
   const etaSq = (ssBetween + ssWithin) > 0 ? ssBetween / (ssBetween + ssWithin) : 0;
   const omegaSq = (ssBetween + ssWithin + msWithin) > 0
     ? Math.max(0, (ssBetween - df1 * msWithin) / (ssBetween + ssWithin + msWithin)) : 0;
   const cohenF  = etaSq < 1 ? Math.sqrt(etaSq / Math.max(1e-12, 1 - etaSq)) : 0;
-  return { k, N, ssBetween, ssWithin, ssTotal: ssBetween + ssWithin,
-    df1, df2, msBetween, msWithin, F, p: Math.max(0, Math.min(1, p)),
+  return { estimable: true, k, N, ssBetween, ssWithin, ssTotal: ssBetween + ssWithin,
+    df1, df2, msBetween, msWithin, F, p,
     etaSq, omegaSq, cohenF };
 }
 
@@ -173,10 +193,22 @@ function twoWayAnova(cells, factorALevels, factorBLevels) {
     });
   });
 
-  const dfA = kA - 1, dfB = kB - 1, dfAB = dfA * dfB, dfError = Math.max(1, N - kA * kB);
-  const msA = dfA > 0 ? ssA / dfA : 0;
-  const msB = dfB > 0 ? ssB / dfB : 0;
-  const msAB = dfAB > 0 ? ssAB / dfAB : 0;
+  const dfA = kA - 1, dfB = kB - 1, dfAB = dfA * dfB, dfError = N - kA * kB;
+  if (kA < 2 || kB < 2 || !(dfError > 0)) {
+    return {
+      estimable: false,
+      N, grandMean: null,
+      ssA: null, ssB: null, ssAB: null, ssError: null, ssTotal: null,
+      dfA: null, dfB: null, dfAB: null, dfError: null,
+      msA: null, msB: null, msAB: null, msError: null,
+      FA: null, FB: null, FAB: null,
+      pA: null, pB: null, pAB: null,
+      etaSqA: null, etaSqB: null, etaSqAB: null
+    };
+  }
+  const msA = ssA / dfA;
+  const msB = ssB / dfB;
+  const msAB = ssAB / dfAB;
   const msError = ssError / dfError;
   const FA = msError > 0 ? msA / msError : 0;
   const FB = msError > 0 ? msB / msError : 0;
@@ -184,13 +216,14 @@ function twoWayAnova(cells, factorALevels, factorBLevels) {
   const ssTotal = ssA + ssB + ssAB + ssError;
 
   return {
+    estimable: true,
     N, grandMean, ssA, ssB, ssAB, ssError, ssTotal,
     dfA, dfB, dfAB, dfError,
     msA, msB, msAB, msError,
     FA, FB, FAB,
-    pA: Math.max(0, Math.min(1, fPval(FA, dfA, dfError))),
-    pB: Math.max(0, Math.min(1, fPval(FB, dfB, dfError))),
-    pAB: Math.max(0, Math.min(1, fPval(FAB, dfAB, dfError))),
+    pA: finiteP(fPval(FA, dfA, dfError)),
+    pB: finiteP(fPval(FB, dfB, dfError)),
+    pAB: finiteP(fPval(FAB, dfAB, dfError)),
     etaSqA: ssTotal > 0 ? ssA / ssTotal : 0,
     etaSqB: ssTotal > 0 ? ssB / ssTotal : 0,
     etaSqAB: ssTotal > 0 ? ssAB / ssTotal : 0
@@ -218,19 +251,26 @@ function repeatedMeasuresAnova(subjectArrays, levelNames) {
   const dfConditions = k - 1;
   const dfSubjects   = n - 1;
   const dfError      = dfConditions * dfSubjects;
+  if (k < 2 || n < 2 || !(dfError > 0)) {
+    return { estimable: false, k, n, N, grandMean: null,
+      ssBetweenConditions: null, ssBetweenSubjects: null, ssError: null, ssTotal: null,
+      dfConditions: null, dfSubjects: null, dfError: null,
+      msConditions: null, msError: null, F: null, p: null,
+      condMeans: [], subjectMeans: [], etaSqP: null };
+  }
 
-  const msConditions = dfConditions > 0 ? ssBetweenConditions / dfConditions : 0;
-  const msError      = dfError > 0 ? ssError / dfError : 0;
+  const msConditions = ssBetweenConditions / dfConditions;
+  const msError      = ssError / dfError;
   const F = msError > 0 ? msConditions / msError : 0;
-  const p = fPval(F, dfConditions, dfError);
+  const p = finiteP(fPval(F, dfConditions, dfError));
 
   /* Mauchly's W approximation */
   const etaSqP = (ssTotal > 0) ? ssBetweenConditions / (ssBetweenConditions + ssError) : 0;
 
-  return { k, n, N, grandMean,
+  return { estimable: true, k, n, N, grandMean,
     ssBetweenConditions, ssBetweenSubjects, ssError, ssTotal,
     dfConditions, dfSubjects, dfError,
-    msConditions, msError, F, p: Math.max(0, Math.min(1, p)),
+    msConditions, msError, F, p,
     condMeans, subjectMeans, etaSqP };
 }
 
@@ -501,7 +541,7 @@ function buildAnovaBundle(headers, rows, spec) {
     const desc    = groupDescriptivesFixed(grouped, levels);
 
     let posthoc = [];
-    if (levels.length >= 2) {
+    if (anova.estimable !== false && levels.length >= 2) {
       if (posthocMethod === 'tukey')      posthoc = tukeyHSD(grouped, levels, anova.msWithin, anova.df2, alpha);
       else if (posthocMethod === 'games') posthoc = gamesHowell(grouped, levels);
       else                                posthoc = bonferroniPosthoc(grouped, levels, anova.msWithin, anova.df2);
@@ -550,7 +590,7 @@ function buildAnovaBundle(headers, rows, spec) {
     }));
 
     const fAname = headers[aIdx], fBname = headers[bIdx];
-    const interactionSig = anova.pAB < alpha;
+    const interactionSig = reportedSig(anova.pAB, alpha);
 
     /* Helper: run post-hoc on a grouped object */
     function runPosthoc(grouped, levels) {
@@ -562,7 +602,7 @@ function buildAnovaBundle(headers, rows, spec) {
     /* ── Main-effect post-hoc (used when interaction NOT significant) */
     const posthocRows = [];
 
-    if (aLevels.length >= 3) {
+    if (anova.estimable !== false && aLevels.length >= 3) {
       const margGroupsA = {};
       aLevels.forEach(a => { margGroupsA[a] = bLevels.flatMap(b => cells[`${a}::${b}`] || []).filter(isFinite); });
       runPosthoc(margGroupsA, aLevels).forEach(r => {
@@ -573,7 +613,7 @@ function buildAnovaBundle(headers, rows, spec) {
       });
     }
 
-    if (bLevels.length >= 3) {
+    if (anova.estimable !== false && bLevels.length >= 3) {
       const margGroupsB = {};
       bLevels.forEach(b => { margGroupsB[b] = aLevels.flatMap(a => cells[`${a}::${b}`] || []).filter(isFinite); });
       runPosthoc(margGroupsB, bLevels).forEach(r => {
@@ -587,7 +627,7 @@ function buildAnovaBundle(headers, rows, spec) {
     /* ── Simple effects (used when interaction IS significant) */
     /* B within each level of A */
     const simpleEffects = [];
-    if (bLevels.length >= 3) {
+    if (anova.estimable !== false && bLevels.length >= 3) {
       aLevels.forEach(aLv => {
         const grouped = {};
         bLevels.forEach(b => { grouped[b] = (cells[`${aLv}::${b}`] || []).filter(isFinite); });
@@ -599,7 +639,7 @@ function buildAnovaBundle(headers, rows, spec) {
       });
     }
     /* A within each level of B (only if A has 3+ levels) */
-    if (aLevels.length >= 3) {
+    if (anova.estimable !== false && aLevels.length >= 3) {
       bLevels.forEach(bLv => {
         const grouped = {};
         aLevels.forEach(a => { grouped[a] = (cells[`${a}::${bLv}`] || []).filter(isFinite); });
@@ -660,11 +700,18 @@ function buildAnovaBundle(headers, rows, spec) {
 
 function buildReport_1way(anova, kw, desc, levels, alpha) {
   function apaP(p) {
-    if (!isFinite(p)) return 'p = —';
+    if (!reportedP(p)) return 'p = —';
     if (p < .001) return 'p < .001';
     return 'p = ' + p.toFixed(3).replace('0.', '.');
   }
-  const sig = anova.p < alpha, kwSig = kw.p < alpha;
+  if (!anova || anova.estimable === false || typeof anova.F !== 'number' || !Number.isFinite(anova.F)) {
+    return {
+      apa: 'A one-way ANOVA was not computed. At least two groups are required, and the residual degrees of freedom must be positive.',
+      nonParam: '',
+      consistency: ''
+    };
+  }
+  const sig = reportedSig(anova.p, alpha), kwSig = kw && reportedSig(kw.p, alpha);
   const effLbl = anova.etaSq >= .14 ? 'large' : anova.etaSq >= .06 ? 'medium' : 'small';
   return {
     apa: `A one-way ANOVA revealed ${sig ? 'a statistically significant' : 'no statistically significant'} effect of group on the outcome, ` +
@@ -675,7 +722,7 @@ function buildReport_1way(anova, kw, desc, levels, alpha) {
 }
 function buildReport_2way(anova, fA, fB, alpha) {
   function apaP(p) {
-    if (!isFinite(p)) return 'p = —';
+    if (!reportedP(p)) return 'p = —';
     if (p < .001) return 'p < .001';
     if (p < .01)  return 'p = ' + p.toFixed(3).replace('0.', '.');
     return 'p = ' + p.toFixed(3).replace('0.', '.');
@@ -683,7 +730,15 @@ function buildReport_2way(anova, fA, fB, alpha) {
   function apaEta(v) { return 'η² = ' + v.toFixed(3).replace('0.', '.'); }
   function effLbl(v) { return v >= .14 ? 'large' : v >= .06 ? 'medium' : 'small'; }
 
-  const sigA   = anova.pA  < alpha, sigB = anova.pB < alpha, sigAB = anova.pAB < alpha;
+  if (!anova || anova.estimable === false || typeof anova.FA !== 'number' || !Number.isFinite(anova.FA)) {
+    return {
+      apa: 'A two-way ANOVA was not computed. Each factor needs at least two groups, and the residual degrees of freedom must be positive.',
+      interaction: '',
+      followup: ''
+    };
+  }
+
+  const sigA = reportedSig(anova.pA, alpha), sigB = reportedSig(anova.pB, alpha), sigAB = reportedSig(anova.pAB, alpha);
 
   /* ── Sentence 1: omnibus results ── */
   const s1 = `A two-way ANOVA revealed ${sigA ? 'a significant' : 'no significant'} main effect of ${fA}, ` +
@@ -711,11 +766,16 @@ function buildReport_2way(anova, fA, fB, alpha) {
 }
 function buildReport_rm(anova, levels, alpha) {
   function apaP(p) {
-    if (!isFinite(p)) return 'p = —';
+    if (!reportedP(p)) return 'p = —';
     if (p < .001) return 'p < .001';
     return 'p = ' + p.toFixed(3).replace('0.', '.');
   }
-  const sig = anova.p < alpha;
+  if (!anova || anova.estimable === false || typeof anova.F !== 'number' || !Number.isFinite(anova.F)) {
+    return {
+      apa: 'A repeated-measures ANOVA was not computed. At least two conditions and two subjects are required.'
+    };
+  }
+  const sig = reportedSig(anova.p, alpha);
   const effLbl = anova.etaSqP >= .14 ? 'large' : anova.etaSqP >= .06 ? 'medium' : 'small';
   return {
     apa: `A one-way repeated measures ANOVA ${sig ? 'revealed a significant' : 'did not reveal a significant'} effect of condition, ` +

@@ -2208,15 +2208,30 @@
     if (v === null || v === undefined || !isFinite(v)) return '—';
     return Number(v).toFixed(d);
   }
+  /* Global isFinite(null) is true, and JSON turns NaN into null.
+     A missing p-value must not be read as 0 or as p < .001. */
+  function _pReported(p) {
+    return typeof p === 'number' && Number.isFinite(p) && p >= 0 && p <= 1;
+  }
+  function _effectSig(p, alpha) {
+    return _pReported(p) && p < alpha;
+  }
+  function _num(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+  function _dfPositive(v) {
+    return _num(v) && v > 0;
+  }
   function fmtP(p) {
-    if (!isFinite(p)) return '—';
+    if (!_pReported(p)) return '—';
     if (p < 0.001) return '< .001';
     return '.' + String(Math.round(p * 1000)).padStart(3, '0');
   }
   function sigCell(p, alpha) {
-    return (p < alpha) ? 'sig-cell' : 'ns-cell';
+    return _effectSig(p, alpha) ? 'sig-cell' : 'ns-cell';
   }
   function sigBadge(p, alpha) {
+    if (!_pReported(p)) return '<span class="badge badge-ns">—</span>';
     return (p < alpha)
       ? '<span class="badge badge-sig"><i class="fa-solid fa-check" style="font-size:8px;"></i> sig p' + fmtP(p) + '</span>'
       : '<span class="badge badge-ns">n.s. p' + fmtP(p) + '</span>';
@@ -2232,7 +2247,11 @@
   }
 
   function meaningCell(p, eta, alpha, extra) {
-    var sig = isFinite(p) && p < alpha;
+    if (!_pReported(p)) {
+      return '<td class="col-meaning-cell"><span class="meaning-effect">' +
+        '<span class="meaning-dot ns"></span>not tested</span></td>';
+    }
+    var sig = p < alpha;
     if (!sig) {
       return '<td class="col-meaning-cell"><span class="meaning-effect">' +
         '<span class="meaning-dot ns"></span>not significant</span></td>';
@@ -2516,7 +2535,7 @@
     return String(a);
   }
   function _fmtDf(v) {
-    if (!isFinite(v)) return '—';
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return '—';
     var rounded = Math.round(v * 10) / 10;
     if (Math.abs(rounded - Math.round(rounded)) < 1e-6) return String(Math.round(rounded));
     return rounded.toFixed(1);
@@ -2587,27 +2606,58 @@
     var eta   = b.oneWay ? b.oneWay.etaSq: (b.twoWay ? b.twoWay.etaSqA: (b.repeated ? b.repeated.etaSqP: NaN));
     var N     = b.oneWay ? b.oneWay.N    : (b.twoWay ? b.twoWay.N     : (b.repeated ? b.repeated.N    : 0));
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
-    var sig   = isFinite(p) && p < alpha;
+    var ready = _num(F) && F >= 0 && _pReported(p) && _dfPositive(test.df1) && _dfPositive(test.df2);
+    var sig   = ready && _effectSig(p, alpha);
 
     var strip = document.getElementById('overviewDesignStrip');
     if (strip) strip.innerHTML = _designStripHtml(b);
 
+    var nText = _num(N) && N > 0 ? String(N) : '—';
     document.getElementById('overviewCards').innerHTML =
-      '<div class="stat-card"><div class="sv">' + fmt(F,2) + '</div><div class="sl">F Statistic</div></div>' +
-      '<div class="stat-card"><div class="sv">' + fmtP(p) + '</div><div class="sl">p-value</div></div>' +
-      '<div class="stat-card"><div class="sv">' + fmt(eta,3) + '</div><div class="sl">η² <span class="stat-info-tip" title="Eta-squared effect size: the proportion of total variance explained by group differences."><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span></div></div>' +
-      '<div class="stat-card"><div class="sv">' + (N || '—') + '</div><div class="sl">N (total)</div></div>';
+      '<div class="stat-card"><div class="sv">' + (ready ? fmt(F,2) : '—') + '</div><div class="sl">F Statistic</div></div>' +
+      '<div class="stat-card"><div class="sv">' + (ready ? fmtP(p) : '—') + '</div><div class="sl">p-value</div></div>' +
+      '<div class="stat-card"><div class="sv">' + (ready ? fmt(eta,3) : '—') + '</div><div class="sl">η² <span class="stat-info-tip" title="Eta-squared effect size: the proportion of total variance explained by group differences."><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span></div></div>' +
+      '<div class="stat-card"><div class="sv">' + nText + '</div><div class="sl">N (total)</div></div>';
 
-    var pText = !isFinite(p) ? 'p —' : (p < 0.001 ? 'p < .001' : ('p = ' + fmtP(p)));
     var line = document.getElementById('overviewDecision');
     if (line) {
       line.classList.toggle('is-sig', sig);
       line.classList.toggle('is-ns', !sig);
     }
+    if (!ready) {
+      document.getElementById('overviewDecisionBody').innerHTML =
+        '<span class="decision-eq">' + _escHtml(test.lead + ' cannot be tested. ' + _untestedReason(b)) + '</span>';
+      return;
+    }
+    var pText = p < 0.001 ? 'p < .001' : ('p = ' + fmtP(p));
     document.getElementById('overviewDecisionBody').innerHTML =
       '<span class="decision-eq">' + _escHtml(test.lead) + ' ' + (sig ? 'differ' : 'do not differ') +
       ' · F(' + _fmtDf(test.df1) + ', ' + _fmtDf(test.df2) + ') = ' + fmt(F, 2) +
       ' · ' + _escHtml(pText) + '</span>';
+  }
+  function _untestedReason(b) {
+    if (b.type === 'two-way') {
+      var nA = (b.aLevels && b.aLevels.length) || (b.descA && b.descA.length) || 0;
+      var nB = (b.bLevels && b.bLevels.length) || (b.descB && b.descB.length) || 0;
+      if (nA < 2 || nB < 2) return 'Each factor needs at least two groups.';
+      return 'Residual degrees of freedom are not positive.';
+    }
+    if (b.type === 'repeated') {
+      var nC = (b.spec && b.spec.conditions && b.spec.conditions.length) || (b.descriptives && b.descriptives.length) || 0;
+      if (nC < 2) return 'At least two conditions are required.';
+      return 'Residual degrees of freedom are not positive.';
+    }
+    var nG = (b.levels && b.levels.length) || (b.descriptives && b.descriptives.length) || 0;
+    if (nG < 2) return 'At least two groups are required.';
+    return 'Residual degrees of freedom are not positive.';
+  }
+  function _sumDf(parts) {
+    var s = 0;
+    for (var i = 0; i < parts.length; i++) {
+      if (!_num(parts[i]) || parts[i] < 0) return '—';
+      s += parts[i];
+    }
+    return _fmtDf(s);
   }
 
   /* ── ANOVA Table ─────────────────────────────────────────── */
@@ -2628,10 +2678,10 @@
         '<th class="col-badge"></th><th class="col-meaning-cell col-meaning">Meaning</th><th class="anova-drill-th">Chart</th>' +
         '</tr></thead><tbody>';
       el.innerHTML = TH +
-        '<tr class="anova-main-row ' + (isFinite(a.p) && a.p < alpha ? 'is-significant' : '') + '">' +
+        '<tr class="anova-main-row ' + (_effectSig(a.p, alpha) ? 'is-significant' : '') + '">' +
           '<td>Between groups</td>' +
           '<td class="num col-secondary">' + fmt(a.ssBetween) + '</td>' +
-          '<td class="num col-secondary">' + a.df1 + '</td>' +
+          '<td class="num col-secondary">' + _fmtDf(a.df1) + '</td>' +
           '<td class="num col-secondary">' + fmt(a.msBetween) + '</td>' +
           '<td class="num col-f">' + fmt(a.F,2) + '</td>' +
           '<td class="num col-p">' + fmtP(a.p) + '</td>' +
@@ -2642,13 +2692,13 @@
         '</tr>' +
         '<tr class="error-row">' +
           '<td>Within groups (error)</td>' +
-          '<td class="num">' + fmt(a.ssWithin) + '</td><td class="num">' + a.df2 + '</td>' +
+          '<td class="num">' + fmt(a.ssWithin) + '</td><td class="num">' + _fmtDf(a.df2) + '</td>' +
           '<td class="num">' + fmt(a.msWithin) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td><td class="drill-cell"></td>' +
         '</tr>' +
         '<tr class="total-row">' +
           '<td>Total</td>' +
-          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + (a.df1+a.df2) + '</td>' +
+          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + _sumDf([a.df1, a.df2]) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td><td class="drill-cell"></td>' +
         '</tr>' +
         '</tbody></table>';
@@ -2678,7 +2728,7 @@
       var btnA   = '<button class="row-chart-btn btn-grp" onclick="openRowChart(\'A\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> View chart</button>';
       var btnB   = '<button class="row-chart-btn btn-tim" onclick="openRowChart(\'B\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> View chart</button>';
       var btnAB  = '<button class="row-chart-btn btn-int" onclick="openRowChart(\'AB\')" title="Open the interaction chart"><i class="fa-solid fa-chart-line"></i> View chart</button>';
-      var intSig = isFinite(a.pAB) && a.pAB < alpha;
+      var intSig = _effectSig(a.pAB, alpha);
       var TH2 = '<table><thead><tr>' +
         '<th>Source</th>' +
         '<th class="num col-secondary">SS</th><th class="num col-secondary">df</th><th class="num col-secondary">MS</th>' +
@@ -2686,10 +2736,10 @@
         '<th class="col-badge"></th><th class="col-meaning-cell col-meaning">Meaning</th><th class="anova-drill-th">Chart</th>' +
         '</tr></thead><tbody>';
       el.innerHTML = TH2 +
-        '<tr class="anova-main-row ' + (isFinite(a.pA) && a.pA < alpha ? 'is-significant' : '') + '">' +
+        '<tr class="anova-main-row ' + (_effectSig(a.pA, alpha) ? 'is-significant' : '') + '">' +
           '<td>' + fA + '</td>' +
           '<td class="num col-secondary">' + fmt(a.ssA) + '</td>' +
-          '<td class="num col-secondary">' + a.dfA + '</td>' +
+          '<td class="num col-secondary">' + _fmtDf(a.dfA) + '</td>' +
           '<td class="num col-secondary">' + fmt(a.msA) + '</td>' +
           '<td class="num col-f">' + fmt(a.FA,2) + '</td>' +
           '<td class="num col-p">' + fmtP(a.pA) + '</td>' +
@@ -2698,10 +2748,10 @@
           meaningCell(a.pA, a.etaSqA, alpha) +
           '<td class="drill-cell">' + btnA + '</td>' +
         '</tr>' +
-        '<tr class="anova-main-row ' + (isFinite(a.pB) && a.pB < alpha ? 'is-significant' : '') + '">' +
+        '<tr class="anova-main-row ' + (_effectSig(a.pB, alpha) ? 'is-significant' : '') + '">' +
           '<td>' + fB + '</td>' +
           '<td class="num col-secondary">' + fmt(a.ssB) + '</td>' +
-          '<td class="num col-secondary">' + a.dfB + '</td>' +
+          '<td class="num col-secondary">' + _fmtDf(a.dfB) + '</td>' +
           '<td class="num col-secondary">' + fmt(a.msB) + '</td>' +
           '<td class="num col-f">' + fmt(a.FB,2) + '</td>' +
           '<td class="num col-p">' + fmtP(a.pB) + '</td>' +
@@ -2710,10 +2760,10 @@
           meaningCell(a.pB, a.etaSqB, alpha) +
           '<td class="drill-cell">' + btnB + '</td>' +
         '</tr>' +
-        '<tr class="anova-main-row ' + (intSig ? 'interaction-row' : (isFinite(a.pAB) && a.pAB < alpha ? 'is-significant' : '')) + '">' +
+        '<tr class="anova-main-row ' + (intSig ? 'interaction-row' : '') + '">' +
           '<td class="interaction-source-cell">' + fA + ' × ' + fB + '</td>' +
           '<td class="num col-secondary">' + fmt(a.ssAB) + '</td>' +
-          '<td class="num col-secondary">' + a.dfAB + '</td>' +
+          '<td class="num col-secondary">' + _fmtDf(a.dfAB) + '</td>' +
           '<td class="num col-secondary">' + fmt(a.msAB) + '</td>' +
           '<td class="num col-f">' + fmt(a.FAB,2) + '</td>' +
           '<td class="num col-p">' + fmtP(a.pAB) + '</td>' +
@@ -2724,13 +2774,13 @@
         '</tr>' +
         '<tr class="error-row">' +
           '<td>Error</td>' +
-          '<td class="num">' + fmt(a.ssError) + '</td><td class="num">' + a.dfError + '</td>' +
+          '<td class="num">' + fmt(a.ssError) + '</td><td class="num">' + _fmtDf(a.dfError) + '</td>' +
           '<td class="num">' + fmt(a.msError) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td><td class="drill-cell"></td>' +
         '</tr>' +
         '<tr class="total-row">' +
           '<td>Total</td>' +
-          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + (a.dfA+a.dfB+a.dfAB+a.dfError) + '</td>' +
+          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + _sumDf([a.dfA, a.dfB, a.dfAB, a.dfError]) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td><td class="drill-cell"></td>' +
         '</tr>' +
         '</tbody></table>';
@@ -2743,10 +2793,10 @@
         '<th class="col-badge"></th><th class="col-meaning-cell col-meaning">Meaning</th>' +
         '</tr></thead><tbody>';
       el.innerHTML = TH3 +
-        '<tr class="anova-main-row ' + (isFinite(a.p) && a.p < alpha ? 'is-significant' : '') + '">' +
+        '<tr class="anova-main-row ' + (_effectSig(a.p, alpha) ? 'is-significant' : '') + '">' +
           '<td>Condition (within)</td>' +
           '<td class="num col-secondary">' + fmt(a.ssBetweenConditions) + '</td>' +
-          '<td class="num col-secondary">' + a.dfConditions + '</td>' +
+          '<td class="num col-secondary">' + _fmtDf(a.dfConditions) + '</td>' +
           '<td class="num col-secondary">' + fmt(a.msConditions) + '</td>' +
           '<td class="num col-f">' + fmt(a.F,2) + '</td>' +
           '<td class="num col-p">' + fmtP(a.p) + '</td>' +
@@ -2756,18 +2806,18 @@
         '</tr>' +
         '<tr class="error-row">' +
           '<td>Subjects (between)</td>' +
-          '<td class="num">' + fmt(a.ssBetweenSubjects) + '</td><td class="num">' + a.dfSubjects + '</td>' +
+          '<td class="num">' + fmt(a.ssBetweenSubjects) + '</td><td class="num">' + _fmtDf(a.dfSubjects) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td>' +
         '</tr>' +
         '<tr class="error-row">' +
           '<td>Error (residual)</td>' +
-          '<td class="num">' + fmt(a.ssError) + '</td><td class="num">' + a.dfError + '</td>' +
+          '<td class="num">' + fmt(a.ssError) + '</td><td class="num">' + _fmtDf(a.dfError) + '</td>' +
           '<td class="num">' + fmt(a.msError) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td>' +
         '</tr>' +
         '<tr class="total-row">' +
           '<td>Total</td>' +
-          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + (a.dfConditions+a.dfSubjects+a.dfError) + '</td>' +
+          '<td class="num">' + fmt(a.ssTotal) + '</td><td class="num">' + _sumDf([a.dfConditions, a.dfSubjects, a.dfError]) + '</td>' +
           '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td></td><td class="col-meaning-cell"></td>' +
         '</tr>' +
         '</tbody></table>';
@@ -2854,9 +2904,9 @@
     return 1.96;
   }
   function _cmpDf(b) {
-    if (b.oneWay && isFinite(b.oneWay.df2)) return b.oneWay.df2;
-    if (b.twoWay && isFinite(b.twoWay.dfError)) return b.twoWay.dfError;
-    if (b.repeated && isFinite(b.repeated.dfError)) return b.repeated.dfError;
+    if (b.oneWay && _dfPositive(b.oneWay.df2)) return b.oneWay.df2;
+    if (b.twoWay && _dfPositive(b.twoWay.dfError)) return b.twoWay.dfError;
+    if (b.repeated && _dfPositive(b.repeated.dfError)) return b.repeated.dfError;
     return NaN;
   }
   function _cmpGroups(b, factorKey, stratumLevel) {
@@ -2931,7 +2981,7 @@
       var aName = ends.a ? ends.a.level : '';
       var bName = ends.b ? ends.b.level : '';
       var title = (aName && bName) ? (aName + ' − ' + bName) : String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
-      var sig = isFinite(p) && p < (view.alpha || 0.05);
+      var sig = _effectSig(p, view.alpha || 0.05);
       return { i: i, title: title, diff: r.diff, lo: ci.lo, hi: ci.hi, kind: ci.kind || 'Tukey', p: p, sig: sig, selected: i === view.index, a: aName, b: bName };
     });
   }
@@ -2961,7 +3011,7 @@
     return (v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
   }
   function _pPhrase(p) {
-    if (!isFinite(p)) return 'p —';
+    if (!_pReported(p)) return 'p —';
     if (p < 0.001) return 'p < .001';
     return 'p = ' + fmtP(p);
   }
@@ -3265,7 +3315,7 @@
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
     var method = (b.spec && b.spec.posthocMethod) || 'tukey';
     var methodLabel = method === 'games' ? 'Games-Howell' : method === 'bonferroni' ? 'Bonferroni' : 'Tukey HSD';
-    var leveneUnequal = b.levene && isFinite(b.levene.p) && b.levene.p < alpha;
+    var leveneUnequal = b.levene && _effectSig(b.levene.p, alpha);
     var isTwoWay = b.type === 'two-way';
     /* hide skeleton once real data arrives */
     var sk = document.getElementById('posthocSkeleton');
@@ -3287,8 +3337,8 @@
     }
 
     var eligibleFactors = factors.filter(function(f){ return f.levels >= 3; });
-    var interactionSig  = b.interactionSig ||
-      (isTwoWay && b.twoWay && isFinite(b.twoWay.pAB) && b.twoWay.pAB < alpha);
+    var interactionSig  = b.interactionSig === true ||
+      (isTwoWay && b.twoWay && _effectSig(b.twoWay.pAB, alpha));
 
     var html = '';
 
@@ -3735,19 +3785,19 @@
     if (_varianceGroups) renderVarianceChart(_varianceGroups);
   }
   function _varianceStatusBadge(p, alpha) {
-    if (!isFinite(p)) return '<span class="badge badge-neutral badge-wrap">—</span>';
+    if (!_pReported(p)) return '<span class="badge badge-neutral badge-wrap">—</span>';
     if (p < alpha) return '<span class="badge badge-warn badge-wrap">Evidence of unequal variances</span>';
     return '<span class="badge badge-neutral badge-wrap">No evidence of unequal variances</span>';
   }
   function _varianceTestCard(name, detail, test, alpha) {
     if (!test) return '';
-    var sig = isFinite(test.p) && test.p < alpha;
+    var sig = _effectSig(test.p, alpha);
     return '<div class="var-card' + (sig ? ' is-sig' : '') + '">' +
       '<div class="var-card-name">' + name + '</div>' +
       '<div class="var-card-sub">' + detail + '</div>' +
       '<div class="var-card-metrics">' +
         '<div><div class="sv">' + fmt(test.F, 2) + '</div><div class="sl">F</div></div>' +
-        '<div><div class="sv">' + test.df1 + ', ' + test.df2 + '</div><div class="sl">df</div></div>' +
+        '<div><div class="sv">' + _fmtDf(test.df1) + ', ' + _fmtDf(test.df2) + '</div><div class="sl">df</div></div>' +
         '<div><div class="sv' + (sig ? ' is-sig' : '') + '">' + fmtP(test.p) + '</div><div class="sl">p</div></div>' +
       '</div>' +
       _varianceStatusBadge(test.p, alpha) +
@@ -3918,12 +3968,12 @@
     if (obsBtn) obsBtn.style.display = '';
     var lev = b.levene;
     var bf = b.brownForsythe;
-    var unequalVar = (isFinite(lev.p) && lev.p < alpha) || (bf && isFinite(bf.p) && bf.p < alpha);
+    var unequalVar = _effectSig(lev.p, alpha) || (bf && _effectSig(bf.p, alpha));
 
     var warn = document.getElementById('welchWarning');
-    if (warn) warn.style.display = (isFinite(lev.p) && lev.p < alpha) ? '' : 'none';
+    if (warn) warn.style.display = _effectSig(lev.p, alpha) ? '' : 'none';
     var welchPanel = document.getElementById('accWelch');
-    if (welchPanel) welchPanel.classList.toggle('is-recommended', isFinite(lev.p) && lev.p < alpha);
+    if (welchPanel) welchPanel.classList.toggle('is-recommended', _effectSig(lev.p, alpha));
 
     if (!el) return;
     el.innerHTML =
@@ -4456,8 +4506,8 @@
     }).join('');
     var eta = tw.etaSqAB;
     var etaName = _etaLabel(eta);
-    var sig = isFinite(tw.pAB) && tw.pAB < alpha;
-    var hasTest = isFinite(tw.FAB) && isFinite(tw.pAB);
+    var sig = _effectSig(tw.pAB, alpha);
+    var hasTest = _num(tw.FAB) && tw.FAB >= 0 && _pReported(tw.pAB) && _dfPositive(tw.dfAB) && _dfPositive(tw.dfError);
     var interpret = !hasTest
       ? 'The interaction F test is not available for this result. The table still shows how the cell means change.'
       : (sig

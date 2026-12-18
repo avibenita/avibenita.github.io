@@ -57,7 +57,9 @@ function openContingencyBuilder() {
       if (msg.action === 'requestData' || msg.action === 'ready') {
         sendContingencyDialogData();
       } else if (msg.action === 'contingencyModel') {
-        handleContingencyModel(unwrapContingencySpec(msg));
+        var body = msg.payload || msg.data || {};
+        var table = body.demoTable && Array.isArray(body.headers) && Array.isArray(body.rows) ? body : null;
+        handleContingencyModel(body.spec ? body.spec : unwrapContingencySpec(msg), table);
         try { contingencyDialog.close(); } catch (_e) {}
         contingencyDialog = null;
       } else if (msg.action === 'close' || msg.action === 'cancel') {
@@ -87,13 +89,26 @@ function sendContingencyDialogData() {
   }));
 }
 
-  function handleContingencyModel(spec) {
+  function handleContingencyModel(spec, table) {
   window.__hubContingencySpec = spec || {};
   try { sessionStorage.setItem('contingencyModelSpec', JSON.stringify(window.__hubContingencySpec)); } catch (_specErr) {}
-  var range = getContingencyRangeValues();
-  if (!range) return;
-  var headers = range.values[0];
-  var rows = range.values.slice(1);
+  var headers;
+  var rows;
+  if (table && Array.isArray(table.headers) && Array.isArray(table.rows) && table.rows.length) {
+    headers = table.headers;
+    rows = table.rows;
+    window.__hubContingencyTable = { headers: headers, rows: rows, address: table.address || '' };
+    if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.beginRun === 'function') {
+      StatisticoGlobalRange.beginRun([headers].concat(rows), table.address || 'Demo data', 'demo', null);
+    }
+  } else {
+    window.__hubContingencyTable = null;
+    if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.endRun === 'function') StatisticoGlobalRange.endRun();
+    var range = getContingencyRangeValues();
+    if (!range) return;
+    headers = range.values[0];
+    rows = range.values.slice(1);
+  }
   try { sessionStorage.setItem('contingencySource', JSON.stringify({ headers: headers, rows: rows })); } catch (_e) {}
   ensureContingencyEngine(function () {
     var bundle = buildContingencyBundle(headers, rows, spec);
@@ -228,7 +243,10 @@ function sendContingencyBundle() {
   window.StatisticoHubResults = window.StatisticoHubResults || {};
   window.StatisticoHubResults[hubKey] = function () {
     var gr = window.StatisticoGlobalRange && window.StatisticoGlobalRange.load();
-    if (!gr || !gr.values || gr.values.length < 2) return false;
+    var table = window.__hubContingencyTable;
+    var hasTable = table && Array.isArray(table.headers) && Array.isArray(table.rows) && table.rows.length;
+    if (!hasTable && (!gr || !gr.values || gr.values.length < 2)) return false;
+    if (!gr || !gr.values) gr = { values: [table.headers].concat(table.rows), address: table.address || '' };
     return fn(gr);
   };
 })('contingency', function (gr) {
@@ -236,9 +254,18 @@ function sendContingencyBundle() {
   if (!spec.rowVar) {
     try { spec = JSON.parse(sessionStorage.getItem('contingencyModelSpec') || '{}'); } catch (_e) { spec = {}; }
   }
-  var headers = gr.values[0];
-  var rows = gr.values.slice(1);
+  var table = window.__hubContingencyTable;
+  var headers;
+  var rows;
+  if (table && Array.isArray(table.headers) && Array.isArray(table.rows) && table.rows.length) {
+    headers = table.headers;
+    rows = table.rows;
+  } else {
+    headers = gr.values[0];
+    rows = gr.values.slice(1);
+  }
   window.__hubContingencyLive = { headers: headers, rows: rows, spec: spec };
+  try { sessionStorage.setItem('contingencySource', JSON.stringify({ headers: headers, rows: rows })); } catch (_src) {}
   ensureContingencyEngine(function () {
     var bundle = buildContingencyBundle(headers, rows, spec);
     openContingencyResultsDialog(bundle);

@@ -4449,6 +4449,19 @@ function openContingencyConfigFromHub() {
       var spec = (data && data.spec) ? data.spec : data;
       window.__hubContingencySpec = spec || {};
       try { sessionStorage.setItem("contingencyModelSpec", JSON.stringify(window.__hubContingencySpec)); } catch (e) {}
+      if (data.demoTable && Array.isArray(data.headers) && Array.isArray(data.rows) && data.rows.length) {
+        window.__hubContingencyTable = {
+          headers: data.headers,
+          rows: data.rows,
+          address: data.address || ""
+        };
+        if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.beginRun === "function") {
+          StatisticoGlobalRange.beginRun([data.headers].concat(data.rows), data.address || "Demo data", "demo", null);
+        }
+      } else if (data.demoTable === false) {
+        window.__hubContingencyTable = null;
+        if (window.StatisticoGlobalRange && typeof StatisticoGlobalRange.endRun === "function") StatisticoGlobalRange.endRun();
+      }
     },
     hubResultsKey: "contingency",
     nextDelayMs: 450,

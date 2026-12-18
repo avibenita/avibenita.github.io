@@ -602,13 +602,44 @@
       };
     }
 
+    function demoAddress(address) {
+      var text = String(address || '');
+      return text.indexOf('Demo') === 0 || text.indexOf('Built-in sample') === 0;
+    }
+
+    function headerHas(name) {
+      if (name == null || name === '') return false;
+      var want = String(name).trim().toLowerCase();
+      for (var i = 0; i < _headers.length; i++) {
+        if (String(_headers[i] == null ? '' : _headers[i]).trim().toLowerCase() === want) return true;
+      }
+      return false;
+    }
+
+    function assignOpenDefaults() {
+      assign.row = profiles.length ? profiles[0].name : null;
+      assign.col = profiles.length >= 2 ? profiles[1].name : null;
+      assign.frequency = null;
+      var freq = profiles.find(function (x) {
+        return x.frequencyCandidate && /^(freq|frequency|count)$/i.test(x.name);
+      });
+      if (freq && freq.name !== assign.row && freq.name !== assign.col) assign.frequency = freq.name;
+    }
+
     function runAnalysis() {
       if (qs('btnRun').disabled) return;
       var spec = buildSpec();
       var btn = qs('btnRun');
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running…';
-      send('contingencyModel', spec);
+      var showingDemo = !!(window.__statisticoDemoLock || demoAddress(_address));
+      send('contingencyModel', {
+        spec: spec,
+        demoTable: showingDemo,
+        headers: showingDemo ? _headers.slice() : null,
+        rows: showingDemo ? _rows.map(function (row) { return Array.isArray(row) ? row.slice() : row; }) : null,
+        address: _address || ''
+      });
       if (window.__CT_WEB_DEMO__ && window.StatisticoContingency) {
         var bundle = StatisticoContingency.analyze(_headers, _rows, spec);
         try { sessionStorage.setItem('contingencyBundle', JSON.stringify(bundle)); } catch (_e) {}
@@ -626,6 +657,7 @@
 
     function applyPayload(p) {
       if (!p || !p.headers) return;
+      if (window.__statisticoDemoLock && !demoAddress(p.address)) return;
       _headers = p.headers || [];
       _rows = p.rows || [];
       if (window.StatisticoLargeRange) StatisticoLargeRange.sync(_rows, _headers);
@@ -647,14 +679,14 @@
         missingMode = saved.missing === 'category' ? 'category' : 'exclude';
         confidence = saved.confidence || 0.95;
         syncSegs();
-      } else if (window.__CT_WEB_DEMO__ && !assign.row && profiles.length >= 2) {
-        assign.row = profiles[0].name;
-        assign.col = profiles[1].name;
-        var freq = profiles.find(function (x) {
-          return x.frequencyCandidate && /^(freq|frequency|count)$/i.test(x.name);
-        });
-        if (freq && freq.name !== assign.row && freq.name !== assign.col) assign.frequency = freq.name;
       }
+      if (!headerHas(assign.row)) assign.row = null;
+      if (!headerHas(assign.col)) assign.col = null;
+      if (!headerHas(assign.frequency)) assign.frequency = null;
+      Object.keys(levelSets).forEach(function (name) {
+        if (name !== assign.row && name !== assign.col) delete levelSets[name];
+      });
+      if (window.__CT_WEB_DEMO__ && !assign.row && profiles.length >= 2) assignOpenDefaults();
       refresh();
     }
 

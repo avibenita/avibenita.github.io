@@ -10,7 +10,7 @@
     'univariate-workspace': ['univariate/univariate-hub-results.js'],
     anova: ['anova/anova-input-panel.js'],
     independent: ['independent/independent-contract.js', 'independent/independent-input-panel.js'],
-    dependent: ['dependent/dependent-input-panel.js'],
+    dependent: ['../dialogs/views/dependent/dependent-distributions.js?v=20261218tail', 'dependent/dependent-input-panel.js'],
     factor: ['factor/factor-input-panel.js'],
     pca: ['../dialogs/views/pca/pca-rotation.js?v=20261217rot1', 'pca/pca-input-panel.js?v=20261217rot1'],
     reliability: [

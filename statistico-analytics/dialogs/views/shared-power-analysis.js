@@ -595,6 +595,9 @@
       } else {
         maxN = Math.max(Math.ceil(focusN * 2), lo + 24, 40);
       }
+      if (cfg.includeCurrentNInDomain && !zoomCurrent && isFinite(ctx.n) && ctx.n > maxN) {
+        maxN = Math.ceil(ctx.n);
+      }
       var currentOnScale = ctx.n >= lo && ctx.n <= maxN;
       var step = Math.max(1, Math.floor((maxN - lo) / 80));
       var pointKey = [
@@ -1104,7 +1107,7 @@
 
     var testLabel = isNP
       ? (isTwoGroup ? 'Mann-Whitney U' : 'Kruskal-Wallis')
-      : (isTwoGroup ? 'Welch / Student t' : 'One-way ANOVA');
+      : (isTwoGroup ? 'Student t approximation, not Welch' : 'One-way ANOVA');
 
     var allocFactor = 1;
     if (global._independentAllocation === 'current') {
@@ -1217,9 +1220,10 @@
         + ' and uses noncentral F with df1 = ' + (ctx.k - 1) + ', df2 = N−' + ctx.k
         + ' (Kruskal-Wallis df structure). Treat as planning guidance, not exact rank-test power.';
     }
-    return 'Exact noncentral F (G*Power one-way ANOVA / independent groups): Cohen\'s f = ' + f.toFixed(3)
+    return 'Noncentral F for one-way ANOVA (G*Power independent groups): Cohen\'s f = ' + f.toFixed(3)
       + ', k = ' + ctx.k + ' groups, λ = N·f² = ' + (ctx.n * ctx.f2).toFixed(3)
-      + ', df1 = ' + (ctx.k - 1) + ', df2 = N−' + ctx.k + '.';
+      + ', df1 = ' + (ctx.k - 1) + ', df2 = N−' + ctx.k
+      + '. For two groups and equal allocation this matches a common-variance Student t (df = N−2). It is not Welch power.';
   }
 
   function independentCurveNote(ctx) {
@@ -1361,11 +1365,26 @@
     };
   }
 
+  function dependentFloorN(ctx) {
+    var eps = (ctx && isFinite(ctx.epsilon) && ctx.epsilon > 0) ? ctx.epsilon : 1;
+    var k = ctx && ctx.k > 1 ? ctx.k : 2;
+    var step = (k - 1) * eps;
+    var n = 2;
+    while (n < 30 && (n - 1) * step < 1) n += 1;
+    return n;
+  }
+
   function dependentPlanningSummary(ctx) {
     var target = global.StatisticoPowerTemplate && global.StatisticoPowerTemplate.getSelectedTargetPower
       ? global.StatisticoPowerTemplate.getSelectedTargetPower()
       : { pct: '85%', power: 0.85 };
-    var nMin = 3;
+    var floorN = dependentFloorN(ctx);
+    var atFloor = dependentPowerAtN(ctx, floorN, ctx.f2);
+    var atLarge = dependentPowerAtN(ctx, Math.max(floorN + 80, 200), ctx.f2);
+    if (!(atFloor > 0) && !(atLarge > 0)) {
+      return 'Planning is unavailable: the repeated-measures noncentral F did not return a power for this design.';
+    }
+    var nMin = floorN;
     var nMax = 20000;
     var best = 0;
     var iter;
@@ -1378,11 +1397,34 @@
         nMin = n + 1;
       }
     }
-    if (!best) return 'Select a target power to see required sample size.';
+    if (!best) return 'No sample up to 20000 reaches ' + target.pct + ' power under these assumptions.';
     var effectName = ctx.effectName || 'partial η²';
-    return 'Required N at ' + target.pct + ' power is ' + best
+    var sentence = 'Required N at ' + target.pct + ' power is ' + best
       + ' (' + (ctx.testLabel || 'repeated-measures ANOVA') + ', ' + effectName + ' = ' + ctx.effect.toFixed(3)
       + ', current N = ' + ctx.n + ' across ' + ctx.k + ' timepoints).';
+    function requiredAt(targetPower) {
+      var lo = floorN;
+      var hi = 20000;
+      var found = 0;
+      var iter;
+      for (iter = 0; iter < 40 && lo <= hi; iter++) {
+        var n = Math.floor((lo + hi) / 2);
+        if (dependentPowerAtN(ctx, n, ctx.f2) >= targetPower) { found = n; hi = n - 1; }
+        else lo = n + 1;
+      }
+      return found;
+    }
+    var shared = requiredAt(0.80);
+    if (shared && shared === requiredAt(0.85) && shared === requiredAt(0.90) && shared === requiredAt(0.95)) {
+      var here = dependentPowerAtN(ctx, shared, ctx.f2);
+      sentence += ' 80%, 85%, 90%, and 95% share N = ' + shared + ' because power there is ' + formatPowerPct(here) + '.';
+      if (shared === floorN) {
+        sentence += ' That is the smallest sample with a positive error df.';
+      } else {
+        sentence += ' Power at N = ' + (shared - 1) + ' is ' + formatPowerPct(dependentPowerAtN(ctx, shared - 1, ctx.f2)) + ', below 80%.';
+      }
+    }
+    return sentence;
   }
 
   function dependentEngineNote(ctx) {
@@ -1703,7 +1745,7 @@
               : '';
             techNote.textContent = (ctx.isNonparametric
               ? 'Planning power maps observed ε² to Cohen\'s f and uses Kruskal-Wallis df (k−1, N−k). This is an approximation for rank-based omnibus tests — use for sample-size guidance, not exact rank-test calibration.'
-              : 'Power uses the exact noncentral F distribution for the one-way ANOVA omnibus test with independent groups (Welch/Student two-group tests share the same df structure when k = 2).') + allocNote;
+              : 'Power uses the noncentral F distribution for one-way ANOVA. For two groups this approximates Student\'s t under common variance and balanced allocation. It is not exact Welch power.') + allocNote;
           }
           var dfFormula = document.getElementById('powDfFormula');
           if (dfFormula && ctx) {
@@ -1747,7 +1789,8 @@
         formatPlanningSummary: dependentPlanningSummary,
         formatCurveNote: dependentCurveNote,
         getContext: function (source) { return dependentMeansContext(source); },
-        minN: function () { return 3; },
+        minN: function (ctx) { return dependentFloorN(ctx); },
+        includeCurrentNInDomain: true,
         df2AtN: function (ctx, n) { return (n - 1) * (ctx.k - 1) * (ctx.epsilon || 1); },
         powerAtN: dependentPowerAtN,
         lambdaAt: function (ctx, n) {

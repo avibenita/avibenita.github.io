@@ -525,23 +525,8 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
 }
 
 function approximateFTest(f, df1, df2) {
-  // Simple approximation of F-test p-value
-  // For more accuracy, a proper F-distribution CDF would be needed
-  if (!isFinite(f) || f <= 0) return 1;
-  if (f > 100) return 0.0001;
-  
-  // Beta function approximation for F-distribution
-  const x = df2 / (df2 + df1 * f);
-  
-  // Simplified approximation
-  if (f < 1) return 0.9;
-  if (f < 2) return 0.5;
-  if (f < 3) return 0.2;
-  if (f < 4) return 0.1;
-  if (f < 5) return 0.05;
-  if (f < 7) return 0.02;
-  if (f < 10) return 0.01;
-  return 0.001;
+  if (typeof StatisticoDependentDist === 'undefined') return NaN;
+  return StatisticoDependentDist.fUpperTail(f, df1, df2);
 }
 
 function computeFriedmanTest(completeCases, k, n, levelNames) {
@@ -602,75 +587,20 @@ function computeFriedmanTest(completeCases, k, n, levelNames) {
 }
 
 function computeMauchlySphericity(completeCases, k, n) {
-  // Mauchly's Test of Sphericity
-  // Tests if variances of differences between conditions are equal
-  
-  if (k < 3) {
-    // Sphericity is not testable with only 2 conditions
+  if (typeof StatisticoDependentDist === 'undefined') {
     return {
-      W: 1,
-      chiSq: 0,
-      df: 0,
-      p: 1,
-      sphericityMet: true,
-      epsilonGG: 1,
-      epsilonHF: 1,
-      note: "Sphericity not applicable (k<3)"
+      applicable: false,
+      W: null,
+      chiSq: null,
+      df: null,
+      p: null,
+      sphericityMet: null,
+      epsilonGG: null,
+      epsilonHF: null,
+      note: 'Sphericity calculator did not load.'
     };
   }
-  
-  // Compute difference scores for all pairs
-  const differences = [];
-  for (let i = 0; i < k - 1; i++) {
-    for (let j = i + 1; j < k; j++) {
-      const diffs = completeCases.map(row => row[i] - row[j]);
-      differences.push(diffs);
-    }
-  }
-  
-  // Covariance matrix of differences
-  const numDiffs = differences.length;
-  const covMatrix = [];
-  for (let i = 0; i < numDiffs; i++) {
-    covMatrix[i] = [];
-    for (let j = 0; j < numDiffs; j++) {
-      const cov = covariance(differences[i], differences[j]);
-      covMatrix[i][j] = cov;
-    }
-  }
-  
-  // Calculate Mauchly's W (determinant ratio)
-  // Simplified approximation for small k
-  const variances = differences.map(d => variance(d));
-  const meanVar = variances.reduce((a, b) => a + b, 0) / variances.length;
-  const productVar = variances.reduce((a, b) => a * b, 1);
-  const W = variances.length > 0 ? Math.pow(productVar / Math.pow(meanVar, variances.length), 1 / variances.length) : 1;
-  
-  // Chi-square approximation for Mauchly's test
-  const dfMauchly = (k * (k - 1) / 2) - 1;
-  const chiSq = -(n - 1 - (2 * k * k + k + 2) / (6 * k)) * Math.log(Math.max(W, 0.001));
-  const p = approximateChiSquareTest(chiSq, dfMauchly);
-  
-  // Greenhouse-Geisser epsilon (conservative correction)
-  const sumVar = variances.reduce((a, b) => a + b, 0);
-  const sumSqVar = variances.reduce((a, b) => a + b * b, 0);
-  const epsilonGG = Math.min(1, Math.max(0, (k * k * meanVar * meanVar) / ((k - 1) * sumSqVar)));
-  
-  // Huynh-Feldt epsilon (less conservative)
-  const epsilonHF = Math.min(1, Math.max(epsilonGG, (n * (k - 1) * epsilonGG - 2) / ((k - 1) * (n - 1 - (k - 1) * epsilonGG))));
-  
-  const sphericityMet = p > 0.05;
-  
-  return {
-    W: W,
-    chiSq: chiSq,
-    df: dfMauchly,
-    p: p,
-    sphericityMet: sphericityMet,
-    epsilonGG: epsilonGG,
-    epsilonHF: epsilonHF,
-    note: sphericityMet ? "Sphericity assumption met" : "Sphericity violated - corrections recommended"
-  };
+  return StatisticoDependentDist.mauchly(completeCases, k, n);
 }
 
 function covariance(arr1, arr2) {
@@ -685,35 +615,8 @@ function covariance(arr1, arr2) {
 }
 
 function approximateChiSquareTest(chiSq, df) {
-  // Simple chi-square approximation
-  if (!isFinite(chiSq) || chiSq <= 0) return 1;
-  if (chiSq > 20) return 0.0001;
-  
-  // Critical values approximation
-  if (df === 1) {
-    if (chiSq < 2.71) return 0.1;
-    if (chiSq < 3.84) return 0.05;
-    if (chiSq < 6.63) return 0.01;
-    return 0.001;
-  } else if (df === 2) {
-    if (chiSq < 4.61) return 0.1;
-    if (chiSq < 5.99) return 0.05;
-    if (chiSq < 9.21) return 0.01;
-    return 0.001;
-  } else if (df === 3) {
-    if (chiSq < 6.25) return 0.1;
-    if (chiSq < 7.81) return 0.05;
-    if (chiSq < 11.34) return 0.01;
-    return 0.001;
-  } else {
-    // General approximation
-    const ratio = chiSq / df;
-    if (ratio < 1.2) return 0.5;
-    if (ratio < 1.5) return 0.2;
-    if (ratio < 2.0) return 0.05;
-    if (ratio < 2.5) return 0.01;
-    return 0.001;
-  }
+  if (typeof StatisticoDependentDist === 'undefined') return NaN;
+  return StatisticoDependentDist.chiSquareUpperTail(chiSq, df);
 }
 
 function computeLeveneTest(groupData) {

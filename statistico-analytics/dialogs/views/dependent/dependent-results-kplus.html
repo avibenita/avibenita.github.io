@@ -11,6 +11,7 @@
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
+  <script src="dependent-distributions.js?v=20261218tail"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
   <script src="../../shared/uni-normality-tests.js?v=20260531p"></script>
   <script src="../../shared/uni-normality-dashboard.js?v=20260531p"></script>
@@ -923,18 +924,19 @@
     .omnibus-layout{display:flex;flex-direction:column;gap:12px;flex:1 1 auto;min-height:0;}
     .omnibus-main{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:12px;align-items:stretch;flex:1 1 auto;min-height:0;}
     .omnibus-chart,.omnibus-summary,.test-details{background:#161d27;border:1px solid rgba(255,255,255,.08);border-radius:10px;box-shadow:none;}
-    .omnibus-chart{display:flex;flex-direction:column;min-height:320px;}
+    .omnibus-chart{display:flex;flex-direction:column;min-height:0;min-width:0;}
     .omnibus-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:700;color:var(--text-primary);}
     .omnibus-toggles{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:650;flex-wrap:wrap;justify-content:flex-end;}
     .omnibus-toggles label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-muted);padding:4px 8px;border-radius:999px;border:1px solid transparent;}
     .omnibus-toggles label:has(input:checked){color:#67e8f9;border-color:rgba(103,232,249,.45);background:rgba(103,232,249,.08);}
     .omnibus-chart .stat-panel-body{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;padding:8px;}
-    #groupChart{flex:1 1 auto;min-height:260px;height:100%;}
-    .omnibus-summary{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:8px;}
+    #groupChart{flex:1 1 auto;min-height:0;height:220px;}
+    .omnibus-summary{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;}
     .omnibus-method{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);}
     .omnibus-stat{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--text-primary);line-height:1.3;}
     .omnibus-p{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--text-primary);background:transparent!important;border:0!important;padding:0!important;min-width:0;text-align:left;}
     .omnibus-p::before{content:"p = ";}
+    .omnibus-p.is-below::before{content:none;}
     .omnibus-effect{font-size:15px;font-weight:650;color:var(--text-secondary);background:transparent!important;border:0!important;padding:0!important;min-width:0;text-align:left;}
     .omnibus-sentence,.omnibus-secondary{margin:0;font-size:14px;line-height:1.5;color:var(--text-secondary);}
     .omnibus-secondary{color:var(--text-muted);font-size:13px;}
@@ -1083,7 +1085,7 @@
               <input id="setAlpha" type="number" min="0.001" max="0.2" step="0.001" value="0.05"/>
               <span id="alphaVal" style="display:none;">0.050</span>
             </label>
-            <details class="hyp-disclosure" id="setHypWrap" open>
+            <details class="hyp-disclosure" id="setHypWrap">
               <summary>Hypotheses</summary>
               <div class="hyp-card">
                 <div class="hyp-row">
@@ -1365,11 +1367,11 @@
               </div>
               
               <!-- Sphericity -->
-              <div style="margin-bottom:20px;">
+              <div id="asSphericityBlock" style="margin-bottom:20px;">
                 <h4 style="color:var(--accent-1);margin:0 0 10px 0;font-size:15px;font-weight:700;">1. Sphericity (Mauchly's Test)</h4>
                 <p style="margin:0 0 10px 0;color:var(--text-secondary);font-size:13px;line-height:1.6;">
                   <strong>Assumption:</strong> Variances of differences between all pairs of timepoints should be equal.<br/>
-                  <strong>H0:</strong> Sphericity assumption is met &nbsp;|&nbsp; <strong>H0:</strong> Sphericity is violated
+                  <strong>H0:</strong> The variances of the paired differences are equal &nbsp;|&nbsp; <strong>H1:</strong> At least one paired-difference variance differs
                 </p>
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;">
                   <span style="font-size:13px;color:var(--text-muted);">Mauchly's W:</span>
@@ -1378,19 +1380,21 @@
                   <span class="stat-value" id="asMauchlyP" style="min-width:80px;">...</span>
                   <span id="asMauchlyVerdict" style="font-size:13px;font-weight:600;"></span>
                 </div>
-                <div style="margin-top:12px;padding:12px;background:#f8f9fa;border-radius:6px;">
-                  <div style="font-size:13px;color:#263238;margin-bottom:6px;"><strong>Corrections (if violated):</strong></div>
-                  <div style="display:flex;gap:20px;font-size:13px;">
+                <details id="asCorrectionWrap" style="margin-top:12px;">
+                  <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--text-secondary);">Sphericity corrections</summary>
+                  <div style="margin-top:8px;padding:12px;background:var(--bg-soft, rgba(255,255,255,.04));border:1px solid var(--border, rgba(255,255,255,.08));border-radius:6px;color:var(--text-primary);">
+                  <div style="display:flex;gap:20px;font-size:13px;flex-wrap:wrap;">
                     <div>
-                      <span style="color:#546e7a;">Greenhouse-Geisser ε:</span>
-                      <span class="stat-value" id="asEpsilonGG" style="margin-left:6px;background:rgba(74,144,226,0.15);color:#1976d2;">...</span>
+                      <span style="color:var(--text-muted);">Greenhouse-Geisser ε:</span>
+                      <span class="stat-value" id="asEpsilonGG" style="margin-left:6px;">...</span>
                     </div>
                     <div>
-                      <span style="color:#546e7a;">Huynh-Feldt ε:</span>
-                      <span class="stat-value" id="asEpsilonHF" style="margin-left:6px;background:rgba(74,144,226,0.15);color:#1976d2;">...</span>
+                      <span style="color:var(--text-muted);">Huynh-Feldt ε:</span>
+                      <span class="stat-value" id="asEpsilonHF" style="margin-left:6px;">...</span>
                     </div>
                   </div>
-                </div>
+                  </div>
+                </details>
               </div>
 
               <!-- Design Balance (Optional) -->
@@ -1402,6 +1406,8 @@
                 <div style="display:flex;align-items:center;gap:12px;">
                   <span style="font-size:13px;color:var(--text-muted);">Complete cases:</span>
                   <span class="stat-value" id="asCompleteCases">...</span>
+                  <span style="font-size:13px;color:var(--text-muted);">Excluded:</span>
+                  <span class="stat-value" id="asExcluded">...</span>
                 </div>
               </div>
 
@@ -1885,7 +1891,59 @@
     
     function parseMaybeNumber(v){ if(v===undefined||v===null) return NaN; const n=Number(String(v).replace(",",".")); return isFinite(n)?n:NaN; }
     function fmt(v){ const n=parseMaybeNumber(v); if(!isFinite(n)) return v==null?"...":String(v); if(globalDecimalPrecision==="auto"){ if(Math.abs(n)<1&&n!==0) return n.toFixed(4); return n.toFixed(2);} return n.toFixed(parseInt(globalDecimalPrecision,10)); }
-    function fmtP(v){ const n=parseMaybeNumber(v); if(!isFinite(n)) return v==null?"...":String(v); if(n < 0.001) return "< 0.001"; return globalDecimalPrecision === "auto" ? n.toFixed(4) : n.toFixed(Math.max(3, parseInt(globalDecimalPrecision,10))); }
+    function fmtP(v){ const n=parseMaybeNumber(v); if(!isFinite(n)) return v==null?"...":String(v); if(n < 0.001) return "< .001"; return globalDecimalPrecision === "auto" ? n.toFixed(4) : n.toFixed(Math.max(3, parseInt(globalDecimalPrecision,10))); }
+    function setPrimaryP(p){
+      var el = document.getElementById("resPrimaryP");
+      if (!el) return;
+      var s = fmtP(p);
+      if (String(s).indexOf("<") === 0) {
+        el.classList.add("is-below");
+        el.textContent = "p < .001";
+      } else {
+        el.classList.remove("is-below");
+        el.textContent = s;
+      }
+    }
+    function refreshReportedTails(bundle){
+      var D = window.StatisticoDependentDist;
+      if (!D || !bundle || !bundle.results || !bundle.results.omnibus) return;
+      var ob = bundle.results.omnibus;
+      var f = parseMaybeNumber(ob.anovaF);
+      var d1 = parseMaybeNumber(ob.anovaDf1);
+      var d2 = parseMaybeNumber(ob.anovaDf2);
+      if (f > 0 && d1 > 0 && d2 > 0) {
+        var fp = D.fUpperTail(f, d1, d2);
+        if (isFinite(fp)) ob.anovaP = fp;
+      }
+      var chi = parseMaybeNumber(ob.friedmanChiSquare != null ? ob.friedmanChiSquare : ob.kwH);
+      var cdf = parseMaybeNumber(ob.friedmanDf != null ? ob.friedmanDf : ob.kwDf);
+      if (chi >= 0 && cdf > 0) {
+        var cp = D.chiSquareUpperTail(chi, cdf);
+        if (isFinite(cp)) { ob.friedmanP = cp; ob.kwP = cp; }
+      }
+      var raw = window.dependentRangeData;
+      var cols = bundle.setup && Array.isArray(bundle.setup.selectedColumns) ? bundle.setup.selectedColumns : [];
+      if (raw && raw.length > 1 && cols.length >= 2) {
+        var headers = raw[0] || [];
+        var idx = cols.map(function(name){ return headers.indexOf(name); });
+        if (idx.every(function(i){ return i >= 0; })) {
+          var cases = [];
+          for (var r = 1; r < raw.length; r++) {
+            var row = idx.map(function(i){ return parseMaybeNumber(raw[r][i]); });
+            if (row.every(function(v){ return isFinite(v); })) cases.push(row);
+          }
+          var m = D.mauchly(cases);
+          ob.sphericity = m;
+          if (bundle.assumptions) bundle.assumptions.sphericity = m;
+          if (m && m.applicable && isFinite(m.epsilonGG) && f > 0 && d1 > 0 && d2 > 0) {
+            var pgg = D.fUpperTail(f, d1 * m.epsilonGG, d2 * m.epsilonGG);
+            var phf = isFinite(m.epsilonHF) ? D.fUpperTail(f, d1 * m.epsilonHF, d2 * m.epsilonHF) : NaN;
+            if (isFinite(pgg)) ob.anovaPGG = pgg;
+            if (isFinite(phf)) ob.anovaPHF = phf;
+          }
+        }
+      }
+    }
     function fmtOrNA(v) {
       const n = parseMaybeNumber(v);
       return isFinite(n) ? fmt(n) : 'Not available';
@@ -2240,7 +2298,7 @@
         const w = parseMaybeNumber(ob.kendallW || ob.friedmanW);
         const mag = kplusKendallWMagnitude(w);
         labelEl.textContent = mag;
-        detailEl.textContent = "Kendall\u2019s W = " + fmt(w) + " \u00b7 rank agreement across timepoints";
+        detailEl.textContent = "Kendall\u2019s W = " + fmt(w) + " \u00b7 rank agreement across timepoints. " + mag + " means W " + (mag === "Large" ? "\u2265 0.50" : mag === "Medium" ? "is 0.30 to 0.50" : mag === "Small" ? "is 0.10 to 0.30" : "is under 0.10") + ".";
         if (card) card.classList.add(kplusKendallWMagClass(w));
       } else {
         const partialEta = parseMaybeNumber(ob.partialEtaSquared);
@@ -2251,7 +2309,7 @@
         const mag = kplusCohenFMagnitude(cohenF);
         const pct = isFinite(partialEta) ? (Math.max(0, partialEta) * 100).toFixed(1) : "...";
         labelEl.textContent = mag;
-        detailEl.textContent = "Partial \u03b7\u00b2 = " + fmt(partialEta) + " \u00b7 approximately " + pct + "% of variance explained";
+        detailEl.textContent = "Partial \u03b7\u00b2 = " + fmt(partialEta) + " \u00b7 approximately " + pct + "% of variance explained. " + mag + " means Cohen's f " + (mag === "Large" ? "\u2265 0.40" : mag === "Medium" ? "is 0.25 to 0.40" : mag === "Small" ? "is 0.10 to 0.25" : "is under 0.10") + ".";
         if (card) card.classList.add(kplusPartialEtaMagClass(partialEta));
       }
     }
@@ -2353,7 +2411,7 @@
         if (paramPrimary) {
           setText("resPrimaryTest", "RM-ANOVA");
           setText("resPrimaryStat", "F(" + Math.round(ob.anovaDf1) + ", " + Math.round(ob.anovaDf2) + ") = " + fmt(ob.anovaF));
-          setText("resPrimaryP", fmtP(ob.anovaP));
+          setPrimaryP(ob.anovaP);
           setText("resSecondaryTest", "Friedman test (rank-based)");
           setText("resSecondaryStat", "\u03c7\u00b2(" + Math.round(friedmanDf) + ") = " + fmt(friedmanChi));
           setText("resSecondaryP", fmtP(friedmanP));
@@ -2365,7 +2423,7 @@
         } else {
           setText("resPrimaryTest", "Friedman test");
           setText("resPrimaryStat", "\u03c7\u00b2(" + Math.round(friedmanDf) + ") = " + fmt(friedmanChi));
-          setText("resPrimaryP", fmtP(friedmanP));
+          setPrimaryP(friedmanP);
           setText("resSecondaryTest", "RM-ANOVA (parametric)");
           setText("resSecondaryStat", "F(" + Math.round(ob.anovaDf1) + ", " + Math.round(ob.anovaDf2) + ") = " + fmt(ob.anovaF));
           setText("resSecondaryP", fmtP(ob.anovaP));
@@ -3940,6 +3998,7 @@
     function populateBundle(b){
       console.log("populateBundle called with:", b);
       lastBundle = b || {};
+      refreshReportedTails(lastBundle);
       window.lastDependentBundle = lastBundle;
       const s=b.setup||{}, e=b.explore||{}, a=b.assumptions||{}, r=b.results||{}, fx=b.effects||{}, p=b.power||{}, rep=b.report||{};
       console.log("Bundle sections:", {
@@ -4086,25 +4145,38 @@
       const mauchlyP = parseMaybeNumber(sphericity.p);
       const epsilonGG = parseMaybeNumber(sphericity.epsilonGG);
       const epsilonHF = parseMaybeNumber(sphericity.epsilonHF);
-      const sphericityMet = sphericity.sphericityMet !== false;
+      const sphAlphaEl = document.getElementById("setAlpha");
+      const liveAlpha = sphAlphaEl ? parseMaybeNumber(sphAlphaEl.value) : NaN;
+      const sphAlpha = (liveAlpha > 0 && liveAlpha < 1) ? liveAlpha : alpha;
+      const kOcc = (lastBundle.setup && Array.isArray(lastBundle.setup.selectedColumns)) ? lastBundle.setup.selectedColumns.length : 0;
+      const sphApplies = sphericity.applicable !== false && kOcc !== 2 && !sphericity.singular;
+      const sphericityMet = sphApplies && isFinite(mauchlyP) && mauchlyP > sphAlpha;
       
-      setText("asMauchlyW", fmt(mauchlyW));
-      setText("asMauchlyP", fmtP(mauchlyP));
+      setText("asMauchlyW", sphApplies ? fmt(mauchlyW) : "—");
+      setText("asMauchlyP", sphApplies ? fmtP(mauchlyP) : "—");
       setText("asEpsilonGG", fmt(epsilonGG));
       setText("asEpsilonHF", fmt(epsilonHF));
       
       // Complete cases: use ob.N (from omnibus) or fall back to totalN
       const completeCasesAssumptions = parseMaybeNumber(ob.N) || parseMaybeNumber(lastBundle.totalN) || 0;
+      const totalRowsAssumptions = parseMaybeNumber(e.totalRows) || parseMaybeNumber(lastBundle.totalRows) || completeCasesAssumptions;
       setText("asCompleteCases", completeCasesAssumptions);
+      setText("asExcluded", Math.max(0, totalRowsAssumptions - completeCasesAssumptions));
       
       // Mauchly verdict
       const mauchlyEl = document.getElementById("asMauchlyVerdict");
       if (mauchlyEl) {
-        if (sphericityMet) {
-          mauchlyEl.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-right:6px;"></i>Sphericity assumption met (p > 0.05)';
+        if (!sphApplies && sphericity.singular) {
+          mauchlyEl.textContent = sphericity.reason || "The contrast covariance is singular, so Mauchly’s W is not defined.";
+          mauchlyEl.style.color = "#fbbf24";
+        } else if (!sphApplies) {
+          mauchlyEl.textContent = "Mauchly’s test does not apply with fewer than three occasions.";
+          mauchlyEl.style.color = "var(--text-secondary)";
+        } else if (sphericityMet) {
+          mauchlyEl.textContent = "No evidence of a sphericity violation (p > α).";
           mauchlyEl.style.color = "#4ade80";
         } else {
-          mauchlyEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="margin-right:6px;"></i>Sphericity violated (p < 0.05) - Corrections applied';
+          mauchlyEl.textContent = "The sphericity test is significant at this α.";
           mauchlyEl.style.color = "#fbbf24";
         }
       }
@@ -4125,25 +4197,22 @@
         
         // PARAMETRIC MODE (RM-ANOVA)
         if (primaryFramework === "parametric") {
-          if (sphericityMet) {
-            recoText = "<strong>Repeated Measures ANOVA is appropriate.</strong> The sphericity assumption is met (Mauchly's W = " + fmt(mauchlyW) + ", p = " + fmtP(mauchlyP) + "). ";
-            if (anovaSig) {
-              recoText += "The RM-ANOVA shows <strong>significant differences</strong> across timepoints (p " + fmtP(anovaP) + "). Proceed with <strong>paired post-hoc tests</strong> with " + corrName + " correction.";
-            } else {
-              recoText += "The RM-ANOVA shows <strong>no significant differences</strong> across timepoints (p = " + fmtP(anovaP) + ").";
-            }
+          if (!sphApplies) {
+            recoText = sphericity.singular
+              ? (sphericity.reason || "The contrast covariance is singular, so Mauchly’s W is not defined.") + " "
+              : "Mauchly’s test does not apply with fewer than three occasions. ";
+          } else if (sphericityMet) {
+            recoText = "No evidence of a sphericity violation (Mauchly's W = " + fmt(mauchlyW) + ", p = " + fmtP(mauchlyP) + "). This test does not by itself establish that the repeated-measures model is suitable. The table reports the uncorrected F. ";
           } else {
-            recoText = "<strong>Sphericity assumption violated - Corrections applied.</strong> ";
-            recoText += "Greenhouse-Geisser epsilon = " + fmt(epsilonGG) + ", Huynh-Feldt epsilon = " + fmt(epsilonHF) + ". ";
-            
             const pValueGG = parseMaybeNumber(ob.anovaPGG);
             const pValueHF = parseMaybeNumber(ob.anovaPHF);
-            
-            if (pValueGG < alpha) {
-              recoText += "Even with correction, differences are <strong>significant</strong> (GG-corrected p " + fmtP(pValueGG) + "). ";
-              recoText += "Proceed with <strong>paired post-hoc tests</strong> with " + corrName + " correction.";
+            recoText = "The sphericity test is significant at α = " + sphAlpha + ". Greenhouse–Geisser ε = " + fmt(epsilonGG) + " (p " + fmtP(pValueGG) + "), Huynh–Feldt ε = " + fmt(epsilonHF) + " (p " + fmtP(pValueHF) + "). The test table still reports the uncorrected F. ";
+          }
+          if (sphApplies || sphericity.singular) {
+            if (anovaSig) {
+              recoText += "The uncorrected RM-ANOVA p is " + fmtP(anovaP) + ". Paired follow-up tests use " + corrName + " adjustment.";
             } else {
-              recoText += "With correction applied, no significant differences detected (GG-corrected p = " + fmtP(pValueGG) + ").";
+              recoText += "The uncorrected RM-ANOVA p is " + fmtP(anovaP) + ".";
             }
           }
           
@@ -4406,20 +4475,35 @@
     }
 
     function estimateRequiredN(effectF, k, targetPower, alpha, rho, epsilon, method, numGroups) {
-      if (!effectF || effectF <= 0 || !k || k < 2) return 0;
+      if (!effectF || effectF <= 0 || !k || k < 2) return null;
       method = method || getPowerMethod();
       numGroups = numGroups || 1;
       rho = isFinite(rho) ? rho : 0;
-      epsilon = isFinite(epsilon) ? epsilon : 1;
-      let nMin = 2, nMax = 2000;
-      for (let iter = 0; iter < 60; iter++) {
-        const n = Math.floor((nMin + nMax) / 2);
-        const power = rmPowerAtFLocal(n, k, effectF, alpha, rho, epsilon, method, numGroups);
-        if (Math.abs(power - targetPower) < 0.01) return n;
-        if (power < targetPower) nMin = n + 1;
-        else nMax = n - 1;
+      epsilon = isFinite(epsilon) && epsilon > 0 ? epsilon : 1;
+      var step = (k - 1) * epsilon;
+      var floorN = 2;
+      while (floorN < 30 && (floorN - 1) * step < 1) floorN += 1;
+      function at(n) { return rmPowerAtFLocal(n, k, effectF, alpha, rho, epsilon, method, numGroups); }
+      var atFloor = at(floorN);
+      var atLarge = at(Math.max(floorN + 80, 200));
+      if (!(atFloor > 0) && !(atLarge > 0)) return null;
+      if (atFloor >= targetPower) return floorN;
+      var lo = floorN;
+      var hi = floorN;
+      var hiPower = atFloor;
+      while (hi < 20000 && hiPower < targetPower) {
+        var next = Math.min(20000, hi * 2);
+        if (next === hi) break;
+        hi = next;
+        hiPower = at(hi);
       }
-      return nMax;
+      if (!(hiPower >= targetPower)) return null;
+      while (lo + 1 < hi) {
+        var mid = Math.floor((lo + hi) / 2);
+        if (at(mid) >= targetPower) hi = mid;
+        else lo = mid;
+      }
+      return hi;
     }
     
     function refreshDependentPower() {
@@ -7732,10 +7816,15 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
         vc.style.height = Math.max(80, H - vc.getBoundingClientRect().top - bottomGap) + 'px';
       }
 
-      // Size active tab panel
+      // One scroller: the active tab. The view container does not scroll as well.
       const tab = document.querySelector('.tab-panel.active');
       if (tab && vc) {
-        tab.style.height = Math.max(60, vc.clientHeight - 12) + 'px';
+        vc.style.overflow = 'hidden';
+        tab.style.height = '100%';
+        tab.style.maxHeight = '100%';
+        tab.style.minHeight = '0';
+        tab.style.overflowX = 'hidden';
+        tab.style.overflowY = 'auto';
       }
 
       // Histogram container: anchor to just above footer gap
@@ -7759,10 +7848,16 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
       const resultsTab = document.getElementById('tab-results');
       const gcEl = document.getElementById('groupChart');
       if (gcEl && resultsTab && resultsTab.classList.contains('active')) {
-        let below = bottomGap + 16;
-        resultsTab.querySelectorAll('.test-details').forEach(function(d){ below += d.offsetHeight + 12; });
-        const gcTop = gcEl.getBoundingClientRect().top;
-        gcEl.style.height = Math.max(240, H - gcTop - below) + 'px';
+        var main = resultsTab.querySelector('.omnibus-main');
+        var title = gcEl.previousElementSibling;
+        var titleH = title ? title.offsetHeight + 12 : 40;
+        var room = main ? main.clientHeight - titleH : 160;
+        var chartH = Math.max(96, room);
+        gcEl.style.height = chartH + 'px';
+        gcEl.style.maxHeight = chartH + 'px';
+        gcEl.style.minHeight = '0';
+        gcEl.style.flex = '0 0 auto';
+        if (main) main.style.overflow = 'hidden';
       }
       sizePairSpread();
       if (window._trajChart)          window._trajChart.reflow();
@@ -7835,6 +7930,21 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
         e.preventDefault();
       }, { passive: false, capture: true });
     }
+    function bindCompactDisclosures() {
+      var panels = document.querySelectorAll('#tab-results .test-details');
+      panels.forEach(function (panel) {
+        if (panel.dataset.exclusiveBound) return;
+        panel.dataset.exclusiveBound = '1';
+        panel.addEventListener('toggle', function () {
+          var short = window.innerHeight < 860 || window.innerWidth < 1680;
+          if (panel.open && short) {
+            panels.forEach(function (other) { if (other !== panel) other.open = false; });
+          }
+          requestAnimationFrame(fitDependentKplusLayout);
+        });
+      });
+    }
+    bindCompactDisclosures();
     installReportScroll();
 
     window.addEventListener('resize', function() {

@@ -346,6 +346,20 @@ function detectTwoVarsDesign(rows, aIdx, bIdx, n1, n2) {
   };
 }
 
+function meanTailP(t, df, alt) {
+  var contract = globalThis.StatisticoIndependentContract;
+  if (contract && typeof contract.studentTCdf === "function") {
+    var cdf = contract.studentTCdf(t, df);
+    if (isFinite(cdf)) {
+      var tail = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : Math.min(1, 2 * Math.min(cdf, 1 - cdf));
+      return Math.max(0, Math.min(1, tail));
+    }
+  }
+  var two = 2 * (1 - normalCdf(Math.abs(t)));
+  if (alt === "greater") return Math.max(0, Math.min(1, t >= 0 ? two / 2 : 1 - two / 2));
+  if (alt === "less") return Math.max(0, Math.min(1, t <= 0 ? two / 2 : 1 - two / 2));
+  return Math.max(0, Math.min(1, two));
+}
 function computeWelch(x, y, alt) {
   const n1 = x.length, n2 = y.length;
   const m1 = mean(x), m2 = mean(y);
@@ -355,10 +369,7 @@ function computeWelch(x, y, alt) {
   const num = Math.pow((v1 / n1) + (v2 / n2), 2);
   const den = (Math.pow(v1 / n1, 2) / Math.max(1, n1 - 1)) + (Math.pow(v2 / n2, 2) / Math.max(1, n2 - 1));
   const df = den > 0 ? num / den : Math.max(1, n1 + n2 - 2);
-  const z = Math.abs(t);
-  let p = 2 * (1 - normalCdf(z));
-  if (alt === "greater") p = 1 - normalCdf(t);
-  if (alt === "less") p = normalCdf(t);
+  const p = meanTailP(t, df, alt);
   const zcrit = 1.959964;
   return { t, df, p: Math.max(0, Math.min(1, p)), diff: m1 - m2, ciLow: (m1 - m2) - zcrit * se, ciHigh: (m1 - m2) + zcrit * se };
 }
@@ -371,9 +382,7 @@ function computeStudent(x, y, alt) {
   const se = Math.sqrt(Math.max(0, sp2) * ((1 / Math.max(1, n1)) + (1 / Math.max(1, n2))));
   const t = se > 0 ? (m1 - m2) / se : 0;
   const df = Math.max(1, n1 + n2 - 2);
-  let p = 2 * (1 - normalCdf(Math.abs(t)));
-  if (alt === "greater") p = 1 - normalCdf(t);
-  if (alt === "less") p = normalCdf(t);
+  const p = meanTailP(t, df, alt);
   const zcrit = 1.959964;
   return { t, df, p: Math.max(0, Math.min(1, p)), diff: m1 - m2, ciLow: (m1 - m2) - zcrit * se, ciHigh: (m1 - m2) + zcrit * se };
 }
@@ -1042,6 +1051,7 @@ function buildIndependentBundle(headers, rows, spec) {
       compareMode,
       primaryFramework,
       hypothesis: alt,
+      settingsToken: spec.settingsToken,
       confidence: Number(spec.confidence || 0.95),
       posthocMethod,
       posthocCorrection,
@@ -1077,7 +1087,7 @@ function buildIndependentBundle(headers, rows, spec) {
       studentT: student.t, studentDf: student.df, studentP: student.p,
       permutationP: permutation.p, permutationIterations: permutation.iterations,
       meanDiff: welch.diff, ciLow: welch.ciLow, ciHigh: welch.ciHigh,
-      u: mw.u, mwP: mw.p,
+      u: mw.u, mwZ: mw.z, mwP: mw.p,
       omnibus,
       posthoc
     },
@@ -1094,7 +1104,7 @@ function buildIndependentBundle(headers, rows, spec) {
     report: {
       apaWelch: `Welch's t-test showed ${welch.p < 0.05 ? "a significant" : "no significant"} difference, t(${Number(welch.df).toFixed(2)})=${Number(welch.t).toFixed(2)}, p=${Number(welch.p).toFixed(4)}.`,
       apaMW: `Mann-Whitney U indicated ${mw.p < 0.05 ? "a significant" : "no significant"} shift, U=${Number(mw.u).toFixed(2)}, p=${Number(mw.p).toFixed(4)}.`,
-      consistency: (welch.p < 0.05) === (mw.p < 0.05) ? "Parametric and nonparametric conclusions agree." : "Tests disagree; inspect distributions and outliers."
+      consistency: "Welch compares means. Mann–Whitney compares ranks."
     }
   };
 }

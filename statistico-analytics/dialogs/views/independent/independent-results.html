@@ -102,7 +102,8 @@
     .context-field select:focus,.context-alpha #setAlpha:focus{outline:none;border-color:#67e8f9;box-shadow:0 0 0 2px rgba(103,232,249,.25);}
     .context-row .fw-select{min-width:0;width:auto;}
     .context-row .fw-select .fw-dropdown{width:auto;min-width:0;height:32px;padding:0 10px;background:#121820;border-color:rgba(255,255,255,.14);color:var(--text-primary);}
-    .context-row>.hyp-disclosure{position:relative;display:inline-flex;align-items:center;}
+    .context-row>.hyp-anchor{position:relative;display:flex;flex-direction:column;align-items:flex-end;flex:0 0 auto;}
+    .hyp-hint{margin:2px 0 0;height:18px;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:400;line-height:18px;color:var(--text-secondary);text-align:right;}
     .hyp-disclosure>summary{cursor:pointer;list-style:none;height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 10px;border-radius:6px;border:1px solid rgba(255,255,255,.14);background:#121820;font-size:12px;font-weight:700;color:var(--text-secondary);}
     .hyp-disclosure>summary .hyp-caret{font-size:9px;line-height:1;}
     .hyp-disclosure[open]>summary .hyp-caret{transform:rotate(180deg);}
@@ -115,6 +116,10 @@
     .settings-bar .hyp-disclosure .hyp-caption{margin:0 0 2px;font-size:13px;font-weight:700;color:var(--text-primary);}
     .settings-bar .hyp-disclosure #h1Row{flex-direction:column;align-items:stretch;gap:4px;}
     .settings-bar .hyp-disclosure .h-radio{white-space:normal;align-items:flex-start;font-size:13px;line-height:1.35;}
+    .hyp-note{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--text-secondary);}
+    .compare-methods{margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px;}
+    .compare-methods summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--text-primary);}
+    .compare-methods p{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--text-secondary);overflow-wrap:anywhere;}
     .omnibus-layout{display:flex;flex-direction:column;gap:12px;}
     .omnibus-main{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:24px;align-items:stretch;}
     .omnibus-chart,.omnibus-summary{background:#161d27;border:1px solid rgba(255,255,255,.08);border-radius:10px;box-shadow:none;}
@@ -463,8 +468,9 @@
                 <option value="none">None</option>
               </select>
             </div>
+            <div class="hyp-anchor" id="hypAnchor">
             <details class="hyp-disclosure" id="setHypWrap">
-              <summary>Hypotheses <span class="hyp-caret" aria-hidden="true">▼</span></summary>
+              <summary id="hypTrigger">Hypotheses <span class="hyp-caret" aria-hidden="true">▾</span></summary>
               <div class="hyp-card">
                 <p class="hyp-caption">Null hypothesis (H₀)</p>
                 <p class="hyp-line" id="h0Text">The two means are equal.</p>
@@ -475,8 +481,11 @@
                   <label class="h-radio"><input type="radio" name="h1Orientation" value="two-sided" checked/> <span id="h1Two">The means differ.</span></label>
                   <label class="h-radio"><input type="radio" name="h1Orientation" value="greater"/> <span id="h1Greater">The first group has a higher mean.</span></label>
                 </div>
+                <p class="hyp-note">Choose the direction before examining results.</p>
               </div>
             </details>
+            <p class="hyp-hint" id="hypHint">H₁ · the means differ</p>
+            </div>
           </div>
           <div id="designMessageRow" class="design-warning" style="display:none;"></div>
         </div>
@@ -561,12 +570,14 @@
                 <div class="omnibus-stat" id="resPrimaryTest">Welch t-test</div>
                 <div class="omnibus-stat" id="resPrimaryStat">t = —</div>
                 <div class="omnibus-p" id="resPrimaryP">p = —</div>
-                <div class="omnibus-effect" id="resDecision">—</div>
+                <div class="omnibus-effect" id="resDecision" aria-live="polite">—</div>
                 <p class="omnibus-sentence"><span id="resPrimaryEstimateLabel">Mean difference</span>: <span id="resPrimaryEstimate">—</span></p>
                 <p class="omnibus-sentence"><span id="resPrimaryEffectLabel">Hedges g</span>: <span id="resEffectSize">—</span></p>
-                <p class="omnibus-secondary"><span id="resSecondaryTest">Mann–Whitney U</span> · <span id="resSecondaryStat">—</span> · p <span id="resSecondaryP">—</span></p>
-                <p class="omnibus-secondary"><span id="resSecondaryEffectLabel">Rank-biserial r</span>: <span id="resRankBiserial">—</span> · <span id="resAgreement">—</span></p>
-                <p class="omnibus-secondary" id="resHint"></p>
+                <details class="compare-methods" id="compareMethods">
+                  <summary>Compare methods</summary>
+                  <div id="compareRows"></div>
+                  <p class="compare-note">Welch compares means. Mann–Whitney compares ranks with an asymptotic normal tail. Ties use midranks, and the variance has no tie correction.</p>
+                </details>
               </div>
             </div>
             <div class="stat-panel" id="posthocPanel" style="display:none;">
@@ -668,6 +679,9 @@
         posthocCorrection: (document.getElementById("setPosthocCorrection") || {}).value || "holm"
       };
     }
+    var expectedSettingsToken = 0;
+    var seenGroupOrder = "";
+    var suppressHypothesisEvent = false;
     function hypothesisNames(s){
       s = s || {};
       var cols = Array.isArray(s.selectedColumns) ? s.selectedColumns : [];
@@ -676,12 +690,80 @@
         b: s.groupB || cols[1] || "Group B"
       };
     }
-    function testedClaim(names, parametric, hypothesis){
-      var a = names.a, b = names.b;
-      if (hypothesis === "less") return parametric ? (a + " has a lower mean than " + b) : (a + " tends to be lower than " + b);
-      if (hypothesis === "greater") return parametric ? (a + " has a higher mean than " + b) : (a + " tends to be higher than " + b);
-      return parametric ? (a + " and " + b + " have different means") : (a + " and " + b + " differ");
+    function activeAlternative(){
+      return currentHypothesis === "less" || currentHypothesis === "greater" ? currentHypothesis : "two-sided";
     }
+    function studentTail(t, df, alt){
+      t = parseMaybeNumber(t);
+      df = parseMaybeNumber(df);
+      if (!isFinite(t) || !isFinite(df) || df <= 0 || typeof jStat === "undefined" || !jStat.studentt || typeof jStat.studentt.cdf !== "function") return NaN;
+      var cdf = jStat.studentt.cdf(t, df);
+      if (!isFinite(cdf)) return NaN;
+      var p = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : 2 * Math.min(cdf, 1 - cdf);
+      return Math.max(0, Math.min(1, p));
+    }
+    function normalTail(z, alt){
+      z = parseMaybeNumber(z);
+      if (!isFinite(z) || typeof jStat === "undefined" || !jStat.normal || typeof jStat.normal.cdf !== "function") return NaN;
+      var cdf = jStat.normal.cdf(z, 0, 1);
+      if (!isFinite(cdf)) return NaN;
+      var p = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : 2 * Math.min(cdf, 1 - cdf);
+      return Math.max(0, Math.min(1, p));
+    }
+    function mannWhitneyFromVectors(aName, bName, alt){
+      var x = indepExtractVector(aName);
+      var y = indepExtractVector(bName);
+      if (!x || !y || x.length < 1 || y.length < 1) return null;
+      var all = [];
+      x.forEach(function(v){ all.push({ v: v, g: 1 }); });
+      y.forEach(function(v){ all.push({ v: v, g: 2 }); });
+      all.sort(function(a, b){ return a.v - b.v; });
+      var i = 0;
+      var ties = false;
+      while (i < all.length) {
+        var j = i + 1;
+        while (j < all.length && all[j].v === all[i].v) j++;
+        if (j > i + 1) ties = true;
+        var rank = (i + 1 + j) / 2;
+        for (var k = i; k < j; k++) all[k].rank = rank;
+        i = j;
+      }
+      var n1 = x.length, n2 = y.length;
+      var r1 = 0;
+      all.forEach(function(d){ if (d.g === 1) r1 += d.rank; });
+      var u = r1 - (n1 * (n1 + 1)) / 2;
+      var mu = n1 * n2 / 2;
+      var sigma = Math.sqrt(n1 * n2 * (n1 + n2 + 1) / 12);
+      var z = sigma > 0 ? (u - mu) / sigma : 0;
+      return { u: u, z: z, p: normalTail(z, alt), ties: ties, method: "asymptotic-normal" };
+    }
+    function formatTailP(p){
+      if (!isFinite(p)) return "p is not available";
+      if (p < 0.001) return "p < 0.001";
+      if (p > 0.999) return "p > 0.999";
+      return "p = " + Number(p).toFixed(4);
+    }
+    function tailName(alt){
+      return alt === "less" ? "Lower tail" : alt === "greater" ? "Upper tail" : "Two-sided";
+    }
+    function evidenceSentence(p, alpha, names, parametric, alt){
+      var claim = parametric
+        ? (alt === "less" ? names.a + " has a lower mean than " + names.b : alt === "greater" ? names.a + " has a higher mean than " + names.b : "the two means differ")
+        : (alt === "less" ? names.a + " ranks lower than " + names.b : alt === "greater" ? names.a + " ranks higher than " + names.b : "the rank distributions differ");
+      if (!isFinite(p)) return "The p-value could not be computed.";
+      return (p < alpha ? "Evidence that " : "Insufficient evidence that ") + claim + ".";
+    }
+    function symbolFor(alt){
+      return alt === "less" ? "<" : alt === "greater" ? ">" : "≠";
+    }
+    function nullSymbol(alt){
+      return alt === "less" ? "≥" : alt === "greater" ? "≤" : "=";
+    }
+    function shortAlias(name){
+      var text = String(name || "");
+      return text.length > 22 ? text.slice(0, 20) + "…" : text;
+    }
+    window.__indepStudentTail = studentTail;
     function refreshHypothesisFrames(){
       var h0 = document.getElementById("h0Text");
       var h1Row = document.getElementById("h1Row");
@@ -692,14 +774,22 @@
       var greater = document.getElementById("h1Greater");
       if (!h0 || !h1Row) return;
       var names = hypothesisNames((lastBundle && lastBundle.setup) || {});
+      var alt = activeAlternative();
       var ranks = primaryFramework === "nonparametric";
+      var hint = document.getElementById("hypHint");
+      var aShort = shortAlias(names.a);
+      var bShort = shortAlias(names.b);
       if (currentCompareMode === "k-plus") {
-        h0.textContent = ranks ? "The group distributions are the same." : "The group means are equal.";
+        h0.textContent = ranks ? "H₀ · The group distributions are identical." : "H₀ · All means are equal.";
         h1Row.hidden = true;
         if (caption) caption.hidden = false;
         if (h1Static) {
           h1Static.hidden = false;
-          h1Static.textContent = ranks ? "At least one distribution differs." : "At least one mean differs.";
+          h1Static.textContent = ranks ? "At least one distribution differs. This does not identify which groups differ." : "At least one mean differs. This does not identify which groups differ.";
+        }
+        if (hint) {
+          hint.textContent = ranks ? "H₁ · a distribution differs" : "H₁ · at least one mean differs";
+          hint.title = hint.textContent;
         }
         return;
       }
@@ -707,11 +797,20 @@
       if (caption) caption.hidden = false;
       if (h1Static) h1Static.hidden = true;
       h0.textContent = ranks
-        ? (names.a + " and " + names.b + " have the same distribution.")
-        : (names.a + " and " + names.b + " have the same mean.");
-      if (less) less.textContent = ranks ? (names.a + " tends to be lower than " + names.b + ".") : (names.a + " has a lower mean than " + names.b + ".");
-      if (two) two.textContent = ranks ? "The distributions differ." : "The means differ.";
-      if (greater) greater.textContent = ranks ? (names.a + " tends to be higher than " + names.b + ".") : (names.a + " has a higher mean than " + names.b + ".");
+        ? ("H₀ · " + names.a + " and " + names.b + " have the same distribution.")
+        : ("H₀ · " + names.a + " mean " + nullSymbol(alt) + " " + names.b + " mean");
+      if (less) less.textContent = ranks ? (names.a + " ranks lower than " + names.b + ".") : (names.a + " has a lower mean than " + names.b + ".");
+      if (two) two.textContent = ranks ? "The rank distributions differ." : "The means differ.";
+      if (greater) greater.textContent = ranks ? (names.a + " ranks higher than " + names.b + ".") : (names.a + " has a higher mean than " + names.b + ".");
+      if (hint) {
+        var compact = "H₁ · " + aShort + " " + (ranks ? (alt === "less" ? "ranks below" : alt === "greater" ? "ranks above" : "ranks differ from") : symbolFor(alt)) + " " + bShort;
+        var full = ranks
+          ? ("Alternative hypothesis: " + (alt === "less" ? names.a + " ranks lower than " + names.b : alt === "greater" ? names.a + " ranks higher than " + names.b : "the rank distributions of " + names.a + " and " + names.b + " differ") + ".")
+          : ("Alternative hypothesis: mean(" + names.a + ") − mean(" + names.b + ") " + symbolFor(alt) + " 0.");
+        hint.textContent = compact;
+        hint.title = full;
+        hint.setAttribute("aria-label", full);
+      }
     }
     function refreshSettingsVisibility(){
       const mode = currentCompareMode || "two-vars";
@@ -787,6 +886,13 @@
       if (window.StatisticoPowerAnalysis && window.StatisticoPowerAnalysis._activeEngine) {
         window.StatisticoPowerAnalysis._activeEngine.calculate(window._independentBundle || lastBundle);
       }
+      requestAnimationFrame(function(){
+        var note = document.getElementById("pwstd-tech-note");
+        if (!note) return;
+        if (!note.dataset.baseNote) note.dataset.baseNote = note.textContent;
+        var oneSided = activeAlternative() !== "two-sided" && currentCompareMode !== "k-plus";
+        note.textContent = note.dataset.baseNote + (oneSided ? " Power stays the two-sided ANOVA approximation and does not follow the selected tail." : "");
+      });
     }
     function setFrameworkButtons(mode){
       primaryFramework = mode === "nonparametric" ? "nonparametric" : "parametric";
@@ -849,6 +955,8 @@
     }
     function notifySettingsChanged(){
       const spec = currentSettingsSpec();
+      expectedSettingsToken += 1;
+      spec.settingsToken = expectedSettingsToken;
       refreshSettingsVisibility();
       var alphaVal = document.getElementById("alphaVal");
       if (alphaVal) alphaVal.textContent = (1 - (spec.confidence || 0.95)).toFixed(3);
@@ -995,24 +1103,34 @@
         return " (large)";
       }
 
-      // Determine primary p-value and decision
-      let primaryP = 0;
+      const alt = activeAlternative();
+      const names = hypothesisNames(s);
+      let primaryP = NaN;
+      let primaryPending = false;
       if (primaryParametric) {
         const chosen = currentPrimaryTest || "welch";
-        primaryP = chosen === "student" ? r.studentP : (chosen === "permutation" ? r.permutationP : r.welchP);
+        if (chosen === "permutation") {
+          primaryPending = (s.hypothesis || "two-sided") !== alt || !isFinite(parseMaybeNumber(r.permutationP));
+          primaryP = primaryPending ? NaN : parseMaybeNumber(r.permutationP);
+        } else if (chosen === "student") {
+          primaryP = studentTail(r.studentT, r.studentDf, alt);
+        } else {
+          primaryP = studentTail(r.welchT, r.welchDf, alt);
+        }
       } else {
-        primaryP = r.mwP;
+        var rankNow = mannWhitneyFromVectors(names.a, names.b, alt);
+        if (rankNow) primaryP = rankNow.p;
+        else if (isFinite(parseMaybeNumber(r.mwZ))) primaryP = normalTail(r.mwZ, alt);
+        else if (alt === "two-sided") primaryP = parseMaybeNumber(r.mwP);
+        else primaryPending = true;
       }
       
       // Set decision
       const pVal = parseMaybeNumber(primaryP);
       const decisionEl = document.getElementById("resDecision");
       if (decisionEl) {
-        var alphaText = isFinite(alpha) ? String(Math.round(alpha * 1000) / 1000) : "0.05";
-        var pText = !isFinite(pVal) ? "p is not available" : (pVal < 0.001 ? "p < 0.001" : "p = " + Number(pVal).toFixed(4));
-        var claim = testedClaim(hypothesisNames(s), primaryParametric, (s && s.hypothesis) || currentHypothesis || "two-sided");
-        var verdict = (isFinite(pVal) && pVal < alpha) ? "Supported" : "Not supported";
-        decisionEl.textContent = verdict + ": " + claim + " at α = " + alphaText + " (" + pText + ").";
+        decisionEl.textContent = primaryPending ? "Calculating…" : evidenceSentence(pVal, alpha, names, primaryParametric, alt);
+        decisionEl.setAttribute("aria-busy", primaryPending ? "true" : "false");
         decisionEl.style.color = isFinite(pVal) && pVal < alpha ? "#4ade80" : "#fbbf24";
         decisionEl.style.background = "transparent";
         decisionEl.style.border = "0";
@@ -1034,20 +1152,20 @@
         }
         
         if (chosen === "student") {
-          setText("resPrimaryTest", "Student t-test (equal var)");
+          setText("resPrimaryTest", "Student t-test · " + tailName(alt));
           setText("resPrimaryStat", "t(" + fmt(r.studentDf) + ") = " + fmt(r.studentT));
-          setText("resPrimaryP", r.studentP < 0.001 ? "p < 0.001" : ("p = " + fmtP(r.studentP)));
-          setText("resPrimaryEstimate", fmt(r.meanDiff) + " [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
+          setText("resPrimaryP", formatTailP(studentTail(r.studentT, r.studentDf, alt)));
+          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided 95% CI [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
         } else if (chosen === "permutation") {
           setText("resPrimaryTest", "Permutation t-test");
           setText("resPrimaryStat", "Permutation B=" + fmt(r.permutationIterations || 1200));
           setText("resPrimaryP", r.permutationP < 0.001 ? "p < 0.001" : ("p = " + fmtP(r.permutationP)));
           setText("resPrimaryEstimate", fmt(r.meanDiff));
         } else {
-          setText("resPrimaryTest", "Welch t-test");
+          setText("resPrimaryTest", "Welch t-test · " + tailName(alt));
           setText("resPrimaryStat", "t(" + fmt(r.welchDf) + ") = " + fmt(r.welchT));
-          setText("resPrimaryP", r.welchP < 0.001 ? "p < 0.001" : ("p = " + fmtP(r.welchP)));
-          setText("resPrimaryEstimate", fmt(r.meanDiff) + " [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
+          setText("resPrimaryP", formatTailP(studentTail(r.welchT, r.welchDf, alt)));
+          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided 95% CI [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
         }
         
         setText("resEffectSize", fmt(fx.hedgesG) + hedgesMagnitudeLabel(fx.hedgesG));
@@ -1061,9 +1179,9 @@
         if (effLbl) effLbl.textContent = "Rank-biserial r";
         if (secEffLbl) secEffLbl.textContent = "Hedges g (parametric)";
         setText("resTestRationale", "Rank test. It does not assume a normal distribution.");
-        setText("resPrimaryTest", "Mann-Whitney U");
+        setText("resPrimaryTest", "Mann–Whitney U · " + tailName(alt));
         setText("resPrimaryStat", "U = " + fmt(r.u));
-        setText("resPrimaryP", parseMaybeNumber(r.mwP) < 0.001 ? "p < 0.001" : ("p = " + fmtP(r.mwP)));
+        setText("resPrimaryP", primaryPending ? "p is not available" : formatTailP(primaryP));
         setText("resPrimaryEstimate", "Rank comparison. Ties take half credit in the rank-biserial.");
         setText("resEffectSize", fmt(fx.rankBiserial) + rankMagnitudeLabel(fx.rankBiserial));
         setText("resSecondaryTest", "Welch t-test (parametric)");
@@ -1072,16 +1190,24 @@
         setText("resRankBiserial", fmt(fx.hedgesG) + hedgesMagnitudeLabel(fx.hedgesG));
       }
 
-      const agreeEl = document.getElementById("resAgreement");
-      if (welchSig === mwSig) {
-        setText("resAgreement", "Same significance call");
-        if (agreeEl) agreeEl.className = "stat-value";
-      } else {
-        setText("resAgreement", "Different significance call");
-        if (agreeEl) agreeEl.className = "stat-value agreement-warn";
+      fillCompareMethods(r, fx, names, alpha, alt);
+    }
+    function fillCompareMethods(r, fx, names, alpha, alt){
+      var host = document.getElementById("compareRows");
+      if (!host) return;
+      host.innerHTML = "";
+      function add(text){
+        var line = document.createElement("p");
+        line.textContent = text;
+        host.appendChild(line);
       }
-      var hintEl = document.getElementById("resHint");
-      if (hintEl) hintEl.textContent = "Agreement on significance does not show that the hypotheses match.";
+      var welchP = studentTail(r.welchT, r.welchDf, alt);
+      add("Welch · Means · " + tailName(alt) + " · t(" + fmt(r.welchDf) + ") = " + fmt(r.welchT) + " · " + formatTailP(welchP) + " · " + evidenceSentence(welchP, alpha, names, true, alt));
+      var rank = mannWhitneyFromVectors(names.a, names.b, alt);
+      if (!rank && isFinite(parseMaybeNumber(r.mwZ))) rank = { u: r.u, p: normalTail(r.mwZ, alt), ties: false };
+      if (!rank && alt === "two-sided" && isFinite(parseMaybeNumber(r.mwP))) rank = { u: r.u, p: parseMaybeNumber(r.mwP), ties: false };
+      if (!rank) add("Mann–Whitney · Ranks · Directional result unavailable for this ordering.");
+      else add("Mann–Whitney · Ranks · " + tailName(alt) + " · U = " + fmt(rank.u != null ? rank.u : r.u) + " · " + formatTailP(rank.p) + " · Rank-biserial r = " + fmt(fx.rankBiserial) + " · " + evidenceSentence(rank.p, alpha, names, false, alt));
     }
     function renderPosthoc(posthoc, compareMode){
       const panel = document.getElementById("posthocPanel");
@@ -1111,7 +1237,17 @@
     }
 
     window.populateBundle = function populateBundle(b){
-      lastBundle = b || {};
+      b = b || {};
+      var incoming = b.setup || {};
+      if (incoming.settingsToken != null && expectedSettingsToken && Number(incoming.settingsToken) !== expectedSettingsToken) return;
+      var orderKey = (incoming.groupA || "") + "\n" + (incoming.groupB || "");
+      if (seenGroupOrder && orderKey !== seenGroupOrder && (incoming.hypothesis || "two-sided") !== "two-sided") {
+        incoming = Object.assign({}, incoming, { hypothesis: "two-sided" });
+        b = Object.assign({}, b, { setup: incoming });
+        currentHypothesis = "two-sided";
+      }
+      seenGroupOrder = orderKey;
+      lastBundle = b;
       window._independentBundle = lastBundle;
       window.lastIndependentBundle = lastBundle;
       const s=b.setup||{}, e=b.explore||{}, a=b.assumptions||{}, r=b.results||{}, fx=b.effects||{}, p=b.power||{}, rep=b.report||{};
@@ -1140,8 +1276,10 @@
       }
       var orientation = s.hypothesis || "two-sided";
       currentHypothesis = orientation;
+      suppressHypothesisEvent = true;
       var radio = document.querySelector('input[name="h1Orientation"][value="' + orientation + '"]');
       if (radio) radio.checked = true;
+      suppressHypothesisEvent = false;
       const phm = document.getElementById("setPosthocMethod"); if (phm) phm.value = s.posthocMethod || "games-howell";
       const phc = document.getElementById("setPosthocCorrection"); if (phc) phc.value = s.posthocCorrection || "holm";
       renderCompareStatsRow(s, e);
@@ -1869,6 +2007,49 @@
 
       // Sidebar navigation — tab switching handled by sidebar onclick handlers
       // (old .tab-button listeners removed)
+      document.querySelectorAll('input[name="h1Orientation"]').forEach(function(radio){
+        radio.addEventListener("change", function(){
+          if (suppressHypothesisEvent) return;
+          currentHypothesis = radio.value || "two-sided";
+          refreshHypothesisFrames();
+          if (lastBundle && lastBundle.results) {
+            updateResultsPanels(lastBundle.results, lastBundle.effects || {}, Object.assign({}, lastBundle.setup || {}, { hypothesis: currentHypothesis }), 1 - (parseMaybeNumber((lastBundle.setup && lastBundle.setup.confidence) || 0.95) || 0.95));
+          }
+          recalculateIndependentPower();
+          notifySettingsChanged();
+        });
+        radio.addEventListener("click", function(event){
+          if (event.detail) {
+            var wrap = document.getElementById("setHypWrap");
+            if (wrap) wrap.open = false;
+            var trigger = document.getElementById("hypTrigger");
+            if (trigger) trigger.focus();
+          }
+        });
+        radio.addEventListener("keydown", function(event){
+          if (event.key === "Enter") {
+            event.preventDefault();
+            var wrap = document.getElementById("setHypWrap");
+            if (wrap) wrap.open = false;
+            var trigger = document.getElementById("hypTrigger");
+            if (trigger) trigger.focus();
+          }
+        });
+      });
+      document.addEventListener("keydown", function(event){
+        var wrap = document.getElementById("setHypWrap");
+        if (!wrap || !wrap.open || event.key !== "Escape") return;
+        event.preventDefault();
+        wrap.open = false;
+        var trigger = document.getElementById("hypTrigger");
+        if (trigger) trigger.focus();
+      });
+      document.addEventListener("click", function(event){
+        var anchor = document.getElementById("hypAnchor");
+        var wrap = document.getElementById("setHypWrap");
+        if (!anchor || !wrap || !wrap.open) return;
+        if (!anchor.contains(event.target)) wrap.open = false;
+      });
       ["setAlpha","setPosthocMethod","setPosthocCorrection","setPrimaryTest"].forEach(function(id){
         const el = document.getElementById(id);
         if (el) el.addEventListener("change", function(){

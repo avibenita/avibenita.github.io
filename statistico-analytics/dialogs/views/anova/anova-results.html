@@ -620,6 +620,7 @@
     }
     .summary-chart-body{ padding:4px 8px 12px; }
     .chart-wrap-summary{ width:100%; height:440px; }
+    .chart-wrap-summary.is-empty{ height:auto; }
     .summary-chart-foot{
       margin:0 8px 2px;
       font-size:12px;
@@ -4843,11 +4844,17 @@
     if (_charts.summaryBox) { try { _charts.summaryBox.destroy(); } catch (_e2) {} _charts.summaryBox = null; }
     if (!desc.length) {
       _summaryRendering = false;
-      meansEl.innerHTML = '<div class="patterns-empty">Group means appear when descriptive statistics are available.</div>';
-      if (barEl) barEl.innerHTML = '';
-      if (boxEl) boxEl.innerHTML = '';
+      var emptyNote = '<div class="patterns-empty">Group means appear when descriptive statistics are available.</div>';
+      [meansEl, barEl, boxEl].forEach(function (el) {
+        if (!el) return;
+        el.classList.add('is-empty');
+        el.innerHTML = (el === host) ? emptyNote : '';
+      });
       return;
     }
+    [meansEl, barEl, boxEl].forEach(function (el) {
+      if (el) el.classList.remove('is-empty');
+    });
     var cats = desc.map(function (d) { return String(d.level); });
     var clickLevel = function () {
       var d = _descByPoint(desc, this);

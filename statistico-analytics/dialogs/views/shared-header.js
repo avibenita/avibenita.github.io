@@ -48,7 +48,19 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   }
   var active = parent === 'descriptives' || (parent === 'boxplot' && !!embeddedPayload());
   if (!active) return;
-  if (parent === 'descriptives') document.documentElement.classList.add('embed-descriptives');
+  if (parent === 'descriptives') {
+    document.documentElement.classList.add('embed-descriptives');
+    var embedTitle = 'Descriptives';
+    document.title = embedTitle;
+    try {
+      var titleEl = document.querySelector('title');
+      if (titleEl && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(function () {
+          if (document.title !== embedTitle) document.title = embedTitle;
+        }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+      }
+    } catch (_titleLock) {}
+  }
   var nativeGet = Storage.prototype.getItem;
   var nativeSet = Storage.prototype.setItem;
   Storage.prototype.getItem = function (key) {
@@ -877,6 +889,13 @@ const StatisticoHeader = {
       this.module = 'univariate';
     }
 
+    try {
+      if (new URLSearchParams(window.location.search || '').get('parent') === 'descriptives') {
+        this.module = 'descriptives-embed';
+        document.title = 'Descriptives';
+      }
+    } catch (_embedModule) {}
+
     this._installActiveRowFilterStorageInterceptor();
     this._installRowFilterMessagePayloadInterceptor();
     this._clearLegacyPersistentRowFilterState(this.module);
@@ -944,6 +963,15 @@ const StatisticoHeader = {
    * Update the header center title (view name shown in the dark bar)
    */
   updateTitle(title) {
+    try {
+      if (new URLSearchParams(window.location.search || '').get('parent') === 'descriptives') {
+        document.title = 'Descriptives';
+        const embedded = document.getElementById('headerViewName');
+        if (embedded) embedded.textContent = 'Descriptives';
+        this._refreshQuestionsAnsweredControl('Descriptives');
+        return;
+      }
+    } catch (_embedTitle) {}
     const el = document.getElementById('headerViewName');
     if (el) el.textContent = title;
     this._refreshQuestionsAnsweredControl(title);
@@ -1175,6 +1203,7 @@ const StatisticoHeader = {
   _getModuleDisplayName() {
     const moduleNames = {
       'univariate': 'Univariate',
+      'descriptives-embed': 'Descriptives',
       'correlations': 'Correlations',
       'regression': 'Regression',
       'multivariable': 'Multivariable Explorer',
@@ -1357,6 +1386,7 @@ const StatisticoHeader = {
 
     const moduleNames = {
       'univariate': 'Univariate',
+      'descriptives-embed': 'Descriptives',
       'correlations': 'Correlations',
       'regression': 'Regression',
       'multivariable': 'Multivariable Explorer',
@@ -8435,6 +8465,7 @@ const StatisticoHeader = {
   },
 
   _compressResultsPane(pane, right) {
+    if (this.currentView === 'independent-results') return;
     if (document.documentElement.getAttribute('data-density') === 'compact'
         && pane.querySelector('#decision-result, #whatif-toggle, #byGroupPanel-stats, #dspPairSection')) {
       this._clearResultsFitOnPane(pane);

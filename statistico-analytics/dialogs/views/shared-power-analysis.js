@@ -707,6 +707,7 @@
 
     function calculate(source) {
       var ctx = getContext(source);
+      updateMetaLabels(ctx);
       if (!ctx) {
         ['powObserved', 'powEffectSize', 'powSampleSize', 'powPartialEta', 'powRequired', 'pwstd-metric-r2', 'powReq80', 'powReq85', 'powReq90', 'powReq95'].forEach(function (id) { powSetText(id, '—'); });
         updateOutputParams(null);
@@ -806,8 +807,8 @@
       var ctx = getContext();
       if (!ctx) {
         if (customRequiredN) {
-          customRequiredN.textContent = 'Error';
-          customRequiredN.style.color = '#ff6b6b';
+          customRequiredN.textContent = '—';
+          customRequiredN.style.color = '';
         }
         return;
       }
@@ -957,19 +958,48 @@
 
   function anovaOneWayContext(bundle) {
     var b = bundle || global._bundle;
-    if (!b || !b.oneWay) return null;
-    var ow = b.oneWay;
-    var n = parseInt(ow.N, 10);
-    var k = parseInt(ow.k, 10);
-    var eta = parseFloat(ow.etaSq);
+    if (!b) return null;
     var alpha = (b.spec && isFinite(b.spec.alpha)) ? b.spec.alpha : 0.05;
-    if (!n || !k || k < 2 || !isFinite(eta) || eta < 0) return null;
-    var f2 = isFinite(ow.cohenF) ? ow.cohenF * ow.cohenF : f2FromEffect(eta);
-    var cohenF = isFinite(ow.cohenF) ? ow.cohenF : (f2 > 0 ? Math.sqrt(f2) : NaN);
-    var df1 = k - 1;
-    var df2 = n - k;
-    if (df2 < 1) return null;
-    return { n: n, k: k, f2: f2, cohenF: cohenF, effect: eta, alpha: alpha, df1: df1, df2: df2, df2Offset: k };
+    if (b.oneWay) {
+      var ow = b.oneWay;
+      var n = parseInt(ow.N, 10);
+      var k = parseInt(ow.k, 10);
+      var eta = parseFloat(ow.etaSq);
+      if (!n || !k || k < 2 || !isFinite(eta) || eta < 0) return null;
+      var f2 = isFinite(ow.cohenF) ? ow.cohenF * ow.cohenF : f2FromEffect(eta);
+      var cohenF = isFinite(ow.cohenF) ? ow.cohenF : (f2 > 0 ? Math.sqrt(f2) : NaN);
+      var df1 = k - 1;
+      var df2 = n - k;
+      if (df2 < 1) return null;
+      return { n: n, k: k, f2: f2, cohenF: cohenF, effect: eta, alpha: alpha, df1: df1, df2: df2, df2Offset: k, design: 'one-way' };
+    }
+    if (!b.twoWay || b.twoWay.estimable === false) return null;
+    var tw = b.twoWay;
+    var nTwo = parseInt(tw.N, 10);
+    var kA = (parseInt(tw.dfA, 10) || 0) + 1;
+    var kB = (parseInt(tw.dfB, 10) || 0) + 1;
+    var cells = kA * kB;
+    var etaTwo = Math.max(
+      isFinite(tw.etaSqA) ? tw.etaSqA : 0,
+      isFinite(tw.etaSqB) ? tw.etaSqB : 0,
+      isFinite(tw.etaSqAB) ? tw.etaSqAB : 0
+    );
+    if (!nTwo || kA < 2 || kB < 2 || cells < 4 || !isFinite(etaTwo) || etaTwo < 0) return null;
+    var f2Two = f2FromEffect(etaTwo);
+    var df2Two = nTwo - cells;
+    if (df2Two < 1) return null;
+    return {
+      n: nTwo,
+      k: cells,
+      f2: f2Two,
+      cohenF: f2Two > 0 ? Math.sqrt(f2Two) : NaN,
+      effect: etaTwo,
+      alpha: alpha,
+      df1: cells - 1,
+      df2: df2Two,
+      df2Offset: cells,
+      design: 'two-way'
+    };
   }
 
   function readIndependentFramework(setup) {
@@ -1678,10 +1708,10 @@
       return createEngine({
         variant: 'anova',
         effectName: 'η²',
-        emptyMessage: 'Run a one-way ANOVA to populate power results.',
+        emptyMessage: 'Run an ANOVA to populate power results.',
         dfFormula: 'df1=k−1 · df2=N−k',
         labels: {
-          design: 'One-way ANOVA',
+          design: 'ANOVA',
           target: 'Omnibus F test',
           effectSource: 'Observed η²',
           effectMetric: 'Observed η²',
@@ -1696,11 +1726,19 @@
           gpowerField: "Cohen's f (G*Power)"
         },
         getContext: function (source) { return anovaOneWayContext(source); },
+        resolveLabels: function (ctx) {
+          if (ctx && ctx.design === 'two-way') return { design: 'Two-way ANOVA' };
+          if (ctx && ctx.design === 'one-way') return { design: 'One-way ANOVA' };
+          return { design: 'ANOVA' };
+        },
         minN: function (ctx) { return Math.max(ctx.k + 1, 8); },
         df2AtN: function (ctx, n) { return n - ctx.k; },
         engineNote: function (ctx) {
           var f = isFinite(ctx.cohenF) ? ctx.cohenF : Math.sqrt(ctx.f2);
-          return 'Exact noncentral F (G*Power one-way ANOVA): enter Cohen\'s f = ' + f.toFixed(3) + ' in G*Power (not f²). '
+          var design = ctx && ctx.design === 'two-way'
+            ? 'Exact noncentral F for the two-way cell design, using the largest observed η² and ' + ctx.k + ' cells'
+            : 'Exact noncentral F (G*Power one-way ANOVA)';
+          return design + ': enter Cohen\'s f = ' + f.toFixed(3) + ' in G*Power (not f²). '
             + 'λ = N·f² = ' + (ctx.n * ctx.f2).toFixed(3) + ', f² = η²/(1−η²) = ' + ctx.f2.toFixed(3)
             + ', df1 = ' + (ctx.k - 1) + ', df2 = N−' + ctx.k + '.';
         }
@@ -1905,6 +1943,7 @@
       if (global.StatisticoPowerAnalysis._activeEngine) global.StatisticoPowerAnalysis._activeEngine.calculateDetectableEffect();
     },
     _activeEngine: null,
-    VERSION: '20260707b'
+    anovaContext: anovaOneWayContext,
+    VERSION: '20261219power'
   };
 })(window);

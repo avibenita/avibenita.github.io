@@ -915,12 +915,17 @@ window.openAnovaResultsDialog = openAnovaResultsDialog;
 (function (hubKey, fn) {
   window.StatisticoHubResults = window.StatisticoHubResults || {};
   window.StatisticoHubResults[hubKey] = function () {
-    var gr = window.StatisticoGlobalRange && window.StatisticoGlobalRange.load();
+    var stashed = window.__statisticoAnovaRun;
+    var gr = (stashed && stashed.values && stashed.values.length >= 2)
+      ? stashed
+      : (window.StatisticoGlobalRange && window.StatisticoGlobalRange.load());
     if (!gr || !gr.values || gr.values.length < 2) return false;
     return fn(gr);
   };
 })('anova', function (gr) {
-  anovaScopeLocked = false;
+  var address = String((gr && gr.address) || '');
+  var demoRun = !!(gr && (gr.mode === 'demo' || address.indexOf('Demo') === 0 || address.indexOf('Built-in sample') === 0));
+  anovaScopeLocked = demoRun;
   onRangeDataLoaded(gr.values, gr.address);
   openAnovaResultsDialog();
   return true;

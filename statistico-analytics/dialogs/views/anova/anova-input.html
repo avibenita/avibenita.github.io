@@ -1060,7 +1060,16 @@
 
   function runAnalysis() {
     if (document.getElementById('runBtn').disabled) return;
-    Office.context.ui.messageParent(JSON.stringify({ action: 'anovaModel', data: collectSpec() }));
+    var body = { action: 'anovaModel', data: collectSpec() };
+    var demo = window.__statisticoDemo;
+    if (demo && demo.headers && demo.rows && demo.rows.length) {
+      body.demo = {
+        headers: demo.headers,
+        rows: demo.rows,
+        address: demo.address || 'Built-in sample'
+      };
+    }
+    Office.context.ui.messageParent(JSON.stringify(body));
   }
 </script>
   <script>StatisticoDemo.mount("anova");</script>

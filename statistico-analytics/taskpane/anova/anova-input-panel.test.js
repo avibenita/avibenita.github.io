@@ -223,3 +223,97 @@ describe('ANOVA summary refuses a missing p-value', () => {
     expect(html).toMatch(/The selected columns were not found in the current data/);
   });
 });
+
+describe('ANOVA demo run stays on the demo table', () => {
+  const engine = loadEngine();
+  const inputHtml = fs.readFileSync(
+    path.join(__dirname, '../../dialogs/views/anova/anova-input.html'),
+    'utf8'
+  );
+  const panel = fs.readFileSync(path.join(__dirname, 'anova-input-panel.js'), 'utf8');
+  const hub = fs.readFileSync(path.join(__dirname, '../hub-app-apps.js'), 'utf8');
+
+  function loadAnovaDemo() {
+    const code = fs.readFileSync(
+      path.join(__dirname, '../../dialogs/views/shared/demo-fixtures.js'),
+      'utf8'
+    );
+    const ctx = { window: {} };
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    return (ctx.StatisticoDemoFixtures || ctx.window.StatisticoDemoFixtures).tables.anova;
+  }
+
+  test('the builder sends the demo rows with the model', () => {
+    expect(inputHtml).toMatch(/body\.demo\s*=/);
+    expect(inputHtml).toMatch(/window\.__statisticoDemo/);
+    expect(inputHtml).toMatch(/action: 'anovaModel'/);
+  });
+
+  test('the hub keeps the adopted demo table for the results runner', () => {
+    expect(hub).toMatch(/window\.__statisticoAnovaRun = gr && gr\.values/);
+    expect(panel).toMatch(/window\.__statisticoAnovaRun/);
+    expect(panel).toMatch(/anovaScopeLocked = demoRun/);
+  });
+
+  test('the ANOVA demo table produces a two-way result on 168 rows', () => {
+    const demo = loadAnovaDemo();
+    expect(demo.rows.length).toBe(168);
+    const bundle = roundTrip(engine.buildAnovaBundle(demo.headers, demo.rows, {
+      type: 'between',
+      dv: 'adhesion_mpa',
+      factor1: 'coating',
+      factor2: 'cure_temp_band',
+      posthocMethod: 'tukey',
+      alpha: 0.05
+    }));
+    expect(bundle.type).toBe('two-way');
+    expect(bundle.missingColumns).toBeUndefined();
+    expect(bundle.spec.dv).toBe('adhesion_mpa');
+    expect(bundle.spec.factor1).toBe('coating');
+    expect(bundle.spec.factor2).toBe('cure_temp_band');
+    expect(bundle.aLevels.slice().sort()).toEqual(['Acrylic', 'Epoxy', 'Polyurethane']);
+    expect(bundle.bLevels.slice().sort()).toEqual(['High', 'Low']);
+    expect(bundle.twoWay.estimable).toBe(true);
+    expect(bundle.twoWay.N).toBe(168);
+    expect(bundle.twoWay.FA).toBeGreaterThan(0);
+    expect(engine.reportedP(bundle.twoWay.pA)).toBe(true);
+  });
+
+  test('the same demo model on a 178-row sheet without those columns stays untested', () => {
+    const headers = ['id', 'x', 'y'];
+    const rows = Array.from({ length: 178 }, function (_, i) { return [i, i, i * 2]; });
+    const bundle = roundTrip(engine.buildAnovaBundle(headers, rows, {
+      type: 'between',
+      dv: 'adhesion_mpa',
+      factor1: 'coating',
+      factor2: 'cure_temp_band',
+      posthocMethod: 'tukey',
+      alpha: 0.05
+    }));
+    expect(bundle.missingColumns).toEqual(['adhesion_mpa', 'coating', 'cure_temp_band']);
+    expect(bundle.twoWay.N).toBe(0);
+    expect(bundle.twoWay.pA).toBeNull();
+    expect(bundle.aLevels).toEqual([]);
+  });
+
+  test('adopting the demo message locks those rows against the workbook range', () => {
+    const demo = loadAnovaDemo();
+    let begun = null;
+    engine.window.StatisticoGlobalRange = {
+      beginRun(values, address, mode) { begun = { values, address, mode }; },
+      load() { return { values: [['id'], [1]], address: 'Sheet1', mode: 'used' }; }
+    };
+    expect(engine.applyAnovaScope({
+      demo: {
+        headers: demo.headers,
+        rows: demo.rows,
+        address: 'Demo data · Coating adhesion experiment'
+      }
+    })).toBe(true);
+    expect(begun.mode).toBe('demo');
+    expect(begun.values.length).toBe(169);
+    engine.syncAnovaRangeFromStore();
+    expect(begun.values[0]).toEqual(demo.headers);
+  });
+});

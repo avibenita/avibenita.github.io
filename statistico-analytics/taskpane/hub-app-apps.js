@@ -3608,6 +3608,7 @@ function openRegressionConfigFromHub() {
 
 function openAnovaConfigFromHub() {
   armModuleInputRange();
+  try { window.__statisticoAnovaRun = null; } catch (e) {}
   var gr = rangeForNewAnalysis();
   hubAnovaFlowActive = true;
   setSelectedModuleCard("anova", true);
@@ -3647,6 +3648,11 @@ function openAnovaConfigFromHub() {
             var liveAnova = getGlobalRangePayload();
             if (liveAnova) gr = liveAnova;
             gr = adoptAnalysisScope(gr, msg);
+            try {
+              window.__statisticoAnovaRun = gr && gr.values && gr.values.length >= 2
+                ? { values: gr.values, address: gr.address || "", mode: gr.mode || "used" }
+                : null;
+            } catch (e) {}
             try { sessionStorage.setItem("anovaModelSpec", JSON.stringify(msg.data || msg.payload || {})); } catch (e) {}
             try { hubAnovaDialog.close(); } catch (e) {}
             hubAnovaDialog = null;

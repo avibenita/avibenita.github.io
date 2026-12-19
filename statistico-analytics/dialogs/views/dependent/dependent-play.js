@@ -520,6 +520,10 @@
     var bar = $("playWhatIf");
     if (!bar) return;
     var held = Array.from(excluded);
+    var active = held.length > 0 || brushed.size > 0;
+    bar.hidden = !active;
+    bar.style.display = active ? "flex" : "none";
+    if (!active) return;
     var chips = held.map(function (id) {
       return '<button type="button" class="play-chip" data-play-return="' + id + '">Subject ' + id + " ×</button>";
     }).join("");

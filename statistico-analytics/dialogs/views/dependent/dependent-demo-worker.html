@@ -64,7 +64,12 @@
           modelSpec: {
             compareMode: 'two-vars',
             selectedColumns: headers.slice(),
-            primaryFramework: 'parametric'
+            primaryFramework: 'parametric',
+            groupA: 'Pre Score',
+            groupB: 'Post Score',
+            groupALabel: 'Pre Score',
+            groupBLabel: 'Post Score',
+            hypothesis: 'two-sided'
           },
           meta: {
             title: 'Before–After Intervention — Paired Means',
@@ -72,24 +77,33 @@
           }
         };
       }
-      function run() {
+      var demoState = null;
+      function run(spec) {
         try {
-          const demo = createData();
-          const bundle = buildDependentBundle(demo.headers, demo.rows, demo.modelSpec);
+          const demo = demoState || createData();
+          demoState = demo;
+          const modelSpec = Object.assign({}, demo.modelSpec, spec || {});
+          const bundle = buildDependentBundle(demo.headers, demo.rows, modelSpec);
           const rawData = [demo.headers].concat(demo.rows);
           window.parent.postMessage({
             type: 'DEPENDENT_CASE_STUDY_BUNDLE',
             payload: bundle,
             rawData: rawData,
-            meta: demo.meta
+            meta: demo.meta,
+            requestId: spec && spec.requestId
           }, '*');
         } catch (err) {
           window.parent.postMessage({ type: 'DEPENDENT_CASE_STUDY_ERROR', error: String((err && err.message) || err) }, '*');
         }
       }
 
+      window.addEventListener('message', function (event) {
+        var data = event.data;
+        if (!data || data.type !== 'DEPENDENT_DEMO_SPEC') return;
+        run(data.spec || {});
+      });
       if (document.readyState === 'complete') run();
-      else window.addEventListener('load', run);
+      else window.addEventListener('load', function () { run(); });
     })();
   </script>
 </body>

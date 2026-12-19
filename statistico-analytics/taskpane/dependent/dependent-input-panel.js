@@ -233,6 +233,40 @@ function computePairedT(a, b, alt, confidence) {
   };
 }
 
+function binomProbHalf(k, n) {
+  if (k < 0 || k > n) return 0;
+  let coeff = 1;
+  for (let i = 1; i <= k; i++) coeff = coeff * (n - k + i) / i;
+  return coeff / Math.pow(2, n);
+}
+
+function computeSignTest(a, b, alt) {
+  let positive = 0, negative = 0, zero = 0;
+  const minLen = Math.min(a.length, b.length);
+  for (let i = 0; i < minLen; i++) {
+    const d = a[i] - b[i];
+    if (!isFinite(d)) continue;
+    if (d > 0) positive++;
+    else if (d < 0) negative++;
+    else zero++;
+  }
+  const n = positive + negative;
+  if (n < 1) return { positive: positive, negative: negative, zero: zero, p: NaN, note: "No nonzero differences." };
+  let p = 0;
+  if (alt === "greater") {
+    for (let k = positive; k <= n; k++) p += binomProbHalf(k, n);
+  } else if (alt === "less") {
+    for (let k = 0; k <= positive; k++) p += binomProbHalf(k, n);
+  } else {
+    const observed = binomProbHalf(positive, n);
+    for (let k = 0; k <= n; k++) {
+      const pk = binomProbHalf(k, n);
+      if (pk <= observed + 1e-12) p += pk;
+    }
+  }
+  return { positive: positive, negative: negative, zero: zero, n: n, p: Math.max(0, Math.min(1, p)), note: "" };
+}
+
 function computeWilcoxon(a, b, alt) {
   // Compute Wilcoxon signed-rank test
   const diffs = [];
@@ -272,7 +306,20 @@ function computeWilcoxon(a, b, alt) {
   if (alt === "less") p = normalCdf(z);
   const rankTotal = n * (n + 1) / 2;
   const rankBiserial = rankTotal > 0 ? (2 * wPlus / rankTotal) - 1 : NaN;
-  return { w: wPlus, p: Math.max(0, Math.min(1, p)), rankBiserial: rankBiserial };
+  return { w: wPlus, p: Math.max(0, Math.min(1, p)), rankBiserial: rankBiserial, n: n };
+}
+
+function holmAdjust(rawPs) {
+  const indexed = (rawPs || []).map(function (p, i) { return { p: p, i: i }; });
+  indexed.sort(function (a, b) { return a.p - b.p; });
+  const adj = new Array(indexed.length);
+  const m = indexed.length;
+  for (let idx = 0; idx < m; idx++) {
+    let value = Math.min(1, indexed[idx].p * (m - idx));
+    if (idx > 0) value = Math.max(value, adj[indexed[idx - 1].i]);
+    adj[indexed[idx].i] = value;
+  }
+  return adj;
 }
 
 function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFramework, posthocMethod, posthocCorrection) {
@@ -800,12 +847,12 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
         // Paired t-statistic
         const tStat = seDiff > 0 ? meanDiff / seDiff : 0;
         const df = diffs.length - 1;
-        pRaw = approximateTTest(Math.abs(tStat), df);
+        pRaw = df > 0 && seDiff > 0 ? twoSidedStudentP(tStat, df) : NaN;
         
-        // Confidence interval
-        const tCrit = 2.0; // Approximate 95% critical value
-        ciLower = meanDiff - tCrit * seDiff;
-        ciUpper = meanDiff + tCrit * seDiff;
+        // Two-sided 95% interval from the Student t critical value
+        const tCrit = df > 0 ? studentTCritical(df, 0.05) : NaN;
+        ciLower = isFinite(tCrit) ? meanDiff - tCrit * seDiff : NaN;
+        ciUpper = isFinite(tCrit) ? meanDiff + tCrit * seDiff : NaN;
         
         // Cohen's d for paired samples
         const cohenD = sdDiff > 0 ? Math.abs(meanDiff / sdDiff) : 0;
@@ -837,16 +884,8 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
   
   // Apply p-value correction based on user selection
   if (posthocCorrection === "holm") {
-    // Holm-Bonferroni correction (step-down)
-    comparisons.sort((a, b) => a.rawP - b.rawP);
-    const numComparisons = comparisons.length;
-    for (let idx = 0; idx < numComparisons; idx++) {
-      comparisons[idx].adjP = Math.min(1, comparisons[idx].rawP * (numComparisons - idx));
-      // Propagate minimum adjusted p-value
-      if (idx > 0) {
-        comparisons[idx].adjP = Math.max(comparisons[idx].adjP, comparisons[idx - 1].adjP);
-      }
-    }
+    const adjusted = holmAdjust(comparisons.map(function (comp) { return comp.rawP; }));
+    comparisons.forEach(function (comp, idx) { comp.adjP = adjusted[idx]; });
   } else if (posthocCorrection === "bonferroni") {
     // Bonferroni correction (simple)
     const numComparisons = comparisons.length;
@@ -1159,6 +1198,7 @@ function buildDependentBundle(headers, rows, spec) {
   const alt = spec.hypothesis || "two-sided";
   const paired = computePairedT(t1, t2, alt, spec.confidence || 0.95);
   const wilcoxon = computeWilcoxon(t1, t2, alt);
+  const sign = computeSignTest(t1, t2, alt);
   
   const n1 = t1.length, n2 = t2.length;
   const sp = Math.sqrt((((Math.max(0, n1 - 1)) * variance(t1)) + ((Math.max(0, n2 - 1)) * variance(t2))) / Math.max(1, n1 + n2 - 2));
@@ -1212,15 +1252,21 @@ function buildDependentBundle(headers, rows, spec) {
       ciLow: paired.ciLow,
       ciHigh: paired.ciHigh,
       wilcoxonW: wilcoxon.w,
-      wilcoxonP: wilcoxon.p
+      wilcoxonP: wilcoxon.p,
+      wilcoxonN: wilcoxon.n,
+      signPositive: sign.positive,
+      signNegative: sign.negative,
+      signZero: sign.zero,
+      signP: sign.p,
+      signNote: sign.note
     },
     effects: {
       hedgesG: g,
       rankBiserial: wilcoxon.rankBiserial
     },
     report: {
-      apaPaired: `Paired t-test showed ${paired.p < 0.05 ? "a significant" : "no significant"} change, t(${paired.df})=${paired.t.toFixed(2)}, p=${paired.p.toFixed(4)}.`,
-      apaWilcoxon: `Wilcoxon signed-rank test indicated ${wilcoxon.p < 0.05 ? "a significant" : "no significant"} shift, W=${wilcoxon.w.toFixed(2)}, p=${wilcoxon.p.toFixed(4)}.`
+      apaPaired: `Paired t-test (${alt}) for mean(${(spec.groupALabel || spec.groupA || "A")} − ${(spec.groupBLabel || spec.groupB || "B")}), t(${paired.df})=${paired.t.toFixed(2)}, p=${paired.p < 0.001 ? "< 0.001" : paired.p.toFixed(4)}. The confidence interval is two-sided.`,
+      apaWilcoxon: `Wilcoxon signed-rank test (${alt}), W=${wilcoxon.w.toFixed(2)}, p=${wilcoxon.p < 0.001 ? "< 0.001" : wilcoxon.p.toFixed(4)}. Asymptotic normal tail.`
     }
   };
 }

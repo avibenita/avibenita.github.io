@@ -510,7 +510,7 @@
       var distinct = Object.keys(categories).length;
       var isNumeric = numeric > string;
       return {
-        name: name || ('Col ' + (colIdx + 1)),
+        name: (name == null || String(name).trim() === '') ? ('Col ' + (colIdx + 1)) : String(name).trim(),
         idx: colIdx,
         numeric: numeric,
         string: string,
@@ -565,10 +565,14 @@
     DsGuide.renderAnova(guideType, 'dsGuideContainer', { collapsed: false });
   }
 
+  function sameColumnName(a, b) {
+    return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
+  }
+
   function isAssigned(name) {
-    return assignments.dv === name ||
-      assignments.factors.indexOf(name) >= 0 ||
-      assignments.conditions.indexOf(name) >= 0;
+    return sameColumnName(assignments.dv, name) ||
+      assignments.factors.some(function(f) { return sameColumnName(f, name); }) ||
+      assignments.conditions.some(function(c) { return sameColumnName(c, name); });
   }
 
   function updateVarsSummary() {
@@ -664,7 +668,7 @@
   }
 
   function getStats(name) {
-    return columnStats.find(function(s) { return s.name === name; });
+    return columnStats.find(function(s) { return sameColumnName(s.name, name); });
   }
 
   function getFactorLevelCounts(varName) {
@@ -983,7 +987,7 @@
     // Only restore names that still exist in the current sheet, so a config
     // saved against different data cannot create phantom assignments.
     function exists(name) {
-      return !!(name && columnStats.some(function(s) { return s.name === name; }));
+      return !!(name && columnStats.some(function(s) { return sameColumnName(s.name, name); }));
     }
     assignments = { dv: null, factors: [], conditions: [], mode: 'between' };
     if (spec.type === 'repeated') assignments.mode = 'repeated';

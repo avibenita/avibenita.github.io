@@ -60,7 +60,8 @@ describe('ANOVA empty designs', () => {
     }));
     expect(bundle.aLevels).toEqual([]);
     expect(bundle.bLevels).toEqual([]);
-    expect(bundle.spec.dv).toBeUndefined();
+    expect(bundle.spec.dv).toBe('outcome');
+    expect(bundle.missingColumns).toEqual(['outcome', 'Factor A', 'Factor B']);
     expect(bundle.twoWay.pA).toBeNull();
     expect(bundle.twoWay.dfA).toBeNull();
     expect(bundle.twoWay.dfError).toBeNull();
@@ -89,6 +90,68 @@ describe('ANOVA empty designs', () => {
     expect(repeated.dfConditions).toBeNull();
     expect(engine.buildReport_1way(one, { H: NaN, df: -1, p: NaN }, [], [], 0.05).apa).toMatch(/was not computed/);
     expect(engine.buildReport_rm(repeated, [], 0.05).apa).toMatch(/was not computed/);
+  });
+});
+
+describe('ANOVA column binding', () => {
+  const engine = loadEngine();
+
+  test('144 rows with matching columns produce a two-way test', () => {
+    const headers = ['score', 'group', 'site'];
+    const rows = Array.from({ length: 144 }, function (_, i) {
+      return [10 + (i % 7) + (i % 2), i % 2 ? 'A' : 'B', i % 3 ? 'X' : 'Y'];
+    });
+    const bundle = roundTrip(engine.buildAnovaBundle(headers, rows, {
+      type: 'two-way',
+      dv: 'score',
+      factor1: 'group',
+      factor2: 'site',
+      posthocMethod: 'tukey',
+      alpha: 0.05
+    }));
+    expect(bundle.spec.dv).toBe('score');
+    expect(bundle.spec.factor1).toBe('group');
+    expect(bundle.spec.factor2).toBe('site');
+    expect(bundle.aLevels.slice().sort()).toEqual(['A', 'B']);
+    expect(bundle.bLevels.slice().sort()).toEqual(['X', 'Y']);
+    expect(bundle.twoWay.estimable).toBe(true);
+    expect(bundle.twoWay.N).toBe(144);
+    expect(bundle.missingColumns).toBeUndefined();
+  });
+
+  test('trimmed and numeric headers still find the configured columns', () => {
+    const headers = [2024, ' group ', 'site'];
+    const rows = Array.from({ length: 12 }, function (_, i) {
+      return [1 + (i % 3), i % 2 ? 'A' : 'B', i % 2 ? 'X' : 'Y'];
+    });
+    const bundle = engine.buildAnovaBundle(headers, rows, {
+      type: 'two-way',
+      dv: '2024',
+      factor1: 'group',
+      factor2: 'site'
+    });
+    expect(bundle.spec.dv).toBe('2024');
+    expect(bundle.spec.factor1).toBe('group');
+    expect(bundle.aLevels.length).toBe(2);
+    expect(bundle.bLevels.length).toBe(2);
+    expect(bundle.twoWay.N).toBe(12);
+  });
+
+  test('a between-subjects demo spec with two factors is a two-way model', () => {
+    const headers = ['adhesion_mpa', 'coating', 'cure_temp_band'];
+    const rows = [
+      [1, 'Epoxy', 'Low'], [2, 'Epoxy', 'Low'], [3, 'Epoxy', 'High'], [4, 'Epoxy', 'High'],
+      [5, 'Acrylic', 'Low'], [6, 'Acrylic', 'Low'], [7, 'Acrylic', 'High'], [8, 'Acrylic', 'High']
+    ];
+    const bundle = engine.buildAnovaBundle(headers, rows, {
+      type: 'between',
+      dv: 'adhesion_mpa',
+      factor1: 'coating',
+      factor2: 'cure_temp_band'
+    });
+    expect(bundle.type).toBe('two-way');
+    expect(bundle.twoWay.N).toBe(8);
+    expect(bundle.aLevels.length).toBe(2);
   });
 });
 
@@ -157,5 +220,6 @@ describe('ANOVA summary refuses a missing p-value', () => {
     expect(html).toMatch(/function fmtP\(p\) \{\s*if \(!_pReported\(p\)\) return '—';/);
     expect(html).toMatch(/cannot be tested/);
     expect(html).toMatch(/Each factor needs at least two groups/);
+    expect(html).toMatch(/The selected columns were not found in the current data/);
   });
 });

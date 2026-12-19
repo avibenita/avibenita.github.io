@@ -3,10 +3,30 @@
 let anovaRangeData = null;
 let anovaRangeAddress = '';
 let anovaDialog = null;
+let anovaScopeLocked = false;
 
 function onRangeDataLoaded(values, address) {
   anovaRangeData = values;
   anovaRangeAddress = address || '';
+}
+
+function applyAnovaScope(message) {
+  const demo = message && message.demo;
+  if (!demo || !Array.isArray(demo.headers) || !Array.isArray(demo.rows) || demo.rows.length < 1) return false;
+  const values = [demo.headers].concat(demo.rows);
+  anovaScopeLocked = true;
+  onRangeDataLoaded(values, demo.address || 'Demo data');
+  if (typeof window !== 'undefined' && window.StatisticoGlobalRange && typeof window.StatisticoGlobalRange.beginRun === 'function') {
+    window.StatisticoGlobalRange.beginRun(values, anovaRangeAddress, 'demo', null);
+  }
+  return true;
+}
+
+function syncAnovaRangeFromStore() {
+  if (anovaScopeLocked) return;
+  if (typeof window === 'undefined' || !window.StatisticoGlobalRange || typeof window.StatisticoGlobalRange.load !== 'function') return;
+  const gr = window.StatisticoGlobalRange.load();
+  if (gr && gr.values && gr.values.length >= 2) onRangeDataLoaded(gr.values, gr.address);
 }
 
 function getDialogsBaseUrl() {
@@ -32,6 +52,7 @@ function openAnovaBuilder() {
           if (message.action === 'ready' || message.action === 'requestData') {
             sendAnovaConfigData();
           } else if (message.action === 'anovaModel') {
+            applyAnovaScope(message);
             sessionStorage.setItem('anovaModelSpec', JSON.stringify(message.data || message.payload || {}));
             anovaDialog.close();
             anovaDialog = null;
@@ -512,15 +533,51 @@ function orderFactorLevels(levels) {
   return list;
 }
 
+function anovaHeaderLabel(header, index) {
+  if (header == null || String(header).trim() === '') return 'Col ' + (index + 1);
+  return String(header).trim();
+}
+
+function anovaColumnIndex(headers, name) {
+  if (!Array.isArray(headers) || name == null || name === '') return -1;
+  const wanted = String(name).trim();
+  if (!wanted) return -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (anovaHeaderLabel(headers[i], i) === wanted) return i;
+    if (String(headers[i] == null ? '' : headers[i]).trim() === wanted) return i;
+  }
+  return -1;
+}
+
+function anovaResolveColumn(headers, name, fallbackIndex) {
+  const named = anovaColumnIndex(headers, name);
+  if (named >= 0) return named;
+  if (name == null || name === '') {
+    if (fallbackIndex >= 0 && fallbackIndex < headers.length) return fallbackIndex;
+  }
+  return -1;
+}
+
+function anovaSpecType(spec) {
+  const raw = spec && spec.type;
+  if (raw === 'repeated' || raw === 'two-way' || raw === 'one-way') return raw;
+  if (raw === 'between' && spec.factor2) return 'two-way';
+  if (raw === 'between') return 'one-way';
+  return raw || 'one-way';
+}
+
 function buildAnovaBundle(headers, rows, spec) {
-  const type = spec.type || 'one-way';  // 'one-way' | 'two-way' | 'repeated'
+  spec = spec || {};
+  headers = Array.isArray(headers) ? headers : [];
+  rows = Array.isArray(rows) ? rows : [];
+  const type = anovaSpecType(spec);  // 'one-way' | 'two-way' | 'repeated'
   const posthocMethod = spec.posthocMethod || 'tukey';
   const alpha = Number(spec.alpha || 0.05);
 
   /* ── ONE-WAY ─────────────────────────────────────────────── */
   if (type === 'one-way') {
-    const dvIdx  = headers.indexOf(spec.dv || headers[0]);
-    const grpIdx = headers.indexOf(spec.factor1 || headers[1]);
+    const dvIdx  = anovaResolveColumn(headers, spec.dv, 0);
+    const grpIdx = anovaResolveColumn(headers, spec.factor1, 1);
 
     const grouped = {};
     rows.forEach(r => {
@@ -547,7 +604,11 @@ function buildAnovaBundle(headers, rows, spec) {
       else                                posthoc = bonferroniPosthoc(grouped, levels, anova.msWithin, anova.df2);
     }
 
-    return { type, spec: { dv: headers[dvIdx], factor1: headers[grpIdx], alpha, posthocMethod },
+    const missingColumns = [];
+    if (dvIdx < 0) missingColumns.push(spec.dv || 'outcome');
+    if (grpIdx < 0) missingColumns.push(spec.factor1 || 'group');
+    return { type, spec: { dv: dvIdx >= 0 ? anovaHeaderLabel(headers[dvIdx], dvIdx) : (spec.dv || undefined), factor1: grpIdx >= 0 ? anovaHeaderLabel(headers[grpIdx], grpIdx) : (spec.factor1 || undefined), alpha, posthocMethod },
+      missingColumns: missingColumns.length ? missingColumns : undefined,
       oneWay: anova, kruskalWallis: kw, levene, brownForsythe: bf, welchAnova: welch,
       descriptives: desc, posthoc, levels,
       report: buildReport_1way(anova, kw, desc, levels, alpha) };
@@ -555,9 +616,9 @@ function buildAnovaBundle(headers, rows, spec) {
 
   /* ── TWO-WAY ─────────────────────────────────────────────── */
   if (type === 'two-way') {
-    const dvIdx = headers.indexOf(spec.dv || headers[0]);
-    const aIdx  = headers.indexOf(spec.factor1 || headers[1]);
-    const bIdx  = headers.indexOf(spec.factor2 || headers[2]);
+    const dvIdx = anovaResolveColumn(headers, spec.dv, 0);
+    const aIdx  = anovaResolveColumn(headers, spec.factor1, 1);
+    const bIdx  = anovaResolveColumn(headers, spec.factor2, 2);
 
     const cells = {};
     const aSet = new Set(), bSet = new Set();
@@ -589,7 +650,12 @@ function buildAnovaBundle(headers, rows, spec) {
       return { a, b, n: vals.length, mean: vals.length ? mean(vals) : NaN, sd: vals.length > 1 ? sd(vals) : NaN };
     }));
 
-    const fAname = headers[aIdx], fBname = headers[bIdx];
+    const fAname = aIdx >= 0 ? anovaHeaderLabel(headers[aIdx], aIdx) : (spec.factor1 || undefined);
+    const fBname = bIdx >= 0 ? anovaHeaderLabel(headers[bIdx], bIdx) : (spec.factor2 || undefined);
+    const missingColumns = [];
+    if (dvIdx < 0) missingColumns.push(spec.dv || 'outcome');
+    if (aIdx < 0) missingColumns.push(spec.factor1 || 'Factor A');
+    if (bIdx < 0) missingColumns.push(spec.factor2 || 'Factor B');
     const interactionSig = reportedSig(anova.pAB, alpha);
 
     /* Helper: run post-hoc on a grouped object */
@@ -651,7 +717,8 @@ function buildAnovaBundle(headers, rows, spec) {
       });
     }
 
-    return { type, spec: { dv: headers[dvIdx], factor1: fAname, factor2: fBname, alpha, posthocMethod },
+    return { type, spec: { dv: dvIdx >= 0 ? anovaHeaderLabel(headers[dvIdx], dvIdx) : (spec.dv || undefined), factor1: fAname, factor2: fBname, alpha, posthocMethod },
+      missingColumns: missingColumns.length ? missingColumns : undefined,
       twoWay: anova, aLevels, bLevels, cells, descA, descB, cellDesc,
       interactionSig,
       posthoc: posthocRows,
@@ -822,6 +889,7 @@ function openAnovaResultsDialog() {
 }
 
 function sendAnovaBundle() {
+  syncAnovaRangeFromStore();
   if (!anovaDialog || !anovaRangeData) return;
   const headers = anovaRangeData[0] || [];
   const rows = anovaRangeData.slice(1);
@@ -852,6 +920,7 @@ window.openAnovaResultsDialog = openAnovaResultsDialog;
     return fn(gr);
   };
 })('anova', function (gr) {
+  anovaScopeLocked = false;
   onRangeDataLoaded(gr.values, gr.address);
   openAnovaResultsDialog();
   return true;

@@ -19,7 +19,7 @@
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../shared/by-group-standard.js?v=20260929levels15"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="contingency-engine.js?v=20260911freq1"></script>
+  <script src="contingency-engine.js?v=20261219sparse"></script>
   <script src="contingency-sample-data.js?v=20260909ctsim"></script>
   <script src="../../shared/contingency-similarity.js?v=20260919pair0"></script>
   <script src="../shared/vendor/highcharts/highcharts.js"></script>
@@ -143,6 +143,13 @@
       grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
       gap:12px; align-items:stretch;
     }
+    .facet-grid.is-four { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .bg-context { margin:0 0 8px; color:var(--text-secondary); font-size:13px; line-height:1.4; }
+    .status-caution { color:#fbbf24; font-weight:700; }
+    .heat-table td.is-unavailable { color:var(--text-secondary); background:transparent; font-style:italic; }
+    .ct-sim-pair-maps { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+    .ct-sim-score { font-size:16px; font-weight:800; margin:0 0 8px; }
+    .ct-sim-score-details { margin:0 0 10px; color:var(--text-secondary); font-size:13px; }
     .facet-card {
       display:flex; flex-direction:column; min-height:280px;
       background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:8px 10px 6px;
@@ -175,6 +182,10 @@
       padding:8px 10px 6px; min-width:0; display:flex; flex-direction:column;
     }
     .dsp-homo-gauge-wrap { flex:1 1 auto; display:flex; align-items:center; justify-content:center; min-height:227px; margin:0; }
+    @media (max-width: 1679px), (max-height: 859px) {
+      .dsp-homo-gauge-wrap { display:none; }
+      .dsp-homo-card { min-height:0; }
+    }
     .dsp-homo-gauge { width:81%; height:auto; max-height:100%; display:block; color:var(--text-secondary); }
     .dsp-homo-gauge .homo-track { fill:none; stroke:rgba(148,163,184,.14); stroke-width:12; stroke-linecap:butt; }
     html[data-theme="light"] .dsp-homo-gauge .homo-track { stroke:rgba(15,23,42,.08); }
@@ -339,6 +350,11 @@
       .summary-strip.is-tables { grid-template-columns:repeat(2, minmax(110px, 1fr)); }
       .group-dialog-body { grid-template-columns:1fr; }
     }
+    @media (max-width: 1679px), (max-height: 859px) {
+      .summary-strip { display:none; }
+      .assoc-table th, .assoc-table td { padding:4px 6px; }
+      #byGroupFinding { margin-bottom:6px; }
+    }
   </style>
 </head>
 <body data-page-version="20260909-ctsim-v1">
@@ -366,6 +382,7 @@
             Run Frequencies &amp; Crosstabs, then choose a grouping column to compare results across groups.
           </div>
           <div id="mainContent">
+            <p class="bg-context" id="bgContextLine"></p>
             <div class="summary-strip" id="summaryStrip">
               <div class="metric"><label>Table dimensions</label><strong id="metricShape">—</strong></div>
               <div class="metric"><label id="metricRowsLabel">Total eligible N</label><strong id="metricRows">—</strong></div>
@@ -383,9 +400,8 @@
                       <th class="num">df</th>
                       <th class="num">p</th>
                       <th class="num">Cramér’s V</th>
-                      <th class="evidence-col">Evidence</th>
-                      <th class="check-col">Expected-count check</th>
-                      <th class="strength-col">Descriptive comparison<span class="th-sub">Cramér’s V, 0–1 · not a test of difference</span></th>
+                      <th class="evidence-col">Status</th>
+                      <th class="strength-col">Cramér’s V<span class="th-sub">descriptive · not a test of difference</span></th>
                     </tr>
                   </thead>
                   <tbody id="assocBody"></tbody>
@@ -413,6 +429,7 @@
               </div>
               <div class="group-chips" id="chartModeChips"></div>
               <div class="chart-legend" id="chartLegend"></div>
+              <div class="group-chips" id="chartPageChips"></div>
               <div class="facet-grid" id="chartCanvas"></div>
               <p class="assoc-note" id="chartNote">Each panel uses the same scale so group levels can be compared visually. This is not a test that associations differ between groups.</p>
             </div>
@@ -425,6 +442,8 @@
                 Similarity Profile needs at least two group levels with analyzable tables. Overall is omitted.
               </div>
               <div id="ctSimMain" style="display:none;">
+                <p class="ct-sim-score" id="ctSimScoreLine"></p>
+                <details class="ct-sim-score-details" id="ctSimScoreDetails"></details>
                 <div class="dsp-kpis">
                   <div class="dsp-homo-card" id="ctSimGaugeCard"></div>
                   <div class="dsp-chart-panel">
@@ -491,6 +510,7 @@
         <div class="level-placeholder" id="groupLevelPlaceholder"><div><i class="fa-solid fa-hand-pointer"></i>Select a grouping column to preview its levels and n.</div></div>
       </div>
       <div class="group-dialog-foot">
+        <span class="group-choice-label" id="groupDialogChoice"></span>
         <button type="button" class="group-dialog-done-btn" id="groupDialogConfirmBtn" onclick="confirmGroupDialog()" disabled><i class="fa-solid fa-check"></i> Done</button>
       </div>
     </div>
@@ -599,6 +619,9 @@
     var tableMeasure = 'colPct';
     var tableColNest = 'group';
     var chartMode = 'distribution';
+    var chartPage = 0;
+    var ctSimLeft = '';
+    var ctSimRight = '';
     var facetCharts = [];
     var chartRenderToken = 0;
     var ctSimProfile = null;
@@ -697,10 +720,21 @@
       return Number.isFinite(v) ? Number(v).toFixed(d) : '—';
     }
 
+    function sparseResult(result) {
+      return !!(result && result.diagnostics && result.diagnostics.assumptionWarning);
+    }
+
     function evidenceLabel(result) {
       if (!result || !result.analyzable) return { text: 'Not analyzable', cls: 'ns' };
       var p = result.tests && result.tests.pearson && result.tests.pearson.p;
       if (!Number.isFinite(p)) return { text: 'Not analyzable', cls: 'ns' };
+      if (sparseResult(result)) {
+        var fisher = result.tests && result.tests.fisher;
+        var extra = fisher && fisher.available && Number.isFinite(fisher.p)
+          ? ' Fisher’s exact test is available for this 2×2 table.'
+          : '';
+        return { text: 'Sparse cells · interpret with caution', cls: 'status-caution', title: (result.diagnostics.assumptionWarning || '') + extra };
+      }
       if (p < 0.05) return { text: 'Association detected', cls: 'sig' };
       return { text: 'Association not detected', cls: 'ns' };
     }
@@ -747,13 +781,18 @@
     function updateGroupChoiceLabel() {
       var hasGroup = isValidGroupIndex(groupIndex);
       var btn = document.getElementById('chooseGroupBtn');
+      var included = hasGroup
+        ? getLevelCounts(groupIndex).filter(function (item) { return isLevelIncluded(groupIndex, item.level); }).map(function (item) { return item.level; })
+        : [];
       document.getElementById('groupChoiceLabel').textContent = hasGroup
-        ? 'Group by: ' + (sourceHeaders[groupIndex] || 'Group')
+        ? ((sourceHeaders[groupIndex] || 'Group') + (included.length ? ' · ' + included.join(', ') : ''))
         : 'Group by: not selected';
+      var dialogChoice = document.getElementById('groupDialogChoice');
+      if (dialogChoice) dialogChoice.textContent = hasGroup ? document.getElementById('groupChoiceLabel').textContent : '';
       if (btn) {
         btn.classList.toggle('is-change', hasGroup);
         btn.innerHTML = hasGroup
-          ? '<i class="fa-solid fa-pen"></i> Change'
+          ? '<i class="fa-solid fa-pen"></i> Change variable'
           : '<i class="fa-solid fa-layer-group"></i> Group by';
       }
       if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.updateGroupLabel) {
@@ -807,6 +846,7 @@
       var btn = document.getElementById('groupDialogConfirmBtn');
       if (!btn) return;
       btn.disabled = !isValidGroupIndex(groupIndex);
+      updateGroupChoiceLabel();
     }
 
     function promptForGroup() {
@@ -949,12 +989,11 @@
 
     function strengthHtml(v) {
       var n = Number(v);
-      var pct = Number.isFinite(n) ? Math.max(0, Math.min(100, n * 100)) : 0;
       var label = Number.isFinite(n) ? n.toFixed(3) : '—';
       var title = Number.isFinite(n)
         ? 'Descriptive Cramér’s V = ' + label + ' (0 = none, 1 = complete). Not a test of difference between groups.'
         : 'Cramér’s V not available';
-      return '<div class="v-bar" title="' + escapeHtml(title) + '"><span class="v-bar-track"><span class="v-bar-fill" style="width:' + pct.toFixed(1) + '%"></span></span></div>';
+      return '<span title="' + escapeHtml(title) + '">' + escapeHtml(label) + '</span>';
     }
 
     function freqActive() {
@@ -1494,8 +1533,12 @@
           table += '<tr><td class="stub">' + escapeHtml(r) + '</td>';
           frame.colLabels.forEach(function (c) {
             var v = cellMeasure(res, 'residual', r, c);
-            var bg = residColor(v, maxAbs);
-            table += '<td style="background:' + bg + ';color:' + cellInk(bg) + '">' + formatMeasure('residual', v) + '</td>';
+            if (!Number.isFinite(v)) {
+              table += '<td class="is-unavailable" title="Unavailable">—</td>';
+            } else {
+              var bg = residColor(v, maxAbs);
+              table += '<td style="background:' + bg + ';color:' + cellInk(bg) + '">' + formatMeasure('residual', v) + '</td>';
+            }
           });
           table += '</tr>';
         });
@@ -1515,8 +1558,26 @@
         if (canvas) canvas.innerHTML = '<div class="empty"><i class="fa-solid fa-chart-column"></i>No group levels to chart.</div>';
         return;
       }
-      if (chartMode === 'residuals') renderResidualHeatmaps(levels, frame);
-      else renderDistributionCharts(levels, frame);
+      var pageSize = 4;
+      var pages = Math.max(1, Math.ceil(levels.length / pageSize));
+      if (chartPage >= pages) chartPage = 0;
+      var pageLevels = levels.slice(chartPage * pageSize, chartPage * pageSize + pageSize);
+      var pager = document.getElementById('chartPageChips');
+      if (pager) {
+        pager.innerHTML = pages > 1
+          ? Array.from({ length: pages }, function (_, i) {
+            return '<button type="button" class="group-chip' + (i === chartPage ? ' is-on' : '') + '" onclick="selectChartPage(' + i + ')">Groups ' + (i * pageSize + 1) + '–' + Math.min(levels.length, (i + 1) * pageSize) + '</button>';
+          }).join('')
+          : '';
+      }
+      if (canvas) canvas.classList.toggle('is-four', pageLevels.length === 4);
+      if (chartMode === 'residuals') renderResidualHeatmaps(pageLevels, frame);
+      else renderDistributionCharts(pageLevels, frame);
+    }
+
+    function selectChartPage(page) {
+      chartPage = page;
+      renderCharts();
     }
 
     function selectChartMode(id) {
@@ -1654,6 +1715,10 @@
         selectedCtSimPair = null;
         empty.style.display = 'flex';
         main.style.display = 'none';
+        var eligible = includedLevelItems().filter(function (item) { return item.result && item.result.analyzable; });
+        empty.innerHTML = eligible.length < 2
+          ? '<i class="fa-solid fa-clone"></i>Similarity Profile needs at least two eligible groups. One group cannot be compared with itself.'
+          : '<i class="fa-solid fa-clone"></i>No pair met the comparison rule: both groups need Cramér’s V and at least 4 finite aligned residuals.';
         return;
       }
       empty.style.display = 'none';
@@ -1666,6 +1731,7 @@
       renderCtSimGauge();
       renderCtSimPairTable();
       renderCtSimProfile();
+      renderCtSimOverviewChart();
     }
 
     function homoGaugeSvg(score, bandKey) {
@@ -1763,8 +1829,29 @@
       var homo = ctSimProfile.homogeneity;
       var band = ctSimProfile.homogeneityBand || { key: 'na', label: 'Not enough data' };
       var pairN = Number(ctSimProfile.usablePairCount) || 0;
+      var possible = 0;
+      var groups = buildCtSimGroups();
+      for (var gi = 0; gi < groups.length; gi++) possible += groups.length - gi - 1;
+      var scoreLine = document.getElementById('ctSimScoreLine');
+      var score = Number(homo);
+      if (scoreLine) {
+        scoreLine.textContent = (band.label || 'Similarity') + ' · ' + (Number.isFinite(score) ? score.toFixed(1) : '—') + '/100';
+      }
+      var details = document.getElementById('ctSimScoreDetails');
+      if (details) {
+        var excluded = (ctSimProfile.pairs || []).filter(function (p) { return !p.usable; });
+        var contributed = (ctSimProfile.pairs || []).filter(function (p) { return p.usable; }).map(function (p) {
+          return prettyCtGroupLabel(p.a) + ' vs ' + prettyCtGroupLabel(p.b);
+        });
+        details.innerHTML = '<summary>Details</summary><p>The score is the geometric mean of the usable pairwise scores. ' +
+          pairN + ' of ' + possible + ' unordered pairs contributed. A pair is scored only when both groups have Cramér’s V and at least 4 finite aligned residuals.</p>' +
+          (contributed.length ? '<p>Contributing pairs: ' + escapeHtml(contributed.join('; ')) + '.</p>' : '') +
+          (excluded.length ? '<p>Excluded pairs: ' + escapeHtml(excluded.map(function (p) {
+            return prettyCtGroupLabel(p.a) + ' vs ' + prettyCtGroupLabel(p.b);
+          }).join('; ')) + '.</p>' : '');
+      }
       host.innerHTML = '<div class="dsp-homo-gauge-wrap">' + homoGaugeSvg(homo, band.key) + '</div>' +
-        '<div class="dsp-homo-meta">' + escapeHtml(band.label) + ' · ' + pairN + ' pairwise ' + (pairN === 1 ? 'score' : 'scores') + '</div>';
+        '<div class="dsp-homo-meta">' + escapeHtml(band.label) + ' · ' + (Number.isFinite(score) ? score.toFixed(1) : '—') + '/100 · ' + pairN + ' pairwise ' + (pairN === 1 ? 'score' : 'scores') + '</div>';
       animateHomoGauge(homo);
     }
 
@@ -1778,6 +1865,57 @@
     function setCtSimChartView(view) {
       ctSimChartView = view === 'column' ? 'column' : 'residuals';
       renderCtSimOverviewChart();
+    }
+
+    function simHeatTable(item, frame, columnView, maxAbs) {
+      var table = '<table class="heat-table"><thead><tr><th class="stub"></th>' +
+        frame.colLabels.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      frame.rowLabels.forEach(function (r) {
+        table += '<tr><td class="stub">' + escapeHtml(r) + '</td>';
+        frame.colLabels.forEach(function (c) {
+          var v = cellMeasure(item.result, columnView ? 'colPct' : 'residual', r, c);
+          var key = r + '\u0001' + c;
+          if (!Number.isFinite(v)) {
+            table += '<td class="is-unavailable" data-cell="' + escapeHtml(key) + '" title="Unavailable">—</td>';
+            return;
+          }
+          var bg = columnView ? '' : residColor(v, maxAbs);
+          var text = columnView ? v.toFixed(1) + '%' : v.toFixed(2);
+          table += '<td data-cell="' + escapeHtml(key) + '" data-value="' + v + '"' +
+            (columnView ? '' : ' style="background:' + bg + ';color:' + cellInk(bg) + '"') +
+            ' title="' + escapeHtml(item.label + ' · ' + r + ' × ' + c + ' · ' + text) + '">' + text + '</td>';
+        });
+        table += '</tr>';
+      });
+      return table + '</tbody></table>';
+    }
+
+    function bindSimHeatHover(host) {
+      var cells = host.querySelectorAll('td[data-cell]');
+      cells.forEach(function (cell) {
+        function show() {
+          var key = cell.getAttribute('data-cell');
+          var pair = [];
+          host.querySelectorAll('td[data-cell="' + key + '"]').forEach(function (other) {
+            other.classList.add('is-paired');
+            var raw = other.getAttribute('data-value');
+            pair.push(raw == null ? null : Number(raw));
+          });
+          var note = document.getElementById('ctSimPairDiff');
+          if (!note) return;
+          if (pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) {
+            var diff = pair[0] - pair[1];
+            note.textContent = ctSimChartView === 'column'
+              ? ('Difference ' + diff.toFixed(1) + ' percentage points')
+              : ('Difference ' + diff.toFixed(2));
+          } else {
+            note.textContent = 'One of the corresponding cells is unavailable.';
+          }
+        }
+        cell.addEventListener('mouseenter', show);
+        cell.addEventListener('focus', show);
+        cell.addEventListener('click', show);
+      });
     }
 
     function renderCtSimOverviewChart() {
@@ -1798,68 +1936,42 @@
       destroyCtSimOverviewChart();
       var frame = canonicalFrame();
       var levels = includedLevelItems().filter(function (item) { return item.result && item.result.analyzable; });
-      if (!levels.length || !frame.rowLabels.length) {
-        host.innerHTML = '<div class="empty"><i class="fa-solid fa-chart-line"></i>No group profiles to chart.</div>';
+      if (levels.length < 2 || !frame.rowLabels.length) {
+        host.innerHTML = '<div class="empty"><i class="fa-solid fa-chart-line"></i>Two eligible groups are needed for the paired maps.</div>';
         return;
       }
-      var focalRow = frame.rowLabels[0];
+      if (!ctSimLeft || !levels.some(function (item) { return String(item.label) === ctSimLeft; })) ctSimLeft = String(levels[0].label);
+      if (!ctSimRight || ctSimRight === ctSimLeft || !levels.some(function (item) { return String(item.label) === ctSimRight; })) {
+        ctSimRight = String((levels[1] || levels[0]).label);
+      }
+      var left = levels.find(function (item) { return String(item.label) === ctSimLeft; }) || levels[0];
+      var right = levels.find(function (item) { return String(item.label) === ctSimRight; }) || levels[1];
+      var maxAbs = sharedResidMax([left, right]);
       if (hint) {
         hint.textContent = columnView
-          ? ('Share of ' + focalRow + ' within ' + frame.colVar + ', one series per group')
-          : 'Adjusted residuals on a shared cell scale';
+          ? 'Column % on a shared 0–100% reading, same axes'
+          : ('Adjusted residuals on a shared scale ±' + maxAbs.toFixed(1));
       }
-      if (typeof Highcharts === 'undefined') {
-        host.innerHTML = '<div class="empty"><i class="fa-solid fa-chart-line"></i>Charts could not load.</div>';
-        return;
+      function options(selected) {
+        return levels.map(function (item) {
+          return '<option value="' + escapeHtml(String(item.label)) + '"' + (String(item.label) === selected ? ' selected' : '') + '>' + escapeHtml(String(item.label)) + '</option>';
+        }).join('');
       }
-      host.innerHTML = '';
-      var light = isLightCanvas();
-      var axis = light ? '#3f2a1c' : '#e2e8f0';
-      var grid = light ? 'rgba(92,64,48,.22)' : 'rgba(148,163,184,.18)';
-      var categories = columnView ? frame.colLabels.slice() : cellLabelList(frame);
-      var series = levels.map(function (item, idx) {
-        var data = columnView
-          ? frame.colLabels.map(function (colLab) {
-            var v = cellMeasure(item.result, 'colPct', focalRow, colLab);
-            return Number.isFinite(v) ? v : null;
-          })
-          : flattenResiduals(item.result, frame);
-        return {
-          name: String(item.label),
-          color: VIZ_COLORS[idx % VIZ_COLORS.length],
-          data: data
-        };
-      });
-      ctSimOverviewChart = Highcharts.chart(host, {
-        chart: { type: 'spline', backgroundColor: 'transparent', style: { fontFamily: 'Segoe UI, sans-serif' }, animation: { duration: 220 } },
-        title: { text: '' },
-        credits: { enabled: false },
-        legend: { itemStyle: { color: axis, fontWeight: '600', fontSize: '11px' } },
-        xAxis: {
-          categories: categories,
-          labels: { style: { color: axis, fontSize: '10px', fontWeight: '700' } },
-          lineColor: grid
-        },
-        yAxis: {
-          title: { text: columnView ? 'Column %' : 'Adjusted residual', style: { color: axis } },
-          labels: { format: columnView ? '{value}%' : '{value}', style: { color: axis } },
-          gridLineColor: grid,
-          min: columnView ? 0 : null,
-          max: columnView ? 100 : null,
-          plotLines: columnView ? [] : [{ value: 0, color: grid, width: 1 }]
-        },
-        tooltip: {
-          shared: true,
-          backgroundColor: light ? 'rgba(255,248,230,.96)' : 'rgba(15,23,42,.95)',
-          style: { color: light ? '#1c1917' : '#e2e8f0' },
-          headerFormat: '<span style="font-size:11px">{point.key}</span><br/>',
-          pointFormat: columnView
-            ? '<span style="color:{point.color}">\u25CF</span> {series.name}: <b>{point.y:.1f}%</b><br/>'
-            : '<span style="color:{point.color}">\u25CF</span> {series.name}: <b>{point.y:.2f}</b><br/>'
-        },
-        plotOptions: { spline: { marker: { radius: 3, symbol: 'circle' } } },
-        series: series
-      });
+      host.innerHTML =
+        '<div class="viz-controls">' +
+          '<label>Left <select class="ct-sel" id="ctSimLeftSel">' + options(ctSimLeft) + '</select></label>' +
+          '<label>Right <select class="ct-sel" id="ctSimRightSel">' + options(ctSimRight) + '</select></label>' +
+          '<span id="ctSimPairDiff" class="muted"></span>' +
+        '</div>' +
+        '<div class="ct-sim-pair-maps">' +
+          '<div><h4>' + escapeHtml(String(left.label)) + ' <span>· n = ' + escapeHtml(String(resultN(left))) + '</span></h4>' + simHeatTable(left, frame, columnView, maxAbs) + '</div>' +
+          '<div><h4>' + escapeHtml(String(right.label)) + ' <span>· n = ' + escapeHtml(String(resultN(right))) + '</span></h4>' + simHeatTable(right, frame, columnView, maxAbs) + '</div>' +
+        '</div>';
+      var leftSel = document.getElementById('ctSimLeftSel');
+      var rightSel = document.getElementById('ctSimRightSel');
+      if (leftSel) leftSel.onchange = function () { ctSimLeft = leftSel.value; renderCtSimOverviewChart(); };
+      if (rightSel) rightSel.onchange = function () { ctSimRight = rightSel.value; renderCtSimOverviewChart(); };
+      bindSimHeatHover(host);
     }
 
     function renderCtSimPairTable() {
@@ -1955,7 +2067,7 @@
         setEmpty(overall.error);
         return;
       }
-      groupResults = [{ key: 'overall', label: 'Overall', n: overallRows.length, result: overall }].concat(levels.map(function (item) {
+      groupResults = [{ key: 'overall', label: 'Overall (eligible)', n: overallRows.length, result: overall }].concat(levels.map(function (item) {
         var rows = rowsForLevel(item.level);
         return { key: item.level, label: item.level, n: rows.length, result: analyzeRows(rows) };
       }));
@@ -1975,26 +2087,30 @@
         ? fmtInt(representedNOf(overall))
         : fmtInt(overallRows.length);
       var groupName = sourceHeaders[groupIndex] || 'group';
-      var colSpan = usingFreq ? 10 : 9;
+      var colSpan = usingFreq ? 9 : 8;
+      writeByGroupContext(overall, overallRows);
       var rowsHtml = groupResults.map(function (item) {
         var res = item.result || {};
         var tests = res.tests || {};
         var pearson = tests.pearson || {};
-        var pClass = Number.isFinite(pearson.p) && pearson.p < 0.05 ? 'sig' : 'ns';
+        var sparse = sparseResult(res);
+        var pClass = !sparse && Number.isFinite(pearson.p) && pearson.p < 0.05 ? 'sig' : 'ns';
         var evidence = evidenceLabel(res);
         var check = expectedCountCheck(res);
-        var warn = check.title ? ' title="' + escapeHtml(check.title) + '"' : '';
+        var dims = res.analyzable ? (res.nRows + ' × ' + res.nCols) : '—';
+        var detail = (evidence.title || check.title || '') + (res.analyzable ? ' Effective table ' + dims + '.' : '');
+        var warn = detail ? ' title="' + escapeHtml(detail.trim()) + '"' : '';
         var rowClass = item.key === 'overall' ? 'assoc-overall' : 'assoc-level';
+        var pText = fmtP(pearson.p) + (sparse && Number.isFinite(pearson.p) ? ' approx.' : '');
         return '<tr class="' + rowClass + '"' + warn + '>' +
           '<td class="group-col">' + escapeHtml(item.label) + '</td>' +
           '<td class="num">' + resultN(item) + '</td>' +
           (usingFreq ? '<td class="num">' + fmtInt(inputRowCountOf(item)) + '</td>' : '') +
           '<td class="num">' + fmtNum(pearson.stat, 2) + '</td>' +
           '<td class="num">' + (Number.isFinite(pearson.df) ? pearson.df : '—') + '</td>' +
-          '<td class="num ' + pClass + '">' + fmtP(pearson.p) + '</td>' +
+          '<td class="num ' + pClass + '">' + pText + '</td>' +
           '<td class="num">' + fmtNum(tests.cramersV, 3) + '</td>' +
           '<td class="evidence-col ' + evidence.cls + '">' + escapeHtml(evidence.text) + '</td>' +
-          '<td class="check-col ' + check.cls + '">' + escapeHtml(check.text) + '</td>' +
           '<td class="strength-col">' + strengthHtml(tests.cramersV) + '</td></tr>';
       });
       if (rowsHtml.length > 1) {
@@ -2014,6 +2130,30 @@
         StatisticoHeader.updateVariable((spec.rowVar || '') + ' × ' + (spec.colVar || ''), representedNOf(overall));
       }
       syncByGroupStandard();
+    }
+
+    function writeByGroupContext(overall, overallRows) {
+      var line = document.getElementById('bgContextLine');
+      if (!line) return;
+      var total = sourceRows.length;
+      var missing = countMissingGroupValues();
+      var included = overallRows.length;
+      var excluded = Math.max(0, total - missing - included);
+      var analyzed = overall && overall.analyzable ? representedNOf(overall) : NaN;
+      var parts = [];
+      if (overall && overall.analyzable) parts.push(overall.nRows + ' × ' + overall.nCols);
+      if (Number.isFinite(analyzed)) parts.push(fmtInt(analyzed) + ' eligible');
+      parts.push(fmtInt(total) + ' source rows');
+      var note = parts.join(' · ');
+      var bits = [];
+      if (missing) bits.push(fmtInt(missing) + ' missing the grouping value');
+      if (excluded) bits.push(fmtInt(excluded) + ' outside the included levels');
+      if (Number.isFinite(analyzed) && analyzed !== included) {
+        bits.push('the overall table used ' + fmtInt(analyzed) + ' of the ' + fmtInt(included) + ' included rows');
+      }
+      if (bits.length) note += '. ' + bits.join('; ') + '.';
+      line.textContent = note;
+      updateGroupChoiceLabel();
     }
 
     function countMissingGroupValues() {
@@ -2052,10 +2192,16 @@
         directionChanges: assessed.classification.directionChanges,
         magnitudeVaries: vRange >= 0.15
       });
-      var extreme = signed.slice().sort(function (a, b) { return Math.abs(b.v || 0) - Math.abs(a.v || 0); })[0];
-      var differs = extreme ? extreme.name + ' has the largest association strength.' : 'No single group stands out from the others.';
+      var dfs = levels.map(function (item) {
+        return item.result && item.result.tests && item.result.tests.pearson ? item.result.tests.pearson.df : NaN;
+      }).filter(function (df) { return Number.isFinite(df); });
+      var dfVaries = dfs.length > 1 && dfs.some(function (df) { return df !== dfs[0]; });
+      var small = levels.some(function (item) { return item.n < minN; });
+      var differs = (small || dfVaries)
+        ? 'Separate tests do not establish a difference between groups.'
+        : 'Association strength is shown for each group. Separate tests do not establish a difference between groups.';
       var warning = unreliable ? 'One or more groups have a small n or sparse cells; those association statistics are unstable.' : '';
-      var headline = status.label;
+      var headline = 'Association by group';
       var conclusion = status.directionChanges
         ? 'The association changes direction across groups.'
         : differs;
@@ -2067,7 +2213,9 @@
           { id: 'strength', label: 'strength', key: 'strength' },
           { id: 'sign', label: 'residual sign', key: 'sign' }
         ]);
-        headline = BG.similarityHeadline((ctSimProfile.homogeneityBand || {}).label, ctSimProfile.homogeneity);
+        var simScore = Number(ctSimProfile.homogeneity);
+        headline = ((ctSimProfile.homogeneityBand || {}).label || 'Similarity') + ' · ' +
+          (Number.isFinite(simScore) ? simScore.toFixed(1) : '—') + '/100';
         conclusion = BG.similarityConclusion(comps);
       }
       BG.mountResultFirst({
@@ -2265,6 +2413,8 @@
     window.selectTableGroup = selectTableGroup;
     window.selectTableMeasure = selectTableMeasure;
     window.selectChartMode = selectChartMode;
+    window.selectChartPage = selectChartPage;
+    window.setCtSimChartView = setCtSimChartView;
     window.openCtSimHelp = openCtSimHelp;
     window.closeCtSimHelp = closeCtSimHelp;
     window.openDspHelp = openCtSimHelp;

@@ -482,8 +482,13 @@ describe('Larger contingency tables', () => {
     expect(sparse.N).toBe(10);
     expect(sparse.expected[0][0]).toBeCloseTo(2.5, 8);
     expect(sparse.diagnostics.assumptionWarning).toMatch(/chi-square approximation/i);
+    expect(sparse.diagnostics.assumptionWarning).toMatch(/2×2/);
     expect(sparse.tests.fisher.available).toBe(true);
     expect(sparse.tests.fisher.p).toBeCloseTo(0.2063492063, 6);
+    expect(sparse.interpretation.summary).toMatch(/Fisher/);
+    expect(sparse.interpretation.summary).not.toMatch(/Association detected/);
+    expect(sat.diagnostics.assumptionWarning).toBeFalsy();
+    expect(sat.interpretation.summary).toMatch(/Association detected/);
   });
 
   test('category inclusion keeps the engine on the retained observations', () => {
@@ -549,5 +554,25 @@ describe('Larger contingency tables', () => {
     expect(once.available).toBe(true);
     expect(once.p).toBe(twice.p);
     expect(once.p).toBeLessThan(0.02);
+  });
+
+  test('a sparse table larger than 2×2 keeps the numeric p and withholds a detection verdict', () => {
+    const headers = ['Row', 'Col'];
+    const rows = [
+      ['A', 'X'], ['A', 'Y'], ['A', 'Z'],
+      ['B', 'X'], ['B', 'Y'], ['B', 'Z'],
+      ['C', 'X'], ['C', 'Y'], ['C', 'Z']
+    ];
+    const r = CT.analyze(headers, rows, { rowVar: 'Row', colVar: 'Col' });
+    expect(r.analyzable).toBe(true);
+    expect(r.nRows).toBe(3);
+    expect(r.diagnostics.assumptionWarning).toMatch(/expected counts below 5/);
+    expect(r.diagnostics.assumptionWarning).not.toMatch(/2×2/);
+    expect(r.tests.pearson.p).toBeGreaterThan(0);
+    expect(r.interpretation.approximate).toBe(true);
+    expect(r.interpretation.associated).toBe(false);
+    expect(r.interpretation.summary).toMatch(/Sparse cells · interpret with caution/);
+    expect(r.interpretation.summary).not.toMatch(/Association detected/);
+    expect(r.interpretation.summary).not.toMatch(/No association detected/);
   });
 });

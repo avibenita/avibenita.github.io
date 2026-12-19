@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full"/>
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="contingency-engine.js?v=20260911freq1"></script>
+  <script src="contingency-engine.js?v=20261219sparse"></script>
   <script src="contingency-sample-data.js?v=20261106region"></script>
   <style>
     :root {
@@ -109,7 +109,20 @@
     .ct-help-swatch { border-radius:7px; padding:6px 10px; font-size:12px; font-weight:700; color:#fff; }
     .ct-help-swatch span { display:block; font-size:10.5px; font-weight:600; opacity:.9; }
     .kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:8px; overflow:visible; }
-    .kpi-row--strip { grid-template-columns:repeat(5, minmax(0, 1fr)); gap:12px; }
+    .kpi-row--strip { grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; }
+    .kpi-row--strip.is-approximate .kpi-card--p { --kpi-accent: var(--text-secondary); }
+    .ct-var-head { margin:0 0 8px; font-size:14px; font-weight:700; color:var(--text-primary); }
+    .ct-display-select, .ct-sel { min-width:0; }
+    .ct-label-full { display:none; }
+    .ct-cat-name:focus .ct-label-short, .ct-cat-name.is-open .ct-label-short { display:none; }
+    .ct-cat-name:focus .ct-label-full, .ct-cat-name.is-open .ct-label-full { display:inline; }
+    .diag-local-tabs { display:flex; gap:8px; margin:0 0 10px; }
+    .diag-pane { display:none; min-height:0; }
+    .diag-pane.is-on { display:flex; flex-direction:column; flex:1; min-height:0; }
+    #tab-diagnostics.tab-panel.active { display:flex; flex-direction:column; min-height:0; }
+    .viz-options { margin:0 0 8px; }
+    .ct-more-tests.is-open-panel { position:relative; }
+    .ct-tests-return { margin:8px 0; }
     .kpi { background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:8px 10px; overflow:visible; }
     .kpi-k { font-size:12px; font-weight:700; text-transform:uppercase; color:var(--text-muted); display:flex; align-items:center; gap:6px; line-height:1.2; }
     .kpi-v { font-size:22px; font-weight:700; color:var(--accent-ct); margin-top:2px; }
@@ -249,7 +262,7 @@
     }
     #measureBar .ws-mode-tab.active input { accent-color:#fff; }
     @media (max-width: 1200px) {
-      .kpi-row--strip { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+      .kpi-row--strip { grid-template-columns:repeat(5, minmax(0, 1fr)); }
       #measureBar.ws-mode-tabbar { grid-template-columns:repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 820px) {
@@ -508,6 +521,16 @@
     @media (max-width: 820px) {
       .tt-map { grid-template-columns:1fr; }
     }
+    @media (max-width: 1679px), (max-height: 859px) {
+      .kpi-row--strip .kpi { padding:8px 10px 7px; gap:2px; }
+      .kpi-row--strip .kpi-v { font-size:18px; margin-top:0; }
+      .ct-table-card { margin-top:8px; padding:8px 10px; }
+      #tab-analysis.tab-panel.active { overflow:auto; min-height:0; }
+      #tableWrap table.ct th, #tableWrap table.ct td { padding:4px 6px; }
+      .show-in-cells { margin-bottom:4px; }
+      .ct-include-bar { margin-top:8px; padding-top:6px; }
+      .cell-legend .lg-drag { display:none; }
+    }
   </style>
 </head>
 <body>
@@ -542,9 +565,9 @@
             <div class="ct-include-bar" id="includeBar"></div>
             <div class="card ct-table-card">
               <div class="show-in-cells">
-                <div class="show-in-cells-label">Show in cells</div>
+                <div class="show-in-cells-label">Display</div>
                 <div class="measure-row">
-                  <div class="ws-mode-tabbar" id="measureBar"></div>
+                  <div id="measureBar"></div>
                   <span class="info-icon" aria-label="About this table">i<span class="tip">
                     These choices change what is printed in each cell. They do not change N, the tests, or the effect size.<br><br>
                     The first selected value is shown largest; the others sit underneath. <b>All</b> selects every display measure.<br><br>
@@ -555,6 +578,7 @@
                   </span></span>
                 </div>
               </div>
+              <div class="ct-var-head" id="tableVarHead"></div>
               <div class="cell-legend" id="cellLegend"></div>
               <div class="tbl-wrap" id="tableWrap"></div>
               <div class="tbl-actions">
@@ -564,6 +588,7 @@
             </div>
             <details class="ct-more-tests" id="moreTests">
               <summary>Additional tests</summary>
+              <button type="button" class="mini-btn ct-tests-return" id="testsReturnBtn">Return to table</button>
               <p class="ct-tests-note" id="testsNote" hidden></p>
               <div class="tbl-wrap" id="testsWrap"></div>
             </details>
@@ -571,34 +596,41 @@
         </div>
         <div id="tab-diagnostics" class="tab-panel">
           <div class="warn-banner" id="diagWarn"></div>
-          <div class="kpi-row" id="diagKpis"></div>
-          <div class="card">
+          <div class="diag-local-tabs" role="tablist" aria-label="Diagnostics">
+            <button type="button" class="ws-mode-tab active" id="diagTabResid" role="tab" aria-selected="true">Adjusted residuals</button>
+            <button type="button" class="ws-mode-tab" id="diagTabChart" role="tab" aria-selected="false">Chart</button>
+          </div>
+          <div class="kpi-row" id="diagKpis" hidden></div>
+          <div class="card diag-pane is-on" id="diagPaneResid">
             <div class="card-title-row">
               <div class="card-title">Adjusted residuals</div>
               <button type="button" class="ct-help-btn" id="diagHelpBtn" title="How to read this table" aria-label="How to read this table">?</button>
             </div>
-            <p class="muted" style="margin-bottom:8px;">|r| &lt; 2 neutral · 2–3 moderate · ≥ 3 strong. Blue = fewer than expected; orange = more than expected.</p>
+            <p class="muted" style="margin-bottom:8px;">Neutral band is |r| &lt; 2 · 2–3 moderate · ≥ 3 strong. Blue = fewer than expected; orange = more than expected.</p>
             <div class="ws-mode-tabbar" id="diagModeBar"></div>
             <div id="heatWrap"></div>
             <div class="tbl-wrap" id="residWrap" style="display:none;"></div>
             <div class="legend">
               <span class="sw" style="background:#2563eb;"></span> Fewer than expected
-              <span class="sw" style="background:#64748b;"></span> Near expected
+              <span class="sw" style="background:#64748b;"></span> |r| &lt; 2, near expected
               <span class="sw" style="background:#ea580c;"></span> More than expected
             </div>
           </div>
-          <div class="card">
+          <div class="card diag-pane" id="diagPaneChart">
             <div class="card-title">Chart</div>
             <div class="viz-controls">
-              <label>Y axis
+              <label>Measure
                 <select class="ct-sel" id="vizMetric"></select>
               </label>
-              <label>X axis
+              <label>Axis
                 <select class="ct-sel" id="vizAxis"></select>
               </label>
               <label>Chart type
                 <select class="ct-sel" id="vizType"></select>
               </label>
+            </div>
+            <details class="viz-options">
+              <summary>Options</summary>
               <label>Y scale
                 <select class="ct-sel" id="vizScale"></select>
               </label>
@@ -609,7 +641,7 @@
                 </div>
               </label>
               <label class="viz-check"><input type="checkbox" id="vizLabels" checked> Data labels</label>
-            </div>
+            </details>
             <p class="muted" id="vizCaption" style="margin-bottom:8px;"></p>
             <div class="chart-wrap" id="vizChartWrap" data-preview-canvas>
               <div id="vizChart"></div>
@@ -1115,8 +1147,9 @@
         'Retained row categories: ' + (snap.retainedRowCategories.join(', ') || '(none)'),
         'Retained column categories: ' + (snap.retainedColumnCategories.join(', ') || '(none)'),
         'Excluded: ' + (exclusionPhrase() || 'none'),
-        'N: ' + fmtAnalysisN(snap.activeN) + ' of ' + fmtAnalysisN(snap.baseN)
-      ];
+        'N: ' + fmtAnalysisN(snap.activeN) + ' of ' + fmtAnalysisN(snap.baseN),
+        (bundle && bundle.interpretation && bundle.interpretation.summary) || ''
+      ].filter(Boolean);
     }
 
     function fmtP(p) {
@@ -1602,8 +1635,44 @@
     function setWarn(id, text) {
       var w = document.getElementById(id);
       if (!w) return;
-      if (text) { w.textContent = text; w.classList.add('show'); }
-      else { w.textContent = ''; w.classList.remove('show'); }
+      if (!text) { w.textContent = ''; w.classList.remove('show'); return; }
+      if (/Chi-square approximation may be unreliable/.test(text)) {
+        w.innerHTML = '<details><summary>' + esc(text) + '</summary><p>Expected counts are recomputed from the table on screen. <button type="button" class="mini-btn" data-expected-link="1">Show expected counts</button></p></details>';
+        w.classList.add('show');
+        var link = w.querySelector('[data-expected-link]');
+        if (link) link.onclick = function () {
+          switchTab('diagnostics');
+          showDiagPane('residuals');
+          diagMode = 'values';
+          renderDiagView();
+        };
+        return;
+      }
+      w.textContent = text;
+      w.classList.add('show');
+    }
+
+    var diagPane = 'residuals';
+    function showDiagPane(which) {
+      diagPane = which === 'chart' ? 'chart' : 'residuals';
+      var resid = document.getElementById('diagPaneResid');
+      var chart = document.getElementById('diagPaneChart');
+      var residBtn = document.getElementById('diagTabResid');
+      var chartBtn = document.getElementById('diagTabChart');
+      if (resid) resid.classList.toggle('is-on', diagPane === 'residuals');
+      if (chart) chart.classList.toggle('is-on', diagPane === 'chart');
+      if (residBtn) {
+        residBtn.classList.toggle('active', diagPane === 'residuals');
+        residBtn.setAttribute('aria-selected', diagPane === 'residuals' ? 'true' : 'false');
+      }
+      if (chartBtn) {
+        chartBtn.classList.toggle('active', diagPane === 'chart');
+        chartBtn.setAttribute('aria-selected', diagPane === 'chart' ? 'true' : 'false');
+      }
+      if (diagPane === 'chart') {
+        renderVizChart();
+        setTimeout(function () { if (vizChart && vizChart.reflow) vizChart.reflow(); }, 40);
+      }
     }
 
     function infoTip(title, text) {
@@ -1694,7 +1763,7 @@
           ? 'Tests whether row and column variables are independent. Large values mean the counts differ from what independence would predict. The value in parentheses is the full table.'
           : unavailable, 'chi'),
         kpi('df', withFull(ready ? String(p.df) : '—', fullReady ? String(fp.df) : null), 'Degrees of freedom = (rows − 1) × (columns − 1). The chi-square curve used for the p-value has this df. The value in parentheses is the full table.', 'df'),
-        kpi('p-value', withFull(ready ? fmtP(p.p) : '—', fullReady ? fmtP(fp.p) : null), 'Probability of a χ² at least this large if the variables were independent. Small p (e.g. &lt; 0.05) is evidence of association. The value in parentheses is the full table.', 'p'),
+        kpi('p-value', withFull(ready ? (fmtP(p.p) + (r.diagnostics && r.diagnostics.assumptionWarning ? ' approx.' : '')) : '—', fullReady ? fmtP(fp.p) : null), 'Probability of a χ² at least this large if the variables were independent. Small p (e.g. &lt; 0.05) is evidence of association. The value in parentheses is the full table.', 'p'),
         kpi("Cramér’s V", withFull(ready ? fmtN(r.tests.cramersV, 3) : '—', fullReady ? fmtN(full.tests.cramersV, 3) : null), 'Association strength from 0 (none) to 1 (perfect). Unlike χ², V does not grow just because N is large. Rough guide: ~0.1 small, ~0.3 medium, ~0.5 large. The value in parentheses is the full table.', 'v')
       ].join(''));
       var warn = '';
@@ -1702,24 +1771,26 @@
       else if (r.diagnostics && r.diagnostics.assumptionWarning) warn = r.diagnostics.assumptionWarning;
       if (r.frequencyNote) warn = warn ? (warn + ' ' + r.frequencyNote) : r.frequencyNote;
       setWarn('overviewWarn', warn);
+      var strip = document.getElementById('overviewKpis');
+      if (strip) strip.classList.toggle('is-approximate', !!(r.diagnostics && r.diagnostics.assumptionWarning));
       renderTests();
     }
 
     function renderMeasureBar() {
-      var allOn = allMeasuresOn();
-      var html = MEASURES.map(function (m) {
-        var on = hasMeasure(m.id);
-        return '<button type="button" class="ws-mode-tab' + (on ? ' active' : '') + '" data-m="' + m.id + '">' +
-          '<input type="checkbox" tabindex="-1"' + (on ? ' checked' : '') + '>' +
-          '<span>' + esc(m.label) + '</span></button>';
-      }).join('');
-      html += '<button type="button" class="ws-mode-tab' + (allOn ? ' active' : '') + '" data-m="all">' +
-        '<input type="checkbox" tabindex="-1"' + (allOn ? ' checked' : '') + '>' +
-        '<span>All</span></button>';
-      qsHtml('measureBar', html);
-      document.querySelectorAll('#measureBar .ws-mode-tab').forEach(function (btn) {
-        btn.onclick = function () { toggleMeasure(btn.getAttribute('data-m')); renderMeasureBar(); renderTable(); };
+      var current = allMeasuresOn() ? 'all' : (measureOrder[0] || 'observed');
+      var html = '<label class="ct-display-select"><select class="ct-sel" id="displayMeasureSel" aria-label="Display">';
+      MEASURES.forEach(function (m) {
+        html += '<option value="' + m.id + '"' + (current === m.id ? ' selected' : '') + '>' + esc(m.label) + '</option>';
       });
+      html += '<option value="all"' + (current === 'all' ? ' selected' : '') + '>All</option></select></label>';
+      qsHtml('measureBar', html);
+      var sel = document.getElementById('displayMeasureSel');
+      if (sel) sel.onchange = function () {
+        measureOrder = sel.value === 'all' ? MEASURES.map(function (m) { return m.id; }) : [sel.value];
+        syncSelectedFromOrder();
+        renderMeasureBar();
+        renderTable();
+      };
     }
 
     function renderCellLegend() {
@@ -1795,6 +1866,12 @@
       if (activeTab === 'diagnostics') renderVizChart();
     }
 
+    function catNameHtml(label) {
+      var text = String(label == null ? '' : label);
+      var short = text.length > 18 ? text.slice(0, 16) + '…' : text;
+      return '<span class="ct-cat-name" tabindex="0" title="' + esc(text) + '"><bdi dir="auto" class="ct-label-short">' + esc(short) + '</bdi><bdi dir="auto" class="ct-label-full">' + esc(text) + '</bdi></span>';
+    }
+
     function renderTable() {
       var r = bundle;
       var list = measureList();
@@ -1806,15 +1883,17 @@
       var rowLabs = catalogRows.length ? fullOrder(catalogRows, rowOrderLabels) : (r.rowLabels || []).slice();
       var colLabs = catalogCols.length ? fullOrder(catalogCols, colOrderLabels) : (r.colLabels || []).slice();
       renderCellLegend();
+      var varHead = document.getElementById('tableVarHead');
+      if (varHead) varHead.innerHTML = '<bdi dir="auto">' + esc(r.rowVar || 'Rows') + '</bdi> × <bdi dir="auto">' + esc(r.colVar || 'Columns') + '</bdi>';
       var sortIcon = rowSortDir > 0 ? 'fa-sort-up' : rowSortDir < 0 ? 'fa-sort-down' : 'fa-sort';
       var html = '<table class="ct"><thead><tr><th class="stub stub-sort">' +
         '<button type="button" class="row-sort-btn' + (rowSortDir ? ' is-active' : '') + '" id="rowSortBtn" title="Sort by ' + esc(r.rowVar) + '">' +
-        '<span>' + esc(r.rowVar) + ' \\ ' + esc(r.colVar) + '</span>' +
+        '<span>Row</span>' +
         '<i class="fa-solid ' + sortIcon + '"></i></button></th>';
       colLabs.forEach(function (colLabel, pos) {
         var colOn = includedCols[colLabel] !== false;
         html += '<th class="col-drag' + (colOn ? '' : ' ct-col-excluded') + '" data-pos="' + pos + '" data-label="' + esc(colLabel) + '" title="Drag to reorder columns">' +
-          includeBox('col', colLabel, colOn) + '<span class="ct-cat-name">' + esc(colLabel) + '</span></th>';
+          includeBox('col', colLabel, colOn) + catNameHtml(colLabel) + '</th>';
       });
       if (showRowTot) html += '<th class="total">Total</th>';
       html += '</tr></thead><tbody>';
@@ -1822,7 +1901,7 @@
         var rowOn = includedRows[rowLabel] !== false;
         var ai = (r.rowLabels || []).indexOf(rowLabel);
         html += '<tr class="' + (rowOn ? '' : 'ct-row-excluded') + '"><th class="stub row-drag" data-pos="' + rpos + '" data-label="' + esc(rowLabel) + '" title="Drag to reorder rows">' +
-          includeBox('row', rowLabel, rowOn) + '<span class="ct-cat-name">' + esc(rowLabel) + '</span></th>';
+          includeBox('row', rowLabel, rowOn) + catNameHtml(rowLabel) + '</th>';
         colLabs.forEach(function (colLabel) {
           var colOn = includedCols[colLabel] !== false;
           var aj = (r.colLabels || []).indexOf(colLabel);
@@ -2026,12 +2105,8 @@
         return;
       }
       var d = bundle.diagnostics;
-      qsHtml('diagKpis', [
-        kpi('Cells E < 5', d.nExpectedBelow5 + ' (' + fmtN(d.pctExpectedBelow5, 1) + '%)', 'Chi-square p-values are less reliable when many expected counts are below 5. A common rule of thumb is that no more than 20% of cells should have E &lt; 5.'),
-        kpi('Minimum E', fmtN(d.minExpected, 3), 'Smallest expected count under independence. Values below 1 make the chi-square approximation especially shaky.'),
-        kpi('Cells E < 1', String(d.nExpectedBelow1), 'Number of cells whose expected count is below 1. Fisher’s exact test (2×2) is safer when this happens.')
-      ].join(''));
-      setWarn('diagWarn', d.assumptionWarning);
+      qsHtml('diagKpis', '');
+      setWarn('diagWarn', d.assumptionWarning || '');
       qsHtml('diagModeBar',
         '<button type="button" class="ws-mode-tab' + (diagMode === 'heat' ? ' active' : '') + '" data-dm="heat">Heat map</button>' +
         '<button type="button" class="ws-mode-tab' + (diagMode === 'values' ? ' active' : '') + '" data-dm="values">Values</button>'
@@ -2058,10 +2133,10 @@
       var rows = rowIdxs(r);
       var cols = colIdxs(r);
       var html = '<table class="ct"><thead><tr><th class="stub"></th>';
-      cols.forEach(function (j) { html += '<th>' + esc(r.colLabels[j]) + '</th>'; });
+      cols.forEach(function (j) { html += '<th>' + catNameHtml(r.colLabels[j]) + '</th>'; });
       html += '</tr></thead><tbody>';
       rows.forEach(function (i) {
-        html += '<tr><th class="stub">' + esc(r.rowLabels[i]) + '</th>';
+        html += '<tr><th class="stub">' + catNameHtml(r.rowLabels[i]) + '</th>';
         cols.forEach(function (j) {
           var sr = r.stdResiduals[i][j];
           var bg = residColor(sr);
@@ -2208,13 +2283,13 @@
       var cols = colIdxs(r);
       var html = '<div class="heat-grid" style="grid-template-columns:minmax(90px,1.1fr) repeat(' + cols.length + ', minmax(70px,1fr));">';
       html += '<div></div>';
-      cols.forEach(function (j) { html += '<div class="heat-lab" style="justify-content:center;">' + esc(r.colLabels[j]) + '</div>'; });
+      cols.forEach(function (j) { html += '<div class="heat-lab" style="justify-content:center;">' + catNameHtml(r.colLabels[j]) + '</div>'; });
       rows.forEach(function (i) {
-        html += '<div class="heat-lab">' + esc(r.rowLabels[i]) + '</div>';
+        html += '<div class="heat-lab">' + catNameHtml(r.rowLabels[i]) + '</div>';
         cols.forEach(function (j) {
           var sr = r.stdResiduals[i][j];
           var bg = residColor(sr);
-          html += '<div class="heat-cell" style="background:' + bg + ';color:' + cellInk(bg) + '" title="' + tip(r, i, j) + '">' +
+          html += '<div class="heat-cell" tabindex="0" style="background:' + bg + ';color:' + cellInk(bg) + '" title="' + tip(r, i, j) + '">' +
             '<div class="hv">' + fmtN(sr, 2) + '</div><div>' + fmtCount(r.observed[i][j]) + ' / ' + fmtN(r.expected[i][j], 2) + '</div></div>';
         });
       });
@@ -2685,6 +2760,7 @@
         colLabels: bundle.colLabels || [],
         rowTotals: bundle.rowTotals || [],
         colTotals: bundle.colTotals || [],
+        interpretation: bundle.interpretation || null,
         limitations: (bundle.diagnostics && bundle.diagnostics.assumptionWarning) || bundle.testsReason || null
       };
     }
@@ -2806,6 +2882,26 @@
       if (openBtn) openBtn.addEventListener('click', openHelp);
       var emptyReset = document.getElementById('emptyResetBtn');
       if (emptyReset) emptyReset.addEventListener('click', function () { resetSelection(); });
+      var residTab = document.getElementById('diagTabResid');
+      var chartTab = document.getElementById('diagTabChart');
+      if (residTab) residTab.addEventListener('click', function () { showDiagPane('residuals'); });
+      if (chartTab) chartTab.addEventListener('click', function () { showDiagPane('chart'); });
+      var moreTests = document.getElementById('moreTests');
+      var testsReturn = document.getElementById('testsReturnBtn');
+      if (moreTests) moreTests.addEventListener('toggle', function () {
+        moreTests.classList.toggle('is-open-panel', moreTests.open);
+        var tableCard = document.querySelector('.ct-table-card');
+        if (tableCard) tableCard.hidden = moreTests.open;
+      });
+      if (testsReturn) testsReturn.addEventListener('click', function () {
+        if (moreTests) moreTests.open = false;
+        var tableCard = document.querySelector('.ct-table-card');
+        if (tableCard) tableCard.hidden = false;
+      });
+      document.addEventListener('click', function (e) {
+        var name = e.target && e.target.closest && e.target.closest('.ct-cat-name');
+        if (name) name.classList.toggle('is-open');
+      });
       document.addEventListener('click', function (e) {
         if (e.target && e.target.closest && e.target.closest('.ct-cat-menu')) return;
         closeCatMenus();

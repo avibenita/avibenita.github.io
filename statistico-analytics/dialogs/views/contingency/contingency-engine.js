@@ -631,7 +631,22 @@
     var pTxt = !isFinite(pearson.p) ? '' : (pearson.p < 0.001 ? 'p < .001' : 'p = ' + pearson.p.toFixed(3));
     var vTxt = isFinite(v) ? ', V = ' + v.toFixed(3) : '';
     var summary;
-    if (assoc) {
+    var sparse = !!(result.diagnostics && result.diagnostics.assumptionWarning);
+    var fisher = tests.fisher || {};
+    var fisherReady = sparse && fisher.available && isFinite(fisher.p);
+    if (fisherReady) {
+      var fisherAssoc = fisher.p < alpha;
+      var fisherTxt = fisher.p < 0.001 ? 'p < .001' : 'p = ' + fisher.p.toFixed(3);
+      summary = (fisherAssoc ? 'Fisher’s exact test finds an association' : 'Fisher’s exact test does not find an association') +
+        ' between ' + result.rowVar + ' and ' + result.colVar + ' (' + fisherTxt + '). ' +
+        'Pearson χ² is approximate because expected counts are sparse (' + pTxt + ').';
+      assoc = fisherAssoc;
+    } else if (sparse && isFinite(pearson.p)) {
+      summary = 'Approximate Pearson χ² for ' + result.rowVar + ' and ' + result.colVar +
+        ' (χ² = ' + pearson.stat.toFixed(2) + ', df = ' + pearson.df + ', ' + pTxt + vTxt +
+        '). Sparse cells · interpret with caution.';
+      assoc = false;
+    } else if (assoc) {
       summary = 'Association detected between ' + result.rowVar + ' and ' + result.colVar +
         ' (χ² = ' + pearson.stat.toFixed(2) + ', df = ' + pearson.df + ', ' + pTxt + vTxt + ').';
     } else if (isFinite(pearson.p)) {
@@ -640,7 +655,7 @@
     } else {
       summary = 'The table was analyzed.';
     }
-    return { summary: summary, details: [], associated: !!assoc };
+    return { summary: summary, details: [], associated: !!assoc, approximate: sparse };
   }
 
   function analyzeCounts(observed, rowLabels, colLabels, options) {
@@ -778,11 +793,12 @@
     var assumptionWarning = null;
     if (nExpLt1 > 0 || pctLt5 > 20) {
       assumptionWarning =
-        'The chi-square approximation may be unreliable: ' +
-        (nExpLt1 > 0 ? 'at least one expected count is below 1' : '') +
-        (nExpLt1 > 0 && pctLt5 > 20 ? ', and ' : '') +
-        (pctLt5 > 20 ? (pctLt5.toFixed(0) + '% of cells have expected counts below 5') : '') +
-        '. For 2×2 tables, Fisher’s exact test is reported when counts are integers.';
+        'Chi-square approximation may be unreliable · ' +
+        nExpLt5 + '/' + nCells + ' expected counts below 5 · ' +
+        nExpLt1 + ' below 1 · minimum ' + (isFinite(minExp) ? minExp.toFixed(3) : '—');
+      if (is2x2) {
+        assumptionWarning += '. For this 2×2 table, Fisher’s exact test is reported when counts are integers.';
+      }
     }
 
     var fisher = { available: false };

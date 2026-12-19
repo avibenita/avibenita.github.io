@@ -2778,9 +2778,18 @@ const StatisticoHeader = {
       const resultLabel = isPaired ? 'Paired Test' : 'Test Results';
       const analysisItems = [
         { type: 'tab', tab: 'overview', icon: 'fa-circle-info', label: 'Summary', active: true, description: 'Start with the analysis summary.' },
-        { type: 'tab', tab: 'results', icon: 'fa-square-poll-vertical', label: resultLabel, description: isPaired ? 'Read paired test statistics, p-value, and confidence interval.' : 'Read omnibus statistics and decision metrics.' },
-        { type: 'tab', tab: 'assumptions', icon: 'fa-shield-halved', label: 'Assumptions', description: 'Check model assumptions and warnings.' }
+        { type: 'tab', tab: 'results', icon: 'fa-square-poll-vertical', label: resultLabel, description: isPaired ? 'Read paired test statistics, p-value, and confidence interval.' : 'Read omnibus statistics and decision metrics.' }
       ];
+      if (isTwoWay) {
+        analysisItems.push({
+          type: 'tab',
+          tab: 'interactions',
+          icon: 'fa-chart-line',
+          label: 'Interactions',
+          description: 'Interaction plot across the two factors.'
+        });
+      }
+      analysisItems.push({ type: 'tab', tab: 'assumptions', icon: 'fa-shield-halved', label: 'Assumptions', description: 'Check model assumptions and warnings.' });
 
       if (isRepeatedKplus) {
         analysisItems.splice(2, 0, { type: 'tab', tab: 'patterns', icon: 'fa-chart-line', label: 'Trajectories', description: 'Inspect condition trajectories across repeated measurements.' });
@@ -2796,21 +2805,11 @@ const StatisticoHeader = {
         }
       ];
       if (!isRepeatedKplus) {
-        const toolItems = [
-          { type: 'tab', tab: 'patterns', icon: 'fa-chart-column', label: 'Descriptives', description: 'Compare group descriptives visually.' }
-        ];
-        if (isTwoWay) {
-          toolItems.push({
-            type: 'tab',
-            tab: 'interactions',
-            icon: 'fa-chart-line',
-            label: 'Interactions',
-            description: 'Interaction plot across the two factors.'
-          });
-        }
         groups.push({
           title: 'Tools',
-          items: toolItems
+          items: [
+            { type: 'tab', tab: 'patterns', icon: 'fa-chart-column', label: 'Descriptives', description: 'Compare group descriptives visually.' }
+          ]
         });
       }
 

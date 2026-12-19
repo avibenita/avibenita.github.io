@@ -158,10 +158,16 @@
   function createEngine(config) {
     var cfg = config || {};
 
+    var lastObservedEffect = null;
     function getContext(source) {
       var ctx = typeof cfg.getContext === 'function' ? cfg.getContext(source) : null;
       if (!ctx) return null;
       if (!isFinite(ctx.observedEffect)) ctx.observedEffect = ctx.effect;
+      var inp = document.getElementById('pwstd-assume-effect');
+      if (inp && isFinite(ctx.observedEffect) && lastObservedEffect !== null && Math.abs(lastObservedEffect - ctx.observedEffect) > 1e-12) {
+        inp.value = '';
+      }
+      if (isFinite(ctx.observedEffect)) lastObservedEffect = ctx.observedEffect;
       var assumed = readAssumedEffect(ctx.observedEffect);
       if (isFinite(assumed) && assumed > 0 && assumed < 1) {
         ctx.effect = assumed;
@@ -979,11 +985,10 @@
     var kA = (parseInt(tw.dfA, 10) || 0) + 1;
     var kB = (parseInt(tw.dfB, 10) || 0) + 1;
     var cells = kA * kB;
-    var etaTwo = Math.max(
-      isFinite(tw.etaSqA) ? tw.etaSqA : 0,
-      isFinite(tw.etaSqB) ? tw.etaSqB : 0,
-      isFinite(tw.etaSqAB) ? tw.etaSqAB : 0
-    );
+    /* Cell-omnibus η² = (SS_A + SS_B + SS_AB) / SS_total. Term η² values
+       such as coating η² are not transferred onto this six-cell design. */
+    var ssCells = (isFinite(tw.ssA) ? tw.ssA : NaN) + (isFinite(tw.ssB) ? tw.ssB : NaN) + (isFinite(tw.ssAB) ? tw.ssAB : NaN);
+    var etaTwo = (isFinite(ssCells) && isFinite(tw.ssTotal) && tw.ssTotal > 0) ? (ssCells / tw.ssTotal) : NaN;
     if (!nTwo || kA < 2 || kB < 2 || cells < 4 || !isFinite(etaTwo) || etaTwo < 0) return null;
     var f2Two = f2FromEffect(etaTwo);
     var df2Two = nTwo - cells;
@@ -994,11 +999,13 @@
       f2: f2Two,
       cohenF: f2Two > 0 ? Math.sqrt(f2Two) : NaN,
       effect: etaTwo,
+      observedEffect: etaTwo,
       alpha: alpha,
       df1: cells - 1,
       df2: df2Two,
       df2Offset: cells,
-      design: 'two-way'
+      design: 'two-way',
+      scope: 'cell-omnibus'
     };
   }
 
@@ -1727,20 +1734,60 @@
         },
         getContext: function (source) { return anovaOneWayContext(source); },
         resolveLabels: function (ctx) {
-          if (ctx && ctx.design === 'two-way') return { design: 'Two-way ANOVA' };
+          if (ctx && ctx.design === 'two-way') {
+            return {
+              design: 'Two-way cell omnibus',
+              target: 'Cell omnibus F test',
+              effectSource: 'Observed cell η²',
+              effectMetric: 'Observed cell η²',
+              planningEffect: 'Cell η² used',
+              assumedEffect: 'Assumed cell η²',
+              observedEffect: 'Observed cell η²',
+              countLabel: 'Cells',
+              detectableObserved: 'Observed cell η²',
+              detectableThreshold: 'Detectable cell η²'
+            };
+          }
           if (ctx && ctx.design === 'one-way') return { design: 'One-way ANOVA' };
           return { design: 'ANOVA' };
         },
-        minN: function (ctx) { return Math.max(ctx.k + 1, 8); },
+        minN: function (ctx) {
+          if (ctx && ctx.design === 'two-way') return ctx.k + 1;
+          return Math.max(ctx.k + 1, 8);
+        },
         df2AtN: function (ctx, n) { return n - ctx.k; },
+        onCalculate: function (ctx) {
+          var techNote = document.getElementById('pwstd-tech-note');
+          if (techNote && ctx) {
+            techNote.textContent = ctx.design === 'two-way'
+              ? 'Power uses the exact noncentral F distribution for the two-way cell omnibus. Term η² values are not transferred onto this design.'
+              : 'Power uses the exact noncentral F distribution for one-way ANOVA.';
+          }
+        },
+        formatExecutiveSummary: function (ctx, power, reqN, targetInfo) {
+          if (!ctx) return null;
+          var pct = (typeof formatPowerPct === 'function') ? formatPowerPct(power) : (Math.round(power * 1000) / 10) + '%';
+          var scope = ctx.design === 'two-way' ? 'the cell omnibus test' : 'the omnibus F test';
+          var text = 'Planning power for ' + scope + ' is ' + pct + ' at N = ' + ctx.n + '.';
+          var note = 'This planning power does not validate a finding. Term η² values are not used as the assumed cell effect.';
+          if (ctx.design !== 'two-way') note = 'This planning power does not validate a finding.';
+          return { text: text, note: note };
+        },
+        formatPlanningSummary: function (ctx) {
+          if (!ctx) return '';
+          if (ctx.design === 'two-way') {
+            return 'Planning uses the ' + ctx.k + '-cell omnibus (df1 = ' + ctx.df1 + ', df2 = N − ' + ctx.k + ') and a cell η² compatible with that test.';
+          }
+          return 'Planning uses the one-way omnibus F test.';
+        },
         engineNote: function (ctx) {
           var f = isFinite(ctx.cohenF) ? ctx.cohenF : Math.sqrt(ctx.f2);
           var design = ctx && ctx.design === 'two-way'
-            ? 'Exact noncentral F for the two-way cell design, using the largest observed η² and ' + ctx.k + ' cells'
+            ? 'Exact noncentral F for the two-way cell omnibus, using cell η² = (SS_A + SS_B + SS_AB) / SS_total and ' + ctx.k + ' cells'
             : 'Exact noncentral F (G*Power one-way ANOVA)';
           return design + ': enter Cohen\'s f = ' + f.toFixed(3) + ' in G*Power (not f²). '
             + 'λ = N·f² = ' + (ctx.n * ctx.f2).toFixed(3) + ', f² = η²/(1−η²) = ' + ctx.f2.toFixed(3)
-            + ', df1 = ' + (ctx.k - 1) + ', df2 = N−' + ctx.k + '.';
+            + ', df1 = ' + ctx.df1 + ', df2 = N−' + ctx.k + '.';
         }
       }).mount(Object.assign({ getSource: function () { return global._bundle; } }, opts || {}));
     },
@@ -1944,6 +1991,6 @@
     },
     _activeEngine: null,
     anovaContext: anovaOneWayContext,
-    VERSION: '20261219power'
+    VERSION: '20261219lenovo'
   };
 })(window);

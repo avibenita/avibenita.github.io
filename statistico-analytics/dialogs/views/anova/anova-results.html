@@ -24,8 +24,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261219power"></script>
-  <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
+  <script src="../shared-header.js?v=20261219lenovo"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -281,16 +281,44 @@
       color:var(--text-muted);
     }
     .ix-layout{
-      display:grid;
-      grid-template-columns:minmax(0,1.7fr) minmax(220px,.85fr);
-      gap:14px;
+      display:block;
       margin-top:12px;
-      align-items:start;
-    }
-    @media (max-width:980px){
-      .ix-layout{ grid-template-columns:1fr; }
     }
     .ix-table-wrap{ overflow-x:auto; }
+    .ix-title-test{
+      font-size:13px;
+      font-weight:700;
+      color:var(--text-primary);
+      white-space:nowrap;
+    }
+    .summary-term{
+      margin:0 0 8px;
+      font-size:14px;
+      font-weight:750;
+      color:var(--text-primary);
+    }
+    .summary-factor-switch{
+      display:inline-flex;
+      flex-wrap:wrap;
+      gap:6px;
+      margin-right:8px;
+    }
+    .summary-factor-switch button{
+      border:1px solid var(--border);
+      background:var(--surface-2);
+      color:var(--text-secondary);
+      border-radius:8px;
+      padding:4px 8px;
+      font-size:12px;
+      font-weight:650;
+      cursor:pointer;
+    }
+    .summary-factor-switch button.active{
+      color:var(--text-primary);
+      border-color:var(--accent-1);
+    }
+    #tab-power .pwstd-title{ display:none; }
+    #tab-power .pwstd-subtitle{ display:none; }
     #interactionResults tr[data-cohort]{ cursor:pointer; }
     #interactionResults tr[data-cohort]:hover{ background:rgba(245,158,11,.10); }
     #interactionResults tr.is-on{ background:rgba(245,158,11,.18); }
@@ -321,6 +349,16 @@
     #panelTimes .results-panel-heading{
       border-bottom:none;
       background:transparent;
+    }
+    #panelInteraction .results-panel-heading{
+      flex-wrap:wrap;
+      align-items:flex-start;
+      gap:6px 12px;
+    }
+    #panelInteraction .ix-title-test{ flex:0 0 auto; }
+    #interactionCaption{
+      flex:1 1 100%;
+      min-width:0;
     }
     /* Means / ranks must keep their full height inside the scrolling tab */
     #panelMeansRanks.results-panel{
@@ -387,7 +425,7 @@
       opacity:1 !important;
     }
     .col-f  { font-weight:700; color:var(--col-f) !important; }
-    .col-p  { font-weight:800; color:var(--col-p) !important; }
+    .col-p  { font-weight:800; color:var(--col-p) !important; white-space:nowrap; }
     .col-eta{ font-weight:700; color:var(--col-eta) !important; }
 
     /* ── #3 Column separators (reading anchor) ──────────────── */
@@ -619,7 +657,7 @@
       background:transparent;
     }
     .summary-chart-body{ padding:4px 8px 12px; }
-    .chart-wrap-summary{ width:100%; height:440px; }
+    .chart-wrap-summary{ width:100%; height:min(440px, 42vh); }
     .chart-wrap-summary.is-empty{ height:auto; }
     .summary-chart-foot{
       margin:0 8px 2px;
@@ -763,10 +801,15 @@
     }
     .cmp-split{
       display:grid;
-      grid-template-columns:minmax(300px,.86fr) minmax(0,1.2fr);
+      grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);
       gap:8px 18px;
       align-items:start;
     }
+    .cmp-view-switch{ display:none; gap:6px; margin-bottom:8px; }
+    .cmp-split.is-narrow{ grid-template-columns:1fr; }
+    .cmp-split.is-narrow .cmp-view-switch{ display:inline-flex; }
+    .cmp-split.is-narrow[data-pane="chart"] .cmp-table-pane{ display:none; }
+    .cmp-split.is-narrow[data-pane="table"] .cmp-chart-pane{ display:none; }
     @media (max-width:980px){
       .cmp-split{ grid-template-columns:1fr; }
     }
@@ -998,7 +1041,7 @@
     /* ── Chart containers ───────────────────────────────────── */
     .chart-wrap-std{ width:100%; height:320px; }
     .chart-wrap{ width:100%; height:320px; }
-    .chart-wrap-tall{ width:100%; height:360px; }
+    .chart-wrap-tall{ width:100%; height:min(360px, 38vh); }
     .interaction-note{ font-size:12px; color:var(--text-muted); text-align:center; margin-top:6px; }
 
     /* ── Effect size badge on chart heading ─────────────────── */
@@ -1572,6 +1615,13 @@
       background:rgba(16,185,129,.30);
     }
     .row-chart-btn.btn-int{ min-width:118px; }
+    .row-chart-btn.row-chart-btn--compact{
+      min-width:0; min-height:28px; padding:4px 10px;
+      font-size:12px; font-weight:700;
+      background:var(--surface-2); color:var(--text-primary);
+      border:1px solid var(--border); box-shadow:none;
+    }
+    .row-chart-btn.row-chart-btn--compact i{ color:var(--accent-1); font-size:12px; }
   </style>
 </head>
 <body>
@@ -1633,6 +1683,7 @@
         <!-- ── OVERVIEW ─────────────────────────────────────── -->
         <div class="tab-panel active" id="tab-overview" style="display:block;">
           <div class="design-strip" id="overviewDesignStrip"></div>
+          <div class="summary-term" id="overviewTerm"></div>
           <div class="stat-grid" id="overviewCards"></div>
           <div class="decision-line" id="overviewDecision">
             <div id="overviewDecisionBody"></div>
@@ -1640,16 +1691,20 @@
           <div class="results-panel summary-chart-panel" id="panelSummaryChart">
             <div class="results-panel-heading">
               <span id="summaryChartTitle">Group means</span>
-              <div class="chart-switch" role="group" aria-label="Chart display">
-                <button type="button" id="btnSummaryMeans" onclick="switchSummaryChart('means')">Means + CI</button>
-                <button type="button" id="btnSummaryBar" class="active" onclick="switchSummaryChart('bar')">Bars + CI</button>
-                <button type="button" id="btnSummaryBox" onclick="switchSummaryChart('box')">Box plot</button>
+              <div>
+                <div class="summary-factor-switch" id="summaryFactorSwitch" role="group" aria-label="Summary view"></div>
+                <div class="chart-switch" id="summaryModeSwitch" role="group" aria-label="Chart display">
+                  <button type="button" id="btnSummaryMeans" onclick="switchSummaryChart('means')">Means + CI</button>
+                  <button type="button" id="btnSummaryBar" class="active" onclick="switchSummaryChart('bar')">Bars + CI</button>
+                  <button type="button" id="btnSummaryBox" onclick="switchSummaryChart('box')">Box plot</button>
+                </div>
               </div>
             </div>
             <div class="results-panel-body summary-chart-body">
               <div class="chart-wrap-summary" id="summaryMeansChart" style="display:none;"></div>
               <div class="chart-wrap-summary" id="summaryBarChart"></div>
               <div class="chart-wrap-summary" id="summaryBoxChart" style="display:none;"></div>
+              <div class="chart-wrap-summary" id="summaryInteractionChart" style="display:none;"></div>
               <div class="summary-chart-foot" id="summaryChartFoot">Hover a group to highlight it in Assumptions and Comparisons. Click to keep that highlight.</div>
             </div>
           </div>
@@ -1795,7 +1850,6 @@
         <!-- ── COMPARISONS (Post-Hoc) ────────────────────────── -->
         <div class="tab-panel" id="tab-posthoc" style="display:none;">
           <div class="results-panel">
-            <div class="results-panel-heading"><i class="fa-solid fa-code-compare"></i>Pairwise Comparisons</div>
             <div class="results-panel-body" id="posthocBody">
               <!-- skeleton shown until real data arrives -->
               <div id="posthocSkeleton">
@@ -1884,22 +1938,22 @@
               <div class="assump-row">
                 <div class="assump-icon warn"><i class="fa-solid fa-bell"></i></div>
                 <div class="assump-text">
-                  <div class="at">Normality</div>
-                  <div class="ad">ANOVA is robust to mild non-normality when n ≥ 15 per group. For small or heavily skewed groups use Kruskal-Wallis (Results → Non-parametric).</div>
+                  <div class="at" id="assumNormTitle">Normality</div>
+                  <div class="ad" id="assumNormText">ANOVA is robust to mild non-normality when n ≥ 15 per group. For small or heavily skewed groups use Kruskal-Wallis (Results → Non-parametric).</div>
                 </div>
               </div>
               <div class="assump-row">
                 <div class="assump-icon warn"><i class="fa-solid fa-bell"></i></div>
                 <div class="assump-text">
-                  <div class="at">Homogeneity of variance</div>
-                  <div class="ad">If Levene p &lt; .05, prefer Welch's ANOVA (Results → Robust) and Games-Howell for post-hoc comparisons.</div>
+                  <div class="at" id="assumVarTitle">Homogeneity of variance</div>
+                  <div class="ad" id="assumVarText">If Levene p &lt; .05, prefer Welch's ANOVA (Results → Robust) and Games-Howell for post-hoc comparisons.</div>
                 </div>
               </div>
               <div class="assump-row">
                 <div class="assump-icon warn"><i class="fa-solid fa-bell"></i></div>
                 <div class="assump-text">
-                  <div class="at">Independence</div>
-                  <div class="ad">Observations must be independent across groups. For within-subject designs use the Repeated Measures design type.</div>
+                  <div class="at" id="assumIndTitle">Independence</div>
+                  <div class="ad" id="assumIndText">Observations must be independent across groups. For within-subject designs use the Repeated Measures design type.</div>
                 </div>
               </div>
             </div>
@@ -1982,6 +2036,7 @@
               <span><i class="fa-solid fa-chart-line"></i>&nbsp;Interaction Plot
                 <span id="abEtaBadge" class="vis-eta-badge"></span>
               </span>
+              <span id="interactionTestLine" class="ix-title-test"></span>
               <span id="interactionCaption" style="font-size:13px;color:var(--text-muted);">Compare the changes across groups; use the test and confidence intervals to assess the interaction</span>
             </div>
             <div class="results-panel-body" style="padding:8px 8px 14px;">
@@ -2180,6 +2235,9 @@
   var _factorChartWhich = 'a';
   var _factorChartMode = 'bar';
   var _summaryChartMode = 'bar';
+  var _summaryView = 'a';
+  var _cmpFilter = {};
+  var _cmpPane = 'table';
   var _spreadShowObs = false;
   var _varianceChartMode = 'bar';
   var _varianceGroups = null;
@@ -2330,7 +2388,7 @@
     if (id === 'overview' || id === 'patterns' || id === 'visuals' || id === 'interactions') {
       setTimeout(function() {
         /* reflow all visible charts after tab becomes visible */
-        ['summaryMeans','summaryBar','summaryBox','grpBar','grpBox','timBar','timBox','interaction','meansMini','ranksMini','overallHist'].forEach(function(k){
+        ['summaryMeans','summaryBar','summaryBox','summaryInteraction','grpBar','grpBox','timBar','timBox','interaction','meansMini','ranksMini','overallHist'].forEach(function(k){
           if (_charts[k]) try { _charts[k].reflow(); } catch(e){}
         });
       }, 60);
@@ -2342,6 +2400,7 @@
     }
     if (id === 'comparisons' || id === 'posthoc') {
       setTimeout(function () {
+        _fitCmpSplits();
         Object.keys(_cmpView).forEach(function (key) {
           try { _drawCmpChart(key); } catch (e) {}
         });
@@ -2410,6 +2469,7 @@
       return;
     }
     window._bundle = b;
+    _cmpFilter = {};
     _syncAnovaSidebarFromBundle(b);
     populateOverview(b);
     populateAnovaTable(b);
@@ -2582,10 +2642,56 @@
       return '<span>' + (i ? '<span class="design-sep" aria-hidden="true">│</span>' : '') + _escHtml(part) + '</span>';
     }).join('');
   }
+  function _interactionEstimable(b) {
+    var tw = b && b.twoWay;
+    return !!(tw && tw.estimable !== false && _num(tw.FAB) && tw.FAB >= 0 && _pReported(tw.pAB) && _dfPositive(tw.dfAB) && _dfPositive(tw.dfError));
+  }
+  function _summaryUsesInteraction(b) {
+    if (!b || b.type !== 'two-way' || !_interactionEstimable(b)) return false;
+    var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
+    return _effectSig(b.twoWay.pAB, alpha);
+  }
+  function _fmtChange(v) {
+    if (!isFinite(v)) return '—';
+    return Math.abs(v).toFixed(2);
+  }
+  function _interactionSentence(b) {
+    var levelsA = b.aLevels || [];
+    var levelsB = b.bLevels || [];
+    if (levelsB.length < 2 || !levelsA.length) return '';
+    var b0 = levelsB[0];
+    var b1 = levelsB[levelsB.length - 1];
+    var dv = (b.spec && b.spec.dv) || 'the outcome';
+    var outcome = /adhesion/i.test(dv) ? 'adhesion' : dv;
+    var unit = /mpa/i.test(dv) ? ' MPa' : '';
+    var parts = [];
+    levelsA.forEach(function (aLv) {
+      var c0 = _cellMean(b, aLv, b0);
+      var c1 = _cellMean(b, aLv, b1);
+      if (!c0 || !c1 || !isFinite(c0.mean) || !isFinite(c1.mean)) return;
+      var diff = c1.mean - c0.mean;
+      var verb = diff > 0 ? 'rises' : (diff < 0 ? 'falls' : 'is unchanged');
+      if (diff === 0) parts.push(aLv + ' is unchanged');
+      else parts.push(verb + ' by ' + _fmtChange(diff) + unit + ' for ' + aLv);
+    });
+    if (!parts.length) return '';
+    var body = parts.length === 1 ? parts[0] : (parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]);
+    return 'From ' + b0 + ' to ' + b1 + ', mean ' + outcome + ' ' + body + '.';
+  }
   function _primaryTest(b) {
     if (b.type === 'two-way' && b.twoWay) {
+      if (_summaryUsesInteraction(b)) {
+        return {
+          F: b.twoWay.FAB, p: b.twoWay.pAB, df1: b.twoWay.dfAB, df2: b.twoWay.dfError,
+          eta: b.twoWay.etaSqAB,
+          term: ((b.spec && b.spec.factor1) || 'Factor A') + ' × ' + ((b.spec && b.spec.factor2) || 'Factor B'),
+          lead: ((b.spec && b.spec.factor1) || 'Factor A') + ' × ' + ((b.spec && b.spec.factor2) || 'Factor B')
+        };
+      }
       return {
         F: b.twoWay.FA, p: b.twoWay.pA, df1: b.twoWay.dfA, df2: b.twoWay.dfError,
+        eta: b.twoWay.etaSqA,
+        term: (b.spec && b.spec.factor1) || 'Factor A',
         lead: ((b.spec && b.spec.factor1) || 'Factor A') + ' means'
       };
     }
@@ -2604,20 +2710,29 @@
     var test  = _primaryTest(b);
     var F     = test.F;
     var p     = test.p;
-    var eta   = b.oneWay ? b.oneWay.etaSq: (b.twoWay ? b.twoWay.etaSqA: (b.repeated ? b.repeated.etaSqP: NaN));
+    var eta   = test.eta != null ? test.eta : (b.oneWay ? b.oneWay.etaSq: (b.twoWay ? b.twoWay.etaSqA: (b.repeated ? b.repeated.etaSqP: NaN)));
     var N     = b.oneWay ? b.oneWay.N    : (b.twoWay ? b.twoWay.N     : (b.repeated ? b.repeated.N    : 0));
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
     var ready = _num(F) && F >= 0 && _pReported(p) && _dfPositive(test.df1) && _dfPositive(test.df2);
     var sig   = ready && _effectSig(p, alpha);
+    var useIx = _summaryUsesInteraction(b);
+    if (b.type === 'two-way') _summaryView = useIx ? 'interaction' : 'a';
 
     var strip = document.getElementById('overviewDesignStrip');
     if (strip) strip.innerHTML = _designStripHtml(b);
+    var termEl = document.getElementById('overviewTerm');
+    if (termEl) {
+      termEl.textContent = b.type === 'two-way'
+        ? ((test.term || '') + ' · mean ' + ((/adhesion/i.test((b.spec && b.spec.dv) || '') ? 'adhesion' : ((b.spec && b.spec.dv) || 'outcome'))))
+        : '';
+    }
 
     var nText = _num(N) && N > 0 ? String(N) : '—';
+    var fLabel = ready ? ('F(' + _fmtDf(test.df1) + ', ' + _fmtDf(test.df2) + ')') : 'F Statistic';
     document.getElementById('overviewCards').innerHTML =
-      '<div class="stat-card"><div class="sv">' + (ready ? fmt(F,2) : '—') + '</div><div class="sl">F Statistic</div></div>' +
+      '<div class="stat-card"><div class="sv">' + (ready ? fmt(F,2) : '—') + '</div><div class="sl">' + fLabel + '</div></div>' +
       '<div class="stat-card"><div class="sv">' + (ready ? fmtP(p) : '—') + '</div><div class="sl">p-value</div></div>' +
-      '<div class="stat-card"><div class="sv">' + (ready ? fmt(eta,3) : '—') + '</div><div class="sl">η² <span class="stat-info-tip" title="Eta-squared effect size: the proportion of total variance explained by group differences."><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span></div></div>' +
+      '<div class="stat-card"><div class="sv">' + (ready ? fmt(eta,3) : '—') + '</div><div class="sl">η² <span class="stat-info-tip" title="Eta-squared: the term sum of squares divided by the total sum of squares."><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span></div></div>' +
       '<div class="stat-card"><div class="sv">' + nText + '</div><div class="sl">N (total)</div></div>';
 
     var line = document.getElementById('overviewDecision');
@@ -2625,16 +2740,20 @@
       line.classList.toggle('is-sig', sig);
       line.classList.toggle('is-ns', !sig);
     }
+    _renderSummaryFactorSwitch(b);
     if (!ready) {
       document.getElementById('overviewDecisionBody').innerHTML =
-        '<span class="decision-eq">' + _escHtml(test.lead + ' cannot be tested. ' + _untestedReason(b)) + '</span>';
+        '<span class="decision-eq">' + _escHtml((test.lead || 'The test') + ' cannot be tested. ' + _untestedReason(b)) + '</span>';
       return;
     }
     var pText = p < 0.001 ? 'p < .001' : ('p = ' + fmtP(p));
+    var sentence = useIx ? _interactionSentence(b) : '';
+    var link = useIx ? ' <button type="button" class="row-chart-btn row-chart-btn--compact" onclick="switchTab(\'interactions\')">Open Interactions</button>' : '';
     document.getElementById('overviewDecisionBody').innerHTML =
-      '<span class="decision-eq">' + _escHtml(test.lead) + ' ' + (sig ? 'differ' : 'do not differ') +
+      '<span class="decision-eq">' + (sentence ? _escHtml(sentence) + ' ' : '') +
+      _escHtml(test.lead) + (useIx ? '' : (' ' + (sig ? 'differ' : 'do not differ'))) +
       ' · F(' + _fmtDf(test.df1) + ', ' + _fmtDf(test.df2) + ') = ' + fmt(F, 2) +
-      ' · ' + _escHtml(pText) + '</span>';
+      ' · ' + _escHtml(pText) + '</span>' + link;
   }
   function _untestedReason(b) {
     if (b.type === 'two-way') {
@@ -2669,6 +2788,11 @@
     /* hide skeleton once real data arrives */
     var sk = document.getElementById('anovaSkeleton');
     if (sk) sk.style.display = 'none';
+    var hideOneWayRoutes = b.type === 'two-way';
+    var welchAcc = document.getElementById('accWelch');
+    var kwAcc = document.getElementById('accKW');
+    if (welchAcc) welchAcc.style.display = hideOneWayRoutes ? 'none' : '';
+    if (kwAcc) kwAcc.style.display = hideOneWayRoutes ? 'none' : '';
 
     if (b.type === 'one-way') {
       var a = b.oneWay;
@@ -2727,14 +2851,14 @@
       var a = b.twoWay;
       var fA = (b.spec && b.spec.factor1) || 'Factor A';
       var fB = (b.spec && b.spec.factor2) || 'Factor B';
-      var btnA   = '<button class="row-chart-btn btn-grp" onclick="openRowChart(\'A\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> View chart</button>';
-      var btnB   = '<button class="row-chart-btn btn-tim" onclick="openRowChart(\'B\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> View chart</button>';
-      var btnAB  = '<button class="row-chart-btn btn-int" onclick="openRowChart(\'AB\')" title="Open the interaction chart"><i class="fa-solid fa-chart-line"></i> View chart</button>';
+      var btnA   = '<button class="row-chart-btn row-chart-btn--compact" onclick="openRowChart(\'A\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> Chart</button>';
+      var btnB   = '<button class="row-chart-btn row-chart-btn--compact" onclick="openRowChart(\'B\')" title="Open the means chart"><i class="fa-solid fa-chart-column"></i> Chart</button>';
+      var btnAB  = '<button class="row-chart-btn row-chart-btn--compact" onclick="openRowChart(\'AB\')" title="Open the interaction chart"><i class="fa-solid fa-chart-line"></i> Chart</button>';
       var intSig = _effectSig(a.pAB, alpha);
       var TH2 = '<table><thead><tr>' +
         '<th>Source</th>' +
         '<th class="num col-secondary">SS</th><th class="num col-secondary">df</th><th class="num col-secondary">MS</th>' +
-        '<th class="num">F</th><th class="num">p</th><th class="num">η²</th>' +
+        '<th class="num">F</th><th class="num">p</th><th class="num" title="η² = SS term / SS total">η²</th>' +
         '<th class="col-badge"></th><th class="col-meaning-cell col-meaning">Meaning</th><th class="anova-drill-th">Chart</th>' +
         '</tr></thead><tbody>';
       el.innerHTML = TH2 +
@@ -2747,7 +2871,7 @@
           '<td class="num col-p">' + fmtP(a.pA) + '</td>' +
           '<td class="num col-eta">' + fmt(a.etaSqA,3) + '</td>' +
           '<td class="col-badge">' + sigBadge(a.pA,alpha) + '</td>' +
-          meaningCell(a.pA, a.etaSqA, alpha) +
+          meaningCell(a.pA, a.etaSqA, alpha, _effectSig(a.pA, alpha) ? 'η² = SS / SS total' : null) +
           '<td class="drill-cell">' + btnA + '</td>' +
         '</tr>' +
         '<tr class="anova-main-row ' + (_effectSig(a.pB, alpha) ? 'is-significant' : '') + '">' +
@@ -2759,7 +2883,7 @@
           '<td class="num col-p">' + fmtP(a.pB) + '</td>' +
           '<td class="num col-eta">' + fmt(a.etaSqB,3) + '</td>' +
           '<td class="col-badge">' + sigBadge(a.pB,alpha) + '</td>' +
-          meaningCell(a.pB, a.etaSqB, alpha) +
+          meaningCell(a.pB, a.etaSqB, alpha, _effectSig(a.pB, alpha) ? 'η² = SS / SS total' : null) +
           '<td class="drill-cell">' + btnB + '</td>' +
         '</tr>' +
         '<tr class="anova-main-row ' + (intSig ? 'interaction-row' : '') + '">' +
@@ -2771,7 +2895,7 @@
           '<td class="num col-p">' + fmtP(a.pAB) + '</td>' +
           '<td class="num col-eta">' + fmt(a.etaSqAB,3) + '</td>' +
           '<td class="col-badge">' + sigBadge(a.pAB,alpha) + '</td>' +
-          meaningCell(a.pAB, a.etaSqAB, alpha, intSig ? 'interaction present' : null) +
+          meaningCell(a.pAB, a.etaSqAB, alpha, intSig ? 'η² = SS / SS total' : null) +
           '<td class="drill-cell">' + btnAB + '</td>' +
         '</tr>' +
         '<tr class="error-row">' +
@@ -3021,12 +3145,13 @@
     return rows.map(function (r, i) {
       var p = r.pAdj !== undefined ? r.pAdj : r.p;
       var brushed = _brushGroup && !_labelHasGroup(r.comparison, _brushGroup);
-      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + (brushed ? ' cmp-brush-off' : '') + '" data-groups="' + _escHtml(r.comparison) + '" onclick="selectCmpPair(\'' + key + '\',' + i + ')">' +
-        '<td>' + _escHtml(r.comparison) + '</td>' +
+      var ends = _cmpEnds(r.comparison, (_cmpView[key] && _cmpView[key].groups) || []);
+      var label = (ends.a && ends.b) ? (ends.a.level + ' − ' + ends.b.level) : String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
+      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + (brushed ? ' cmp-brush-off' : '') + '" tabindex="0" data-groups="' + _escHtml(r.comparison) + '" onclick="selectCmpPair(\'' + key + '\',' + i + ')" onkeydown="if(event.key===\'Enter\'){selectCmpPair(\'' + key + '\',' + i + ');} if(event.key===\'Escape\'){selectCmpPair(\'' + key + '\',0);}">' +
+        '<td>' + _escHtml(label) + '</td>' +
         '<td class="num">' + fmt(r.diff) + '</td>' +
         '<td class="num">' + fmt(r.se) + '</td>' +
-        '<td class="num ' + sigCell(p, alpha) + '">' + fmtP(p) + '</td>' +
-        '<td>' + sigBadge(p, alpha) + '</td></tr>';
+        '<td class="num ' + sigCell(p, alpha) + '">' + fmtP(p) + '</td></tr>';
     }).join('');
   }
   function _cmpPairMeta(view) {
@@ -3156,7 +3281,7 @@
     };
     var yAxis = {
       min: scale.min, max: scale.max, startOnTick: false, endOnTick: false,
-      title: { text: 'Mean difference', style: { color: t.tc, fontSize: '13px', fontWeight: '700' } },
+      title: { text: 'First − second', style: { color: t.tc, fontSize: '13px', fontWeight: '700' } },
       labels: { style: { color: t.tc, fontSize: '12px', fontWeight: '600' } },
       gridLineColor: grid,
       plotLines: [{ id: 'zero', value: 0, color: zero, width: 1.25, zIndex: 4 }]
@@ -3173,7 +3298,7 @@
       selectCmpPair(key, i);
     };
     var existing = _charts['cmp_' + key];
-    if (existing && existing.series && existing.series.length === 2 && existing.series[0].type === 'errorbar') {
+    if (existing && existing.series && existing.series.length === 2 && existing.series[0].type === 'errorbar' && existing.series[1].type === 'bar') {
       existing.update({ xAxis: xAxis, yAxis: yAxis, tooltip: tooltip }, false);
       existing.series[0].setData(errData, false);
       existing.series[1].setData(colData, false);
@@ -3201,7 +3326,7 @@
       tooltip: tooltip,
       plotOptions: {
         series: { animation: { duration: 280 }, cursor: 'pointer' },
-        column: {
+        bar: {
           borderWidth: 0,
           borderRadius: 3,
           pointPadding: 0.14,
@@ -3218,7 +3343,7 @@
       },
       series: [
         { type: 'errorbar', name: '95% CI', zIndex: 6, color: whisker, data: errData },
-        { type: 'column', name: 'Difference', zIndex: 1, data: colData }
+        { type: 'bar', name: 'Difference', zIndex: 1, data: colData }
       ]
     });
     _applyGroupBrush();
@@ -3238,6 +3363,7 @@
     var panel   = document.getElementById(panelId);
     if (!panel) return;
 
+    _cmpFilter[factorKey] = level;
     /* update chip active state */
     panel.querySelectorAll('.cmp-chip').forEach(function(ch) {
       ch.classList.toggle('active', ch.dataset.level === level);
@@ -3265,7 +3391,7 @@
 
       /* update label */
       var metaEl = panel.querySelector('.cmp-strata-note');
-      if (metaEl) metaEl.textContent = 'Marginal means · ' + methodLabel;
+      if (metaEl) metaEl.textContent = 'Marginal means · ' + methodLabel + ' · pooled comparisons can conceal reversals';
     } else {
       /* find simple-effects rows for: otherFactor = level, withinFactor = thisFactorName */
       var stratumKey = otherFactorName + ' = ' + level;
@@ -3338,7 +3464,7 @@
       factors = [{ name: 'Condition', levels: nCond, key:'A' }];
     }
 
-    var eligibleFactors = factors.filter(function(f){ return f.levels >= 3; });
+    var eligibleFactors = factors.filter(function(f){ return f.levels >= (isTwoWay ? 2 : 3); });
     var interactionSig  = b.interactionSig === true ||
       (isTwoWay && b.twoWay && _effectSig(b.twoWay.pAB, alpha));
 
@@ -3360,7 +3486,7 @@
         '<div class="cmp-box-body" style="font-size:12.5px;">' +
           'The <strong>' + factors[0].name + ' × ' + factors[1].name + '</strong> interaction is significant. ' +
           'Main-effect post-hoc results should be interpreted cautiously. ' +
-          'Use the level filters below to explore pairwise comparisons within specific strata.' +
+          'Pooled marginal comparisons can conceal reversals. The first estimable stratum is opened below.' +
         '</div></div>';
     }
 
@@ -3368,10 +3494,25 @@
     html += _renderMainEffectsSection(b, factors, eligibleFactors, methodLabel, alpha, interactionSig);
 
     el.innerHTML = html;
+    _fitCmpSplits();
     var cmpTab = document.getElementById('tab-posthoc');
     if (cmpTab && cmpTab.style.display !== 'none') {
       Object.keys(_cmpView).forEach(function (key) { _drawCmpChart(key); });
     }
+  }
+  function switchCmpPane(key, pane) {
+    _cmpPane = pane === 'chart' ? 'chart' : 'table';
+    document.querySelectorAll('.cmp-split').forEach(function (split) {
+      split.setAttribute('data-pane', _cmpPane);
+    });
+    if (_cmpPane === 'chart') _drawCmpChart(key);
+  }
+  function _fitCmpSplits() {
+    document.querySelectorAll('.cmp-split').forEach(function (split) {
+      var narrow = split.clientWidth > 0 && split.clientWidth < 720;
+      split.classList.toggle('is-narrow', narrow);
+      split.setAttribute('data-pane', _cmpPane);
+    });
   }
 
   /* ── Section: one panel per eligible factor, with level-filter chips ── */
@@ -3391,7 +3532,7 @@
     var isTwoWay = b.type === 'two-way';
 
     factors.forEach(function(f, fi) {
-      var eligible  = f.levels >= 3;
+      var eligible  = f.levels >= (isTwoWay ? 2 : 3);
       /* the "other" factor provides the filter levels (two-way only) */
       var otherFactor = isTwoWay ? factors[1 - fi] : null;
       var otherLevels = otherFactor
@@ -3413,12 +3554,13 @@
       /* ── strata chips (nested under factor, two-way only) ── */
       if (eligible && isTwoWay && otherLevels.length) {
         var chipLabel = 'Within ' + otherFactor.name + ':';
+        var startChip = _cmpFilter[f.key] || ((interactionSig && otherLevels.length) ? otherLevels[0] : '__all__');
         html += '<div class="cmp-strata-bar">' +
           '<span class="cmp-strata-label">' + chipLabel + '</span>' +
-          '<span class="cmp-chip cmp-chip-all active" data-level="__all__" ' +
-            'onclick="switchFactorFilter(\'' + f.key + '\',\'__all__\')">All pairs</span>' +
+          '<span class="cmp-chip cmp-chip-all' + (startChip === '__all__' ? ' active' : '') + '" data-level="__all__" ' +
+            'onclick="switchFactorFilter(\'' + f.key + '\',\'__all__\')">Marginal means</span>' +
           otherLevels.map(function(lv) {
-            return '<span class="cmp-chip" data-level="' + lv + '" ' +
+            return '<span class="cmp-chip' + (startChip === lv ? ' active' : '') + '" data-level="' + lv + '" ' +
               'onclick="switchFactorFilter(\'' + f.key + '\',\'' + lv.replace(/'/g,"\\'") + '\')">' +
               lv + '</span>';
           }).join('') +
@@ -3428,19 +3570,33 @@
       if (!eligible) {
         html += '<div class="cmp-factor-body cmp-factor-na">With only 2 levels the ANOVA F-test is the pairwise comparison — no post-hoc needed.</div>';
       } else {
-        /* find rows for this factor */
-        var rows = (b.posthoc || []).filter(function(r){
-          return (r.factor === f.name) || (!r.factor && f.key === 'A');
-        });
-        if (!rows.length) {
+        var startLevel = _cmpFilter[f.key];
+        if (!startLevel) startLevel = (isTwoWay && interactionSig && otherLevels.length) ? otherLevels[0] : '__all__';
+        var rows = [];
+        var stratumLevel = null;
+        if (startLevel !== '__all__' && isTwoWay) {
+          var se0 = (b.simpleEffects || []).find(function (s) {
+            return s.stratum === (otherFactor.name + ' = ' + startLevel) && s.withinFactor === f.name;
+          });
+          rows = se0 ? se0.rows : [];
+          stratumLevel = startLevel;
+        } else {
+          rows = (b.posthoc || []).filter(function(r){
+            return (r.factor === f.name) || (!r.factor && f.key === 'A');
+          });
+        }
+        if (!rows.length && startLevel !== '__all__') {
+          html += '<div class="cmp-factor-body"><div class="cmp-rerun">Within-level contrasts are not available for ' + _escHtml(otherFactor.name + ' = ' + startLevel) + '.</div></div>';
+        } else if (!rows.length) {
           html += '<div class="cmp-factor-body">' +
-            '<div class="cmp-rerun"><i class="fa-solid fa-rotate"></i> Re-run the analysis to populate this table ' +
-            '(' + (f.levels*(f.levels-1)/2) + ' pairs, ' + methodLabel + ')</div>' +
+            (f.levels < 3
+              ? '<div class="cmp-factor-na">The main-effect F test compares the two marginal means. Open a stratum to see the within-level contrast.</div>'
+              : '<div class="cmp-rerun"><i class="fa-solid fa-rotate"></i> Re-run the analysis to populate this table (' + (f.levels*(f.levels-1)/2) + ' pairs, ' + methodLabel + ')</div>') +
           '</div>';
         } else {
           _cmpView[f.key] = {
             rows: rows,
-            groups: _cmpGroups(b, f.key, null),
+            groups: _cmpGroups(b, f.key, stratumLevel),
             index: 0,
             alpha: alpha,
             method: (b.spec && b.spec.posthocMethod) || 'tukey',
@@ -3450,14 +3606,18 @@
           };
           _cmpView[f.key].k = _cmpView[f.key].groups.length;
           var pair0 = _cmpPairMeta(_cmpView[f.key]);
-          html += '<div class="cmp-factor-body"><div class="cmp-split">' +
-            '<div>' +
-              '<div class="cmp-strata-note" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Marginal means · ' + methodLabel + ' &nbsp;|&nbsp; α = ' + alpha + '</div>' +
-              '<table><thead><tr><th>Comparison</th><th class="num">Mean diff</th><th class="num">SE</th><th class="num">p (adj)</th><th></th></tr></thead><tbody>' +
+          var note0 = stratumLevel
+            ? (otherFactor.name + ' = ' + stratumLevel + ' · ' + methodLabel)
+            : ('Marginal means · ' + methodLabel + (isTwoWay ? ' · pooled comparisons can conceal reversals' : ''));
+          html += '<div class="cmp-factor-body"><div class="cmp-split" data-pane="' + _cmpPane + '">' +
+            '<div class="cmp-view-switch"><button type="button" onclick="switchCmpPane(\'' + f.key + '\',\'table\')">Table</button><button type="button" onclick="switchCmpPane(\'' + f.key + '\',\'chart\')">Chart</button></div>' +
+            '<div class="cmp-table-pane">' +
+              '<div class="cmp-strata-note" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">' + _escHtml(note0) + ' &nbsp;|&nbsp; α = ' + alpha + '</div>' +
+              '<table><thead><tr><th>Comparison</th><th class="num">Δ</th><th class="num">SE</th><th class="num">p (adj)</th></tr></thead><tbody>' +
               _cmpRowsHtml(rows, alpha, f.key, 0) +
               '</tbody></table>' +
             '</div>' +
-            '<div>' +
+            '<div class="cmp-chart-pane">' +
               '<div class="cmp-chart-head" id="cmpHead_' + f.key + '">' + _escHtml(pair0 ? pair0.title : '') + '</div>' +
               '<div class="cmp-chart-note" id="cmpNote_' + f.key + '">' + _escHtml(pair0 ? pair0.note : '') + '</div>' +
               '<div id="cmpChart_' + f.key + '" class="cmp-chart"></div>' +
@@ -3960,6 +4120,27 @@
     var charts = document.getElementById('assumCharts');
     var obsBtn = document.getElementById('btnSpreadObs');
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
+    var normText = document.getElementById('assumNormText');
+    var varText = document.getElementById('assumVarText');
+    var indText = document.getElementById('assumIndText');
+    if (b.type === 'two-way') {
+      if (normText) normText.textContent = 'Not assessed. Residual normality is the relevant check for this two-way model.';
+      if (varText) varText.textContent = 'Not assessed. Variance should be compared across the factor combinations (cells).';
+      if (indText) indText.textContent = 'Check study design. Observations in different cells must be independent.';
+      if (charts) charts.style.display = 'none';
+      if (obsBtn) obsBtn.style.display = 'none';
+      if (el) {
+        var cells = (b.cellDesc || []).map(function (c) {
+          return '<tr><td>' + _escHtml(c.a) + ' · ' + _escHtml(c.b) + '</td><td class="num">' + _fmtCount(c.n) + '</td><td class="num">' + fmt(c.sd) + '</td></tr>';
+        }).join('');
+        el.innerHTML = '<p class="spread-note">Cell variance is shown from the fitted cell standard deviations. A formal variance test is not computed for this two-way design.</p>' +
+          (cells ? '<table><thead><tr><th>Cell</th><th class="num">n</th><th class="num">SD</th></tr></thead><tbody>' + cells + '</tbody></table>' : '');
+      }
+      return;
+    }
+    if (normText) normText.textContent = 'ANOVA is robust to mild non-normality when n ≥ 15 per group. For small or heavily skewed groups use Kruskal-Wallis (Results → Non-parametric).';
+    if (varText) varText.textContent = 'If Levene p < .05, prefer Welch\'s ANOVA (Results → Robust) and Games-Howell for post-hoc comparisons.';
+    if (indText) indText.textContent = 'Observations must be independent across groups. For within-subject designs use the Repeated Measures design type.';
     if (!b.levene) {
       if (charts) charts.style.display = 'none';
       if (obsBtn) obsBtn.style.display = 'none';
@@ -4217,7 +4398,7 @@
     if (!el) return;
     if (!isFinite(eta)) { el.textContent = ''; el.style.display = 'none'; return; }
     el.style.display = '';
-    el.textContent = 'η² = ' + eta.toFixed(3) + ' (' + label + ')';
+    el.textContent = 'η² = ' + eta.toFixed(3);
     /* colour by size */
     var bg = eta >= 0.14 ? 'rgba(239,68,68,.12)'
            : eta >= 0.06 ? 'rgba(245,158,11,.12)'
@@ -4497,44 +4678,39 @@
       var c0 = _cellMean(b, aLv, b0);
       var c1 = _cellMean(b, aLv, b1);
       var ci = _changeCi(b, c0, c1);
-      return '<tr class="ix-row" data-cohort="' + _escHtml(aLv) + '" onclick="highlightInteractionCohort(this.getAttribute(\'data-cohort\'))">' +
+      return '<tr class="ix-row" tabindex="0" data-cohort="' + _escHtml(aLv) + '" onclick="highlightInteractionCohort(this.getAttribute(\'data-cohort\'))" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();highlightInteractionCohort(this.getAttribute(\'data-cohort\'));} if(event.key===\'Escape\'){highlightInteractionCohort(\'\');}">' +
         '<td>' + _escHtml(aLv) + '</td>' +
         '<td class="num">' + fmt(c0 && c0.mean) + '</td>' +
         '<td class="num">' + fmt(c1 && c1.mean) + '</td>' +
-        '<td class="num">' + fmt(ci && ci.diff) + '</td>' +
-        '<td class="num">' + (ci && isFinite(ci.lo) ? (fmt(ci.lo) + ' to ' + fmt(ci.hi)) : '—') + '</td>' +
+        '<td class="num">' + fmt(ci && ci.diff) + (ci && isFinite(ci.lo) ? (' · ' + fmt(ci.lo) + ' to ' + fmt(ci.hi)) : '') + '</td>' +
         '<td class="num">' + _fmtCount(c0 && c0.n) + ' / ' + _fmtCount(c1 && c1.n) + '</td>' +
       '</tr>';
     }).join('');
     var eta = tw.etaSqAB;
-    var etaName = _etaLabel(eta);
     var sig = _effectSig(tw.pAB, alpha);
-    var hasTest = _num(tw.FAB) && tw.FAB >= 0 && _pReported(tw.pAB) && _dfPositive(tw.dfAB) && _dfPositive(tw.dfError);
+    var hasTest = _interactionEstimable(b);
     var interpret = !hasTest
       ? 'The interaction F test is not available for this result. The table still shows how the cell means change.'
       : (sig
-        ? ('The interaction is statistically significant. The change from ' + b0 + ' to ' + b1 + ' is not the same size in every ' + f1 + '. η² = ' + fmt(eta, 3) + (etaName ? ' (' + etaName + ')' : '') + ', the share of total variance (SS interaction / SS total) associated with ' + f1 + ' × ' + f2 + '.')
-        : ('The interaction is not statistically significant at α = ' + alpha + '. A common change from ' + b0 + ' to ' + b1 + ' across ' + f1 + ' remains plausible. The confidence intervals show how large a difference in that change is still compatible with the data. η² = ' + fmt(eta, 3) + (etaName ? ' (' + etaName + ')' : '') + ' (SS interaction / SS total).'));
-    var testBody = hasTest
-      ? ('<div class="ix-test-line">F(' + tw.dfAB + ', ' + tw.dfError + ') = ' + fmt(tw.FAB, 2) + '</div>' +
-         '<div>p ' + fmtP(tw.pAB) + ' · η² = ' + fmt(eta, 3) + '</div>')
-      : '';
+        ? ('The interaction is statistically significant. The change from ' + b0 + ' to ' + b1 + ' is not the same size in every ' + f1 + '. η² = ' + fmt(eta, 3) + ' is SS interaction / SS total. Intervals in the table are for each coating’s own change, not for differences between those changes.')
+        : ('The interaction is not statistically significant at α = ' + alpha + '. A common change from ' + b0 + ' to ' + b1 + ' across ' + f1 + ' remains plausible. η² = ' + fmt(eta, 3) + ' (SS interaction / SS total). Intervals in the table are for each change, not a test of the interaction.'));
+    var testLine = document.getElementById('interactionTestLine');
+    if (testLine) {
+      testLine.textContent = hasTest
+        ? ('F(' + tw.dfAB + ', ' + tw.dfError + ') = ' + fmt(tw.FAB, 2) + ' · ' + (tw.pAB < 0.001 ? 'p < .001' : ('p = ' + fmtP(tw.pAB))) + ' · η² = ' + fmt(eta, 3))
+        : 'Interaction test not available';
+    }
     var spanNote = levelsB.length > 2
-      ? ('<p class="ix-caption">Change compares the first ' + _escHtml(f2) + ' level (' + _escHtml(b0) + ') with the last (' + _escHtml(b1) + ').</p>')
-      : '';
+      ? ('<p class="ix-caption">Change compares the first ' + _escHtml(f2) + ' level (' + _escHtml(b0) + ') with the last (' + _escHtml(b1) + '). Direction is ' + _escHtml(b1) + ' − ' + _escHtml(b0) + '.</p>')
+      : ('<p class="ix-caption">Change direction is ' + _escHtml(b1) + ' − ' + _escHtml(b0) + '. Intervals describe each change; the title-row test assesses the interaction.</p>');
     host.innerHTML = spanNote +
       '<div class="ix-table-wrap"><table><thead><tr>' +
         '<th>' + _escHtml(f1) + '</th>' +
         '<th class="num">Mean at ' + _escHtml(b0) + '</th>' +
         '<th class="num">Mean at ' + _escHtml(b1) + '</th>' +
-        '<th class="num">Change (' + _escHtml(b1) + ' − ' + _escHtml(b0) + ')</th>' +
-        '<th class="num">95% CI</th>' +
+        '<th class="num">' + _escHtml(b1) + ' − ' + _escHtml(b0) + ' and 95% CI</th>' +
         '<th class="num">n at ' + _escHtml(b0) + ' / ' + _escHtml(b1) + '</th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="ix-test">' +
-        '<h3>Overall interaction test</h3>' +
-        testBody +
-      '</div>';
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
     if (window.StatisticoViewReadings) window.StatisticoViewReadings.set('anova-interactions', [interpret]);
     _ixHighlight = '';
   }
@@ -4667,11 +4843,42 @@
       'Mean = <b>' + (d && isFinite(d.mean) ? Number(d.mean).toFixed(2) : '—') + '</b><br>' +
       '95% CI = <b>' + ciText + '</b>';
   }
+  function _renderSummaryFactorSwitch(b) {
+    var host = document.getElementById('summaryFactorSwitch');
+    var mode = document.getElementById('summaryModeSwitch');
+    if (!host) return;
+    if (!b || b.type !== 'two-way') {
+      host.innerHTML = '';
+      if (mode) mode.style.display = '';
+      return;
+    }
+    var fA = (b.spec && b.spec.factor1) || 'Factor A';
+    var fB = (b.spec && b.spec.factor2) || 'Factor B';
+    var ixOk = _interactionEstimable(b);
+    host.innerHTML =
+      (ixOk ? '<button type="button" class="' + (_summaryView === 'interaction' ? 'active' : '') + '" onclick="switchSummaryView(\'interaction\')">Interaction</button>' : '') +
+      '<button type="button" class="' + (_summaryView === 'a' ? 'active' : '') + '" onclick="switchSummaryView(\'a\')">' + _escHtml(fA) + ' · averaged over ' + _escHtml(fB) + '</button>' +
+      '<button type="button" class="' + (_summaryView === 'b' ? 'active' : '') + '" onclick="switchSummaryView(\'b\')">' + _escHtml(fB) + ' · averaged over ' + _escHtml(fA) + '</button>';
+    if (mode) mode.style.display = _summaryView === 'interaction' ? 'none' : '';
+  }
+  function switchSummaryView(view) {
+    _summaryView = view === 'interaction' || view === 'b' ? view : 'a';
+    if (_bundle) {
+      _renderSummaryFactorSwitch(_bundle);
+      renderSummaryGroupChart(_bundle);
+    }
+  }
   function _summaryFactor(b) {
     if (!b) return { name: 'Group', col: 'Group', desc: [] };
     if (b.type === 'two-way') {
+      if (_summaryView === 'b') {
+        var nameB = (b.spec && b.spec.factor2) || 'Factor B';
+        var overA = (b.spec && b.spec.factor1) || 'Factor A';
+        return { name: nameB + ' · averaged over ' + overA, col: nameB, desc: _orderDesc(b.descB || [], b, nameB) };
+      }
       var nameA = (b.spec && b.spec.factor1) || 'Group';
-      return { name: nameA, col: nameA, desc: _orderDesc(b.descA || [], b, nameA) };
+      var overB = (b.spec && b.spec.factor2) || 'Factor B';
+      return { name: nameA + ' · averaged over ' + overB, col: nameA, desc: _orderDesc(b.descA || [], b, nameA) };
     }
     if (b.type === 'repeated') {
       return { name: 'Condition', col: '', desc: (b.descriptives || []).slice() };
@@ -4713,12 +4920,15 @@
     var meansEl = document.getElementById('summaryMeansChart');
     var barEl = document.getElementById('summaryBarChart');
     var boxEl = document.getElementById('summaryBoxChart');
+    var ixEl = document.getElementById('summaryInteractionChart');
     var btnM = document.getElementById('btnSummaryMeans');
     var btnBar = document.getElementById('btnSummaryBar');
     var btnB = document.getElementById('btnSummaryBox');
-    if (meansEl) meansEl.style.display = _summaryChartMode === 'means' ? '' : 'none';
-    if (barEl) barEl.style.display = _summaryChartMode === 'bar' ? '' : 'none';
-    if (boxEl) boxEl.style.display = _summaryChartMode === 'box' ? '' : 'none';
+    var ixOn = _summaryView === 'interaction';
+    if (ixEl) ixEl.style.display = ixOn ? '' : 'none';
+    if (meansEl) meansEl.style.display = !ixOn && _summaryChartMode === 'means' ? '' : 'none';
+    if (barEl) barEl.style.display = !ixOn && _summaryChartMode === 'bar' ? '' : 'none';
+    if (boxEl) boxEl.style.display = !ixOn && _summaryChartMode === 'box' ? '' : 'none';
     if (btnM) btnM.classList.toggle('active', _summaryChartMode === 'means');
     if (btnBar) btnBar.classList.toggle('active', _summaryChartMode === 'bar');
     if (btnB) btnB.classList.toggle('active', _summaryChartMode === 'box');
@@ -4817,6 +5027,59 @@
     }
     return desc[point && point.index] || null;
   }
+  function _interactionSeries(b, t) {
+    var f1 = (b.spec && b.spec.factor1) || 'Group';
+    return (b.aLevels || []).map(function (aLv, ai) {
+      return {
+        name: aLv,
+        custom: { level: aLv },
+        color: t.colors[ai % t.colors.length],
+        data: (b.bLevels || []).map(function (bLv) {
+          var cell = _cellMean(b, aLv, bLv);
+          return cell && isFinite(cell.mean) ? +cell.mean.toFixed(4) : null;
+        })
+      };
+    });
+  }
+  function _interactionTooltip(b) {
+    var f2 = (b.spec && b.spec.factor2) || 'Level';
+    return {
+      shared: true,
+      backgroundColor: _visTheme().isDark ? '#1e293b' : '#fff',
+      style: { color: _visTheme().isDark ? '#f1f5f9' : '#1f2937' },
+      borderRadius: 8,
+      formatter: function () {
+        var x = this.x;
+        var html = '<b>' + f2 + ': ' + x + '</b>';
+        (this.points || []).forEach(function (pt) {
+          var cell = (b.cellDesc || []).find(function (c) {
+            return String(c.b) === String(x) && String(c.a) === String(pt.series.name);
+          });
+          html += '<br>' + pt.series.name + ': <b>' + fmt(pt.y) + '</b>' + (cell ? ' · n = ' + cell.n : '');
+        });
+        return html;
+      }
+    };
+  }
+  function _renderSummaryInteractionChart(b) {
+    var host = document.getElementById('summaryInteractionChart');
+    if (!host || !b || !b.cellDesc) return;
+    if (_charts.summaryInteraction) { try { _charts.summaryInteraction.destroy(); } catch (e) {} _charts.summaryInteraction = null; }
+    var t = _visTheme();
+    var dv = (b.spec && b.spec.dv) || 'Mean';
+    var f2 = (b.spec && b.spec.factor2) || 'Level';
+    _charts.summaryInteraction = Highcharts.chart(host, {
+      chart: { type: 'line', backgroundColor: 'transparent', style: { fontFamily: 'Segoe UI, sans-serif' }, spacingTop: 16, spacingRight: 18 },
+      title: { text: '' },
+      credits: { enabled: false },
+      xAxis: { categories: b.bLevels, title: { text: f2, style: _axisTitleStyle(t.tc) }, labels: { style: _axisLabelStyle(t.tc) }, lineColor: t.gc },
+      yAxis: { title: { text: dv, style: _axisTitleStyle(t.tc) }, gridLineColor: t.gc, labels: { style: _axisLabelStyle(t.tc) } },
+      legend: { itemStyle: { color: t.tc, fontSize: '13px' } },
+      plotOptions: { line: { marker: { enabled: true, radius: 5 }, lineWidth: 2.5, dataLabels: { enabled: true, allowOverlap: false, crop: false, overflow: 'none', formatter: function () { return this.point.index === (b.bLevels.length - 1) ? (this.series.name + ' · ' + Number(this.y).toFixed(2)) : ''; }, style: { color: t.tc, fontSize: '11px', fontWeight: '600', textOutline: 'none' } } } },
+      series: _interactionSeries(b, t),
+      tooltip: _interactionTooltip(b)
+    });
+  }
   function renderSummaryGroupChart(b, attempt) {
     var meansEl = document.getElementById('summaryMeansChart');
     var barEl = document.getElementById('summaryBarChart');
@@ -4829,6 +5092,13 @@
     var t = _visTheme();
     var teal = _summaryTeal(t.isDark);
     var dv = (b.spec && b.spec.dv) || 'Outcome';
+    if (_summaryView === 'interaction' && b.type === 'two-way') {
+      if (titleEl) titleEl.textContent = ((b.spec && b.spec.factor1) || 'Factor A') + ' × ' + ((b.spec && b.spec.factor2) || 'Factor B');
+      if (foot) foot.style.display = '';
+      _applySummaryMode();
+      _renderSummaryInteractionChart(b);
+      return;
+    }
     if (titleEl) titleEl.textContent = view.name || 'Group means';
     if (foot) foot.style.display = desc.length ? '' : 'none';
     _applySummaryMode();
@@ -5108,6 +5378,7 @@
     var teal = _summaryTeal(t.isDark);
     var dv = (b.spec && b.spec.dv) || 'Outcome';
     document.getElementById('drillTitle').textContent = level + ' — distribution';
+    rememberDrillOpener();
     document.getElementById('drillModal').classList.add('open');
     var note = '';
     if (desc) {
@@ -5202,32 +5473,13 @@
         plotOptions:{ line:{
           cursor:'pointer',
           marker:{ enabled:true, radius:5, symbol:'circle' }, lineWidth:2.5,
-          dataLabels:{ enabled:true, format:'{point.y:.2f}',
+          dataLabels:{ enabled:true, allowOverlap:false, crop:false, overflow:'none',
+            formatter:function(){ return this.point.index === (b.bLevels.length - 1) ? (this.series.name + ' · ' + Number(this.y).toFixed(2)) : ''; },
             style:{color:t.tc,fontSize:'11px',fontWeight:'600',textOutline:'none'} },
           events:{ click:function(){ highlightInteractionCohort(this.options.custom && this.options.custom.level); } }
         }},
-        series: b.aLevels.map(function(aLv, ai){
-          return {
-            name: f1 + ': ' + aLv,
-            custom:{ level:aLv },
-            color: t.colors[ai % t.colors.length],
-            data: b.bLevels.map(function(bLv){
-              var cell = (b.cellDesc||[]).find(function(c){ return c.a===aLv && c.b===bLv; });
-              return cell && isFinite(cell.mean) ? +cell.mean.toFixed(4) : null;
-            })
-          };
-        }),
-        tooltip:{
-          shared:false, backgroundColor: t.isDark ? '#1e293b' : '#fff',
-          style:{color: t.isDark ? '#f1f5f9' : '#1f2937'},
-          borderRadius:8, shadow:true,
-          formatter:function(){
-            var cell = (b.cellDesc||[]).find(function(c){
-              return c.b === this.x && (f1+': '+c.a) === this.series.name;
-            }.bind(this));
-            return '<b>' + this.series.name + '</b><br>' + f2 + ': <b>' + this.x + '</b><br>Mean: <b>' + fmt(this.y) + '</b>' + (cell ? '<br>n: '+cell.n : '');
-          }
-        }
+        series: _interactionSeries(b, t),
+        tooltip: _interactionTooltip(b)
       });
       renderInteractionResults(b);
     } else {
@@ -5254,6 +5506,7 @@
     });
 
     document.getElementById('drillTitle').textContent = f1 + ': ' + groupLevel + '  —  breakdown by ' + f2;
+    rememberDrillOpener();
     document.getElementById('drillModal').classList.add('open');
 
     setTimeout(function(){
@@ -5464,6 +5717,7 @@
     });
 
     document.getElementById('drillTitle').textContent = f2 + ': ' + timeLevel + '  —  breakdown by ' + f1;
+    rememberDrillOpener();
     document.getElementById('drillModal').classList.add('open');
 
     setTimeout(function(){
@@ -5494,9 +5748,17 @@
   }
 
   /* ── close drill modal ── */
+  var _drillOpener = null;
+  function rememberDrillOpener() {
+    _drillOpener = document.activeElement;
+  }
   function closeDrill() {
     document.getElementById('drillModal').classList.remove('open');
     _setDrillNote('');
+    if (_drillOpener && typeof _drillOpener.focus === 'function') {
+      try { _drillOpener.focus(); } catch (e) {}
+    }
+    _drillOpener = null;
   }
 
   /* ── openRowChart: called from ANOVA table chart buttons ──────
@@ -5506,6 +5768,7 @@
   ── */
   function openRowChart(type) {
     _setDrillNote('');
+    rememberDrillOpener();
     var b = _bundle;
     if (!b) return;
     var t  = _visTheme();

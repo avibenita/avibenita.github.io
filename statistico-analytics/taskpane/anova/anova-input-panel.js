@@ -690,26 +690,31 @@ function buildAnovaBundle(headers, rows, spec) {
       });
     }
 
-    /* ── Simple effects (used when interaction IS significant) */
-    /* B within each level of A */
+    /* ── Simple effects: within-level contrasts using the two-way error term.
+       Two levels give one contrast in each stratum. Covariance is the pooled
+       two-way MSE; df is the residual df; the adjustment family is the pairs
+       inside that stratum. */
     const simpleEffects = [];
-    if (anova.estimable !== false && bLevels.length >= 3) {
+    if (anova.estimable !== false && bLevels.length >= 2) {
       aLevels.forEach(aLv => {
         const grouped = {};
         bLevels.forEach(b => { grouped[b] = (cells[`${aLv}::${b}`] || []).filter(isFinite); });
-        const rows2 = runPosthoc(grouped, bLevels).map(r => ({
+        const filled = bLevels.filter(b => (grouped[b] || []).length > 0);
+        if (filled.length < 2) return;
+        const rows2 = runPosthoc(grouped, filled).map(r => ({
           ...r,
           comparison: fBname + ' ' + r.comparison.replace(' vs ', ' vs ' + fBname + ' ')
         }));
         if (rows2.length) simpleEffects.push({ stratum: fAname + ' = ' + aLv, withinFactor: fBname, rows: rows2 });
       });
     }
-    /* A within each level of B (only if A has 3+ levels) */
-    if (anova.estimable !== false && aLevels.length >= 3) {
+    if (anova.estimable !== false && aLevels.length >= 2) {
       bLevels.forEach(bLv => {
         const grouped = {};
         aLevels.forEach(a => { grouped[a] = (cells[`${a}::${bLv}`] || []).filter(isFinite); });
-        const rows2 = runPosthoc(grouped, aLevels).map(r => ({
+        const filled = aLevels.filter(a => (grouped[a] || []).length > 0);
+        if (filled.length < 2) return;
+        const rows2 = runPosthoc(grouped, filled).map(r => ({
           ...r,
           comparison: fAname + ' ' + r.comparison.replace(' vs ', ' vs ' + fAname + ' ')
         }));

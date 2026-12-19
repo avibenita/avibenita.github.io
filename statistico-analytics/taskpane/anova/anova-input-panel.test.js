@@ -221,6 +221,11 @@ describe('ANOVA summary refuses a missing p-value', () => {
     expect(html).toMatch(/cannot be tested/);
     expect(html).toMatch(/Each factor needs at least two groups/);
     expect(html).toMatch(/The selected columns were not found in the current data/);
+    expect(html).toMatch(/Marginal means/);
+    expect(html).toMatch(/Open Interactions/);
+    expect(html).toMatch(/_summaryUsesInteraction/);
+    expect(html).toMatch(/cell-omnibus|summaryInteractionChart/);
+    expect(html).not.toMatch(/>All pairs</);
   });
 });
 
@@ -276,8 +281,26 @@ describe('ANOVA demo run stays on the demo table', () => {
     expect(bundle.bLevels.slice().sort()).toEqual(['High', 'Low']);
     expect(bundle.twoWay.estimable).toBe(true);
     expect(bundle.twoWay.N).toBe(168);
-    expect(bundle.twoWay.FA).toBeGreaterThan(0);
+    expect(bundle.twoWay.FA).toBeCloseTo(51.89210245938332, 8);
+    expect(bundle.twoWay.FAB).toBeCloseTo(29.06625837637375, 8);
+    expect(bundle.twoWay.dfAB).toBe(2);
+    expect(bundle.twoWay.dfError).toBe(162);
+    expect(bundle.twoWay.etaSqAB).toBeCloseTo(1746.657673761898 / 9900.108985851188, 10);
+    expect(bundle.twoWay.ssAB / bundle.twoWay.ssTotal).toBeCloseTo(0.1764281258174174, 10);
     expect(engine.reportedP(bundle.twoWay.pA)).toBe(true);
+    const coatingLow = bundle.simpleEffects.find(function (s) {
+      return s.stratum === 'cure_temp_band = Low' && s.withinFactor === 'coating';
+    });
+    const coatingHigh = bundle.simpleEffects.find(function (s) {
+      return s.stratum === 'cure_temp_band = High' && s.withinFactor === 'coating';
+    });
+    const tempPoly = bundle.simpleEffects.find(function (s) {
+      return s.stratum === 'coating = Polyurethane' && s.withinFactor === 'cure_temp_band';
+    });
+    expect(coatingLow.rows[0].diff).toBeCloseTo(1.4758214285714217, 8);
+    expect(coatingHigh.rows[0].diff).toBeCloseTo(-14.209392857142838, 8);
+    expect(bundle.posthoc[0].diff).toBeCloseTo(-6.366785714285719, 8);
+    expect(tempPoly.rows).toHaveLength(1);
   });
 
   test('the same demo model on a 178-row sheet without those columns stays untested', () => {

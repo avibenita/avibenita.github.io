@@ -478,6 +478,8 @@
       box: false,
       bins: 12,
       histScale: null,
+      histModel: null,
+      histFitRaf: 0,
       groupIndex: -1,
       caseId: null,
       focus: 0,
@@ -584,18 +586,26 @@
       return bits.join(' · ');
     }
 
-    function renderStats(allStats, groupStats, groupLabel, pack) {
+    function selectedGroupLabel(groups, groupLabel) {
+      if (state.groupIndex >= 0 && groups && groups[state.groupIndex]) return groups[state.groupIndex].label;
+      return groupLabel;
+    }
+
+    function renderStats(allStats, groupStats, groupLabel, pack, groups) {
+      var selected = !!(groupStats && (state.groupIndex >= 0 || state.caseId));
+      var selLabel = selectedGroupLabel(groups, groupLabel);
       var html = '<section class="anova-desc-stats-head"><b>Response profile</b>' +
-        '<button type="button" class="anova-desc-btn' + (state.groupIndex < 0 && !state.caseId ? ' on' : '') + '" data-desc-all="1">All</button></section>';
-      html += '<div class="anova-desc-stats-scope">' + esc(groupLabel) + '</div>';
-      html += '<table class="anova-desc-stats-table"><thead><tr><th>Statistic</th><th>All</th>' +
-        (groupStats ? '<th>Selected</th>' : '') + '</tr></thead><tbody>';
+        (selected ? '<button type="button" class="anova-desc-btn" data-desc-all="1">Clear selection</button>' : '') +
+        '</section>';
+      html += '<table class="anova-desc-stats-table"><thead><tr><th>Statistic</th><th class="is-ref">All</th>' +
+        (selected ? '<th class="is-selected" title="' + esc(selLabel) + '">✓ ' + headerHtml(selLabel, true) + '</th>' : '') +
+        '</tr></thead><tbody>';
       STAT_ROWS.forEach(function (row) {
         var key = row[0];
         var allVal = key === 'n' ? fmtCount(allStats.n) : fmt(allStats[key], 3);
-        html += '<tr><td>' + row[1] + '</td><td>' + allVal + '</td>';
-        if (groupStats) {
-          html += '<td>' + (key === 'n' ? fmtCount(groupStats.n) : fmt(groupStats[key], 3)) + '</td>';
+        html += '<tr><td>' + row[1] + '</td><td class="is-ref">' + allVal + '</td>';
+        if (selected) {
+          html += '<td class="is-selected">' + (key === 'n' ? fmtCount(groupStats.n) : fmt(groupStats[key], 3)) + '</td>';
         }
         html += '</tr>';
       });
@@ -632,7 +642,7 @@
         svg += '<rect class="anova-desc-row' + (selected ? ' is-on' : '') + '" x="4" y="' + (top + gi * rowH + 2) +
           '" width="732" height="' + (rowH - 4) + '" rx="6"/>';
         svg += '<g class="anova-desc-rowlab" data-desc-group="' + gi + '" tabindex="-1">';
-        svg += '<text x="10" y="' + (y - 4) + '" fill="' + color + '">' + esc(g.label) + '</text>';
+        svg += '<text x="10" y="' + (y - 4) + '" fill="' + color + '">' + (selected ? '✓ ' : '') + esc(g.label) + '</text>';
         svg += '<text class="anova-desc-n" x="10" y="' + (y + 12) + '">n=' + stats.n + '</text></g>';
         var ordered = g.cases.slice().sort(function (a, b) { return a.y - b.y || String(a.id).localeCompare(String(b.id)); });
         var pts = ordered.map(function (c) { return { x: xScale(c.y, axis, left, width), c: c }; });
@@ -691,17 +701,12 @@
       return !equalGroupSizes(groups);
     }
 
-    function histColumns(scope, groups) {
+    function histColumns(scope) {
       if (scope && scope.kind === 'combinations') return 2;
-      if (groups.length >= 3) return 3;
-      if (groups.length === 2) return 2;
       return 1;
     }
 
-    function renderHistogram(groups, scope, allValues) {
-      var grouped = groupedHistograms(allValues, groups, state.bins);
-      if (!grouped) return '<div class="anova-desc-empty">No included response values.</div>';
-      var pct = histUsesPercent(groups);
+    function histPeak(grouped, pct) {
       var peak = 1;
       grouped.panels.forEach(function (panel) {
         panel.counts.forEach(function (count) {
@@ -709,51 +714,109 @@
           if (value > peak) peak = value;
         });
       });
-      var cols = histColumns(scope, groups);
+      return peak;
+    }
+
+    function renderHistogram(groups, scope, allValues) {
+      var grouped = groupedHistograms(allValues, groups, state.bins);
+      if (!grouped) return '<div class="anova-desc-empty">No included response values.</div>';
+      var pct = histUsesPercent(groups);
+      var peak = histPeak(grouped, pct);
+      var axis = { min: grouped.min, max: grouped.max };
+      state.histModel = {
+        grouped: grouped,
+        pct: pct,
+        peak: peak,
+        ticks: niceTicks(axis).filter(function (t) { return t >= grouped.min && t <= grouped.max; }),
+        digits: spanDigits(axis),
+        unit: unitLabel()
+      };
+      var cols = histColumns(scope);
       var html = '<div class="anova-desc-histgrid cols-' + cols + '" role="list">';
       grouped.panels.forEach(function (panel, gi) {
         var selected = state.groupIndex === gi;
         html += '<div class="anova-desc-histpanel' + (selected ? ' is-on' : '') + (panel.empty ? ' is-empty' : '') +
           '" data-desc-group="' + gi + '" tabindex="0" role="listitem" aria-label="' +
-          esc(panel.label + ', n = ' + panel.n) + '">';
-        html += '<div class="anova-desc-histhead">' + esc(panel.label) + ' · n = ' + panel.n + '</div>';
+          esc(panel.label + ', n = ' + panel.n) + '" title="' + esc(panel.label) + '">';
+        html += '<div class="anova-desc-histhead">' + (selected ? '✓ ' : '') + esc(panel.label) + ' · n = ' + panel.n + '</div>';
         if (panel.empty) {
           html += '<div class="anova-desc-empty">n = 0</div></div>';
           return;
         }
-        var left = 36;
-        var width = 300;
-        var top = 6;
-        var plotH = 72;
-        var svg = '<svg class="anova-desc-histsvg" viewBox="0 0 350 112" role="img" aria-label="' +
-          esc(panel.label) + ' histogram">';
-        grouped.edges.forEach(function (bin, i) {
-          var count = panel.counts[i];
-          var value = pct ? (100 * count / panel.n) : count;
-          var h = peak ? (value / peak) * (plotH - 6) : 0;
-          var x = left + i * (width / grouped.bins);
-          var w = Math.max(1, width / grouped.bins - 1);
-          var pctText = panel.n ? fmt(100 * count / panel.n, 1) + '%' : '—';
-          var title = fmt(bin.low, 2) + '–' + fmt(bin.high, 2) + unitSuffix() +
-            ' · count ' + count + ' · n = ' + panel.n + ' · ' + pctText;
-          svg += '<rect class="anova-desc-bar" x="' + x + '" y="' + (top + plotH - h) + '" width="' + w +
-            '" height="' + h + '" tabindex="0" data-desc-bin="' + esc(title) + '"><title>' + esc(title) + '</title></rect>';
-        });
-        var axis = { min: grouped.min, max: grouped.max };
-        niceTicks(axis).forEach(function (t) {
-          if (t < grouped.min || t > grouped.max) return;
-          var x = left + ((t - grouped.min) / Math.max(grouped.max - grouped.min, 1e-9)) * width;
-          svg += '<text class="anova-desc-tick" x="' + x + '" y="104" text-anchor="middle">' +
-            fmt(t, spanDigits(axis)) + '</text>';
-        });
-        svg += '<text class="anova-desc-tick" x="4" y="16">' + (pct ? fmt(peak, 0) + '%' : String(Math.round(peak))) + '</text>';
-        svg += '<text class="anova-desc-tick" x="4" y="' + (top + plotH) + '">0</text>';
-        svg += '</svg>';
-        html += svg + '</div>';
+        html += '<svg class="anova-desc-histsvg" role="img" aria-label="' + esc(panel.label) + ' histogram"></svg></div>';
       });
       html += '</div>';
+      html += '<div class="anova-desc-histaxis" aria-hidden="true"></div>';
       html += '<div class="anova-desc-axisnote">' + esc(unitLabel()) + '</div>';
       return '<div class="anova-desc-histwrap">' + html + '</div>';
+    }
+
+    function drawHistPanel(svg, panel, model) {
+      var box = svg.getBoundingClientRect();
+      var W = Math.max(160, Math.round(box.width) || svg.clientWidth || 160);
+      var H = Math.max(64, Math.round(box.height) || svg.clientHeight || 64);
+      var left = 36;
+      var right = 8;
+      var top = 8;
+      var bottom = 6;
+      var width = Math.max(40, W - left - right);
+      var plotH = Math.max(28, H - top - bottom);
+      var grouped = model.grouped;
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.setAttribute('width', String(W));
+      svg.setAttribute('height', String(H));
+      var html = '';
+      grouped.edges.forEach(function (bin, i) {
+        var count = panel.counts[i];
+        var value = model.pct ? (100 * count / panel.n) : count;
+        var h = model.peak ? (value / model.peak) * (plotH - 4) : 0;
+        var x = left + i * (width / grouped.bins);
+        var w = Math.max(1, width / grouped.bins - 1);
+        var pctText = panel.n ? fmt(100 * count / panel.n, 1) + '%' : '—';
+        var title = fmt(bin.low, 2) + '–' + fmt(bin.high, 2) + unitSuffix() +
+          ' · count ' + count + ' · n = ' + panel.n + ' · ' + pctText;
+        html += '<rect class="anova-desc-bar" x="' + x + '" y="' + (top + plotH - h) + '" width="' + w +
+          '" height="' + h + '" tabindex="0" data-desc-bin="' + esc(title) + '"><title>' + esc(title) + '</title></rect>';
+      });
+      html += '<text class="anova-desc-tick" x="4" y="16">' + (model.pct ? fmt(model.peak, 0) + '%' : String(Math.round(model.peak))) + '</text>';
+      html += '<text class="anova-desc-tick" x="4" y="' + (top + plotH) + '">0</text>';
+      svg.innerHTML = html;
+    }
+
+    function layoutHistograms() {
+      var model = state.histModel;
+      var wrap = document.querySelector('.anova-desc-histwrap');
+      if (!model || !wrap) return;
+      wrap.querySelectorAll('.anova-desc-histpanel').forEach(function (panelEl, gi) {
+        var svg = panelEl.querySelector('.anova-desc-histsvg');
+        var panel = model.grouped.panels[gi];
+        if (svg && panel && !panel.empty) drawHistPanel(svg, panel, model);
+      });
+      var axisEl = wrap.querySelector('.anova-desc-histaxis');
+      var grid = wrap.querySelector('.anova-desc-histgrid');
+      if (!axisEl || !grid) return;
+      var W = Math.max(160, Math.round(grid.getBoundingClientRect().width) || 160);
+      var H = 22;
+      var left = 36;
+      var right = 8;
+      var width = Math.max(40, W - left - right);
+      var axis = '<svg class="anova-desc-histaxis-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">';
+      model.ticks.forEach(function (t) {
+        var x = left + ((t - model.grouped.min) / Math.max(model.grouped.max - model.grouped.min, 1e-9)) * width;
+        axis += '<text class="anova-desc-tick" x="' + x + '" y="16" text-anchor="middle">' +
+          fmt(t, model.digits) + '</text>';
+      });
+      axisEl.innerHTML = axis + '</svg>';
+    }
+
+    function scheduleHistFit() {
+      if (state.mode !== 'histogram') return;
+      if (state.histFitRaf) cancelAnimationFrame(state.histFitRaf);
+      state.histFitRaf = requestAnimationFrame(function () {
+        state.histFitRaf = 0;
+        layoutHistograms();
+        bindHistPreview();
+      });
     }
 
     function tableStatRows() {
@@ -803,8 +866,8 @@
         '<th scope="col">Statistic</th>';
       cols.forEach(function (col) {
         html += '<th scope="col" class="' + (state.groupIndex === col.index && col.index >= 0 ? 'is-on' : '') +
-          '"' + (col.index >= 0 ? ' data-desc-group="' + col.index + '" tabindex="0"' : '') + '>' +
-          headerHtml(col.label, col.twoLine) + '</th>';
+          '"' + (col.index >= 0 ? ' data-desc-group="' + col.index + '" tabindex="0" title="' + esc(col.label) + '"' : '') + '>' +
+          (state.groupIndex === col.index && col.index >= 0 ? '✓ ' : '') + headerHtml(col.label, true) + '</th>';
       });
       html += '</tr></thead><tbody>';
       tableStatRows().forEach(function (row) {
@@ -902,18 +965,21 @@
           : 'Select a group or point to inspect it.');
 
       var tableMode = state.mode === 'table';
+      var histMode = state.mode === 'histogram';
       root.innerHTML = scopeHtml +
-        '<div class="anova-desc-main' + (tableMode ? ' is-matrix' : '') + '"><article class="anova-desc-plot">' + modes +
-        '<div class="anova-desc-plotbody' + (groups.length > 8 ? ' is-many' : '') + '" id="anovaDescPlot" tabindex="0" role="application" aria-label="Descriptives plot">' +
+        '<div class="anova-desc-main' + (tableMode ? ' is-matrix' : '') + (histMode ? ' is-hist' : '') + '"><article class="anova-desc-plot">' + modes +
+        '<div class="anova-desc-plotbody' + (groups.length > 8 ? ' is-many' : '') + (histMode ? ' is-hist' : '') + '" id="anovaDescPlot" tabindex="0" role="application" aria-label="Descriptives plot">' +
         plotHtml + '</div>' +
-        (tableMode ? '' : '<footer class="anova-desc-info" id="anovaDescInfo">' + esc(info) + '</footer>') +
+        (tableMode || histMode ? '' : '<footer class="anova-desc-info" id="anovaDescInfo">' + esc(info) + '</footer>') +
         '</article>' +
-        (tableMode ? '' : '<aside class="anova-desc-stats" id="anovaDescStats">' + renderStats(allStats, groupStats, groupLabel, pack) + '</aside>') +
+        (tableMode ? '' : '<aside class="anova-desc-stats" id="anovaDescStats">' + renderStats(allStats, groupStats, groupLabel, pack, groups) + '</aside>') +
         '</div>';
       root.setAttribute('data-desc-current-scope', scope.id);
       root.setAttribute('data-desc-mode', state.mode);
       root.setAttribute('data-desc-n', String(pack.cases.length));
       bind(root, groups, pointCases);
+      if (typeof state.watchHistPlot === 'function') state.watchHistPlot();
+      if (histMode) scheduleHistFit();
     }
 
     function bind(root, groups, pointCases) {
@@ -968,14 +1034,7 @@
           }
         });
       });
-      root.querySelectorAll('[data-desc-bin]').forEach(function (el) {
-        function showBin() {
-          var info = document.getElementById('anovaDescInfo');
-          if (info) info.textContent = el.getAttribute('data-desc-bin') || '';
-        }
-        el.addEventListener('mouseenter', showBin);
-        el.addEventListener('focus', showBin);
-      });
+      bindHistPreview();
       root.querySelectorAll('[data-desc-case]').forEach(function (el) {
         el.addEventListener('mouseenter', function () {
           var id = el.getAttribute('data-desc-case');
@@ -1032,6 +1091,19 @@
       }
     }
 
+    function bindHistPreview() {
+      document.querySelectorAll('[data-desc-bin]').forEach(function (el) {
+        if (el.getAttribute('data-desc-bin-bound') === '1') return;
+        el.setAttribute('data-desc-bin-bound', '1');
+        function showBin() {
+          var title = el.getAttribute('data-desc-bin') || '';
+          el.setAttribute('aria-label', title);
+        }
+        el.addEventListener('mouseenter', showBin);
+        el.addEventListener('focus', showBin);
+      });
+    }
+
     function previewFocus(pointCases) {
       var c = pointCases[state.focus];
       var info = document.getElementById('anovaDescInfo');
@@ -1058,6 +1130,15 @@
       resetSelection();
       render();
     });
+    window.addEventListener('resize', scheduleHistFit);
+    if (typeof ResizeObserver === 'function') {
+      var histObserver = new ResizeObserver(function () { scheduleHistFit(); });
+      state.watchHistPlot = function () {
+        var plot = document.getElementById('anovaDescPlot');
+        if (plot) histObserver.observe(plot);
+      };
+      state.watchHistPlot();
+    }
 
     return {
       render: render,

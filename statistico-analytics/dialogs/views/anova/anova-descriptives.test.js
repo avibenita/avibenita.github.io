@@ -220,7 +220,9 @@ describe('ANOVA Descriptives workspace markup', () => {
 
   test('the Descriptives tab is one workspace without the stacked panels', () => {
     expect(html).toMatch(/id="anovaDescWorkspace"/);
-    expect(html).toMatch(/anova-descriptives\.js\?v=20261220group/);
+    expect(html).toMatch(/anova-descriptives\.js\?v=20261220histfit/);
+    expect(html).toMatch(/anova-desc-histwrap/);
+    expect(html).not.toMatch(/anova-desc-histsvg\{[^}]*max-height:112px/);
     expect(html).toMatch(/function renderAnovaDescriptives/);
     expect(html).not.toMatch(/id="panelOverallHist"/);
     expect(html).not.toMatch(/id="panelTimes"/);

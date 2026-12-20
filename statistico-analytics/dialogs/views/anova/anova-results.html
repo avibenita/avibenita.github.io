@@ -26,7 +26,7 @@
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
   <script src="../shared-header.js?v=20261220pair"></script>
-  <script src="anova-descriptives.js?v=20261220desc"></script>
+  <script src="anova-descriptives.js?v=20261220group"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -256,7 +256,8 @@
     }
     #anovaDescWorkspace{
       display:flex; flex-direction:column; gap:8px;
-      flex:1 1 auto; min-height:0; height:100%;
+      flex:1 1 auto; min-height:0; min-width:0; height:100%;
+      box-sizing:border-box;
     }
     .anova-desc-scope{
       display:flex; align-items:center; gap:6px; flex-wrap:wrap;
@@ -272,16 +273,19 @@
     .anova-desc-btn.on, .anova-desc-btn:hover{ background:#95eddf; color:#0c2231; }
     .anova-desc-main{
       display:grid; grid-template-columns:minmax(0,1fr) 266px;
-      gap:10px; flex:1 1 auto; min-height:0;
+      gap:10px; flex:1 1 auto; min-height:0; min-width:0;
     }
+    .anova-desc-main.is-matrix{ grid-template-columns:minmax(0,1fr); }
     .anova-desc-plot, .anova-desc-stats{
       background:var(--surface-1); border:1px solid var(--border);
-      border-radius:10px; min-height:0;
+      border-radius:10px; min-height:0; min-width:0;
+      box-sizing:border-box;
     }
     .anova-desc-plot{ display:flex; flex-direction:column; padding:8px; }
-    .anova-desc-modes{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
-    .anova-desc-boxlab, .anova-desc-bins{ margin-left:auto; font-size:13px; color:var(--text-secondary); display:inline-flex; align-items:center; gap:6px; }
-    .anova-desc-plotbody{ flex:1 1 auto; min-height:0; overflow:auto; display:flex; }
+    .anova-desc-modes{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px; min-width:0; }
+    .anova-desc-boxlab, .anova-desc-bins{ margin-left:auto; font-size:13px; color:var(--text-secondary); display:inline-flex; align-items:center; gap:6px; flex:0 0 auto; }
+    .anova-desc-plotbody{ flex:1 1 auto; min-height:0; min-width:0; overflow:auto; display:flex; }
+    .anova-desc-plotbody > *{ width:100%; min-width:0; }
     .anova-desc-plotbody:focus{ outline:2px solid #82ceff; outline-offset:1px; }
     .anova-desc-svg{ width:100%; height:100%; display:block; }
     .anova-desc-plotbody.is-many .anova-desc-svg{ height:auto; min-height:100%; }
@@ -296,11 +300,36 @@
     .anova-desc-iqr{ fill:#2e5269; stroke:#eef4ff; }
     .anova-desc-mean{ fill:#eef4ff; }
     .anova-desc-bar{ fill:#64cfc8; }
+    .anova-desc-histwrap, .anova-desc-matrixwrap{ width:100%; min-width:0; min-height:0; }
+    .anova-desc-matrixwrap{ overflow:auto; max-height:100%; }
+    .anova-desc-histgrid{ display:grid; gap:6px; width:100%; min-width:0; }
+    .anova-desc-histgrid.cols-1{ grid-template-columns:minmax(0,1fr); }
+    .anova-desc-histgrid.cols-2{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .anova-desc-histgrid.cols-3{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .anova-desc-histpanel{
+      min-width:0; border:1px solid var(--border); border-radius:8px;
+      padding:4px 8px 2px; background:rgba(255,255,255,.03); cursor:pointer;
+    }
+    .anova-desc-histpanel.is-on{ background:rgba(48,80,100,.85); }
+    .anova-desc-histhead{ font-size:12px; font-weight:700; margin-bottom:1px; }
+    .anova-desc-histsvg{ width:100%; height:auto; max-height:112px; display:block; }
+    .anova-desc-axisnote{ text-align:center; font-size:12px; color:var(--text-secondary); margin-top:2px; }
+    .anova-desc-matrix{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+    .anova-desc-matrix th, .anova-desc-matrix td{
+      padding:4px 10px; text-align:right; white-space:nowrap;
+      border-bottom:1px solid var(--border); font-size:13px;
+    }
+    .anova-desc-matrix th:first-child, .anova-desc-matrix td:first-child,
+    .anova-desc-matrix th[scope="row"]{ text-align:left; position:sticky; left:0; background:var(--surface-1); }
+    .anova-desc-matrix thead th{ position:sticky; top:0; background:var(--surface-1); vertical-align:bottom; }
+    .anova-desc-matrix .is-on{ background:rgba(48,80,100,.55); }
+    .anova-desc-matrix tr.is-break th, .anova-desc-matrix tr.is-break td{ border-bottom:2px solid rgba(104,130,155,.7); }
+    .anova-desc-table-wrap{ overflow:visible; min-width:0; }
     .anova-desc-info{
       margin-top:6px; min-height:28px; padding:5px 8px; border-radius:6px;
       background:rgba(16,29,43,.7); color:var(--text-secondary); font-size:13px;
     }
-    .anova-desc-stats{ padding:8px 10px; overflow:auto; width:266px; }
+    .anova-desc-stats{ padding:8px 12px 8px 10px; overflow:auto; width:266px; box-sizing:border-box; }
     .anova-desc-stats-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px; }
     .anova-desc-stats-scope{ font-size:12px; color:var(--text-muted); margin-bottom:4px; }
     .anova-desc-stats-table, .anova-desc-table{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
@@ -312,7 +341,6 @@
     .anova-desc-table td:first-child, .anova-desc-table th:first-child{ text-align:left; }
     .anova-desc-table tr{ cursor:pointer; }
     .anova-desc-table tr.is-on{ background:rgba(48,80,100,.55); }
-    .anova-desc-table-wrap{ overflow:auto; max-height:100%; }
     .anova-desc-missing, .anova-desc-help{ margin-top:8px; font-size:12px; color:var(--text-muted); }
     .anova-desc-help summary{ cursor:pointer; color:#8ddafa; }
     .anova-desc-empty{ padding:18px; color:var(--text-muted); }
@@ -326,6 +354,23 @@
     :root[data-theme="light"] .anova-desc-grid{ stroke:#cbd5e1; }
     :root[data-theme="light"] .anova-desc-row{ fill:rgba(13,33,55,.04); }
     :root[data-theme="light"] .anova-desc-row.is-on{ fill:rgba(14,138,138,.16); }
+    html[data-theme="light"] .anova-desc-histpanel{ background:#f8fafc; }
+    html[data-theme="light"] .anova-desc-histpanel.is-on{ background:rgba(14,138,138,.16); }
+    html[data-theme="light"] .anova-desc-matrix .is-on{ background:rgba(14,138,138,.16); }
+    html[data-theme="light"] .anova-desc-matrix th,
+    html[data-theme="light"] .anova-desc-matrix thead th,
+    html[data-theme="light"] .anova-desc-stats-table th{
+      background:#FFFFFF !important; color:#0D2137 !important; border-color:#C5D0DC !important;
+    }
+    html[data-theme="light"] .anova-desc-matrix thead th{ color:#0E8A8A !important; }
+    html[data-theme="light"] .anova-desc-matrix td,
+    html[data-theme="light"] .anova-desc-stats-table td{
+      background:#FFFFFF !important; color:#0D2137 !important;
+    }
+    html[data-theme="light"] .anova-desc-matrix th:first-child,
+    html[data-theme="light"] .anova-desc-matrix td:first-child,
+    html[data-theme="light"] .anova-desc-matrix th[scope="row"],
+    html[data-theme="light"] .anova-desc-matrix thead th{ background:#FFFFFF !important; }
     :root[data-theme="light"] .anova-desc-ci, :root[data-theme="light"] .anova-desc-whisker{ stroke:#0D2137; }
     :root[data-theme="light"] .anova-desc-iqr{ fill:#d7ecec; stroke:#0D2137; }
     :root[data-theme="light"] .anova-desc-mean{ fill:#0D2137; }
@@ -6140,7 +6185,12 @@
       escapeHtml: _escHtml,
       verifiedUnit: _verifiedUnit,
       responseLabel: function (dv) { return _friendlyName(dv) || dv || 'Response'; },
-      factorLabel: function (name) { return name === 'Overall' || name === 'Combinations' ? name : (_friendlyName(name) || name); }
+      factorLabel: function (name) { return name === 'Overall' || name === 'Combinations' ? name : (_friendlyName(name) || name); },
+      decimalPlaces: function () {
+        var sel = document.getElementById('decimalSelect');
+        if (sel && sel.value && sel.value !== 'auto') return parseInt(sel.value, 10);
+        return 2;
+      }
     });
     return _anovaDesc;
   }

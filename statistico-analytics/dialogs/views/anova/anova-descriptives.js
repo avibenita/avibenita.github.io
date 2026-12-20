@@ -200,6 +200,59 @@
     return { min: min, max: max, bins: bins, width: width, counts: counts, edges: edges, n: nums.length };
   }
 
+  function binIndex(value, hist) {
+    if (!hist || !hist.bins) return -1;
+    if (hist.bins === 1) return 0;
+    if (value >= hist.max) return hist.bins - 1;
+    var idx = Math.floor((value - hist.min) / hist.width);
+    if (idx < 0) idx = 0;
+    if (idx >= hist.bins) idx = hist.bins - 1;
+    return idx;
+  }
+
+  function countOnSharedEdges(values, template) {
+    var counts = new Array(template && template.bins ? template.bins : 0).fill(0);
+    var n = 0;
+    (values || []).forEach(function (v) {
+      var num = toNum(v);
+      if (!isFinite(num) || !template) return;
+      counts[binIndex(num, template)] += 1;
+      n += 1;
+    });
+    return { counts: counts, n: n };
+  }
+
+  function groupedHistograms(allValues, groups, binCount) {
+    var template = histogram(allValues, binCount);
+    if (!template) return null;
+    var panels = (groups || []).map(function (group) {
+      var values = (group && group.cases ? group.cases : group) || [];
+      var nums = values.map(function (item) { return item && item.y != null ? item.y : item; });
+      var counted = countOnSharedEdges(nums, template);
+      return {
+        key: group && group.key,
+        label: group && group.label,
+        n: counted.n,
+        counts: counted.counts,
+        empty: counted.n === 0
+      };
+    });
+    return {
+      min: template.min,
+      max: template.max,
+      bins: template.bins,
+      width: template.width,
+      edges: template.edges,
+      panels: panels
+    };
+  }
+
+  function equalGroupSizes(groups) {
+    var ns = (groups || []).map(function (g) { return (g.cases || g || []).length; });
+    if (ns.length <= 1) return true;
+    return ns.every(function (n) { return n === ns[0]; });
+  }
+
   function detectIdColumn(headers, used) {
     var list = headers || [];
     var blocked = {};
@@ -424,6 +477,7 @@
       mode: 'points',
       box: false,
       bins: 12,
+      histScale: null,
       groupIndex: -1,
       caseId: null,
       focus: 0,
@@ -623,51 +677,153 @@
       return span >= 100 ? 0 : span >= 10 ? 1 : 2;
     }
 
-    function renderHistogram(values, axis) {
-      var hist = histogram(values, state.bins);
-      if (!hist) return '<div class="anova-desc-empty">No included response values.</div>';
-      var left = 56;
-      var width = 650;
-      var top = 16;
-      var plotH = 250;
-      var maxCount = Math.max.apply(null, hist.counts.concat([1]));
-      var svg = '<svg class="anova-desc-svg" viewBox="0 0 740 310" role="img" aria-label="Response histogram">';
-      niceTicks(axis).forEach(function (t) {
-        if (t < hist.min || t > hist.max) return;
-        var x = left + ((t - hist.min) / Math.max(hist.max - hist.min, 1e-9)) * width;
-        svg += '<path class="anova-desc-grid" d="M' + x + ' ' + top + 'V' + (top + plotH) + '"/>';
-        svg += '<text class="anova-desc-tick" x="' + x + '" y="' + (top + plotH + 18) + '" text-anchor="middle">' +
-          fmt(t, spanDigits(axis)) + '</text>';
-      });
-      hist.edges.forEach(function (bin, i) {
-        var h = (bin.count / maxCount) * (plotH - 8);
-        var x = left + i * (width / hist.bins);
-        var w = Math.max(1, width / hist.bins - 1);
-        svg += '<rect class="anova-desc-bar" x="' + x + '" y="' + (top + plotH - h) + '" width="' + w +
-          '" height="' + h + '"><title>' + fmt(bin.low, 3) + '–' + fmt(bin.high, 3) + unitSuffix() +
-          ' · ' + bin.count + '</title></rect>';
-        if (bin.count) {
-          svg += '<text class="anova-desc-count" x="' + (x + w / 2) + '" y="' + (top + plotH - h - 4) +
-            '" text-anchor="middle">' + bin.count + '</text>';
-        }
-      });
-      svg += '<text class="anova-desc-axis" x="18" y="28">Count</text>';
-      svg += '<text class="anova-desc-axis" x="380" y="302" text-anchor="middle">' + esc(unitLabel()) + '</text></svg>';
-      return svg;
+    function measureDigits() {
+      if (host.decimalPlaces) {
+        var d = host.decimalPlaces();
+        if (isFinite(d) && d >= 0) return d;
+      }
+      return 2;
     }
 
-    function renderTable(groups) {
-      var html = '<div class="anova-desc-table-wrap"><table class="anova-desc-table"><thead><tr>' +
-        '<th>Group</th><th>n</th><th>Mean</th><th>SD</th><th>Median</th><th>IQR</th><th>95% CI</th></tr></thead><tbody>';
-      groups.forEach(function (g, i) {
-        var s = describe(g.cases.map(function (c) { return c.y; }));
-        html += '<tr class="' + (state.groupIndex === i ? 'is-on' : '') + '" data-desc-group="' + i + '" tabindex="0">' +
-          '<td>' + esc(g.label) + '</td><td>' + s.n + '</td><td>' + fmt(s.mean, 3) + '</td><td>' +
-          fmt(s.sd, 3) + '</td><td>' + fmt(s.median, 3) + '</td><td>' + fmt(s.iqr, 3) + '</td><td>' +
-          (isFinite(s.ciLow) ? (fmt(s.ciLow, 3) + ' – ' + fmt(s.ciHigh, 3)) : '—') + '</td></tr>';
+    function histUsesPercent(groups) {
+      if (state.histScale === 'pct') return true;
+      if (state.histScale === 'count') return false;
+      return !equalGroupSizes(groups);
+    }
+
+    function histColumns(scope, groups) {
+      if (scope && scope.kind === 'combinations') return 2;
+      if (groups.length >= 3) return 3;
+      if (groups.length === 2) return 2;
+      return 1;
+    }
+
+    function renderHistogram(groups, scope, allValues) {
+      var grouped = groupedHistograms(allValues, groups, state.bins);
+      if (!grouped) return '<div class="anova-desc-empty">No included response values.</div>';
+      var pct = histUsesPercent(groups);
+      var peak = 1;
+      grouped.panels.forEach(function (panel) {
+        panel.counts.forEach(function (count) {
+          var value = pct && panel.n ? (100 * count / panel.n) : count;
+          if (value > peak) peak = value;
+        });
+      });
+      var cols = histColumns(scope, groups);
+      var html = '<div class="anova-desc-histgrid cols-' + cols + '" role="list">';
+      grouped.panels.forEach(function (panel, gi) {
+        var selected = state.groupIndex === gi;
+        html += '<div class="anova-desc-histpanel' + (selected ? ' is-on' : '') + (panel.empty ? ' is-empty' : '') +
+          '" data-desc-group="' + gi + '" tabindex="0" role="listitem" aria-label="' +
+          esc(panel.label + ', n = ' + panel.n) + '">';
+        html += '<div class="anova-desc-histhead">' + esc(panel.label) + ' · n = ' + panel.n + '</div>';
+        if (panel.empty) {
+          html += '<div class="anova-desc-empty">n = 0</div></div>';
+          return;
+        }
+        var left = 36;
+        var width = 300;
+        var top = 6;
+        var plotH = 72;
+        var svg = '<svg class="anova-desc-histsvg" viewBox="0 0 350 112" role="img" aria-label="' +
+          esc(panel.label) + ' histogram">';
+        grouped.edges.forEach(function (bin, i) {
+          var count = panel.counts[i];
+          var value = pct ? (100 * count / panel.n) : count;
+          var h = peak ? (value / peak) * (plotH - 6) : 0;
+          var x = left + i * (width / grouped.bins);
+          var w = Math.max(1, width / grouped.bins - 1);
+          var pctText = panel.n ? fmt(100 * count / panel.n, 1) + '%' : '—';
+          var title = fmt(bin.low, 2) + '–' + fmt(bin.high, 2) + unitSuffix() +
+            ' · count ' + count + ' · n = ' + panel.n + ' · ' + pctText;
+          svg += '<rect class="anova-desc-bar" x="' + x + '" y="' + (top + plotH - h) + '" width="' + w +
+            '" height="' + h + '" tabindex="0" data-desc-bin="' + esc(title) + '"><title>' + esc(title) + '</title></rect>';
+        });
+        var axis = { min: grouped.min, max: grouped.max };
+        niceTicks(axis).forEach(function (t) {
+          if (t < grouped.min || t > grouped.max) return;
+          var x = left + ((t - grouped.min) / Math.max(grouped.max - grouped.min, 1e-9)) * width;
+          svg += '<text class="anova-desc-tick" x="' + x + '" y="104" text-anchor="middle">' +
+            fmt(t, spanDigits(axis)) + '</text>';
+        });
+        svg += '<text class="anova-desc-tick" x="4" y="16">' + (pct ? fmt(peak, 0) + '%' : String(Math.round(peak))) + '</text>';
+        svg += '<text class="anova-desc-tick" x="4" y="' + (top + plotH) + '">0</text>';
+        svg += '</svg>';
+        html += svg + '</div>';
+      });
+      html += '</div>';
+      html += '<div class="anova-desc-axisnote">' + esc(unitLabel()) + '</div>';
+      return '<div class="anova-desc-histwrap">' + html + '</div>';
+    }
+
+    function tableStatRows() {
+      var short = typeof window !== 'undefined' && window.innerHeight && window.innerHeight < 700;
+      if (!short) return STAT_ROWS.slice();
+      return STAT_ROWS.filter(function (row) { return row[0] !== 'ciLow' && row[0] !== 'ciHigh'; })
+        .reduce(function (rows, row) {
+          rows.push(row);
+          if (row[0] === 'se') rows.push(['ci', '95% CI']);
+          return rows;
+        }, []);
+    }
+
+    function formatStat(stats, key) {
+      if (key === 'n') return String(stats.n);
+      if (key === 'ci') {
+        if (!isFinite(stats.ciLow) || !isFinite(stats.ciHigh)) return '—';
+        return fmt(stats.ciLow, measureDigits()) + ' – ' + fmt(stats.ciHigh, measureDigits());
+      }
+      if (stats.n === 0 && key !== 'n') return '—';
+      return fmt(stats[key], measureDigits());
+    }
+
+    function headerHtml(label, twoLine) {
+      if (!twoLine) return esc(label);
+      var parts = String(label).split(' · ');
+      if (parts.length < 2) return esc(label);
+      return esc(parts[0]) + '<br>' + esc(parts.slice(1).join(' · '));
+    }
+
+    function renderTable(groups, scope, allStats, pack) {
+      var cols = [];
+      if (!scope || scope.kind === 'overall') {
+        cols.push({ label: 'Overall', stats: allStats, index: -1 });
+      } else {
+        cols.push({ label: 'Overall', stats: allStats, index: -1 });
+        groups.forEach(function (g, i) {
+          cols.push({
+            label: g.label,
+            stats: describe(g.cases.map(function (c) { return c.y; })),
+            index: i,
+            twoLine: scope.kind === 'combinations'
+          });
+        });
+      }
+      var html = '<div class="anova-desc-table-wrap"><table class="anova-desc-matrix"><thead><tr>' +
+        '<th scope="col">Statistic</th>';
+      cols.forEach(function (col) {
+        html += '<th scope="col" class="' + (state.groupIndex === col.index && col.index >= 0 ? 'is-on' : '') +
+          '"' + (col.index >= 0 ? ' data-desc-group="' + col.index + '" tabindex="0"' : '') + '>' +
+          headerHtml(col.label, col.twoLine) + '</th>';
+      });
+      html += '</tr></thead><tbody>';
+      tableStatRows().forEach(function (row) {
+        var brk = row[0] === 'ciHigh' || row[0] === 'ci' || row[0] === 'iqr' || row[0] === 'range';
+        html += '<tr' + (brk ? ' class="is-break"' : '') + '><th scope="row">' + row[1] + '</th>';
+        cols.forEach(function (col) {
+          html += '<td class="' + (state.groupIndex === col.index && col.index >= 0 ? 'is-on' : '') + '">' +
+            formatStat(col.stats, row[0]) + '</td>';
+        });
+        html += '</tr>';
       });
       html += '</tbody></table></div>';
-      return html;
+      if (pack.rawAvailable) {
+        html += '<div class="anova-desc-missing">Missing response ' + fmtCount(pack.missingResponse) +
+          ' · Other exclusions ' + fmtCount(pack.otherExclusions) + '</div>';
+      }
+      html += '<details class="anova-desc-help"><summary>Methods</summary>' +
+        '<p>Means are raw descriptive means of the included rows. Quantiles use inclusive linear interpolation, the same rule as shared Descriptives (Excel PERCENTILE.INC / R type 7). Intervals are two-sided 95% t intervals for the mean, using the observed SD / √n and n − 1 degrees of freedom. These intervals are separate from Tukey comparison intervals. Dispersion and inference need n ≥ 2. Skewness needs n ≥ 3. Excess kurtosis needs n ≥ 4. Constant data omit shape measures. Empty cells stay at n = 0. Overall summaries use the included observations, not an unweighted average of cell means.</p></details>';
+      return '<div class="anova-desc-matrixwrap">' + html + '</div>';
     }
 
     function render() {
@@ -699,7 +855,7 @@
         ? caseCaption(pack.cases.filter(function (c) { return c.id === state.caseId; })[0] || { id: state.caseId, y: NaN })
         : (state.groupIndex >= 0 && groups[state.groupIndex] ? groups[state.groupIndex].label : 'All included observations');
       var axis = axisRange(pack.cases.length ? pack.cases : [{ y: 0 }, { y: 1 }]);
-      var histValues = (picked || pack.cases).map(function (c) { return c.y; });
+      var allValues = pack.cases.map(function (c) { return c.y; });
 
       var scopeHtml = '<nav class="anova-desc-scope" aria-label="Group by"><span>Group by</span>' +
         scopes.map(function (sc) {
@@ -717,6 +873,9 @@
         modes += '<label class="anova-desc-boxlab"><input type="checkbox" data-desc-box="1"' +
           (state.box ? ' checked' : '') + '> Box plot</label>';
       } else if (state.mode === 'histogram') {
+        var pctOn = histUsesPercent(groups);
+        modes += '<button type="button" class="anova-desc-btn' + (!pctOn ? ' on' : '') + '" data-desc-scale="count">Count</button>';
+        modes += '<button type="button" class="anova-desc-btn' + (pctOn ? ' on' : '') + '" data-desc-scale="pct">%</button>';
         modes += '<label class="anova-desc-bins">Bins <input type="range" min="6" max="30" value="' +
           state.bins + '" data-desc-bins="1"><span>' + state.bins + '</span></label>';
       }
@@ -727,9 +886,9 @@
       if (!pack.cases.length) {
         plotHtml = '<div class="anova-desc-empty">No included observations.</div>';
       } else if (state.mode === 'table') {
-        plotHtml = renderTable(groups);
+        plotHtml = renderTable(groups, scope, allStats, pack);
       } else if (state.mode === 'histogram') {
-        plotHtml = renderHistogram(histValues, axis);
+        plotHtml = renderHistogram(groups, scope, allValues);
       } else {
         var drawn = renderPoints(groups, pack.cases, axis);
         plotHtml = drawn.html;
@@ -742,12 +901,15 @@
           ? groups[state.groupIndex].label + ' · n=' + groups[state.groupIndex].cases.length
           : 'Select a group or point to inspect it.');
 
+      var tableMode = state.mode === 'table';
       root.innerHTML = scopeHtml +
-        '<div class="anova-desc-main"><article class="anova-desc-plot">' + modes +
+        '<div class="anova-desc-main' + (tableMode ? ' is-matrix' : '') + '"><article class="anova-desc-plot">' + modes +
         '<div class="anova-desc-plotbody' + (groups.length > 8 ? ' is-many' : '') + '" id="anovaDescPlot" tabindex="0" role="application" aria-label="Descriptives plot">' +
-        plotHtml + '</div><footer class="anova-desc-info" id="anovaDescInfo">' + esc(info) + '</footer></article>' +
-        '<aside class="anova-desc-stats" id="anovaDescStats">' + renderStats(allStats, groupStats, groupLabel, pack) +
-        '</aside></div>';
+        plotHtml + '</div>' +
+        (tableMode ? '' : '<footer class="anova-desc-info" id="anovaDescInfo">' + esc(info) + '</footer>') +
+        '</article>' +
+        (tableMode ? '' : '<aside class="anova-desc-stats" id="anovaDescStats">' + renderStats(allStats, groupStats, groupLabel, pack) + '</aside>') +
+        '</div>';
       root.setAttribute('data-desc-current-scope', scope.id);
       root.setAttribute('data-desc-mode', state.mode);
       root.setAttribute('data-desc-n', String(pack.cases.length));
@@ -758,6 +920,7 @@
       root.querySelectorAll('[data-desc-scope]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           state.scopeId = btn.getAttribute('data-desc-scope');
+          state.histScale = null;
           resetSelection();
           render();
         });
@@ -777,6 +940,12 @@
       if (bins) bins.addEventListener('input', function () {
         state.bins = Math.max(6, Math.min(30, parseInt(bins.value, 10) || 12));
         render();
+      });
+      root.querySelectorAll('[data-desc-scale]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.histScale = btn.getAttribute('data-desc-scale') === 'pct' ? 'pct' : 'count';
+          render();
+        });
       });
       var allBtn = root.querySelector('[data-desc-all]');
       if (allBtn) allBtn.addEventListener('click', function () {
@@ -798,6 +967,14 @@
             render();
           }
         });
+      });
+      root.querySelectorAll('[data-desc-bin]').forEach(function (el) {
+        function showBin() {
+          var info = document.getElementById('anovaDescInfo');
+          if (info) info.textContent = el.getAttribute('data-desc-bin') || '';
+        }
+        el.addEventListener('mouseenter', showBin);
+        el.addEventListener('focus', showBin);
       });
       root.querySelectorAll('[data-desc-case]').forEach(function (el) {
         el.addEventListener('mouseenter', function () {
@@ -893,6 +1070,9 @@
     percentileInc: percentileInc,
     describe: describe,
     histogram: histogram,
+    groupedHistograms: groupedHistograms,
+    countOnSharedEdges: countOnSharedEdges,
+    equalGroupSizes: equalGroupSizes,
     tCritTwoSided: tCritTwoSided,
     collectCases: collectCases,
     detectIdColumn: detectIdColumn,

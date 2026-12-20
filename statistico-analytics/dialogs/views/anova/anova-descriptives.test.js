@@ -73,6 +73,25 @@ describe('ANOVA descriptive statistics', () => {
     expect(hist.edges[hist.edges.length - 1].high).toBe(5);
     expect(hist.counts[hist.counts.length - 1]).toBeGreaterThan(0);
   });
+
+  test('a value on an interior edge enters the bin that starts there', () => {
+    const hist = desc.histogram([0, 1, 2, 3, 4], 4);
+    const onEdge = desc.countOnSharedEdges([1], hist);
+    expect(hist.edges[1].low).toBe(1);
+    expect(onEdge.counts[1]).toBe(1);
+    expect(onEdge.counts[0]).toBe(0);
+  });
+
+  test('constant values use one centered bin', () => {
+    const hist = desc.histogram([7, 7, 7], 12);
+    expect(hist.bins).toBe(1);
+    expect(hist.counts).toEqual([3]);
+  });
+
+  test('empty input has no histogram edges', () => {
+    expect(desc.histogram([], 12)).toBeNull();
+    expect(desc.groupedHistograms([], [{ label: 'A', cases: [] }], 12)).toBeNull();
+  });
 });
 
 describe('ANOVA demo descriptives bind to included rows', () => {
@@ -166,6 +185,34 @@ describe('ANOVA demo descriptives bind to included rows', () => {
     const rawMean = epoxyHigh.cases.reduce((s, c) => s + c.y, 0) / epoxyHigh.cases.length;
     expect(stats.mean).toBeCloseTo(rawMean, 12);
   });
+
+  test('shared 12-bin edges reconstruct the pooled demo counts', () => {
+    const all = pack.cases.map((c) => c.y);
+    const pooled = desc.histogram(all, 12);
+    expect(pooled.counts).toEqual([2, 5, 11, 24, 28, 26, 26, 20, 13, 6, 5, 2]);
+    const scopes = desc.scopesFor(bundle, pack.cases);
+    [['a', [56, 56, 56]], ['b', [84, 84]], ['ab', [28, 28, 28, 28, 28, 28]]].forEach(([id, sizes]) => {
+      const scope = scopes.find((s) => s.id === id);
+      const groups = desc.groupCases(pack.cases, scope, bundle, bundle.aLevels, bundle.bLevels);
+      expect(groups.map((g) => g.cases.length)).toEqual(sizes);
+      const grouped = desc.groupedHistograms(all, groups, 12);
+      const rebuilt = grouped.edges.map((_, i) => grouped.panels.reduce((s, p) => s + p.counts[i], 0));
+      expect(rebuilt).toEqual(pooled.counts);
+      expect(desc.equalGroupSizes(groups)).toBe(true);
+    });
+  });
+
+  test('unequal groups and empty cells keep shared edges without dividing by zero', () => {
+    const rows = demo.rows.filter((r) => !(r[2] === 'Acrylic' && r[3] === 'High'));
+    const reduced = desc.collectCases({ headers: demo.headers, rows: rows, spec: bundle.spec });
+    const groups = desc.groupCases(reduced.cases, { kind: 'combinations' }, bundle, bundle.aLevels, bundle.bLevels);
+    expect(desc.equalGroupSizes(groups)).toBe(false);
+    const grouped = desc.groupedHistograms(reduced.cases.map((c) => c.y), groups, 12);
+    const empty = grouped.panels.find((p) => p.label === 'Acrylic · High');
+    expect(empty.n).toBe(0);
+    expect(empty.empty).toBe(true);
+    expect(empty.counts.every((n) => n === 0)).toBe(true);
+  });
 });
 
 describe('ANOVA Descriptives workspace markup', () => {
@@ -173,7 +220,7 @@ describe('ANOVA Descriptives workspace markup', () => {
 
   test('the Descriptives tab is one workspace without the stacked panels', () => {
     expect(html).toMatch(/id="anovaDescWorkspace"/);
-    expect(html).toMatch(/anova-descriptives\.js\?v=20261220desc/);
+    expect(html).toMatch(/anova-descriptives\.js\?v=20261220group/);
     expect(html).toMatch(/function renderAnovaDescriptives/);
     expect(html).not.toMatch(/id="panelOverallHist"/);
     expect(html).not.toMatch(/id="panelTimes"/);
@@ -181,5 +228,7 @@ describe('ANOVA Descriptives workspace markup', () => {
     expect(html).not.toMatch(/id="timEtaBadge"/);
     expect(html).toMatch(/id="panelInteraction"/);
     expect(html).toMatch(/function populateAnovaTable/);
+    expect(html).toMatch(/anova-desc-matrix/);
+    expect(html).toMatch(/decimalPlaces: function/);
   });
 });

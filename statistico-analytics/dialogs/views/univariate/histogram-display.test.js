@@ -77,8 +77,11 @@ describe('Univariate histogram display', () => {
     expect(model.bins[0].hi).toBeCloseTo(-0.639285714, 8);
     const autoPlan = display.rangePlan(model, 'auto', 'en-US', 900, 13);
     const threePlan = display.rangePlan(model, '3', 'en-US', 900, 13);
+    const defaultPlan = display.rangePlan(model, fmt.DEFAULT_PREFERENCE, 'en-US', 900, 13);
     expect(autoPlan.labels[0].text).toBe('\u22120.80 to \u22120.64');
     expect(threePlan.labels[0].text).toBe('\u22120.800 to \u22120.639');
+    expect(defaultPlan.labels[0].text).toBe('\u22120.800 to \u22120.639');
+    expect(fmt.DEFAULT_PREFERENCE).toBe('3');
     expect(autoPlan.labels).toHaveLength(14);
     expect(autoPlan.labels[0].hi).toBe(autoPlan.labels[1].lo);
   });

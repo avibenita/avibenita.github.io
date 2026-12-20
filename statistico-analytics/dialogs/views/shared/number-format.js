@@ -10,6 +10,9 @@
   'use strict';
 
   var STORAGE_KEY = 'statistico-decimals';
+  var DEFAULT_PREFERENCE = '3';
+  var DEFAULT_VERSION_KEY = 'statistico-decimals-default';
+  var DEFAULT_VERSION = '3';
   var ROLE_AUTO = {
     measurement: 2,
     coefficient: 3,
@@ -33,11 +36,11 @@
   }
 
   function normalizePreference(value) {
-    if (value === undefined || value === null || value === '') return 'auto';
+    if (value === undefined || value === null || value === '') return DEFAULT_PREFERENCE;
     var text = String(value).trim().toLowerCase();
     if (text === 'auto') return 'auto';
     var n = parseInt(text, 10);
-    if (!Number.isFinite(n) || n < 0 || n > 6) return 'auto';
+    if (!Number.isFinite(n) || n < 0 || n > 6) return DEFAULT_PREFERENCE;
     return String(n);
   }
 
@@ -47,13 +50,26 @@
       return normalizePreference(rootStorageGet());
     } catch (_e) {
       storageFailed = true;
-      return 'auto';
+      return DEFAULT_PREFERENCE;
     }
   }
 
   function rootStorageGet() {
-    if (typeof localStorage === 'undefined') return 'auto';
-    return localStorage.getItem(STORAGE_KEY) || 'auto';
+    if (typeof localStorage === 'undefined') return DEFAULT_PREFERENCE;
+    var stored = localStorage.getItem(STORAGE_KEY);
+    var version = localStorage.getItem(DEFAULT_VERSION_KEY);
+    if (version !== DEFAULT_VERSION) {
+      if (stored == null || stored === '' || String(stored).trim().toLowerCase() === 'auto') {
+        stored = DEFAULT_PREFERENCE;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, normalizePreference(stored));
+        localStorage.setItem(DEFAULT_VERSION_KEY, DEFAULT_VERSION);
+      } catch (_e) {
+        storageFailed = true;
+      }
+    }
+    return stored || DEFAULT_PREFERENCE;
   }
 
   function getPreference() {
@@ -340,6 +356,7 @@
 
   return {
     STORAGE_KEY: STORAGE_KEY,
+    DEFAULT_PREFERENCE: DEFAULT_PREFERENCE,
     normalizePreference: normalizePreference,
     getPreference: getPreference,
     setPreference: setPreference,

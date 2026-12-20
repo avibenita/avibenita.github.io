@@ -11,7 +11,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
   var script = document.currentScript;
   if (!script || !script.src || typeof document.write !== 'function') return;
-  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261220numfmt');
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261220dec3');
   if (src === script.src) return;
   document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
 })();
@@ -5646,7 +5646,7 @@ const StatisticoHeader = {
     const cfg = this._getSharedSidebarConfig ? this._getSharedSidebarConfig() : null;
     const decimalOptions = ['auto', '0', '1', '2', '3', '4', '5', '6'];
     const persisted = this.getDecimalPreference();
-    const selected = decimalOptions.includes(persisted) ? persisted : 'auto';
+    const selected = decimalOptions.includes(persisted) ? persisted : '3';
     const optionsHtml = decimalOptions.map((v) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${v === 'auto' ? 'Auto' : v}</option>`).join('');
     const uniFilterHtml = this._shouldRenderHeaderRowFilter()
       ? `
@@ -6561,7 +6561,7 @@ const StatisticoHeader = {
 
   getDecimalPreference() {
     if (window.StatisticoNumberFormat) return window.StatisticoNumberFormat.getPreference();
-    try { return localStorage.getItem('statistico-decimals') || 'auto'; } catch (e) { return 'auto'; }
+    try { return localStorage.getItem('statistico-decimals') || '3'; } catch (e) { return '3'; }
   },
 
   setDecimalPreference(value) {
@@ -6570,9 +6570,9 @@ const StatisticoHeader = {
       this._decimalStorageFailed = !!result.storageFailed;
       return result.value;
     }
-    const raw = value === undefined || value === null || value === '' ? 'auto' : String(value);
+    const raw = value === undefined || value === null || value === '' ? '3' : String(value);
     const n = parseInt(raw, 10);
-    const safe = raw === 'auto' ? 'auto' : (Number.isFinite(n) && n >= 0 && n <= 6 ? String(n) : 'auto');
+    const safe = raw === 'auto' ? 'auto' : (Number.isFinite(n) && n >= 0 && n <= 6 ? String(n) : '3');
     try { localStorage.setItem('statistico-decimals', safe); this._decimalStorageFailed = false; } catch (e) { this._decimalStorageFailed = true; }
     return safe;
   },
@@ -6582,7 +6582,7 @@ const StatisticoHeader = {
     Number.prototype.__statisticoToFixedOriginal = Number.prototype.toFixed;
     Number.prototype.toFixed = function (digits) {
       try {
-        const pref = localStorage.getItem('statistico-decimals') || 'auto';
+        const pref = localStorage.getItem('statistico-decimals') || '3';
         if (pref !== 'auto') {
           const forced = Math.max(0, parseInt(pref, 10) || 0);
           return Number.prototype.__statisticoToFixedOriginal.call(this, forced);
@@ -8429,7 +8429,7 @@ const StatisticoHeader = {
     if (!this._decimalStorageListener) {
       this._decimalStorageListener = true;
       window.addEventListener('storage', (event) => {
-        if (event.key === 'statistico-decimals') this.applyDecimalPreferenceToPage(event.newValue || 'auto');
+        if (event.key === 'statistico-decimals') this.applyDecimalPreferenceToPage(event.newValue || '3');
       });
     }
     setTimeout(() => this._injectPerViewAiButton(), 0);

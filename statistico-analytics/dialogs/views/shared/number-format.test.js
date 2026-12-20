@@ -3,14 +3,18 @@ const fmt = require('./number-format.js');
 
 describe('Statistico number format', () => {
   beforeEach(() => {
-    fmt.setPreference('auto');
+    fmt.setPreference('3');
   });
 
-  test('invalid settings fall back to Auto', () => {
-    expect(fmt.normalizePreference('9')).toBe('auto');
-    expect(fmt.normalizePreference('nope')).toBe('auto');
+  test('missing and invalid settings fall back to 3 decimals', () => {
+    expect(fmt.DEFAULT_PREFERENCE).toBe('3');
+    expect(fmt.normalizePreference('')).toBe('3');
+    expect(fmt.normalizePreference(null)).toBe('3');
+    expect(fmt.normalizePreference('9')).toBe('3');
+    expect(fmt.normalizePreference('nope')).toBe('3');
     expect(fmt.setPreference('4').value).toBe('4');
     expect(fmt.setPreference('auto').value).toBe('auto');
+    expect(fmt.formatNumber({ value: 0.30482, role: 'measurement', preference: '3' })).toBe('0.305');
   });
 
   test('Auto uses 2 decimals for measurements and groups counts', () => {

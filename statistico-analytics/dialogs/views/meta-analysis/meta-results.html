@@ -19,6 +19,8 @@
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
   <script src="meta-engine.js?v=20260913-dir1"></script>
+  <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
+  <script src="meta-descriptives.js?v=20261220share"></script>
   <style>
     :root {
       /* Deeper page vs lighter panels for clearer separation */
@@ -868,6 +870,13 @@
               <span class="sb-item-description">Audit table, weights, and sensitivity.</span>
             </span>
           </button>
+          <button class="sb-item" onclick="switchTab('descriptives')" data-tab="descriptives">
+            <i class="fa-solid fa-chart-column sb-item-icon"></i>
+            <span class="sb-item-copy">
+              <span class="sb-item-label">Descriptives</span>
+              <span class="sb-item-description">Study estimates, intervals, and model weights.</span>
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -1164,6 +1173,10 @@
         </div>
       </div>
 
+      <div id="tab-descriptives" class="tab-panel">
+        <div id="metaDescWorkspace" class="gd-desc-workspace"></div>
+      </div>
+
       <div id="tab-studies" class="tab-panel">
         <div class="panel-card" style="flex:1;overflow:auto;">
           <div class="panel-heading">Individual Study Results</div>
@@ -1248,7 +1261,8 @@
       forest: 'Forest Plot',
       heterogeneity: 'Heterogeneity',
       bias: 'Small-study Effects',
-      studies: 'Study Details'
+      studies: 'Study Details',
+      descriptives: 'Descriptives'
     };
 
     function fmt(n, d) {
@@ -1807,7 +1821,22 @@
       if (activeTabName === 'forest' && metaBundle) setTimeout(function () { renderForestPlot(metaBundle); }, 40);
       if (activeTabName === 'bias' && metaBundle) setTimeout(function () { renderFunnelPlot(metaBundle); }, 40);
       if (activeTabName === 'studies') renderStudiesTable();
+      if (activeTabName === 'descriptives') {
+        try { renderMetaDescriptives(); } catch (_eDesc) {}
+      }
     }
+
+    var _metaDesc = null;
+    function renderMetaDescriptives() {
+      if (typeof MetaDescriptives === 'undefined') return;
+      if (!_metaDesc) {
+        _metaDesc = MetaDescriptives.createWorkspace({
+          getBundle: function () { return metaBundle; }
+        });
+      }
+      _metaDesc.render();
+    }
+    window.renderMetaDescriptives = renderMetaDescriptives;
 
     function setUpdating(on) {
       var bar = document.getElementById('metaContextBar');
@@ -2564,6 +2593,7 @@
       }
 
       renderStudiesTable();
+      try { renderMetaDescriptives(); } catch (_eDesc) {}
       syncSensitivityBanner();
       syncHeaderMeta(bundle);
     }

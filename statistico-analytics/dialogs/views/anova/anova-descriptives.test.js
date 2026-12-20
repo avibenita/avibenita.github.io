@@ -243,12 +243,15 @@ describe('ANOVA Descriptives workspace markup', () => {
 
   test('the Descriptives tab is one workspace without the stacked panels', () => {
     expect(html).toMatch(/id="anovaDescWorkspace"/);
-    expect(html).toMatch(/anova-descriptives\.js\?v=20261220histmean/);
-    expect(html).toMatch(/anova-desc-histwrap/);
-    expect(html).toMatch(/anova-desc-histmean/);
-    expect(html).not.toMatch(/anova-desc-histsvg\{[^}]*max-height:112px/);
-    const js = fs.readFileSync(path.join(__dirname, 'anova-descriptives.js'), 'utf8');
-    expect(js).toMatch(/anova-desc-histmean/);
+    expect(html).toMatch(/anova-descriptives\.js\?v=20261220share/);
+    expect(html).toMatch(/group-descriptives\.js\?v=20261220share/);
+    expect(html).toMatch(/group-descriptives\.css\?v=20261220share/);
+    const css = fs.readFileSync(path.join(__dirname, '../shared/group-descriptives.css'), 'utf8');
+    expect(css).toMatch(/gd-desc-histwrap/);
+    expect(css).toMatch(/gd-desc-histmean/);
+    expect(css).not.toMatch(/gd-desc-histsvg\{[^}]*max-height:112px/);
+    const js = fs.readFileSync(path.join(__dirname, '../shared/group-descriptives.js'), 'utf8');
+    expect(js).toMatch(/gd-desc-histmean/);
     expect(js).toMatch(/Mean ' \+ fmt\(panel\.mean, 3\)/);
     expect(html).toMatch(/function renderAnovaDescriptives/);
     expect(html).not.toMatch(/id="panelOverallHist"/);
@@ -257,7 +260,7 @@ describe('ANOVA Descriptives workspace markup', () => {
     expect(html).not.toMatch(/id="timEtaBadge"/);
     expect(html).toMatch(/id="panelInteraction"/);
     expect(html).toMatch(/function populateAnovaTable/);
-    expect(html).toMatch(/anova-desc-matrix/);
+    expect(css).toMatch(/gd-desc-matrix/);
     expect(html).toMatch(/decimalPlaces: function/);
   });
 });

@@ -2392,7 +2392,8 @@ const StatisticoHeader = {
       };
       const resultItems = [
         resultItem('analysis', 'fa-table', 'Analysis', 'Counts, percentages, tests, and association.'),
-        resultItem('diagnostics', 'fa-stethoscope', 'Diagnostics & Visualization', 'Residual map, expected-count checks, and charts.')
+        resultItem('diagnostics', 'fa-stethoscope', 'Diagnostics & Visualization', 'Residual map, expected-count checks, and charts.'),
+        resultItem('descriptives', 'fa-chart-column', 'Descriptives', 'Counts, row %, column %, and cell profile.')
       ];
       if (globalThis.__contingencyIs2x2) {
         resultItems.push(resultItem('twobytwo', 'fa-border-all', '2×2 Measures', 'Odds ratio, risk ratio, RD.'));

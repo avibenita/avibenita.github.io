@@ -7,7 +7,11 @@
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
   <title>Dependent (Repeated Measures) Results (3+ Timepoints)</title>
-  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script>
+    if (!/(?:^|[?&])embed=1(?:&|$)/.test(window.location.search)) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
+    }
+  </script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
@@ -20,19 +24,9 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="../shared/descriptives-explorer.js?v=20261208dx6"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      if (!window.DescriptivesExplorer) return;
-      DescriptivesExplorer.workspace({
-        wrap: document.getElementById('descViewStats'),
-        table: document.getElementById('xp-desc-table'),
-        stage: document.getElementById('histogram-container-kplus'),
-        getRows: function () { return window.DescriptivesExplorer.rowsFromTable('desc-stats-body'); },
-        onSelect: function (name) { window.DescriptivesExplorer.clickNamedRow('desc-stats-body', name); }
-      });
-    });
-  </script>
+  <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
+  <script src="../shared/group-descriptives.js?v=20261220share"></script>
+  <script src="dependent-descriptives.js?v=20261220share"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261205dep"></script>
@@ -126,6 +120,9 @@
     body.kplus-tab-explore .view-container::before,
     .card.kplus-descriptives-active .view-container::before{display:none;}
     #tab-explore.tab-panel.active{display:flex;flex-direction:column;gap:8px;overflow:hidden;box-sizing:border-box;}
+    #depDescWorkspace{flex:1 1 auto;min-height:0;height:100%;}
+    #descViewStats{display:none !important;}
+    #tab-explore.corr-on #depDescWorkspace{display:none;}
     .desc-tabs{display:flex;gap:6px;flex:0 0 auto;}
     .desc-tab{border:1px solid var(--border);background:transparent;color:var(--text-secondary);border-radius:8px;padding:6px 14px;font-size:13px;font-weight:700;cursor:pointer;}
     .desc-tab.on{background:rgba(120,200,255,.18);color:var(--text-primary);border-color:rgba(120,200,255,.7);}
@@ -1119,8 +1116,9 @@
 
       <div class="view-container parametric">
         <section id="tab-explore" class="tab-panel">
+          <div id="depDescWorkspace" class="gd-desc-workspace"></div>
           <div class="desc-tabs" role="tablist">
-            <button type="button" class="desc-tab on" id="descTabStats" onclick="showDescPane('stats')">Statistics</button>
+            <button type="button" class="desc-tab on" id="descTabStats" onclick="showDescPane('stats')" hidden>Statistics</button>
             <button type="button" class="desc-tab" id="descTabCorr" onclick="showDescPane('corr')">Correlations</button>
           </div>
           <div id="descViewStats" class="desc-pane on">
@@ -2009,6 +2007,8 @@
       var corr = document.getElementById('descViewCorr');
       if (stats) stats.classList.toggle('on', !onCorr);
       if (corr) corr.classList.toggle('on', onCorr);
+      var explore = document.getElementById('tab-explore');
+      if (explore) explore.classList.toggle('corr-on', onCorr);
       var statsBtn = document.getElementById('descTabStats');
       var corrBtn = document.getElementById('descTabCorr');
       if (statsBtn) statsBtn.classList.toggle('on', !onCorr);
@@ -4049,6 +4049,19 @@
       document.body.style.overflow = 'auto';
     }
     
+    var _depDesc = null;
+    window.renderDependentDescriptives = function renderDependentDescriptives() {
+      if (typeof DependentDescriptives === 'undefined') return;
+      if (!_depDesc) {
+        _depDesc = DependentDescriptives.createWorkspace({
+          getBundle: function () { return lastBundle; },
+          getAnalysisRows: function () { return window.dependentAnalysisRows; },
+          getRangeData: function () { return window.dependentRangeData; }
+        });
+      }
+      _depDesc.render();
+    };
+
     function populateBundle(b){
       console.log("populateBundle called with:", b);
       lastBundle = b || {};
@@ -4107,6 +4120,7 @@
         
         populateDescriptiveStats(s.selectedColumns, rowObjects);
       }
+      try { renderDependentDescriptives(); } catch (_eDesc) {}
       
       var testSel = document.getElementById("setPrimaryTest");
       if (testSel) testSel.value = currentPrimaryTest;

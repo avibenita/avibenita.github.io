@@ -20,19 +20,9 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="../shared/descriptives-explorer.js?v=20261208dx6"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      if (!window.DescriptivesExplorer) return;
-      DescriptivesExplorer.workspace({
-        wrap: document.getElementById('tab-explore'),
-        table: document.getElementById('xp-desc-table'),
-        stage: document.getElementById('histogram-container-two'),
-        getRows: function () { return window.DescriptivesExplorer.rowsFromTable('desc-stats-body'); },
-        onSelect: function (name) { window.DescriptivesExplorer.clickNamedRow('desc-stats-body', name); }
-      });
-    });
-  </script>
+  <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
+  <script src="../shared/group-descriptives.js?v=20261220share"></script>
+  <script src="independent-descriptives.js?v=20261220share"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
@@ -158,6 +148,7 @@
     .tab-panel.active{display:block;overflow-y:auto;}
     /* Explore tab only: flex column (only when active) */
     #tab-explore.tab-panel.active{display:flex;flex-direction:column;gap:8px;overflow:hidden;box-sizing:border-box;}
+    #indepDescWorkspace{flex:1 1 auto;min-height:0;height:100%;}
     .xp{background:var(--surface-1);border:2px solid var(--border);border-radius:var(--panel-radius);overflow:hidden;flex:0 0 auto;box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
     .xp--grow{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border-radius:var(--panel-radius);border:2px solid var(--border);box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
     .xp-hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:transparent;border-bottom:2px solid var(--border);flex:0 0 auto;font-size:1rem;font-weight:600;color:var(--accent-1);letter-spacing:.3px;}
@@ -503,9 +494,10 @@
           </div>
         </section>
         <section id="tab-explore" class="tab-panel">
+          <div id="indepDescWorkspace" class="gd-desc-workspace"></div>
+          <div class="xp" id="xp-desc-table" hidden>
 
-          <!-- Panel 2: Descriptive Statistics Table -->
-          <div class="xp" id="xp-desc-table">
+
             <div class="xp-hdr">
               <span style="color:var(--accent-1)">Descriptive Statistics</span>
               <div class="xp-hdr-meta">
@@ -1305,6 +1297,7 @@
 
       // Update descriptive stats table
       populateDescriptiveStats(s, e);
+      try { renderIndependentDescriptives(); } catch (_eDesc) {}
       
       // Update chart
       updateGroupChart();
@@ -1974,6 +1967,28 @@
       const blob = new Blob([clone.outerHTML], {type:"text/html"});
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "independent-means-report.html"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),500);
     }
+    var _indepDesc = null;
+    function renderIndependentDescriptives(clearStale) {
+      if (typeof IndependentDescriptives === 'undefined') return;
+      if (!_indepDesc) {
+        _indepDesc = IndependentDescriptives.createWorkspace({
+          getBundle: function () { return lastBundle; },
+          getAnalysisRows: function () { return window.independentAnalysisRows; },
+          getRangeData: function () { return window.independentRangeData; },
+          escapeHtml: function (s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          },
+          decimalPlaces: function () {
+            var sel = document.getElementById('decimalSelect');
+            if (sel && sel.value && sel.value !== 'auto') return parseInt(sel.value, 10);
+            return 2;
+          }
+        });
+      }
+      if (clearStale) _indepDesc.clearIfStale();
+      else _indepDesc.render();
+    }
+
     document.addEventListener("DOMContentLoaded", function(){
       // Initialize shared header
       if (typeof StatisticoHeader !== 'undefined') {

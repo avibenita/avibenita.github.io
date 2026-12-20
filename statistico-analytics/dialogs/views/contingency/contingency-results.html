@@ -19,6 +19,8 @@
   <script src="../shared-header.js?v=20261216compact"></script>
   <script src="contingency-engine.js?v=20261219sparse"></script>
   <script src="contingency-sample-data.js?v=20261106region"></script>
+  <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
+  <script src="contingency-descriptives.js?v=20261220share"></script>
   <style>
     :root {
       --surface-0:#0E141B; --surface-1:#242C37; --surface-2:#242C37; --border:rgba(255,255,255,.14);
@@ -69,6 +71,8 @@
     .tab-panel { display:none; flex-direction:column; gap:10px; height:auto; min-height:0; flex:none; }
     .tab-panel.active { display:flex; }
     #tab-analysis.tab-panel.active { flex:1; min-height:0; overflow:hidden; height:100%; }
+    #tab-descriptives.tab-panel.active { flex:1; min-height:0; overflow:hidden; height:100%; }
+    #ctDescWorkspace { flex:1 1 auto; min-height:0; height:100%; }
     #analysisBody { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; overflow:hidden; }
     #analysisBody .ct-table-card { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
     #tableWrap { flex:1; min-height:0; overflow:auto; max-height:none; }
@@ -675,6 +679,9 @@
             </div>
           </div>
         </div>
+        <div id="tab-descriptives" class="tab-panel">
+          <div id="ctDescWorkspace" class="gd-desc-workspace"></div>
+        </div>
         <div id="tab-twobytwo" class="tab-panel">
           <div class="card">
             <div class="tt-map">
@@ -810,6 +817,7 @@
       table: 'Analysis',
       visualization: 'Diagnostics & Visualization',
       diagnostics: 'Diagnostics & Visualization',
+      descriptives: 'Descriptives',
       twobytwo: '2×2 Measures'
     };
     try {
@@ -1662,8 +1670,23 @@
         renderVizChart();
         setTimeout(function () { if (vizChart && vizChart.reflow) vizChart.reflow(); }, 40);
       }
+      if (name === 'descriptives') {
+        try { renderContingencyDescriptives(); } catch (_eDesc) {}
+      }
     }
     window.switchTab = switchTab;
+
+    var _ctDesc = null;
+    function renderContingencyDescriptives() {
+      if (typeof ContingencyDescriptives === 'undefined') return;
+      if (!_ctDesc) {
+        _ctDesc = ContingencyDescriptives.createWorkspace({
+          getBundle: function () { return bundle; }
+        });
+      }
+      _ctDesc.render();
+    }
+    window.renderContingencyDescriptives = renderContingencyDescriptives;
 
     function setWarn(id, text) {
       var w = document.getElementById(id);
@@ -2540,6 +2563,7 @@
       render2x2();
       bindVizControls();
       if (activeTab === 'diagnostics') renderVizChart();
+      try { renderContingencyDescriptives(); } catch (_eDesc) {}
       if (typeof StatisticoHeader !== 'undefined' && StatisticoHeader.updateVariable) {
         StatisticoHeader.updateVariable((bundle.rowVar || '') + ' × ' + (bundle.colVar || ''), represented);
       }

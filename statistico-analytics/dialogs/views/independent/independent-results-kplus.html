@@ -4,7 +4,11 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Independent Means Results (More Than 2 Groups)</title>
-  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script>
+    if (!/(?:^|[?&])embed=1(?:&|$)/.test(window.location.search)) {
+      document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
+    }
+  </script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
@@ -13,19 +17,9 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script defer src="../shared/descriptives-explorer.js?v=20261208dx6"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      if (!window.DescriptivesExplorer) return;
-      DescriptivesExplorer.workspace({
-        wrap: document.getElementById('tab-explore'),
-        table: document.getElementById('xp-desc-table'),
-        stage: document.getElementById('histogram-container-kplus'),
-        getRows: function () { return window.DescriptivesExplorer.rowsFromTable('desc-stats-body'); },
-        onSelect: function (name) { window.DescriptivesExplorer.clickNamedRow('desc-stats-body', name); }
-      });
-    });
-  </script>
+  <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
+  <script src="../shared/group-descriptives.js?v=20261220share"></script>
+  <script src="independent-descriptives.js?v=20261220share"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <script defer src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
@@ -134,6 +128,7 @@
     .rank-desc-summary strong{color:var(--accent-2);font-weight:700;}
     /* Explore tab only: flex column (only when active) */
     #tab-explore.tab-panel.active{display:flex;flex-direction:column;gap:8px;overflow:hidden;box-sizing:border-box;}
+    #indepDescWorkspace{flex:1 1 auto;min-height:0;height:100%;}
     /* Panel shell - 2px bright border like histogram */
     .xp{background:var(--surface-1);border:2px solid var(--border);border-radius:var(--panel-radius);overflow:hidden;flex:0 0 auto;box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
     .xp--grow{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border-radius:var(--panel-radius);border:2px solid var(--border);box-shadow:var(--panel-shadow),0 0 0 1px rgba(255,255,255,.08);}
@@ -783,9 +778,10 @@
 
       <div class="view-container parametric">
         <section id="tab-explore" class="tab-panel">
+          <div id="indepDescWorkspace" class="gd-desc-workspace"></div>
+          <div class="xp" id="xp-desc-table" hidden>
 
-          <!-- Panel 2: Descriptive Statistics Table -->
-          <div class="xp" id="xp-desc-table">
+
             <div class="xp-hdr">
               <span style="color:var(--accent-1)">Descriptive Statistics</span>
               <div class="xp-hdr-meta">
@@ -1482,6 +1478,9 @@
         } else {
           recalculateIndependentPower();
         }
+      }
+      if (tab === 'explore') {
+        try { renderIndependentDescriptives(); } catch (_eDesc) {}
       }
       requestAnimationFrame(fitIndependentLayout);
     }
@@ -5268,6 +5267,7 @@
         
         populateDescriptiveStats(s.selectedColumns, rowObjects);
       }
+      try { renderIndependentDescriptives(); } catch (_eDesc) {}
       
       var testSel = document.getElementById("setPrimaryTest");
       if (testSel) testSel.value = currentPrimaryTest;
@@ -5333,6 +5333,27 @@
         StatisticoHeader.updateVariable(label, totalN);
       }
       syncExclusionsAfterBundle();
+    }
+    var _indepDesc = null;
+    function renderIndependentDescriptives(clearStale) {
+      if (typeof IndependentDescriptives === 'undefined') return;
+      if (!_indepDesc) {
+        _indepDesc = IndependentDescriptives.createWorkspace({
+          getBundle: function () { return lastBundle; },
+          getAnalysisRows: function () { return window.independentAnalysisRows; },
+          getRangeData: function () { return window.independentRangeData; },
+          escapeHtml: function (s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          },
+          decimalPlaces: function () {
+            var sel = document.getElementById('decimalSelect');
+            if (sel && sel.value && sel.value !== 'auto') return parseInt(sel.value, 10);
+            return 2;
+          }
+        });
+      }
+      if (clearStale) _indepDesc.clearIfStale();
+      else _indepDesc.render();
     }
     function saveCurrentModel(){ sendToHost("saveIndependentModel", lastBundle||{}); }
     function exportHtml(){

@@ -164,38 +164,111 @@
     return estimateWidth(text, font);
   }
 
-  function labelLayout(labels, plotWidth, fontPx) {
-    var font = Math.max(12, fontPx || 13);
-    var width = Math.max(120, plotWidth || 640);
-    var n = Math.max(1, (labels && labels.length) || 1);
-    var slot = width / n;
-    var list = labels || [];
-    var lineFits = list.every(function (label) {
-      return measureText(label.text, font) + 10 <= slot;
-    });
-    if (lineFits) {
-      return { mode: 'line', fontPx: font, marginBottom: 52, rotation: 0, minWidth: width, scroll: false };
+  function stackedWidth(label, fontPx) {
+    return Math.max(measureText(label.lo, fontPx), measureText('to ' + label.hi, fontPx));
+  }
+
+  function allIndices(n) {
+    var idx = [];
+    for (var i = 0; i < n; i++) idx.push(i);
+    return idx;
+  }
+
+  function spacedIndices(n, count, activeIndex) {
+    var total = Math.max(1, n | 0);
+    var want = Math.max(1, Math.min(total, count | 0));
+    var active = Math.max(0, Math.min(total - 1, activeIndex == null ? 0 : activeIndex | 0));
+    if (want === 1) return [active];
+    var seen = {};
+    var idx = [];
+    for (var j = 0; j < want; j++) {
+      var at = Math.round(j * (total - 1) / (want - 1));
+      if (!seen[at]) {
+        seen[at] = true;
+        idx.push(at);
+      }
     }
-    var stackFits = list.every(function (label) {
-      return Math.max(measureText(label.lo, font), measureText('to ' + label.hi, font)) + 10 <= slot;
+    return idx;
+  }
+
+  function labelBoxesClear(indices, labels, plotWidth, fontPx, clearance) {
+    var n = Math.max(1, labels.length);
+    var boxes = indices.map(function (index) {
+      var half = stackedWidth(labels[index], fontPx) / 2 + 2;
+      var center = ((index + 0.5) / n) * plotWidth;
+      var left = center - half;
+      var right = center + half;
+      if (left < 0) {
+        right -= left;
+        left = 0;
+      }
+      if (right > plotWidth) {
+        left -= right - plotWidth;
+        right = plotWidth;
+      }
+      if (left < 0) left = 0;
+      return { left: left, right: right };
     });
-    if (stackFits) {
-      return { mode: 'stack', fontPx: font, marginBottom: 72, rotation: 0, minWidth: width, scroll: false };
+    for (var i = 1; i < boxes.length; i++) {
+      if (boxes[i].left < boxes[i - 1].right + clearance) return false;
     }
-    var needed = list.reduce(function (max, label) {
-      return Math.max(max, measureText(label.lo, font), measureText('to ' + label.hi, font));
-    }, 48) + 14;
+    return boxes.every(function (box) {
+      return box.right - box.left > 0 && box.left >= -0.5 && box.right <= plotWidth + 0.5;
+    });
+  }
+
+  function layoutResult(mode, font, width, shown, total) {
+    var sparse = shown.length < total;
     return {
-      mode: 'scroll',
+      mode: mode,
       fontPx: font,
-      marginBottom: 72,
+      marginBottom: mode === 'line' ? 52 : 72,
       rotation: 0,
-      minWidth: Math.ceil(needed * n + 108),
-      scroll: true
+      minWidth: width,
+      scroll: false,
+      shown: shown,
+      shownCount: shown.length,
+      totalCount: total,
+      caption: sparse ? ('Showing ' + shown.length + ' of ' + total + ' ranges') : ''
     };
   }
 
-  function rangePlan(model, preference, locale, plotWidth, fontPx) {
+  function labelLayout(labels, plotWidth, fontPx, activeIndex) {
+    var font = Math.max(12, fontPx || 13);
+    var width = Math.max(120, plotWidth || 640);
+    var list = labels || [];
+    var n = Math.max(1, list.length || 1);
+    var slot = width / n;
+    var lineFits = list.length > 0 && list.every(function (label) {
+      return measureText(label.text, font) + 10 <= slot;
+    });
+    if (lineFits) {
+      return layoutResult('line', font, width, allIndices(list.length), list.length);
+    }
+    var stackFits = list.length > 0 && list.every(function (label) {
+      return stackedWidth(label, font) + 10 <= slot;
+    });
+    if (stackFits) {
+      return layoutResult('stack', font, width, allIndices(list.length), list.length);
+    }
+    var widest = list.reduce(function (max, label) {
+      return Math.max(max, stackedWidth(label, font));
+    }, 48);
+    var start = Math.min(list.length, Math.max(1, Math.floor(width / (widest + 8))));
+    var chosen = null;
+    for (var count = start; count >= 1; count--) {
+      var indices = spacedIndices(list.length, count, activeIndex);
+      if (labelBoxesClear(indices, list, width, font, 8)) {
+        chosen = indices;
+        break;
+      }
+    }
+    if (!chosen) chosen = spacedIndices(list.length, 1, activeIndex);
+    var mode = chosen.length === list.length ? 'stack' : 'sparse';
+    return layoutResult(mode, font, width, chosen, list.length);
+  }
+
+  function rangePlan(model, preference, locale, plotWidth, fontPx, activeIndex) {
     var format = getFmt();
     var pref = format.normalizePreference(preference);
     var edges = orderedEdges(model);
@@ -208,7 +281,7 @@
         edges: [],
         labels: [],
         overrideNote: '',
-        layout: labelLayout([], plotWidth, fontPx),
+        layout: labelLayout([], plotWidth, fontPx, activeIndex),
         preference: pref
       };
     }
@@ -240,7 +313,7 @@
       edges: edges,
       labels: labels,
       overrideNote: digits > start ? ('Ranges need ' + digits + ' decimals to distinguish these bins.') : '',
-      layout: labelLayout(labels, plotWidth, fontPx),
+      layout: labelLayout(labels, plotWidth, fontPx, activeIndex),
       preference: pref
     };
   }
@@ -344,6 +417,7 @@
     orderedEdges: orderedEdges,
     rangePlan: rangePlan,
     labelLayout: labelLayout,
+    spacedIndices: spacedIndices,
     binForTick: binForTick
   };
 });

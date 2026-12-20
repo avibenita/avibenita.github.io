@@ -126,26 +126,65 @@ describe('Univariate histogram display', () => {
     expect(zeroish.labels.join(' ')).not.toMatch(/\u22120\.00 to 0\.00/);
   });
 
-  test('dense labels stack or scroll instead of shrinking type', () => {
+  test('dense labels stack or thin instead of shrinking type or scrolling', () => {
     const model = illustrativeModel();
     const plan = display.rangePlan(model, '6', 'en-US', 280, 13);
     expect(plan.layout.fontPx).toBeGreaterThanOrEqual(12);
-    expect(['stack', 'scroll']).toContain(plan.layout.mode);
-    if (plan.layout.mode === 'scroll') expect(plan.layout.minWidth).toBeGreaterThan(280);
+    expect(['stack', 'sparse']).toContain(plan.layout.mode);
+    expect(plan.layout.scroll).toBe(false);
+    expect(plan.layout.minWidth).toBe(280);
+    expect(plan.layout.shown.length).toBeGreaterThan(0);
+    expect(plan.layout.shown.length).toBeLessThanOrEqual(14);
   });
 
-  test('16 Speed bins at 5 decimals keep every range reachable on a laptop plot', () => {
+  test('16 Speed bins at 5 decimals keep the full plot and complete ranges', () => {
     const model = display.buildBins(speedLike(5000), 16);
     const plan = display.rangePlan(model, '5', 'en-US', 1100, 12);
     expect(plan.labels).toHaveLength(16);
     expect(plan.digits).toBe(5);
     expect(plan.layout.fontPx).toBeGreaterThanOrEqual(12);
-    expect(plan.layout.mode).toBe('scroll');
-    expect(plan.layout.scroll).toBe(true);
-    expect(plan.layout.minWidth).toBeGreaterThan(1100);
+    expect(plan.layout.scroll).toBe(false);
+    expect(plan.layout.minWidth).toBe(1100);
+    expect(plan.layout.mode).not.toBe('scroll');
     plan.labels.forEach((label, index) => {
       expect(label.text).toMatch(/ to /);
       if (index > 0) expect(label.lo).toBe(plan.labels[index - 1].hi);
     });
+    if (plan.layout.shownCount < 16) {
+      expect(plan.layout.caption).toBe('Showing ' + plan.layout.shownCount + ' of 16 ranges');
+      expect(plan.layout.shown[0]).toBe(0);
+      expect(plan.layout.shown[plan.layout.shown.length - 1]).toBe(15);
+    }
+  });
+
+  test('50 Speed bins stay on the available plot width at every precision', () => {
+    const model = display.buildBins(speedLike(5000), 50);
+    expect(model.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(5000);
+    ['auto', '0', '3', '6'].forEach((preference) => {
+      const plan = display.rangePlan(model, preference, 'en-US', 720, 12, 20);
+      expect(plan.labels).toHaveLength(50);
+      expect(plan.layout.scroll).toBe(false);
+      expect(plan.layout.minWidth).toBe(720);
+      expect(plan.layout.shownCount).toBeGreaterThan(0);
+      expect(plan.layout.shownCount).toBeLessThan(50);
+      expect(plan.layout.caption).toMatch(/^Showing \d+ of 50 ranges$/);
+      plan.layout.shown.forEach((index) => {
+        expect(plan.labels[index].text).toMatch(/ to /);
+      });
+    });
+    const three = display.rangePlan(model, '3', 'en-US', 720, 12, 20);
+    const six = display.rangePlan(model, '6', 'en-US', 720, 12, 20);
+    expect(three.layout.minWidth).toBe(six.layout.minWidth);
+  });
+
+  test('a single fitting range follows the active bin', () => {
+    const model = display.buildBins(speedLike(5000), 50);
+    const plan = display.rangePlan(model, '6', 'en-US', 160, 13, 21);
+    expect(plan.layout.scroll).toBe(false);
+    expect(plan.layout.minWidth).toBe(160);
+    if (plan.layout.shownCount === 1) {
+      expect(plan.layout.shown).toEqual([21]);
+      expect(plan.labels[21].text).toMatch(/ to /);
+    }
   });
 });

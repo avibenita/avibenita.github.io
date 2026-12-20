@@ -66,7 +66,17 @@
     table { width:100%; border-collapse:collapse; font-size:14.5px; }
     th, td { padding:11px 14px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; }
     th { position:sticky; top:0; background:var(--surface-2); color:var(--text-secondary); font-size:12px; letter-spacing:.04em; text-transform:uppercase; font-weight:800; }
-    th.num, td.num { font-variant-numeric:tabular-nums; font-weight:700; text-align:right; }
+    th.num, td.num { font-variant-numeric:tabular-nums; font-weight:400; text-align:right; }
+    .assoc-table td.num, .assoc-table th.num { text-align:right; }
+    .assoc-table tr.assoc-overall td { font-weight:700; }
+    .assoc-table td.p-col, .assoc-table th.p-col { white-space:nowrap; }
+    .assoc-table th.evidence-col, .assoc-table td.evidence-col { min-width:148px; width:18%; }
+    .status-btn { background:none; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; text-align:left; }
+    .status-btn:focus-visible { outline:2px solid var(--accent-2); outline-offset:2px; }
+    .status-detail { display:none; margin-top:4px; font-size:12px; font-weight:400; color:var(--text-secondary); }
+    .status-detail.is-open { display:block; }
+    .assoc-sort { background:none; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; }
+    .assoc-table tbody:empty { display:none; }
     .assoc-table { width:100%; border-collapse:separate; border-spacing:0; }
     .assoc-table th.group-col, .assoc-table td.group-col { text-align:left; min-width:120px; }
     .assoc-table th.evidence-col, .assoc-table td.evidence-col { text-align:left; min-width:150px; }
@@ -352,7 +362,8 @@
     }
     @media (max-width: 1679px), (max-height: 859px) {
       .summary-strip { display:none; }
-      .assoc-table th, .assoc-table td { padding:4px 6px; }
+      .assoc-table th, .assoc-table td { padding:6px 8px; height:34px; }
+      body { font-size:14px; }
       #byGroupFinding { margin-bottom:6px; }
     }
   </style>
@@ -394,20 +405,19 @@
                   <thead>
                     <tr>
                       <th class="group-col">Group</th>
-                      <th class="num" id="assocNHead">n</th>
+                      <th class="num" id="assocNHead"><button type="button" class="assoc-sort" data-sort="n">n</button></th>
                       <th class="num" id="assocRowsHead" style="display:none;">Input rows</th>
-                      <th class="num">χ²</th>
+                      <th class="num"><button type="button" class="assoc-sort" data-sort="chi">χ²</button></th>
                       <th class="num">df</th>
-                      <th class="num">p</th>
-                      <th class="num">Cramér’s V</th>
+                      <th class="num p-col"><button type="button" class="assoc-sort" data-sort="p">p</button></th>
+                      <th class="num"><button type="button" class="assoc-sort" data-sort="v">Cramér’s V</button></th>
                       <th class="evidence-col">Status</th>
-                      <th class="strength-col">Cramér’s V<span class="th-sub">descriptive · not a test of difference</span></th>
                     </tr>
                   </thead>
                   <tbody id="assocBody"></tbody>
                 </table>
               </div>
-              <p class="assoc-note">Each row examines the same association within that group. Separate χ², p, and V values do not test whether the association differs between groups.</p>
+              <p class="assoc-note">Cramér’s V is descriptive. Separate tests cannot establish whether the association differs across groups.</p>
             </div>
             <div class="ct-bg-panel" id="ctByGroupPanel-table">
               <div class="section-title">
@@ -615,6 +625,7 @@
     var groupSelectionDirty = false;
     var levelSelections = {};
     var groupResults = [];
+    var assocSort = { key: null, dir: 1 };
     var tableGroupKey = null;
     var tableMeasure = 'colPct';
     var tableColNest = 'group';
@@ -720,20 +731,34 @@
       return Number.isFinite(v) ? Number(v).toFixed(d) : '—';
     }
 
+    function assocSortValue(item, key) {
+      var res = (item && item.result) || {};
+      var pearson = (res.tests && res.tests.pearson) || {};
+      if (key === 'n') return Number(resultN(item));
+      if (key === 'chi') return Number(pearson.stat);
+      if (key === 'p') return Number(pearson.p);
+      if (key === 'v') return Number(res.tests && res.tests.cramersV);
+      return NaN;
+    }
+
     function sparseResult(result) {
       return !!(result && result.diagnostics && result.diagnostics.assumptionWarning);
     }
 
     function evidenceLabel(result) {
-      if (!result || !result.analyzable) return { text: 'Not analyzable', cls: 'ns' };
+      if (!result || !result.analyzable) {
+        return { text: 'Unavailable', cls: 'ns', title: (result && (result.error || result.testsReason)) || 'Estimation is unavailable for this group.' };
+      }
       var p = result.tests && result.tests.pearson && result.tests.pearson.p;
-      if (!Number.isFinite(p)) return { text: 'Not analyzable', cls: 'ns' };
+      if (!Number.isFinite(p)) {
+        return { text: 'Unavailable', cls: 'ns', title: result.error || result.testsReason || 'The chi-square p-value is not available for this group.' };
+      }
       if (sparseResult(result)) {
         var fisher = result.tests && result.tests.fisher;
         var extra = fisher && fisher.available && Number.isFinite(fisher.p)
           ? ' Fisher’s exact test is available for this 2×2 table.'
           : '';
-        return { text: 'Sparse cells · interpret with caution', cls: 'status-caution', title: (result.diagnostics.assumptionWarning || '') + extra };
+        return { text: 'Sparse cells', cls: 'status-caution', title: (result.diagnostics.assumptionWarning || '') + extra };
       }
       if (p < 0.05) return { text: 'Association detected', cls: 'sig' };
       return { text: 'Association not detected', cls: 'ns' };
@@ -784,11 +809,15 @@
       var included = hasGroup
         ? getLevelCounts(groupIndex).filter(function (item) { return isLevelIncluded(groupIndex, item.level); }).map(function (item) { return item.level; })
         : [];
-      document.getElementById('groupChoiceLabel').textContent = hasGroup
-        ? ((sourceHeaders[groupIndex] || 'Group') + (included.length ? ' · ' + included.join(', ') : ''))
-        : 'Group by: not selected';
+      var choice = document.getElementById('groupChoiceLabel');
+      if (hasGroup) {
+        choice.innerHTML = 'Group by <bdi dir="auto">' + escapeHtml(sourceHeaders[groupIndex] || 'Group') + '</bdi>' +
+          (included.length ? ' · ' + included.map(function (level) { return '<bdi dir="auto">' + escapeHtml(level) + '</bdi>'; }).join(', ') : '');
+      } else {
+        choice.textContent = 'Group by: not selected';
+      }
       var dialogChoice = document.getElementById('groupDialogChoice');
-      if (dialogChoice) dialogChoice.textContent = hasGroup ? document.getElementById('groupChoiceLabel').textContent : '';
+      if (dialogChoice) dialogChoice.textContent = hasGroup ? choice.textContent : '';
       if (btn) {
         btn.classList.toggle('is-change', hasGroup);
         btn.innerHTML = hasGroup
@@ -1254,7 +1283,8 @@
 
     function renderSingleCrosstab(item, wrap) {
       if (!item || !item.result || !item.result.analyzable) {
-        wrap.innerHTML = '<div class="empty"><i class="fa-solid fa-table"></i>No table for this group.</div>';
+        var reason = (item && item.result && (item.result.error || item.result.testsReason)) || 'No table for this group.';
+        wrap.innerHTML = '<div class="empty"><i class="fa-solid fa-table"></i>' + escapeHtml(reason) + '</div>';
         return;
       }
       var res = item.result;
@@ -2076,7 +2106,11 @@
       var usingFreq = freqActive();
       var nHead = document.getElementById('assocNHead');
       var rowsHead = document.getElementById('assocRowsHead');
-      if (nHead) nHead.textContent = usingFreq ? 'Cases' : 'n';
+      if (nHead) {
+        var nBtn = nHead.querySelector('.assoc-sort');
+        if (nBtn) nBtn.textContent = usingFreq ? 'Cases' : 'n';
+        else nHead.textContent = usingFreq ? 'Cases' : 'n';
+      }
       if (rowsHead) rowsHead.style.display = usingFreq ? '' : 'none';
       var rowsLabel = document.getElementById('metricRowsLabel');
       if (rowsLabel) rowsLabel.textContent = usingFreq ? 'Cases represented' : 'Total eligible N';
@@ -2086,10 +2120,22 @@
       document.getElementById('metricRows').textContent = overall.analyzable
         ? fmtInt(representedNOf(overall))
         : fmtInt(overallRows.length);
-      var groupName = sourceHeaders[groupIndex] || 'group';
-      var colSpan = usingFreq ? 9 : 8;
+      var colSpan = usingFreq ? 8 : 7;
       writeByGroupContext(overall, overallRows);
-      var rowsHtml = groupResults.map(function (item) {
+      var ordered = groupResults.slice();
+      if (assocSort.key) {
+        var overallRow = ordered[0];
+        var levelsOnly = ordered.slice(1).sort(function (a, b) {
+          var av = assocSortValue(a, assocSort.key);
+          var bv = assocSortValue(b, assocSort.key);
+          if (!Number.isFinite(av) && !Number.isFinite(bv)) return 0;
+          if (!Number.isFinite(av)) return 1;
+          if (!Number.isFinite(bv)) return -1;
+          return assocSort.dir * (av - bv);
+        });
+        ordered = [overallRow].concat(levelsOnly);
+      }
+      var rowsHtml = ordered.map(function (item) {
         var res = item.result || {};
         var tests = res.tests || {};
         var pearson = tests.pearson || {};
@@ -2099,24 +2145,40 @@
         var check = expectedCountCheck(res);
         var dims = res.analyzable ? (res.nRows + ' × ' + res.nCols) : '—';
         var detail = (evidence.title || check.title || '') + (res.analyzable ? ' Effective table ' + dims + '.' : '');
-        var warn = detail ? ' title="' + escapeHtml(detail.trim()) + '"' : '';
         var rowClass = item.key === 'overall' ? 'assoc-overall' : 'assoc-level';
         var pText = fmtP(pearson.p) + (sparse && Number.isFinite(pearson.p) ? ' approx.' : '');
-        return '<tr class="' + rowClass + '"' + warn + '>' +
-          '<td class="group-col">' + escapeHtml(item.label) + '</td>' +
+        var statusBtn = '<button type="button" class="status-btn" aria-expanded="false">' + escapeHtml(evidence.text) + '</button>' +
+          (detail ? '<div class="status-detail">' + escapeHtml(detail.trim()) + '</div>' : '');
+        return '<tr class="' + rowClass + '">' +
+          '<td class="group-col"><bdi dir="auto">' + escapeHtml(item.label) + '</bdi></td>' +
           '<td class="num">' + resultN(item) + '</td>' +
           (usingFreq ? '<td class="num">' + fmtInt(inputRowCountOf(item)) + '</td>' : '') +
           '<td class="num">' + fmtNum(pearson.stat, 2) + '</td>' +
           '<td class="num">' + (Number.isFinite(pearson.df) ? pearson.df : '—') + '</td>' +
-          '<td class="num ' + pClass + '">' + pText + '</td>' +
+          '<td class="num p-col ' + pClass + '">' + pText + '</td>' +
           '<td class="num">' + fmtNum(tests.cramersV, 3) + '</td>' +
-          '<td class="evidence-col ' + evidence.cls + '">' + escapeHtml(evidence.text) + '</td>' +
-          '<td class="strength-col">' + strengthHtml(tests.cramersV) + '</td></tr>';
+          '<td class="evidence-col ' + evidence.cls + '">' + statusBtn + '</td></tr>';
       });
       if (rowsHtml.length > 1) {
-        rowsHtml.splice(1, 0, '<tr class="assoc-split"><td colspan="' + colSpan + '">Levels of ' + escapeHtml(groupName) + '</td></tr>');
+        rowsHtml.splice(1, 0, '<tr class="assoc-split"><td colspan="' + colSpan + '">Included levels</td></tr>');
       }
-      document.getElementById('assocBody').innerHTML = rowsHtml.join('');
+      var assocBody = document.getElementById('assocBody');
+      assocBody.innerHTML = rowsHtml.join('');
+      assocBody.hidden = rowsHtml.length === 0;
+      assocBody.querySelectorAll('.status-btn').forEach(function (btn) {
+        function toggle() {
+          var detail = btn.parentNode.querySelector('.status-detail');
+          var open = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          if (detail) detail.classList.toggle('is-open', !open);
+        }
+        btn.addEventListener('click', toggle);
+        btn.addEventListener('focus', function () {
+          var detail = btn.parentNode.querySelector('.status-detail');
+          btn.setAttribute('aria-expanded', 'true');
+          if (detail) detail.classList.add('is-open');
+        });
+      });
       if (tableGroupKey !== 'together' && !groupResults.some(function (item) { return item.key === tableGroupKey; })) {
         tableGroupKey = null;
       }
@@ -2139,20 +2201,9 @@
       var missing = countMissingGroupValues();
       var included = overallRows.length;
       var excluded = Math.max(0, total - missing - included);
-      var analyzed = overall && overall.analyzable ? representedNOf(overall) : NaN;
-      var parts = [];
-      if (overall && overall.analyzable) parts.push(overall.nRows + ' × ' + overall.nCols);
-      if (Number.isFinite(analyzed)) parts.push(fmtInt(analyzed) + ' eligible');
-      parts.push(fmtInt(total) + ' source rows');
-      var note = parts.join(' · ');
-      var bits = [];
-      if (missing) bits.push(fmtInt(missing) + ' missing the grouping value');
-      if (excluded) bits.push(fmtInt(excluded) + ' outside the included levels');
-      if (Number.isFinite(analyzed) && analyzed !== included) {
-        bits.push('the overall table used ' + fmtInt(analyzed) + ' of the ' + fmtInt(included) + ' included rows');
-      }
-      if (bits.length) note += '. ' + bits.join('; ') + '.';
-      line.textContent = note;
+      var analyzed = overall && overall.analyzable ? representedNOf(overall) : included;
+      var eligible = Number.isFinite(analyzed) ? analyzed : included;
+      line.textContent = fmtInt(total) + ' − ' + fmtInt(missing) + ' missing − ' + fmtInt(excluded) + ' excluded = ' + fmtInt(eligible);
       updateGroupChoiceLabel();
     }
 
@@ -2389,6 +2440,14 @@
       if (window.StatisticoByGroup) {
         window.StatisticoByGroup.applyPageTitles();
       }
+      document.querySelectorAll('.assoc-sort').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-sort');
+          if (assocSort.key === key) assocSort.dir = -assocSort.dir;
+          else { assocSort.key = key; assocSort.dir = 1; }
+          if (groupResults.length) renderByGroup();
+        });
+      });
       var ok = loadNavData() || bootDemoFallback();
       startBridge();
       if (!ok) {

@@ -64,10 +64,14 @@
       white-space:nowrap; letter-spacing:.01em;
     }
     .config-sep { width:1px; height:16px; background:var(--border); flex-shrink:0; }
-    .results-container { flex:1; min-height:0; overflow-y:auto; padding:10px; display:block; }
+    .results-container { flex:1; min-height:0; overflow:hidden; padding:10px; display:flex; flex-direction:column; }
     body .right-col > .results-container { padding-left: 32px; }
     .tab-panel { display:none; flex-direction:column; gap:10px; height:auto; min-height:0; flex:none; }
     .tab-panel.active { display:flex; }
+    #tab-analysis.tab-panel.active { flex:1; min-height:0; overflow:hidden; height:100%; }
+    #analysisBody { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; overflow:hidden; }
+    #analysisBody .ct-table-card { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+    #tableWrap { flex:1; min-height:0; overflow:auto; max-height:none; }
     .card { background:var(--surface-1); border:1px solid var(--border); border-radius:10px; padding:14px 16px; height:auto; min-height:0; flex:none; overflow:visible; }
     .card-title { font-size:13px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; }
     .card-title-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
@@ -116,10 +120,27 @@
     .ct-label-full { display:none; }
     .ct-cat-name:focus .ct-label-short, .ct-cat-name.is-open .ct-label-short { display:none; }
     .ct-cat-name:focus .ct-label-full, .ct-cat-name.is-open .ct-label-full { display:inline; }
-    .diag-local-tabs { display:flex; gap:8px; margin:0 0 10px; }
-    .diag-pane { display:none; min-height:0; }
-    .diag-pane.is-on { display:flex; flex-direction:column; flex:1; min-height:0; }
-    #tab-diagnostics.tab-panel.active { display:flex; flex-direction:column; min-height:0; }
+    .diag-local-tabs { display:flex; gap:8px; margin:0; }
+    #tab-diagnostics .diag-pane,
+    #tab-diagnostics .diag-pane[hidden] { display:none !important; }
+    #tab-diagnostics .diag-pane.is-on:not([hidden]) { display:flex !important; flex-direction:column; flex:1 1 auto; min-height:0; overflow:hidden; }
+    #tab-diagnostics.tab-panel.active {
+      display:grid !important; grid-template-rows:auto auto minmax(0, 1fr);
+      height:100%; min-height:0; overflow:hidden; gap:12px; flex:1;
+    }
+    .results-container:has(#tab-diagnostics.active) { display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+    #diagKpis[hidden] { display:none !important; }
+    #diagPaneResid .legend, #diagPaneChart .legend { margin-top:8px; }
+    #heatWrap, #residWrap { flex:1; min-height:0; overflow:auto; }
+    #heatWrap[hidden], #residWrap[hidden] { display:none !important; }
+    #diagPaneChart .chart-wrap, #vizChartWrap.chart-wrap { flex:1 1 auto; min-height:0; height:auto; }
+    #vizChart { width:100%; height:100%; min-height:0; }
+    .diag-local-tabs .ws-mode-tab:focus-visible, #diagModeBar .ws-mode-tab:focus-visible { outline:2px solid var(--accent-2); outline-offset:2px; }
+    .ct-more-tests > summary { display:none; }
+    .ct-more-tests:not([open]) { display:none; }
+    .ct-toolbar-label { font-size:13px; font-weight:600; color:var(--text-secondary); }
+    #tableWrap table.ct td, #tableWrap table.ct th { text-align:right; font-variant-numeric:tabular-nums; }
+    #tableWrap table.ct th.stub, #tableWrap table.ct td.stub, #tableWrap table.ct tbody th.stub { text-align:left; }
     .viz-options { margin:0 0 8px; }
     .ct-more-tests.is-open-panel { position:relative; }
     .ct-tests-return { margin:8px 0; }
@@ -148,14 +169,7 @@
     .kpi-row--strip .kpi-card--df { --kpi-accent: #fbbf24; }
     .kpi-row--strip .kpi-card--p { --kpi-accent: #4ade80; }
     .kpi-row--strip .kpi-card--v { --kpi-accent: #c4b5fd; }
-    .kpi-row--strip .kpi:hover {
-      transform:translateY(-2px);
-      border-color:color-mix(in srgb, var(--kpi-accent, var(--accent-2)) 45%, rgba(148,163,184,.22));
-      box-shadow:
-        0 16px 32px rgba(0,0,0,.32),
-        0 4px 10px rgba(0,0,0,.2),
-        inset 0 1px 0 rgba(255,255,255,.12);
-    }
+    .kpi-row--strip .kpi:hover { transform:none; }
     .kpi-row--strip .kpi-k {
       font-size:.72rem; font-weight:700; letter-spacing:.08em; margin-bottom:0;
     }
@@ -169,17 +183,12 @@
     }
     .kpi-row--strip { margin-bottom:4px; }
     .ct-include-bar {
-      margin-top:28px; padding-top:18px;
+      margin-top:8px; padding-top:8px;
       border-top:1px solid rgba(148,163,184,.38);
     }
     .ct-table-card { margin-top:16px; }
     :root[data-theme="light"] .kpi-row--strip .kpi {
-      background:linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-      border-color:rgba(148,163,184,.28);
-      box-shadow:
-        0 10px 22px rgba(15,23,42,.08),
-        0 1px 3px rgba(15,23,42,.06),
-        inset 0 1px 0 rgba(255,255,255,.95);
+      background:transparent; border-color:transparent; box-shadow:none;
     }
     .ct-updating { display:none; margin:0; padding:6px 10px; border-radius:8px; background:rgba(139,92,246,.14); border:1px solid rgba(167,139,250,.4); color:#ddd6fe; font-size:13px; font-weight:700; }
     .ct-updating.show { display:block; }
@@ -231,11 +240,12 @@
     .ct-empty { display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
     #analysisEmpty[hidden],
     #analysisBody[hidden],
+    .ct-table-card[hidden],
     .ct-cat-panel[hidden],
     #testsNote[hidden],
     #ctxTitle[hidden] { display:none !important; }
     .ct-empty p { font-size:15px; line-height:1.45; }
-    .ct-table-card { display:flex; flex-direction:column; gap:0; }
+    .ct-table-card { display:flex; flex-direction:column; gap:0; flex:1; min-height:0; overflow:hidden; }
     .interp { font-size:16px; line-height:1.5; color:var(--text-secondary); }
     .interp p { margin:0 0 6px; }
     .interp p:last-child { margin-bottom:0; }
@@ -371,7 +381,7 @@
     #tableWrap table.ct td.total {
       position:sticky; right:0; z-index:3;
       background:rgba(30,38,56,.96); font-weight:700;
-      border-left:12px solid var(--surface-0);
+      border-left:1px solid var(--border);
       background-clip:padding-box;
       box-shadow:none;
     }
@@ -381,14 +391,28 @@
     :root[data-theme="light"] #tableWrap table.ct thead th.total { background:var(--surface-2); }
     #tableWrap table.ct tbody tr.total-row th,
     #tableWrap table.ct tbody tr.total-row td {
-      border-top:12px solid var(--surface-0);
+      border-top:1px solid var(--border);
       background-clip:padding-box;
+      font-weight:700;
     }
+    #tableWrap table.ct td { font-weight:400; }
+    .kpi-row--strip { gap:0; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-1); }
+    .kpi-row--strip .kpi {
+      padding:8px 12px; border:0; border-radius:0; box-shadow:none; background:transparent;
+      border-right:1px solid var(--border);
+    }
+    .kpi-row--strip .kpi:last-child { border-right:0; }
+    .kpi-row--strip .kpi::before { display:none; }
+    .kpi-row--strip .kpi-k { font-size:13px; font-weight:600; text-transform:none; letter-spacing:0; }
+    .kpi-row--strip .kpi-v { font-size:18px; font-weight:600; }
+    .warn-banner { padding:6px 10px; font-size:13px; }
+    .ct-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+    .ct-var-head { display:none; }
     #tableWrap table.ct td { min-width:72px; }
     #tableWrap table.ct td.heat { color:var(--ct-ink); }
     #tableWrap table.ct td.heat .cell-v { color:inherit; }
     #tableWrap table.ct td.heat .cell-v.sub { color:inherit; opacity:.88; }
-    .tbl-actions { display:flex; gap:6px; margin-top:8px; }
+    .tbl-actions { display:flex; gap:6px; margin:0 0 0 auto; }
     .mini-btn { border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); border-radius:7px; padding:5px 9px; font-size:11px; cursor:pointer; }
     .tests-table td:first-child { text-align:left; font-weight:600; }
     .heat-grid { display:grid; gap:3px; }
@@ -486,8 +510,8 @@
       padding-bottom:6px;
     }
     .viz-check input { accent-color:#8b5cf6; }
-    #vizChartWrap.chart-wrap { width:100%; height:380px; border-radius:10px; overflow:hidden; }
-    #vizChart { width:100%; height:100%; min-height:360px; }
+    #vizChartWrap.chart-wrap { width:100%; flex:1 1 auto; min-height:0; height:auto; border-radius:10px; overflow:hidden; }
+    #vizChart { width:100%; height:100%; min-height:0; }
     /* The page-wide border-box rule collapses Highcharts column rects, leaving only data labels.
        Limit the override to the SVG so the tooltip cannot resize the chart under the pointer. */
     #vizChart .highcharts-container,
@@ -525,8 +549,12 @@
       .kpi-row--strip .kpi { padding:8px 10px 7px; gap:2px; }
       .kpi-row--strip .kpi-v { font-size:18px; margin-top:0; }
       .ct-table-card { margin-top:8px; padding:8px 10px; }
-      #tab-analysis.tab-panel.active { overflow:auto; min-height:0; }
-      #tableWrap table.ct th, #tableWrap table.ct td { padding:4px 6px; }
+      #tab-analysis.tab-panel.active { overflow:hidden; min-height:0; gap:6px; }
+      .results-container { padding:6px; }
+      #analysisBody { gap:6px; }
+      #tableWrap table.ct th, #tableWrap table.ct td { padding:6px 8px; }
+      .heat-cell { min-height:36px; padding:4px; }
+      body { font-size:14px; }
       .show-in-cells { margin-bottom:4px; }
       .ct-include-bar { margin-top:8px; padding-top:6px; }
       .cell-legend .lg-drag { display:none; }
@@ -565,9 +593,14 @@
             <div class="ct-include-bar" id="includeBar"></div>
             <div class="card ct-table-card">
               <div class="show-in-cells">
-                <div class="show-in-cells-label">Display</div>
-                <div class="measure-row">
+                <div class="measure-row ct-toolbar">
                   <div id="measureBar"></div>
+                  <div id="colorByHost"></div>
+                  <div class="tbl-actions">
+                    <button class="mini-btn" type="button" onclick="copyCurrentTable()"><i class="fa-solid fa-copy"></i> Copy table</button>
+                    <button class="mini-btn" type="button" onclick="exportCurrentCsv()"><i class="fa-solid fa-download"></i> Export CSV</button>
+                    <button class="mini-btn" type="button" id="moreTestsOpen">Additional tests</button>
+                  </div>
                   <span class="info-icon" aria-label="About this table">i<span class="tip">
                     These choices change what is printed in each cell. They do not change N, the tests, or the effect size.<br><br>
                     The first selected value is shown largest; the others sit underneath. <b>All</b> selects every display measure.<br><br>
@@ -581,10 +614,6 @@
               <div class="ct-var-head" id="tableVarHead"></div>
               <div class="cell-legend" id="cellLegend"></div>
               <div class="tbl-wrap" id="tableWrap"></div>
-              <div class="tbl-actions">
-                <button class="mini-btn" type="button" onclick="copyCurrentTable()"><i class="fa-solid fa-copy"></i> Copy table</button>
-                <button class="mini-btn" type="button" onclick="exportCurrentCsv()"><i class="fa-solid fa-download"></i> Export CSV</button>
-              </div>
             </div>
             <details class="ct-more-tests" id="moreTests">
               <summary>Additional tests</summary>
@@ -597,27 +626,25 @@
         <div id="tab-diagnostics" class="tab-panel">
           <div class="warn-banner" id="diagWarn"></div>
           <div class="diag-local-tabs" role="tablist" aria-label="Diagnostics">
-            <button type="button" class="ws-mode-tab active" id="diagTabResid" role="tab" aria-selected="true">Adjusted residuals</button>
-            <button type="button" class="ws-mode-tab" id="diagTabChart" role="tab" aria-selected="false">Chart</button>
+            <button type="button" class="ws-mode-tab active" id="diagTabResid" role="tab" aria-selected="true" aria-controls="diagPaneResid" tabindex="0">Adjusted residuals</button>
+            <button type="button" class="ws-mode-tab" id="diagTabChart" role="tab" aria-selected="false" aria-controls="diagPaneChart" tabindex="-1">Chart</button>
           </div>
           <div class="kpi-row" id="diagKpis" hidden></div>
-          <div class="card diag-pane is-on" id="diagPaneResid">
+            <div class="card diag-pane is-on" id="diagPaneResid">
             <div class="card-title-row">
-              <div class="card-title">Adjusted residuals</div>
               <button type="button" class="ct-help-btn" id="diagHelpBtn" title="How to read this table" aria-label="How to read this table">?</button>
             </div>
-            <p class="muted" style="margin-bottom:8px;">Neutral band is |r| &lt; 2 · 2–3 moderate · ≥ 3 strong. Blue = fewer than expected; orange = more than expected.</p>
-            <div class="ws-mode-tabbar" id="diagModeBar"></div>
+            <div class="ws-mode-tabbar" id="diagModeBar" role="tablist" aria-label="Residual display"></div>
             <div id="heatWrap"></div>
-            <div class="tbl-wrap" id="residWrap" style="display:none;"></div>
+            <div class="tbl-wrap" id="residWrap" hidden></div>
             <div class="legend">
+              <span>Neutral band is |r| &lt; 2 · 2–3 moderate · ≥ 3 strong.</span>
               <span class="sw" style="background:#2563eb;"></span> Fewer than expected
               <span class="sw" style="background:#64748b;"></span> |r| &lt; 2, near expected
               <span class="sw" style="background:#ea580c;"></span> More than expected
             </div>
           </div>
-          <div class="card diag-pane" id="diagPaneChart">
-            <div class="card-title">Chart</div>
+          <div class="card diag-pane" id="diagPaneChart" hidden>
             <div class="viz-controls">
               <label>Measure
                 <select class="ct-sel" id="vizMetric"></select>
@@ -1433,6 +1460,12 @@
       var host = document.getElementById('vizChart');
       if (host) host.innerHTML = '';
     }
+    function vizHostHeight() {
+      var host = document.getElementById('vizChart');
+      var wrap = document.getElementById('vizChartWrap');
+      var h = (host && host.clientHeight) || (wrap && wrap.clientHeight) || 0;
+      return h > 80 ? h : 360;
+    }
     function renderVizChart() {
       if (!bundle || !(representedNOf(bundle) > 0) || !bundle.observed) {
         clearVizChart();
@@ -1520,7 +1553,7 @@
       }
       var pctMetric = metric.indexOf('Pct') >= 0;
       var opts = {
-        chart: { type: hcType, backgroundColor: 'transparent', style: { fontFamily: 'Segoe UI, sans-serif' }, animation: false, height: 360 },
+        chart: { type: hcType, backgroundColor: 'transparent', style: { fontFamily: 'Segoe UI, sans-serif' }, animation: false, height: vizHostHeight() },
         title: { text: '' },
         credits: { enabled: false },
         xAxis: {
@@ -1659,19 +1692,36 @@
       var chart = document.getElementById('diagPaneChart');
       var residBtn = document.getElementById('diagTabResid');
       var chartBtn = document.getElementById('diagTabChart');
-      if (resid) resid.classList.toggle('is-on', diagPane === 'residuals');
-      if (chart) chart.classList.toggle('is-on', diagPane === 'chart');
+      if (resid) {
+        resid.classList.toggle('is-on', diagPane === 'residuals');
+        resid.hidden = diagPane !== 'residuals';
+        resid.setAttribute('aria-hidden', diagPane === 'residuals' ? 'false' : 'true');
+        if (diagPane === 'residuals') resid.removeAttribute('inert');
+        else resid.setAttribute('inert', '');
+      }
+      if (chart) {
+        chart.classList.toggle('is-on', diagPane === 'chart');
+        chart.hidden = diagPane !== 'chart';
+        chart.setAttribute('aria-hidden', diagPane === 'chart' ? 'false' : 'true');
+        if (diagPane === 'chart') chart.removeAttribute('inert');
+        else chart.setAttribute('inert', '');
+      }
       if (residBtn) {
         residBtn.classList.toggle('active', diagPane === 'residuals');
         residBtn.setAttribute('aria-selected', diagPane === 'residuals' ? 'true' : 'false');
+        residBtn.tabIndex = diagPane === 'residuals' ? 0 : -1;
       }
       if (chartBtn) {
         chartBtn.classList.toggle('active', diagPane === 'chart');
         chartBtn.setAttribute('aria-selected', diagPane === 'chart' ? 'true' : 'false');
+        chartBtn.tabIndex = diagPane === 'chart' ? 0 : -1;
       }
       if (diagPane === 'chart') {
         renderVizChart();
-        setTimeout(function () { if (vizChart && vizChart.reflow) vizChart.reflow(); }, 40);
+        setTimeout(function () {
+          if (vizChart && vizChart.setSize) vizChart.setSize(null, vizHostHeight(), false);
+          else if (vizChart && vizChart.reflow) vizChart.reflow();
+        }, 40);
       }
     }
 
@@ -1778,7 +1828,7 @@
 
     function renderMeasureBar() {
       var current = allMeasuresOn() ? 'all' : (measureOrder[0] || 'observed');
-      var html = '<label class="ct-display-select"><select class="ct-sel" id="displayMeasureSel" aria-label="Display">';
+      var html = '<label class="ct-display-select"><span class="ct-toolbar-label">Display</span> <select class="ct-sel" id="displayMeasureSel" aria-label="Display">';
       MEASURES.forEach(function (m) {
         html += '<option value="' + m.id + '"' + (current === m.id ? ' selected' : '') + '>' + esc(m.label) + '</option>';
       });
@@ -1803,13 +1853,13 @@
       var opts = COLOR_METRICS.map(function (m) {
         return '<option value="' + m.id + '"' + (colorMetric === m.id ? ' selected' : '') + '>' + esc(m.label) + '</option>';
       }).join('');
+      var colorHost = document.getElementById('colorByHost');
+      if (colorHost) {
+        colorHost.innerHTML = '<label class="color-by">Color by <select class="ct-sel" id="colorMetricSel">' + opts + '</select></label>';
+      }
       qsHtml('cellLegend',
-        '<span class="lg-drag"><i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i> Drag a row or column name to move it.</span>' +
         (list.length > 1 ? '<span>In each cell</span>' + items : '') +
-        '<span class="heat-key">' +
-          '<label class="color-by">Color by <select class="ct-sel" id="colorMetricSel">' + opts + '</select></label>' +
-          '<span class="' + rampCls + '"></span>' +
-        '</span>'
+        '<span class="heat-key"><span class="' + rampCls + '"></span></span>'
       );
       var sel = document.getElementById('colorMetricSel');
       if (sel) {
@@ -1884,7 +1934,7 @@
       var colLabs = catalogCols.length ? fullOrder(catalogCols, colOrderLabels) : (r.colLabels || []).slice();
       renderCellLegend();
       var varHead = document.getElementById('tableVarHead');
-      if (varHead) varHead.innerHTML = '<bdi dir="auto">' + esc(r.rowVar || 'Rows') + '</bdi> × <bdi dir="auto">' + esc(r.colVar || 'Columns') + '</bdi>';
+      if (varHead) varHead.textContent = '';
       var sortIcon = rowSortDir > 0 ? 'fa-sort-up' : rowSortDir < 0 ? 'fa-sort-down' : 'fa-sort';
       var html = '<table class="ct"><thead><tr><th class="stub stub-sort">' +
         '<button type="button" class="row-sort-btn' + (rowSortDir ? ' is-active' : '') + '" id="rowSortBtn" title="Sort by ' + esc(r.rowVar) + '">' +
@@ -2101,28 +2151,42 @@
         qsHtml('diagModeBar', '');
         qsHtml('heatWrap', '<p class="muted">Adjusted residuals and expected counts are unavailable for this selection. Observed counts remain on the chart when the selection still has observations.</p>');
         var vals = document.getElementById('residWrap');
-        if (vals) { vals.style.display = 'none'; vals.innerHTML = ''; }
+        var heatEmpty = document.getElementById('heatWrap');
+        if (heatEmpty) heatEmpty.hidden = false;
+        if (vals) { vals.hidden = true; vals.innerHTML = ''; }
         return;
       }
       var d = bundle.diagnostics;
       qsHtml('diagKpis', '');
       setWarn('diagWarn', d.assumptionWarning || '');
       qsHtml('diagModeBar',
-        '<button type="button" class="ws-mode-tab' + (diagMode === 'heat' ? ' active' : '') + '" data-dm="heat">Heat map</button>' +
-        '<button type="button" class="ws-mode-tab' + (diagMode === 'values' ? ' active' : '') + '" data-dm="values">Values</button>'
+        '<button type="button" class="ws-mode-tab' + (diagMode === 'heat' ? ' active' : '') + '" data-dm="heat" role="tab" aria-selected="' + (diagMode === 'heat' ? 'true' : 'false') + '" tabindex="' + (diagMode === 'heat' ? '0' : '-1') + '">Heat map</button>' +
+        '<button type="button" class="ws-mode-tab' + (diagMode === 'values' ? ' active' : '') + '" data-dm="values" role="tab" aria-selected="' + (diagMode === 'values' ? 'true' : 'false') + '" tabindex="' + (diagMode === 'values' ? '0' : '-1') + '">Values</button>'
       );
       document.querySelectorAll('#diagModeBar .ws-mode-tab').forEach(function (btn) {
         btn.onclick = function () { diagMode = btn.getAttribute('data-dm'); renderDiagView(); };
       });
+      var modeBar = document.getElementById('diagModeBar');
+      if (modeBar && !modeBar.getAttribute('data-keys')) {
+        modeBar.setAttribute('data-keys', '1');
+        modeBar.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          diagMode = diagMode === 'heat' ? 'values' : 'heat';
+          renderDiagView();
+          var next = document.querySelector('#diagModeBar .ws-mode-tab.active');
+          if (next) next.focus();
+        });
+      }
       var heat = document.getElementById('heatWrap');
       var vals = document.getElementById('residWrap');
       if (diagMode === 'heat') {
-        heat.style.display = '';
-        vals.style.display = 'none';
+        heat.hidden = false;
+        vals.hidden = true;
         renderHeat();
       } else {
-        heat.style.display = 'none';
-        vals.style.display = '';
+        heat.hidden = true;
+        vals.hidden = false;
         renderResidValues();
       }
     }
@@ -2566,6 +2630,12 @@
       clone.classList.add('active');
       clone.style.display = 'flex';
       clone.querySelectorAll('.tbl-actions, .loading-state').forEach(function (n) { n.remove(); });
+      clone.querySelectorAll('.diag-pane').forEach(function (pane) {
+        pane.hidden = false;
+        pane.removeAttribute('inert');
+        pane.setAttribute('aria-hidden', 'false');
+        pane.classList.add('is-on');
+      });
       return clone.outerHTML;
     }
 
@@ -2613,6 +2683,7 @@
           'nav{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin:18px 0}' +
           '.meta{color:#475569;font-size:13px}a{color:#0ea5e9;text-decoration:none}' +
           '.tab-panel{display:flex !important;flex-direction:column;gap:10px;height:auto}' +
+          '.diag-pane,.diag-pane[hidden]{display:flex !important}' +
           '.tbl-wrap{max-height:none !important;overflow:visible !important}' +
           '#tableWrap table.ct th.stub,#tableWrap table.ct td.stub,#tableWrap table.ct thead th.total,#tableWrap table.ct td.total{position:static !important;box-shadow:none !important}' +
           pageCss + (coverCss || '') +
@@ -2886,6 +2957,20 @@
       var chartTab = document.getElementById('diagTabChart');
       if (residTab) residTab.addEventListener('click', function () { showDiagPane('residuals'); });
       if (chartTab) chartTab.addEventListener('click', function () { showDiagPane('chart'); });
+      var diagTabs = document.querySelector('.diag-local-tabs');
+      if (diagTabs) diagTabs.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        var next = diagPane === 'residuals' ? 'chart' : 'residuals';
+        showDiagPane(next);
+        var btn = document.getElementById(next === 'chart' ? 'diagTabChart' : 'diagTabResid');
+        if (btn) btn.focus();
+      });
+      var moreOpen = document.getElementById('moreTestsOpen');
+      if (moreOpen) moreOpen.addEventListener('click', function () {
+        var more = document.getElementById('moreTests');
+        if (more) more.open = true;
+      });
       var moreTests = document.getElementById('moreTests');
       var testsReturn = document.getElementById('testsReturnBtn');
       if (moreTests) moreTests.addEventListener('toggle', function () {
@@ -2923,6 +3008,12 @@
         }, 40);
       }
       window.addEventListener('statistico:preview-template', schedulePaint);
+      window.addEventListener('resize', function () {
+        if (activeTab === 'diagnostics' && diagPane === 'chart' && vizChart) {
+          if (vizChart.setSize) vizChart.setSize(null, vizHostHeight(), false);
+          else if (vizChart.reflow) vizChart.reflow();
+        }
+      });
       try {
         // Watch the theme attribute only. Also watching `class` redraws the chart
         // forever: each chart paint removes `preview-tpl-light`, which schedules

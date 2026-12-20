@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="../shared/descriptives-explorer.js?v=20261208dx6"></script>
+  <script defer src="../shared/descriptives-explorer.js?v=20261208dx6"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       if (!window.DescriptivesExplorer) return;
@@ -27,15 +27,15 @@
     });
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
-  <script src="independent-whatif.js?v=20261202a"></script>
+  <script defer src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
-  <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261202b"></script>
-  <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
-  <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
-  <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
+  <script defer src="../shared-power-template.js?v=20261105a"></script>
+  <script defer src="../shared-power-analysis.js?v=20261202b"></script>
+  <!-- Filter and power scripts are deferred so the result paint is not blocked on them. -->
+  <script defer src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
+  <script defer src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
 
-  <script src="../../../src/shared/js/ai-config.js?v=20260429a"></script>
+  <script defer src="../../../src/shared/js/ai-config.js?v=20260429a"></script>
   <style>
     :root{--surface-0:#0E141B;--surface-1:#242C37;--surface-2:#242C37;--border:#6b7280;--accent-1:rgb(255,165,120);--accent-2:rgb(120,200,255);--text-primary:#fff;--text-secondary:rgba(255,255,255,.82);--text-muted:rgba(255,255,255,.62);--panel-radius:10px;--panel-shadow:0px 4px 20px rgba(0,0,0,.4);--indep-panel-width:100%;--indep-panel-max:none;--indep-panel-min:0px;}
     /* ── Light Theme ── */
@@ -3069,6 +3069,7 @@
             type: metricType === 'means' ? 'scatter' : 'column',
             backgroundColor: 'transparent',
             height: null,
+            animation: false,
             style: { fontFamily: 'Segoe UI, Tahoma, sans-serif' }
           },
           title: {
@@ -3103,6 +3104,7 @@
           },
           legend: { enabled: false },
           plotOptions: {
+            series: { animation: false },
             column: {
               borderWidth: isVariance ? 2 : 0,
               borderColor: isVariance ? '#ffffff' : 'transparent',
@@ -5486,10 +5488,15 @@
         return false;
       }
     }
-    document.addEventListener("DOMContentLoaded", function(){
+    function paintIndependentStartup() {
+      if (lastBundle && lastBundle.__painted) return;
       applyInjectedResults();
       applyStoredIndependentBundle();
       pullOfficeIndependentBundle();
+    }
+    paintIndependentStartup();
+    document.addEventListener("DOMContentLoaded", function(){
+      paintIndependentStartup();
       var storedTries = 0;
       var storedPump = setInterval(function() {
         applyStoredIndependentBundle();

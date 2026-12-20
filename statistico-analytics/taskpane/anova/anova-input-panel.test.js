@@ -214,6 +214,10 @@ describe('ANOVA summary refuses a missing p-value', () => {
     path.join(__dirname, '../../dialogs/views/anova/anova-results.html'),
     'utf8'
   );
+  const header = fs.readFileSync(
+    path.join(__dirname, '../../dialogs/views/shared-header.js'),
+    'utf8'
+  );
 
   test('the summary treats only a real probability as a p-value', () => {
     expect(html).toMatch(/function _pReported\(p\) \{\s*return typeof p === 'number' && Number\.isFinite\(p\) && p >= 0 && p <= 1;/);
@@ -221,11 +225,25 @@ describe('ANOVA summary refuses a missing p-value', () => {
     expect(html).toMatch(/cannot be tested/);
     expect(html).toMatch(/Each factor needs at least two groups/);
     expect(html).toMatch(/The selected columns were not found in the current data/);
-    expect(html).toMatch(/Marginal means/);
-    expect(html).toMatch(/Open Interactions/);
-    expect(html).toMatch(/_summaryUsesInteraction/);
-    expect(html).toMatch(/cell-omnibus|summaryInteractionChart/);
     expect(html).not.toMatch(/>All pairs</);
+  });
+
+  test('ANOVA opens on Test Results and keeps Summary links on that table', () => {
+    expect(html).toMatch(/switchTab\('results'\)/);
+    expect(html).toMatch(/if \(id === 'overview' \|\| id === 'summary'\) id = 'results'/);
+    expect(html).toMatch(/'results':\s+'Test Results'/);
+    expect(html).toMatch(/Response \(Y\)/);
+    expect(html).toMatch(/Grouping variables \(X\)/);
+    expect(html).toMatch(/Grouping variable \(X\)/);
+    expect(html).toMatch(/id="anovaHero"/);
+    expect(html).toMatch(/η² = SS term \/ SS total/);
+    expect(html).toMatch(/function populateAnovaTable/);
+    expect(html).toMatch(/switchTab\('interactions'\)/);
+    expect(html).toMatch(/function switchDrillChart/);
+    expect(html).toMatch(/averaged over/);
+    expect(html).not.toMatch(/<th class="col-meaning-cell col-meaning">Meaning<\/th>/);
+    expect(header).toMatch(/label: resultLabel, active: true/);
+    expect(header).not.toMatch(/tab: 'overview'[\s\S]{0,80}label: 'Summary'/);
   });
 });
 

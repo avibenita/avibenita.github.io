@@ -2777,8 +2777,7 @@ const StatisticoHeader = {
       const isRepeatedKplus = isRepeated && conditionCount >= 3;
       const resultLabel = isPaired ? 'Paired Test' : 'Test Results';
       const analysisItems = [
-        { type: 'tab', tab: 'overview', icon: 'fa-circle-info', label: 'Summary', active: true, description: 'Start with the analysis summary.' },
-        { type: 'tab', tab: 'results', icon: 'fa-square-poll-vertical', label: resultLabel, description: isPaired ? 'Read paired test statistics, p-value, and confidence interval.' : 'Read omnibus statistics and decision metrics.' }
+        { type: 'tab', tab: 'results', icon: 'fa-square-poll-vertical', label: resultLabel, active: true, description: isPaired ? 'Read paired test statistics, p-value, and confidence interval.' : 'Read the ANOVA table.' }
       ];
       if (isTwoWay) {
         analysisItems.push({

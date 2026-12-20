@@ -26,6 +26,7 @@
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
   <script src="../shared-header.js?v=20261220pair"></script>
+  <script src="anova-descriptives.js?v=20261220desc"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -248,6 +249,92 @@
     #tab-visuals > .results-panel,
     #tab-interactions > .results-panel{
       flex:0 0 auto;
+    }
+    #tab-visuals{
+      overflow:hidden;
+      padding:8px 12px 10px;
+    }
+    #anovaDescWorkspace{
+      display:flex; flex-direction:column; gap:8px;
+      flex:1 1 auto; min-height:0; height:100%;
+    }
+    .anova-desc-scope{
+      display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+      background:linear-gradient(110deg,#235575,#183549);
+      border-left:4px solid #82ceff;
+      padding:7px 9px; border-radius:10px; color:#eef6ff;
+    }
+    .anova-desc-scope span{ font-size:13px; font-weight:700; margin-right:4px; }
+    .anova-desc-btn{
+      font:inherit; color:inherit; background:#142232;
+      border:1px solid #425970; border-radius:7px; padding:4px 9px; cursor:pointer;
+    }
+    .anova-desc-btn.on, .anova-desc-btn:hover{ background:#95eddf; color:#0c2231; }
+    .anova-desc-main{
+      display:grid; grid-template-columns:minmax(0,1fr) 266px;
+      gap:10px; flex:1 1 auto; min-height:0;
+    }
+    .anova-desc-plot, .anova-desc-stats{
+      background:var(--surface-1); border:1px solid var(--border);
+      border-radius:10px; min-height:0;
+    }
+    .anova-desc-plot{ display:flex; flex-direction:column; padding:8px; }
+    .anova-desc-modes{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+    .anova-desc-boxlab, .anova-desc-bins{ margin-left:auto; font-size:13px; color:var(--text-secondary); display:inline-flex; align-items:center; gap:6px; }
+    .anova-desc-plotbody{ flex:1 1 auto; min-height:0; overflow:auto; display:flex; }
+    .anova-desc-plotbody:focus{ outline:2px solid #82ceff; outline-offset:1px; }
+    .anova-desc-svg{ width:100%; height:100%; display:block; }
+    .anova-desc-plotbody.is-many .anova-desc-svg{ height:auto; min-height:100%; }
+    .anova-desc-grid{ stroke:rgba(255,255,255,.14); }
+    .anova-desc-tick, .anova-desc-n, .anova-desc-count, .anova-desc-axis{ fill:var(--text-secondary); font-size:12px; }
+    .anova-desc-row{ fill:rgba(255,255,255,.03); }
+    .anova-desc-row.is-on{ fill:rgba(48,80,100,.85); }
+    .anova-desc-rowlab{ cursor:pointer; }
+    .anova-desc-pt{ cursor:pointer; }
+    .anova-desc-pt.is-on, .anova-desc-pt.is-focus{ stroke:#fff; stroke-width:2; }
+    .anova-desc-ci, .anova-desc-whisker{ stroke:#eef4ff; fill:none; }
+    .anova-desc-iqr{ fill:#2e5269; stroke:#eef4ff; }
+    .anova-desc-mean{ fill:#eef4ff; }
+    .anova-desc-bar{ fill:#64cfc8; }
+    .anova-desc-info{
+      margin-top:6px; min-height:28px; padding:5px 8px; border-radius:6px;
+      background:rgba(16,29,43,.7); color:var(--text-secondary); font-size:13px;
+    }
+    .anova-desc-stats{ padding:8px 10px; overflow:auto; width:266px; }
+    .anova-desc-stats-head{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px; }
+    .anova-desc-stats-scope{ font-size:12px; color:var(--text-muted); margin-bottom:4px; }
+    .anova-desc-stats-table, .anova-desc-table{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+    .anova-desc-stats-table td, .anova-desc-stats-table th,
+    .anova-desc-table td, .anova-desc-table th{
+      padding:2px 0; text-align:right; border-bottom:1px solid var(--border); font-size:12px;
+    }
+    .anova-desc-stats-table td:first-child, .anova-desc-stats-table th:first-child,
+    .anova-desc-table td:first-child, .anova-desc-table th:first-child{ text-align:left; }
+    .anova-desc-table tr{ cursor:pointer; }
+    .anova-desc-table tr.is-on{ background:rgba(48,80,100,.55); }
+    .anova-desc-table-wrap{ overflow:auto; max-height:100%; }
+    .anova-desc-missing, .anova-desc-help{ margin-top:8px; font-size:12px; color:var(--text-muted); }
+    .anova-desc-help summary{ cursor:pointer; color:#8ddafa; }
+    .anova-desc-empty{ padding:18px; color:var(--text-muted); }
+    html[data-theme="light"] .anova-desc-plot,
+    html[data-theme="light"] .anova-desc-stats{ background:#FFFFFF; border-color:#C5D0DC; }
+    html[data-theme="light"] .anova-desc-tick,
+    html[data-theme="light"] .anova-desc-n,
+    html[data-theme="light"] .anova-desc-count,
+    html[data-theme="light"] .anova-desc-axis{ fill:#1f2937; }
+    :root[data-theme="light"] .anova-desc-scope{ background:linear-gradient(110deg,#1d4f73,#18384B); }
+    :root[data-theme="light"] .anova-desc-grid{ stroke:#cbd5e1; }
+    :root[data-theme="light"] .anova-desc-row{ fill:rgba(13,33,55,.04); }
+    :root[data-theme="light"] .anova-desc-row.is-on{ fill:rgba(14,138,138,.16); }
+    :root[data-theme="light"] .anova-desc-ci, :root[data-theme="light"] .anova-desc-whisker{ stroke:#0D2137; }
+    :root[data-theme="light"] .anova-desc-iqr{ fill:#d7ecec; stroke:#0D2137; }
+    :root[data-theme="light"] .anova-desc-mean{ fill:#0D2137; }
+    :root[data-theme="light"] .anova-desc-info{ background:#eef4f7; }
+    :root[data-theme="light"] .anova-desc-btn{ background:#fff; color:#0D2137; border-color:#9bb0c3; }
+    :root[data-theme="light"] .anova-desc-btn.on, :root[data-theme="light"] .anova-desc-btn:hover{ background:#0E8A8A; color:#fff; }
+    @media (max-width: 980px){
+      .anova-desc-main{ grid-template-columns:1fr; }
+      .anova-desc-stats{ width:auto; }
     }
     /* Times chart keeps a frame; the tables sit in their own panel below. */
     #panelTimes.results-panel{
@@ -2051,73 +2138,9 @@
           </div>
         </div>
 
-        <!-- ── PATTERNS (Plots + Effect Sizes) ──────────────── -->
+        <!-- ── DESCRIPTIVES ────────────────────────────────── -->
         <div class="tab-panel" id="tab-visuals" style="display:none;">
-
-          <div class="results-panel" id="panelOverallHist" style="margin-bottom:10px;">
-            <div class="results-panel-heading">
-              <span><i class="fa-solid fa-chart-area"></i>&nbsp;Overall Histogram</span>
-              <span style="display:inline-flex;align-items:center;gap:14px;">
-                <span id="overallHistSubtitle" style="font-size:13px;font-weight:600;color:var(--text-muted);"></span>
-                <label class="hist-bin">Bins
-                  <input type="range" id="histBinSlider" min="5" max="30" value="12" oninput="setHistBins(this.value)">
-                  <span class="hist-bin-val" id="histBinValue">12</span>
-                </label>
-              </span>
-            </div>
-            <div class="results-panel-body" style="padding:8px;">
-              <div class="chart-wrap-std" id="overallHistChart"></div>
-            </div>
-          </div>
-
-          <!-- ── Row 1: Times panel (two-way only) ───────────── -->
-          <div id="mainEffectsRow" style="display:grid;grid-template-columns:1fr;gap:22px;margin-bottom:10px;">
-            <!-- Panel: Times (two-way only, injected into grid via JS) -->
-            <div class="results-panel chart-solo" id="panelTimes" style="display:none;margin-bottom:0;">
-              <div class="results-panel-heading">
-                <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                  <span class="factor-radios" id="factorRadioGroup">
-                    <label><input type="radio" name="anovaFactorChart" id="factorRadioA" value="a" checked onchange="switchFactorChart('a')"><span id="factorRadioALabel">Group</span></label>
-                    <label><input type="radio" name="anovaFactorChart" id="factorRadioB" value="b" onchange="switchFactorChart('b')"><span id="factorRadioBLabel">Time</span></label>
-                  </span>
-                  <span id="factorChartTitle" style="display:none;"></span>
-                  <span id="timEtaBadge" class="vis-eta-badge"></span>
-                </span>
-                <div style="display:flex;gap:5px;">
-                  <button class="chart-toggle-btn active" id="btnTimBar" onclick="switchVisPanel('tim','bar')"><i class="fa-solid fa-chart-column"></i> Bar</button>
-                  <button class="chart-toggle-btn"        id="btnTimBox" onclick="switchVisPanel('tim','box')"><i class="fa-solid fa-box-open"></i> Box</button>
-                </div>
-              </div>
-              <div class="results-panel-body" style="padding:8px;">
-                <div id="hintTim" class="drill-hint"><i class="fa-solid fa-magnifying-glass-chart"></i> Click any bar to drill into <strong>group</strong> breakdown</div>
-                <div class="chart-wrap-std" id="timBarChart"></div>
-                <div class="chart-wrap-std" id="timBoxChart" style="display:none;"></div>
-              </div>
-            </div>
-            <div class="results-panel" id="panelPatternsTables">
-              <div class="results-panel-body">
-                <div class="patterns-dual-grid">
-                  <div>
-                    <div class="patterns-card-title">
-                      <span><i class="fa-solid fa-users"></i> <span id="meansCardTitle">Means</span></span>
-                    </div>
-                    <div id="meansByGroupTableWrap" class="patterns-mini-table" style="display:block;">
-                      <div id="meansByGroupTable"></div>
-                    </div>
-                  </div>
-                  <div id="meanRanksBlock">
-                    <div class="patterns-card-title"><i class="fa-solid fa-sort-numeric-up"></i> Mean Ranks by Group</div>
-                    <div id="meanRanksByGroupChart" class="patterns-mini-chart"></div>
-                  </div>
-                </div>
-                <div style="margin-top:8px;">
-                  <button class="power-btn subtle" id="patternsTablesToggleBtn" onclick="toggleMeansTable()"><i class="fa-solid fa-table"></i> Hide tables</button>
-                </div>
-              </div>
-            </div>
-
-          </div><!-- /mainEffectsRow -->
-
+          <div id="anovaDescWorkspace"></div>
         </div>
 
         <!-- ── INTERACTIONS (two-way only) ─────────────────── -->
@@ -2349,6 +2372,8 @@
   var _decPrec  = 3;
   var _charts   = {};
   var _vdRows = [], _vdFiltered = [], _vdCols = [], _vdPage = 0;
+  var _vdSourceIndex = [], _vdFilteredIndex = [], _vdTotalCases = 0;
+  var _anovaDesc = null;
   var VD_PAGE   = 50;
   var _resultsReturnFocus = null;
   var _drillType = '';
@@ -2493,6 +2518,9 @@
         ['summaryMeans','summaryBar','summaryBox','summaryInteraction','grpBar','grpBox','timBar','timBox','interaction','meansMini','ranksMini','overallHist'].forEach(function(k){
           if (_charts[k]) try { _charts[k].reflow(); } catch(e){}
         });
+        if (id === 'patterns' || id === 'visuals') {
+          try { renderAnovaDescriptives(); } catch (_eDesc) {}
+        }
       }, 60);
     }
     if (id === 'assumptions' || id === 'diagnostics') {
@@ -2603,7 +2631,7 @@
       renderSummaryGroupChart(b);
       renderSpreadChart(b);
       renderAllVisuals(b);
-      renderPatternsCompare(b);
+      renderAnovaDescriptives();
     }, 80);
 
     /* Update header subtitle */
@@ -5604,7 +5632,9 @@
       _setEtaBadge('abEtaBadge',   b.twoWay.etaSqAB, _etaLabel(b.twoWay.etaSqAB));
     }
 
-    renderFactorMeansChart(b, isTwoWay ? _factorChartWhich : 'a');
+    if (document.getElementById('timBarChart')) {
+      renderFactorMeansChart(b, isTwoWay ? _factorChartWhich : 'a');
+    }
 
     /* ─────── Interaction panel (two-way only) ─────────────── */
     if (isTwoWay && b.cellDesc && b.aLevels && b.bLevels) {
@@ -5635,7 +5665,7 @@
       if (ixEmpty) ixEmpty.innerHTML = '';
     }
 
-    renderOverallHistogram(b);
+    renderAnovaDescriptives();
   }
 
   /* ── Drill-down: click a Group bar → show times for that group ── */
@@ -6042,7 +6072,10 @@
     _vdCols = data.headers || [];
     var raw = data.rows || [];
     _vdRows = raw.map(function(r) { return _vdCols.map(function(_, i){ return r[i] !== undefined ? r[i] : ''; }); });
+    _vdSourceIndex = _vdRows.map(function (_, i) { return i; });
     _vdFiltered = _vdRows;
+    _vdFilteredIndex = _vdSourceIndex.slice();
+    _vdTotalCases = isFinite(data.totalCases) ? data.totalCases : _vdRows.length;
     _vdPage = 0;
     renderVDPage();
     installAnovaRowFilter();
@@ -6056,8 +6089,7 @@
       setTimeout(function () {
         try { renderSummaryGroupChart(_bundle); } catch (_e0) {}
         try { renderSpreadChart(_bundle); } catch (_eSpread) {}
-        try { renderPatternsCompare(_bundle); } catch (_e) {}
-        try { renderOverallHistogram(_bundle); } catch (_e2) {}
+        try { renderAnovaDescriptives(true); } catch (_e) {}
       }, 0);
     }
   }
@@ -6067,9 +6099,56 @@
     _vdFiltered = filterPayload.usedRows.map(function(r) {
       return _vdCols.map(function(_, i){ return r[i] !== undefined ? r[i] : ''; });
     });
+    _vdFilteredIndex = _matchFilteredSourceIndex(_vdFiltered);
     _vdPage = 0;
     renderVDPage();
     _refreshAnalysisFromFilter();
+    try { renderAnovaDescriptives(true); } catch (_eFilterDesc) {}
+  }
+
+  function _rowsEqual(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (String(a[i]) !== String(b[i])) return false;
+    }
+    return true;
+  }
+  function _matchFilteredSourceIndex(rows) {
+    var used = {};
+    return (rows || []).map(function (row) {
+      for (var i = 0; i < _vdRows.length; i++) {
+        if (used[i]) continue;
+        if (_rowsEqual(_vdRows[i], row)) {
+          used[i] = true;
+          return _vdSourceIndex[i] != null ? _vdSourceIndex[i] : i;
+        }
+      }
+      return -1;
+    });
+  }
+  function _ensureAnovaDesc() {
+    if (_anovaDesc || typeof AnovaDescriptives === 'undefined') return _anovaDesc;
+    _anovaDesc = AnovaDescriptives.createWorkspace({
+      getBundle: function () { return _bundle; },
+      getHeaders: function () { return _vdCols; },
+      getRows: function () {
+        return (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+      },
+      getSourceIndex: function () {
+        return (Array.isArray(_vdFilteredIndex) && _vdFilteredIndex.length ? _vdFilteredIndex : _vdSourceIndex) || [];
+      },
+      escapeHtml: _escHtml,
+      verifiedUnit: _verifiedUnit,
+      responseLabel: function (dv) { return _friendlyName(dv) || dv || 'Response'; },
+      factorLabel: function (name) { return name === 'Overall' || name === 'Combinations' ? name : (_friendlyName(name) || name); }
+    });
+    return _anovaDesc;
+  }
+  function renderAnovaDescriptives(clearStale) {
+    var ws = _ensureAnovaDesc();
+    if (!ws) return;
+    if (clearStale) ws.clearIfStale();
+    else ws.render();
   }
 
   /* ────────────────────────────────────────────────────────────────────
@@ -6094,8 +6173,11 @@
 
     if (!isFiltered) {
       // Filter is empty / cleared — restore the host bundle verbatim.
+      _vdFiltered = _vdRows;
+      _vdFilteredIndex = _vdSourceIndex.slice();
       try { _bundle = JSON.parse(JSON.stringify(_originalBundle)); } catch (_e) { _bundle = _originalBundle; }
       populateAll(_bundle);
+      try { renderAnovaDescriptives(true); } catch (_eClearDesc) {}
       return;
     }
 
@@ -7077,6 +7159,7 @@
         if (_bundle) {
           try { renderSummaryGroupChart(_bundle); } catch (e) {}
           try { renderSpreadChart(_bundle); } catch (e2) {}
+          try { renderAnovaDescriptives(); } catch (eDesc) {}
           Object.keys(_cmpView).forEach(function (key) {
             if (_charts['cmp_' + key]) {
               try { _charts['cmp_' + key].destroy(); } catch (e3) {}

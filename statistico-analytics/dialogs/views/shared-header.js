@@ -6,6 +6,16 @@
 
 console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
 
+(function loadNumberFormat() {
+  if (typeof window === 'undefined' || window.StatisticoNumberFormat) return;
+  if (typeof document === 'undefined' || document.readyState !== 'loading') return;
+  var script = document.currentScript;
+  if (!script || !script.src || typeof document.write !== 'function') return;
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261220numfmt');
+  if (src === script.src) return;
+  document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
+})();
+
 (function loadInterpretationFacts() {
   if (typeof window === 'undefined' || window.StatisticoInterpretation) return;
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
@@ -501,6 +511,36 @@ const StatisticoHeader = {
       .replace(/&/g, '&amp;')
       .replace(/"/g, '&quot;')
       .replace(/</g, '&lt;');
+  },
+
+  _renderNumberFormatHtml() {
+    const selected = this.getDecimalPreference();
+    const label = selected === 'auto' ? 'Auto' : selected;
+    const options = ['auto', '0', '1', '2', '3', '4', '5', '6'].map((value) => {
+      const text = value === 'auto' ? 'Auto' : value;
+      const active = value === selected ? ' active' : '';
+      return `<button type="button" class="header-decimals-option${active}" role="option" aria-selected="${value === selected ? 'true' : 'false'}" onclick="StatisticoHeader.selectDecimalOption('${value}')">${text}</button>`;
+    }).join('');
+    const example = (window.StatisticoNumberFormat
+      ? window.StatisticoNumberFormat.formatNumber({ value: 0.30482, role: 'measurement', preference: selected, locale: 'en-US' })
+      : '0.30');
+    return `
+      <div class="header-decimals-wrap" id="headerDecimalWrap">
+        <button type="button" class="header-decimals-btn" id="headerDecimalBtn"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="headerDecimalMenu"
+          title="Number format" onclick="StatisticoHeader.toggleDecimalMenu()">
+          <span class="header-decimals-btn-label">Format</span>
+          <span id="headerDecimalValue">${label}</span>
+        </button>
+        <div class="header-decimals-menu" id="headerDecimalMenu" role="dialog" aria-label="Number format">
+          <div class="header-decimals-heading">Result decimals</div>
+          <div class="header-decimals-options" role="listbox" aria-label="Result decimals">${options}</div>
+          <div class="header-decimals-example">Example <strong id="headerDecimalExample">${example}</strong></div>
+          <button type="button" class="header-decimals-restore" onclick="StatisticoHeader.selectDecimalOption('auto')">Restore Auto</button>
+          <p class="header-decimals-note">Axes adapt to the scale. Counts and p-values follow reporting rules.</p>
+          <p class="header-decimals-storage" id="headerDecimalStorage" hidden>This choice lasts for this session and resets when storage is unavailable.</p>
+        </div>
+      </div>`;
   },
 
   _renderThemeSwitcherHtml(extraClass) {
@@ -5602,9 +5642,9 @@ const StatisticoHeader = {
 
   _renderHeaderGlobalControls() {
     const cfg = this._getSharedSidebarConfig ? this._getSharedSidebarConfig() : null;
-    const decimalOptions = cfg?.bottomDecimals || ['auto', '0', '1', '2', '3', '4'];
+    const decimalOptions = ['auto', '0', '1', '2', '3', '4', '5', '6'];
     const persisted = this.getDecimalPreference();
-    const selected = decimalOptions.includes(persisted) ? persisted : (cfg?.defaultDecimal || '2');
+    const selected = decimalOptions.includes(persisted) ? persisted : 'auto';
     const optionsHtml = decimalOptions.map((v) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${v === 'auto' ? 'Auto' : v}</option>`).join('');
     const uniFilterHtml = this._shouldRenderHeaderRowFilter()
       ? `
@@ -5640,6 +5680,7 @@ const StatisticoHeader = {
         <select id="decimalSelect" class="header-decimals-hidden-select" aria-hidden="true" tabindex="-1" onchange="StatisticoHeader.onDecimalChange(this.value)">
           ${optionsHtml}
         </select>
+        ${this._renderNumberFormatHtml()}
         ${this._renderThemeSwitcherHtml()}
       </div>
     `;
@@ -6517,13 +6558,21 @@ const StatisticoHeader = {
   },
 
   getDecimalPreference() {
+    if (window.StatisticoNumberFormat) return window.StatisticoNumberFormat.getPreference();
     try { return localStorage.getItem('statistico-decimals') || 'auto'; } catch (e) { return 'auto'; }
   },
 
   setDecimalPreference(value) {
-    const normalized = value === undefined || value === null || value === '' ? 'auto' : String(value);
-    try { localStorage.setItem('statistico-decimals', normalized); } catch (e) {}
-    return normalized;
+    if (window.StatisticoNumberFormat) {
+      const result = window.StatisticoNumberFormat.setPreference(value);
+      this._decimalStorageFailed = !!result.storageFailed;
+      return result.value;
+    }
+    const raw = value === undefined || value === null || value === '' ? 'auto' : String(value);
+    const n = parseInt(raw, 10);
+    const safe = raw === 'auto' ? 'auto' : (Number.isFinite(n) && n >= 0 && n <= 6 ? String(n) : 'auto');
+    try { localStorage.setItem('statistico-decimals', safe); this._decimalStorageFailed = false; } catch (e) { this._decimalStorageFailed = true; }
+    return safe;
   },
 
   _installDecimalOverride() {
@@ -6548,12 +6597,22 @@ const StatisticoHeader = {
     if (headerSelect && headerSelect.value !== normalized) headerSelect.value = normalized;
     const headerValue = document.getElementById('headerDecimalValue');
     if (headerValue) headerValue.textContent = normalized === 'auto' ? 'Auto' : normalized;
+    const headerExample = document.getElementById('headerDecimalExample');
+    if (headerExample && window.StatisticoNumberFormat) {
+      headerExample.textContent = window.StatisticoNumberFormat.formatNumber({
+        value: 0.30482, role: 'measurement', preference: normalized, locale: 'en-US'
+      });
+    }
+    const storageNote = document.getElementById('headerDecimalStorage');
+    if (storageNote) storageNote.hidden = !this._decimalStorageFailed;
     const headerMenu = document.getElementById('headerDecimalMenu');
     if (headerMenu) {
       headerMenu.querySelectorAll('.header-decimals-option').forEach((btn) => {
         const valueText = (btn.textContent || '').trim();
         const optionValue = valueText.toLowerCase() === 'auto' ? 'auto' : valueText;
-        btn.classList.toggle('active', optionValue === normalized);
+        const active = optionValue === normalized;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
     }
 
@@ -6573,10 +6632,8 @@ const StatisticoHeader = {
     const hasUpdater = typeof window.updateDecimalPrecision === 'function';
     if (hasSetter) window.setDecimalPrecision();
     else if (hasUpdater) window.updateDecimalPrecision();
-    else if (options && options.isUserChange) {
-      // Some pages use hardcoded toFixed(...) only. Reload once to re-render with the shared override.
-      window.location.reload();
-      return;
+    else if (options && options.isUserChange && typeof window.createHistogram !== 'function') {
+      // Pages that still format only through toFixed pick up the preference on the next render.
     }
 
     document.dispatchEvent(new CustomEvent('statistico-decimals-changed', { detail: { value: normalized } }));
@@ -6588,13 +6645,22 @@ const StatisticoHeader = {
 
   toggleDecimalMenu() {
     const menu = document.getElementById('headerDecimalMenu');
+    const btn = document.getElementById('headerDecimalBtn');
     if (!menu) return;
-    menu.classList.toggle('show');
+    const open = !menu.classList.contains('show');
+    menu.classList.toggle('show', open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const header = document.querySelector('.statistico-header');
+    if (header) header.classList.toggle('header-decimals-open', open);
   },
 
   closeDecimalMenu() {
     const menu = document.getElementById('headerDecimalMenu');
+    const btn = document.getElementById('headerDecimalBtn');
     if (menu) menu.classList.remove('show');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    const header = document.querySelector('.statistico-header');
+    if (header) header.classList.remove('header-decimals-open');
   },
 
   selectDecimalOption(value) {
@@ -8348,6 +8414,12 @@ const StatisticoHeader = {
     const persistedDecimals = this.getDecimalPreference();
     this._installDecimalOverride();
     setTimeout(() => this.applyDecimalPreferenceToPage(persistedDecimals), 0);
+    if (!this._decimalStorageListener) {
+      this._decimalStorageListener = true;
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'statistico-decimals') this.applyDecimalPreferenceToPage(event.newValue || 'auto');
+      });
+    }
     setTimeout(() => this._injectPerViewAiButton(), 0);
     this._injectUniFilterAssets();
     this._installPreviewChartHook();

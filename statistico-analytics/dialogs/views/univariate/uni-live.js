@@ -335,11 +335,13 @@
     return sent;
   }
 
-  function distributionExtras(values, min, max, numBins, binWidth) {
+  function distributionExtras(values, min, max, numBins, binWidth, coordMode) {
     var math = M();
     var grid = math.kde(values, 1, 72);
     var span = (max - min) || 1;
-    var toCat = function (x) { return ((x - min) / span) * (numBins - 1); };
+    var toCat = coordMode === 'value'
+      ? function (x) { return x; }
+      : function (x) { return ((x - min) / span) * (numBins - 1); };
     var scale = values.length * binWidth;
     var peaks = math.findPeaks(grid).filter(function (peak) { return peak.x >= min && peak.x <= max; });
     function onPeakClick() {

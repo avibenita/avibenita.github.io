@@ -42,9 +42,10 @@
   
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261203full">
+  <link rel="stylesheet" href="../shared-header.css?v=20261220numfmt4">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared/number-format.js?v=20261220numfmt"></script>
+  <script src="../shared-header.js?v=20261220numfmt2"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -52,7 +53,8 @@
   <link rel="stylesheet" href="uni-live.css?v=20261130tf1">
   <link rel="stylesheet" href="univariate-workspace.css?v=20261216compact1">
   <script src="uni-live-math.js?v=20261130live1"></script>
-  <script src="uni-live.js?v=20261204mode1"></script>
+  <script src="uni-live.js?v=20261220numfmt"></script>
+  <script src="histogram-display.js?v=20261220numfmt"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -1573,11 +1575,8 @@
 
     function getCompactChartHeight() {
       const chartEl = document.getElementById('histogram-chart');
-      const minH = getCompactChartMinHeight();
-      if (!chartEl) return Math.max(minH, 460);
+      if (!chartEl) return 240;
       const panelBody = chartEl.closest('.panel-body');
-      const controls = panelBody ? panelBody.querySelector('.controls') : null;
-      const controlsH = controls && controls.offsetParent !== null ? controls.offsetHeight : 0;
       const results = document.getElementById('results-container');
       const rightCol = document.querySelector('.right-col');
       const floorEl = results && results.classList.contains('show') ? results : rightCol;
@@ -1589,35 +1588,27 @@
         const dr = diag.getBoundingClientRect();
         if (dr.height > 8 && dr.width > 8) limit = Math.min(limit, dr.top - 6);
       }
-      // Leave the binning and range row in the pane, then give the plot the rest.
-      // 160px of plot plus the compact axis margins is the floor; a shorter pane
-      // scrolls instead of covering the controls.
-      const available = Math.floor(limit - top - controlsH - 8);
-      const plotFloor = 268;
-      if (available >= plotFloor) return available;
-      return Math.max(plotFloor, Math.min(minH, available > 0 ? available : plotFloor));
+      const bodyBottom = panelBody ? panelBody.getBoundingClientRect().bottom : limit;
+      const fitted = Math.floor(Math.min(limit, bodyBottom) - top - 2);
+      return Math.max(180, fitted > 0 ? fitted : 180);
     }
 
-    function compactHistogramChartOptions(categories) {
-      const el = document.getElementById('histogram-chart');
-      const widthPx = (el && el.clientWidth) || window.innerWidth || 800;
-      const budget = categories.length ? widthPx / categories.length : widthPx;
-      const horizontal = categories.length <= 10 && budget >= 66;
+    function compactHistogramChartOptions() {
       return {
         chart: {
           spacingTop: 8,
           spacingBottom: 16,
           spacingLeft: 8,
           spacingRight: 12,
-          marginBottom: horizontal ? 72 : 108,
-          marginTop: 28
+          marginBottom: 52,
+          marginTop: 22
         },
         xAxis: {
-          title: { style: { fontSize: '14px' }, margin: 8 },
+          title: { style: { fontSize: '13px' }, margin: 4 },
           labels: {
-            rotation: horizontal ? 0 : -35,
-            step: categories.length > 14 ? 2 : 1,
-            style: { fontSize: horizontal ? '12px' : '13px' }
+            rotation: 0,
+            y: 16,
+            style: { fontSize: '12px' }
           }
         },
         yAxis: {
@@ -1740,8 +1731,10 @@
         } else if (typeof Highcharts !== 'undefined') {
           Highcharts.charts.forEach(function (c) { if (c && c.reflow) c.reflow(); });
         }
-        if (!histogramChart || !histogramChart.plotBox || histogramChart.plotBox.height >= 160) return;
-        const grown = Math.ceil(nextH + (160 - histogramChart.plotBox.height) + 8);
+        if (!histogramChart || !histogramChart.plotBox || histogramChart.plotBox.height >= 120) return;
+        const panelBody = chartEl && chartEl.closest('.panel-body');
+        const room = panelBody ? Math.floor(panelBody.getBoundingClientRect().bottom - chartEl.getBoundingClientRect().top - 2) : nextH;
+        const grown = Math.min(room, Math.ceil(nextH + (120 - histogramChart.plotBox.height) + 8));
         if (chartEl) {
           chartEl.style.setProperty('height', grown + 'px', 'important');
           chartEl.style.setProperty('max-height', 'none', 'important');
@@ -1868,9 +1861,9 @@
       document.getElementById('rightTruncation').value = 100;
       originalMin = Math.min.apply(null, originalData);
       originalMax = Math.max.apply(null, originalData);
-      document.getElementById('leftRangeValue').textContent = originalMin.toFixed(currentDecimals);
-      document.getElementById('rightRangeValue').textContent = originalMax.toFixed(currentDecimals);
-      document.getElementById('remainingN').textContent = originalData.length;
+      document.getElementById('leftRangeValue').textContent = formatRangeLabel(originalMin);
+      document.getElementById('rightRangeValue').textContent = formatRangeLabel(originalMax);
+      document.getElementById('remainingN').textContent = formatCount(originalData.length);
       document.getElementById('activeRangeIndicator').style.left = '12px';
       document.getElementById('activeRangeIndicator').style.width = 'calc(100% - 24px)';
       document.getElementById('activeRangeIndicator').style.right = 'auto';
@@ -2141,9 +2134,9 @@
         originalMin = Math.min(...originalData);
         originalMax = Math.max(...originalData);
         console.log('? Range initialized:', originalMin, '-', originalMax);
-        document.getElementById('leftRangeValue').textContent = originalMin.toFixed(currentDecimals);
-        document.getElementById('rightRangeValue').textContent = originalMax.toFixed(currentDecimals);
-        document.getElementById('remainingN').textContent = originalData.length;
+        document.getElementById('leftRangeValue').textContent = formatRangeLabel(originalMin);
+        document.getElementById('rightRangeValue').textContent = formatRangeLabel(originalMax);
+        document.getElementById('remainingN').textContent = formatCount(originalData.length);
         document.getElementById('activeRangeIndicator').style.left = '12px';
         document.getElementById('activeRangeIndicator').style.width = 'calc(100% - 24px)';
         document.getElementById('activeRangeIndicator').style.right = 'auto';
@@ -2260,14 +2253,35 @@
       };
     }
 
+    function decimalPreference() {
+      return window.StatisticoNumberFormat ? StatisticoNumberFormat.getPreference() : 'auto';
+    }
+
+    function formatMeasure(value) {
+      if (window.StatisticoNumberFormat) {
+        return StatisticoNumberFormat.formatNumber({
+          value: value,
+          role: 'measurement',
+          preference: decimalPreference()
+        });
+      }
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toFixed(currentDecimals) : '—';
+    }
+
+    function formatCount(value) {
+      if (window.StatisticoNumberFormat) return StatisticoNumberFormat.formatCount(value);
+      return String(value);
+    }
+
+    function formatRangeLabel(value) {
+      return formatMeasure(value);
+    }
+
     // Populate statistics table
     function populateStatistics(stats) {
-      const d = currentDecimals;
-      const fmt = (value) => {
-        const n = Number(value);
-        return Number.isFinite(n) ? n.toFixed(d) : '--';
-      };
-      document.getElementById('stat-n').textContent = stats.n;
+      const fmt = formatMeasure;
+      document.getElementById('stat-n').textContent = formatCount(stats.n);
       document.getElementById('stat-mean').textContent = fmt(stats.mean);
       document.getElementById('stat-stddev').textContent = fmt(stats.stdDev);
       document.getElementById('stat-variance').textContent = fmt(stats.variance);
@@ -2293,21 +2307,36 @@
       }
     }
 
-    // Update decimals
+    // Update decimals without refitting, resampling, or rebinning.
     function updateDecimals(value) {
-      currentDecimals = parseInt(value);
+      const selected = value === 'auto' || value == null || value === '' ? decimalPreference() : String(value);
+      currentDecimals = selected === 'auto' ? 2 : Math.max(0, parseInt(selected, 10) || 0);
       if (!Array.isArray(currentData) || !currentData.length) return;
       const stats = calculateDescriptiveStats(currentData);
       populateStatistics(stats);
+      const left = document.getElementById('leftRangeValue');
+      const right = document.getElementById('rightRangeValue');
+      if (left && right && originalData.length) {
+        const leftSlider = document.getElementById('leftTruncation');
+        const rightSlider = document.getElementById('rightTruncation');
+        const range = originalMax - originalMin;
+        const leftVal = leftSlider ? parseFloat(leftSlider.value) : 0;
+        const rightVal = rightSlider ? parseFloat(rightSlider.value) : 100;
+        left.textContent = formatRangeLabel(originalMin + (leftVal / 100) * range);
+        right.textContent = formatRangeLabel(originalMin + (rightVal / 100) * range);
+      }
+      refreshHistogramFormatting();
     }
 
     function setDecimalPrecision() {
       const select = document.getElementById('decimalSelect');
-      if (!select) return;
-      const selected = String(select.value || 'auto');
-      const next = selected === 'auto' ? 2 : Math.max(0, parseInt(selected, 10) || 0);
-      updateDecimals(next);
+      const selected = select ? String(select.value || decimalPreference()) : decimalPreference();
+      updateDecimals(selected);
     }
+
+    document.addEventListener('statistico-decimals-changed', function () {
+      setDecimalPrecision();
+    });
 
     // Update binning method
     function updateBinningMethod() {
@@ -2365,6 +2394,13 @@
       if (!isSliderMoving) applyHistogramChrome();
       const groupPill = document.getElementById('uniGroupPill');
       if (groupPill) groupPill.innerHTML = '';
+      if (!Array.isArray(currentData) || !currentData.length) {
+        if (histogramChart) {
+          try { histogramChart.destroy(); } catch (_e) {}
+          histogramChart = null;
+        }
+        return;
+      }
       const numBinsInput = document.getElementById('numBins');
       const showNormal = document.getElementById('showNormalCurve').checked;
       const showMeanLine = document.getElementById('showMeanLine').checked;
@@ -2383,28 +2419,18 @@
       numBinsInput.value = numBins;
       document.getElementById('numBinsValue').textContent = numBins;
       
-      const min = Math.min(...currentData);
-      const max = Math.max(...currentData);
-      const binWidth = (max - min) / numBins;
+      const displayApi = window.StatisticoHistogramDisplay;
+      const binModel = displayApi
+        ? displayApi.buildBins(currentData, numBins)
+        : null;
+      const min = binModel ? binModel.min : Math.min(...currentData);
+      const max = binModel ? binModel.max : Math.max(...currentData);
+      const binWidth = binModel ? binModel.binWidth : ((max - min) / numBins);
+      window._histBinModel = binModel;
       
-      // Calculate histogram bins with bin centers for alignment
-      const histogramData = [];
-      const categories = [];
-      
-      for (let i = 0; i < numBins; i++) {
-        const binStart = min + i * binWidth;
-        const binEnd = binStart + binWidth;
-        
-        categories.push(`${binStart.toFixed(0)}-${binEnd.toFixed(0)}`);
-        
-        const count = currentData.filter(v => v >= binStart && (i === numBins - 1 ? v <= binEnd : v < binEnd)).length;
-        
-        // Use index for x-coordinate to align with categories
-        histogramData.push({
-          x: i,
-          y: count
-        });
-      }
+      const histogramData = binModel
+        ? displayApi.seriesPoints(binModel)
+        : currentData.map(function () { return { x: min, y: 0 }; });
       
       const series = [{
         name: 'Frequency',
@@ -2427,16 +2453,13 @@
         
         const normalData = [];
         const numPoints = 100;
+        if (stdDev > 0 && max > min) {
         for (let i = 0; i <= numPoints; i++) {
           const x = min + (i / numPoints) * (max - min);
           const y = (1 / (stdDev * Math.sqrt(2 * Math.PI))) * 
                     Math.exp(-0.5 * Math.pow((x - mean) / stdDev, 2));
-          
-          // Map x-value to category index position
-          const categoryIndex = ((x - min) / (max - min)) * (numBins - 1);
-          
-          // Scale to match histogram frequency (not density)
-          normalData.push([categoryIndex, y * currentData.length * binWidth]);
+          normalData.push([x, y * currentData.length * binWidth]);
+        }
         }
         
         series.push({
@@ -2467,27 +2490,35 @@
       
       // Pre-compute chart overlay positions (mean, median, IQR)
       const _overlayStats = calculateDescriptiveStats(currentData);
-      const _overlayRange = max - min || 1;
-      const _toCat = function(v) { return ((v - min) / _overlayRange) * (numBins - 1); };
       const _chartPlotLines = [];
       if (showMeanLine) {
         _chartPlotLines.push({
-          color: 'rgba(251,146,60,0.75)', width: 1.5, dashStyle: 'Solid', value: _toCat(_overlayStats.mean),
+          color: 'rgba(251,146,60,0.75)', width: 1.5, dashStyle: 'Solid', value: _overlayStats.mean,
           label: { text: '\u00d8', style: { color: '#fb923c', fontSize: '12px', fontWeight: '600', fontFamily: 'Inter,sans-serif' }, align: 'left', x: 4, y: 14 }
         });
       }
       if (showMedianLine) {
         _chartPlotLines.push({
-          color: 'rgba(52,211,153,0.70)', width: 1.5, dashStyle: 'ShortDash', value: _toCat(_overlayStats.median),
+          color: 'rgba(52,211,153,0.70)', width: 1.5, dashStyle: 'ShortDash', value: _overlayStats.median,
           label: { text: 'Md', style: { color: '#34d399', fontSize: '12px', fontWeight: '600', fontFamily: 'Inter,sans-serif' }, align: 'left', x: 4, y: 28 }
         });
       }
       const _chartPlotBands = [];
       if (window.UniLive && typeof UniLive.distributionExtras === 'function' && currentData.length) {
-        const extras = UniLive.distributionExtras(currentData, min, max, numBins, binWidth);
+        const extras = UniLive.distributionExtras(currentData, min, max, numBins, binWidth || 1, 'value');
         extras.series.forEach(function (seriesItem) { series.push(seriesItem); });
         extras.bands.forEach(function (band) { _chartPlotBands.push(band); });
       }
+      const chartEl = document.getElementById('histogram-chart');
+      const axisWidth = (chartEl && chartEl.clientWidth) || 720;
+      const tickPlan = window.StatisticoNumberFormat
+        ? StatisticoNumberFormat.niceTicks(min, max, axisWidth)
+        : { ticks: [min, max], decimals: 2, scale: 1, offset: 0 };
+      const axisName = (typeof varName !== 'undefined' && varName) ? varName : ((_uniMeta && _uniMeta.column) || 'Value');
+      const axisTitleText = window.StatisticoNumberFormat
+        ? StatisticoNumberFormat.axisTitle(axisName, _uniMeta && _uniMeta.unit, tickPlan)
+        : axisName;
+      window._histTickPlan = tickPlan;
 
       // Create chart. While a handle is moving, update the live chart instead of
       // destroying it — a full rebuild on every pointer move makes the slider lag.
@@ -2499,7 +2530,9 @@
         try {
           histogramChart.update({
             xAxis: {
-              categories: categories,
+              min: min,
+              max: max,
+              tickPositions: tickPlan.ticks,
               plotLines: _chartPlotLines,
               plotBands: _chartPlotBands
             },
@@ -2534,14 +2567,22 @@
           text: null
         },
         xAxis: {
-          categories: categories,
+          type: 'linear',
+          min: min,
+          max: max,
+          tickPositions: tickPlan.ticks,
           title: {
-            text: 'Value Range',
+            text: axisTitleText,
             style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
             margin: 10
           },
           labels: {
-            rotation: -40,
+            rotation: 0,
+            formatter: function () {
+              return window.StatisticoNumberFormat
+                ? StatisticoNumberFormat.formatAxisTick(this.value, window._histTickPlan)
+                : String(this.value);
+            },
             style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace' }
           },
           lineColor: 'rgba(255,255,255,0.14)',
@@ -2556,7 +2597,9 @@
             style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
             margin: 10
           },
+          allowDecimals: false,
           labels: {
+            formatter: function () { return formatCount(this.value); },
             style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace' }
           },
           gridLineColor: 'rgba(255,255,255,0.08)',
@@ -2575,7 +2618,8 @@
         plotOptions: {
           column: {
             groupPadding: 0,
-            pointPadding: 0.04,
+            pointPadding: 0,
+            pointRange: binWidth || 1,
             borderWidth: 0,
             borderRadius: 3,
             color: 'rgba(99,102,241,0.95)',
@@ -2621,29 +2665,57 @@
             var custom = (point && (point.custom || (point.options && point.options.custom))) || {};
             if (custom.at != null && isFinite(Number(custom.at))) {
               var kind = custom.secondary ? 'Secondary peak' : 'Mode';
-              var digits = (typeof currentDecimals === 'number' && currentDecimals >= 0) ? currentDecimals : 2;
               return '<span style="color:' + this.color + '">\u25CF</span> ' +
                 '<b style="color:#e4e8f0">' + kind + '</b><br/>' +
                 '<span style="color:rgba(228,232,240,0.6)">Value</span> ' +
-                '<b style="color:#e4e8f0;font-family:\'JetBrains Mono\',monospace">' + Number(custom.at).toFixed(digits) + '</b>';
+                '<b style="color:#e4e8f0;font-family:\'JetBrains Mono\',monospace">' + formatMeasure(custom.at) + '</b>';
             }
-            var axis = this.series && this.series.chart && this.series.chart.xAxis[0];
-            var catLabel = axis && axis.categories && point && point.x != null
-              ? axis.categories[Math.round(point.x)]
-              : this.x;
-            return '<span style="font-size:12px;color:rgba(228,232,240,0.45);font-family:\'JetBrains Mono\',monospace">' + catLabel + '</span><br/>' +
-              '<span style="color:' + this.color + '">\u25CF</span> ' +
-              '<span style="color:rgba(228,232,240,0.6)">' + this.series.name + '</span>: ' +
-              '<b style="color:#e4e8f0;font-family:\'JetBrains Mono\',monospace">' + (this.y != null ? this.y.toFixed(2) : '—') + '</b>';
+            if (custom.lo != null && window.StatisticoHistogramDisplay) {
+              var tip = StatisticoHistogramDisplay.tooltipHtml(
+                { lo: custom.lo, hi: custom.hi, last: !!custom.last, count: custom.count },
+                currentData.length,
+                { preference: decimalPreference() }
+              );
+              return tip.html;
+            }
+            if (this.series && this.series.type === 'spline') {
+              return '<span style="color:' + this.color + '">\u25CF</span> ' +
+                '<span>' + this.series.name + '</span><br/>' +
+                formatMeasure(this.x) + ' · ' + formatMeasure(this.y);
+            }
+            return '<b>' + formatCount(this.y) + '</b>';
           }
         },
         series: series,
         credits: { enabled: false }
       };
-      if (isCompactLayout()) Highcharts.merge(true, chartOptions, compactHistogramChartOptions(categories));
+      if (isCompactLayout()) Highcharts.merge(true, chartOptions, compactHistogramChartOptions());
       histogramChart = Highcharts.chart('histogram-chart', chartOptions);
 
       if (!isSliderMoving) setTimeout(fitLayout, 100);
+    }
+
+    function refreshHistogramFormatting() {
+      if (!histogramChart || !window._histBinModel) return;
+      const chartEl = document.getElementById('histogram-chart');
+      const axisWidth = (chartEl && chartEl.clientWidth) || 720;
+      const model = window._histBinModel;
+      const tickPlan = window.StatisticoNumberFormat
+        ? StatisticoNumberFormat.niceTicks(model.min, model.max, axisWidth)
+        : window._histTickPlan;
+      window._histTickPlan = tickPlan;
+      histogramChart.update({
+        xAxis: {
+          tickPositions: tickPlan.ticks,
+          labels: {
+            formatter: function () {
+              return window.StatisticoNumberFormat
+                ? StatisticoNumberFormat.formatAxisTick(this.value, window._histTickPlan)
+                : String(this.value);
+            }
+          }
+        }
+      }, true, false, false);
     }
 
     // Calculate optimal bins
@@ -2710,11 +2782,11 @@
       const leftValue = originalMin + (leftVal / 100) * range;
       const rightValue = originalMin + (rightVal / 100) * range;
 
-      document.getElementById('leftRangeValue').textContent = leftValue.toFixed(currentDecimals);
-      document.getElementById('rightRangeValue').textContent = rightValue.toFixed(currentDecimals);
+      document.getElementById('leftRangeValue').textContent = formatRangeLabel(leftValue);
+      document.getElementById('rightRangeValue').textContent = formatRangeLabel(rightValue);
 
       currentData = originalData.filter(v => v >= leftValue && v <= rightValue);
-      document.getElementById('remainingN').textContent = currentData.length;
+      document.getElementById('remainingN').textContent = formatCount(currentData.length);
 
       isSliderMoving = true;
       if (sliderTimeout) clearTimeout(sliderTimeout);

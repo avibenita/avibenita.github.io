@@ -133,4 +133,19 @@ describe('Univariate histogram display', () => {
     expect(['stack', 'scroll']).toContain(plan.layout.mode);
     if (plan.layout.mode === 'scroll') expect(plan.layout.minWidth).toBeGreaterThan(280);
   });
+
+  test('16 Speed bins at 5 decimals keep every range reachable on a laptop plot', () => {
+    const model = display.buildBins(speedLike(5000), 16);
+    const plan = display.rangePlan(model, '5', 'en-US', 1100, 12);
+    expect(plan.labels).toHaveLength(16);
+    expect(plan.digits).toBe(5);
+    expect(plan.layout.fontPx).toBeGreaterThanOrEqual(12);
+    expect(plan.layout.mode).toBe('scroll');
+    expect(plan.layout.scroll).toBe(true);
+    expect(plan.layout.minWidth).toBeGreaterThan(1100);
+    plan.labels.forEach((label, index) => {
+      expect(label.text).toMatch(/ to /);
+      if (index > 0) expect(label.lo).toBe(plan.labels[index - 1].hi);
+    });
+  });
 });

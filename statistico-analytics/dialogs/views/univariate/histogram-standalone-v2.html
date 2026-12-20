@@ -54,7 +54,7 @@
   <link rel="stylesheet" href="univariate-workspace.css?v=20261216compact1">
   <script src="uni-live-math.js?v=20261130live1"></script>
   <script src="uni-live.js?v=20261220numfmt"></script>
-  <script src="histogram-display.js?v=20261220ranges2"></script>
+  <script src="histogram-display.js?v=20261220ranges3"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -620,8 +620,11 @@
       overflow: hidden;
     }
     #histogram-chart.hist-range-scroll {
-      overflow-x: auto;
-      overflow-y: hidden;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+    }
+    #histogram-chart.hist-range-scroll .highcharts-container {
+      max-width: none !important;
     }
     .hist-range-label {
       display: inline-flex;
@@ -1581,6 +1584,26 @@
       return document.documentElement.getAttribute('data-density') === 'compact';
     }
 
+    function histogramRangeScrollWidth() {
+      const layout = window._histRangePlan && window._histRangePlan.layout;
+      return layout && layout.scroll && layout.minWidth ? layout.minWidth : null;
+    }
+
+    function applyHistogramScrollport() {
+      const chartEl = document.getElementById('histogram-chart');
+      if (!chartEl) return;
+      const scroll = !!histogramRangeScrollWidth();
+      chartEl.classList.toggle('hist-range-scroll', scroll);
+      if (scroll) {
+        chartEl.style.setProperty('overflow-x', 'auto', 'important');
+        chartEl.style.setProperty('overflow-y', 'hidden', 'important');
+      } else {
+        chartEl.style.removeProperty('overflow-x');
+        chartEl.style.removeProperty('overflow-y');
+        if (chartEl.style.overflow === 'hidden') chartEl.style.removeProperty('overflow');
+      }
+    }
+
     function getCompactChartMinHeight() {
       const raw = getComputedStyle(document.documentElement).getPropertyValue('--st-density-chart-min').trim();
       const n = parseFloat(raw);
@@ -1697,10 +1720,8 @@
 
       requestAnimationFrame(function () {
         if (histogramChart && histogramChart.setSize) {
-          const rangeWidth = window._histRangePlan && window._histRangePlan.layout && window._histRangePlan.layout.scroll
-            ? window._histRangePlan.layout.minWidth
-            : null;
-          histogramChart.setSize(rangeWidth, chartH, false);
+          histogramChart.setSize(histogramRangeScrollWidth(), chartH, false);
+          applyHistogramScrollport();
         } else if (histogramChart && histogramChart.reflow) {
           histogramChart.reflow();
         } else if (typeof Highcharts !== 'undefined') {
@@ -1726,7 +1747,8 @@
           chartPanel.style.setProperty('overflow', 'visible', 'important');
         }
         container.style.setProperty('overflow-y', 'auto', 'important');
-        if (histogramChart.setSize) histogramChart.setSize(null, next, false);
+        if (histogramChart.setSize) histogramChart.setSize(histogramRangeScrollWidth(), next, false);
+        applyHistogramScrollport();
       });
     }
 
@@ -1743,12 +1765,13 @@
       }
       requestAnimationFrame(function () {
         const nextH = chartEl ? chartEl.clientHeight : getCompactChartHeight();
-        const nextW = chartEl ? chartEl.clientWidth : null;
+        const nextW = histogramRangeScrollWidth() || (chartEl ? chartEl.clientWidth : null);
         if (histogramChart && histogramChart.setSize) {
           histogramChart.setSize(nextW || null, Math.max(nextH, 1), false);
         } else if (typeof Highcharts !== 'undefined') {
           Highcharts.charts.forEach(function (c) { if (c && c.reflow) c.reflow(); });
         }
+        applyHistogramScrollport();
         if (!histogramChart || !histogramChart.plotBox || histogramChart.plotBox.height >= 120) return;
         const panelBody = chartEl && chartEl.closest('.panel-body');
         const room = panelBody ? Math.floor(panelBody.getBoundingClientRect().bottom - chartEl.getBoundingClientRect().top - 2) : nextH;
@@ -1759,7 +1782,8 @@
         }
         const container = document.getElementById('results-container');
         if (container) container.style.setProperty('overflow-y', 'auto', 'important');
-        if (histogramChart.setSize) histogramChart.setSize(nextW || null, grown, false);
+        if (histogramChart.setSize) histogramChart.setSize(histogramRangeScrollWidth() || nextW || null, grown, false);
+        applyHistogramScrollport();
       });
     }
 
@@ -2427,6 +2451,8 @@
         if (emptyChart) {
           emptyChart.innerHTML = '';
           emptyChart.classList.remove('hist-range-scroll');
+          emptyChart.style.removeProperty('overflow-x');
+          emptyChart.style.removeProperty('overflow-y');
         }
         window._histBinModel = null;
         window._histRangePlan = null;
@@ -2768,15 +2794,16 @@
       const plan = window._histRangePlan;
       const chartEl = document.getElementById('histogram-chart');
       if (!plan || !chartEl || !histogramChart) return;
-      chartEl.classList.toggle('hist-range-scroll', !!plan.layout.scroll);
+      applyHistogramScrollport();
       chartEl.setAttribute('tabindex', '0');
       chartEl.setAttribute('role', 'img');
       const first = plan.labels[0] ? plan.labels[0].text : '';
       chartEl.setAttribute('aria-label', plan.labels.length
         ? ('Histogram with ' + plan.labels.length + ' ranges. First range ' + first + '. Use arrow keys to inspect each bin.')
         : 'Histogram');
-      const width = plan.layout.scroll ? plan.layout.minWidth : null;
+      const width = histogramRangeScrollWidth();
       if (histogramChart.setSize) histogramChart.setSize(width, histogramChart.chartHeight, false);
+      applyHistogramScrollport();
     }
 
     function bindHistogramKeyboard() {
@@ -2801,6 +2828,12 @@
         window._histFocusBin = index;
         const point = series.points[index];
         if (point && histogramChart.tooltip) histogramChart.tooltip.refresh(point);
+        if (point && point.graphic && chartEl.classList.contains('hist-range-scroll')) {
+          const box = point.graphic.getBoundingClientRect();
+          const host = chartEl.getBoundingClientRect();
+          if (box.left < host.left + 8) chartEl.scrollLeft -= (host.left + 8 - box.left);
+          else if (box.right > host.right - 8) chartEl.scrollLeft += (box.right - host.right + 8);
+        }
       });
     }
 

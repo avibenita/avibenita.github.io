@@ -30,6 +30,7 @@
   <script src="../../shared/large-range-scope.js?v=20261119main"></script>
   <script src="../../shared/column-type.js?v=20260913minus1"></script>
   <script src="../ds-guide.js?v=20260818corr2"></script>
+  <script src="meta-engine.js?v=20260913-dir1"></script>
   <style>
     :root {
       --meta-acc: #6366f1;
@@ -1858,6 +1859,59 @@
       });
     }
 
+    function isExcelParentDialog() {
+      try {
+        var ctx = window.Office && Office.context;
+        if (!ctx || !ctx.host) return false;
+        var host = String(ctx.host);
+        if (host !== 'Excel' && !(Office.HostType && ctx.host === Office.HostType.Excel)) return false;
+        var ui = ctx.ui;
+        return !!(ui && typeof ui.messageParent === 'function' && !ui.messageParent.__demoStub);
+      } catch (_e) {
+        return false;
+      }
+    }
+
+    function currentSource() {
+      return {
+        headers: (_headers || []).slice(),
+        rows: (_rows || []).map(function (row) { return Array.isArray(row) ? row.slice() : row; }),
+        address: _address || ''
+      };
+    }
+
+    function restoreRunButton(btn) {
+      if (!btn || !document.body.contains(btn)) return;
+      validateModel();
+      btn.innerHTML = '<i class="fa-solid fa-play"></i> Run Analysis';
+    }
+
+    function openLocalMetaResults(spec) {
+      var src = currentSource();
+      var hint = qs('runHint');
+      if (typeof MetaEngine === 'undefined' || typeof MetaEngine.buildMetaBundle !== 'function') {
+        if (hint) hint.textContent = 'Meta-analysis engine failed to load.';
+        return false;
+      }
+      var bundle = MetaEngine.buildMetaBundle(src.headers, src.rows, spec);
+      if (!bundle || bundle.error) {
+        if (hint) hint.textContent = (bundle && bundle.error) || 'Meta-analysis could not be computed.';
+        return false;
+      }
+      bundle.source = src;
+      try {
+        sessionStorage.setItem('metaBundle', JSON.stringify(bundle));
+        sessionStorage.setItem('metaSource', JSON.stringify(src));
+        sessionStorage.setItem('metaModelSpec', JSON.stringify(spec));
+      } catch (_e) {}
+      var url = 'meta-results.html?v=' + Date.now();
+      var theme = document.documentElement.getAttribute('data-theme');
+      if (theme) url += '&theme=' + encodeURIComponent(theme);
+      if (window.__META_WEB_DEMO__) url += '&embed=1';
+      window.location.href = url;
+      return true;
+    }
+
     function runAnalysis() {
       if (qs('btnRun') && qs('btnRun').disabled) return;
       if (effectType === 'direct' && assignedCorrLikeNames().length > 0) {
@@ -1872,13 +1926,16 @@
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running…';
       }
-      send('metaModel', spec);
-      // If the parent never closes us (demo / orphan dialog), re-enable shortly.
-      setTimeout(function () {
-        if (!btn || !document.body.contains(btn)) return;
-        validateModel();
-        btn.innerHTML = '<i class="fa-solid fa-play"></i> Run Analysis';
-      }, 2500);
+      if (isExcelParentDialog()) {
+        send('metaModel', spec);
+        // If the parent never closes us (demo / orphan dialog), re-enable shortly.
+        setTimeout(function () { restoreRunButton(btn); }, 2500);
+        return;
+      }
+      if (window.__META_WEB_DEMO__ && window.parent && window.parent !== window) {
+        send('metaModel', spec);
+      }
+      if (!openLocalMetaResults(spec)) restoreRunButton(btn);
     }
 
     function applyPayload(p) {

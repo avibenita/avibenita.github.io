@@ -3965,6 +3965,44 @@
       };
     }
 
+    function isExcelParentDialog() {
+      try {
+        var ctx = window.Office && Office.context;
+        if (!ctx || !ctx.host) return false;
+        var host = String(ctx.host);
+        if (host !== 'Excel' && !(Office.HostType && ctx.host === Office.HostType.Excel)) return false;
+        var ui = ctx.ui;
+        return !!(ui && typeof ui.messageParent === 'function' && !ui.messageParent.__demoStub);
+      } catch (_e) {
+        return false;
+      }
+    }
+
+    function hydrateStoredMetaRun() {
+      try {
+        var cached = sessionStorage.getItem('metaBundle');
+        if (cached) {
+          populateResults(JSON.parse(cached));
+          return true;
+        }
+      } catch (_e) {}
+      try {
+        var spec = JSON.parse(sessionStorage.getItem('metaModelSpec') || 'null');
+        var src = JSON.parse(sessionStorage.getItem('metaSource') || 'null');
+        if (spec && src && src.headers && src.rows && typeof MetaEngine !== 'undefined' &&
+            typeof MetaEngine.buildMetaBundle === 'function') {
+          var bundle = MetaEngine.buildMetaBundle(src.headers, src.rows, spec);
+          if (bundle && !bundle.error) {
+            bundle.source = src;
+            try { sessionStorage.setItem('metaBundle', JSON.stringify(bundle)); } catch (_store) {}
+            populateResults(bundle);
+            return true;
+          }
+        }
+      } catch (_e2) {}
+      return false;
+    }
+
     function loadDemoResults() {
       var src = demoStudyPayload();
       var spec = demoModelSpec();
@@ -4211,29 +4249,37 @@
         });
       }, true);
 
-      if (isMetaWebDemo()) {
-        loadDemoResults();
-      } else if (typeof Office !== 'undefined' && Office.onReady) {
+      function listenForExcelBundle() {
+        Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
+          try {
+            var msg = JSON.parse(arg.message || '{}');
+            if (msg.type === 'META_BUNDLE' && msg.payload) populateResults(msg.payload);
+          } catch (_e) {}
+        });
+        Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+      }
+
+      if (typeof Office !== 'undefined' && Office.onReady) {
         Office.onReady(function () {
           try {
-            if (Office.context && Office.context.ui &&
-                typeof Office.context.ui.addHandlerAsync === 'function') {
-              Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, function (arg) {
-                try {
-                  var msg = JSON.parse(arg.message || '{}');
-                  if (msg.type === 'META_BUNDLE' && msg.payload) populateResults(msg.payload);
-                } catch (_e) {}
-              });
-              Office.context.ui.messageParent(JSON.stringify({ action: 'ready' }));
+            if (isExcelParentDialog()) {
+              listenForExcelBundle();
               return;
             }
           } catch (_err) {}
-          // Dev / orphan open: hydrate from sessionStorage if present
+          if (hydrateStoredMetaRun()) return;
           try {
-            var cached = sessionStorage.getItem('metaBundle');
-            if (cached) populateResults(JSON.parse(cached));
-          } catch (_e2) {}
+            var ui = Office.context && Office.context.ui;
+            if (ui && typeof ui.addHandlerAsync === 'function' &&
+                typeof ui.messageParent === 'function' && !ui.messageParent.__demoStub) {
+              listenForExcelBundle();
+              return;
+            }
+          } catch (_ui) {}
+          if (isMetaWebDemo()) loadDemoResults();
         });
+      } else if (!hydrateStoredMetaRun() && isMetaWebDemo()) {
+        loadDemoResults();
       }
     });
   </script>

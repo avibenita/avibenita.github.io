@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1667,7 +1668,10 @@
     }
 
     function displayResults(result) {
-      const num = function (value) { return isFinite(value) ? value.toFixed(3) : '—'; };
+      const num = function (value) {
+        if (!isFinite(value)) return '—';
+        return window.StatisticoUniDecimals ? StatisticoUniDecimals.number(value, 'measurement') : value.toFixed(3);
+      };
       const level = confidenceLabel(1 - currentAlpha);
       const oneSided = intervalSide === 'upper' || intervalSide === 'lower';
       const symmetric = intervalSide === 'two' && result.margin != null && isFinite(result.margin);
@@ -1679,7 +1683,9 @@
       setPrecise(document.getElementById('stat-center'), result.center, oneSided ? 2 : 3);
       document.getElementById('stat-confidence').textContent = confidenceLabel(1 - currentAlpha);
       syncConfidenceSelect(document.getElementById('alpha-preset'), currentAlpha);
-      document.getElementById('label-mean').textContent = isFinite(result.center) ? result.center.toFixed(3) : '—';
+      document.getElementById('label-mean').textContent = isFinite(result.center)
+        ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(result.center, 'measurement') : result.center.toFixed(3))
+        : '—';
 
       const lclLabel = document.getElementById('stat-lcl-label');
       const uclLabel = document.getElementById('stat-ucl-label');
@@ -1721,7 +1727,9 @@
         marginEl.hidden = false;
         estimateEl.textContent = num(result.center);
         plus.textContent = '\u00B1';
-        marginEl.textContent = result.margin.toFixed(3);
+        marginEl.textContent = window.StatisticoUniDecimals
+          ? StatisticoUniDecimals.number(result.margin, 'measurement')
+          : result.margin.toFixed(3);
       } else {
         headline.classList.remove('showing-bound');
         statement.hidden = true;
@@ -1766,7 +1774,8 @@
     let scenarioTargetCommitted = '';
 
     function fmt2(value) {
-      return isFinite(value) ? Number(value).toFixed(2) : '—';
+      if (!isFinite(value)) return '—';
+      return window.StatisticoUniDecimals ? StatisticoUniDecimals.number(value, 'measurement') : Number(value).toFixed(2);
     }
 
     function setPrecise(el, value, digits) {
@@ -1776,7 +1785,9 @@
         el.removeAttribute('title');
         return;
       }
-      el.textContent = Number(value).toFixed(digits);
+      el.textContent = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.number(value, 'measurement')
+        : Number(value).toFixed(digits);
       el.title = fmtFull(value);
     }
 
@@ -1867,7 +1878,8 @@
     }
 
     function fmt3(value) {
-      return isFinite(value) ? Number(value).toFixed(3) : '—';
+      if (!isFinite(value)) return '—';
+      return window.StatisticoUniDecimals ? StatisticoUniDecimals.number(value, 'measurement') : Number(value).toFixed(3);
     }
 
     function placeEndpointLabel(el, percent) {
@@ -2248,7 +2260,7 @@
             : Math.abs(lastResult.ucl - lastResult.lcl);
         const scenarioSpan = oneSided ? scenarioHalf : scenarioHalf * 2;
         scenarioBlock.hidden = false;
-        document.getElementById('whatif-label-mean').textContent = mean.toFixed(3);
+        document.getElementById('whatif-label-mean').textContent = window.StatisticoUniDecimals ? StatisticoUniDecimals.number(mean, 'measurement') : mean.toFixed(3);
         const statement = document.getElementById('whatif-bound-statement');
         const plus = document.getElementById('whatif-plus');
         const estimate = document.getElementById('whatif-estimate');
@@ -2266,9 +2278,9 @@
           estimate.hidden = false;
           plus.hidden = false;
           headlineMargin.hidden = false;
-          estimate.textContent = mean.toFixed(3);
+          estimate.textContent = window.StatisticoUniDecimals ? StatisticoUniDecimals.number(mean, 'measurement') : mean.toFixed(3);
           plus.textContent = '\u00B1';
-          headlineMargin.textContent = scenarioHalf.toFixed(3);
+          headlineMargin.textContent = window.StatisticoUniDecimals ? StatisticoUniDecimals.number(scenarioHalf, 'measurement') : scenarioHalf.toFixed(3);
         }
         const shared = Math.max(
           intervalBasis(lastResult, intervalSide),
@@ -2491,12 +2503,12 @@
         const down = Math.abs(result.center - result.lcl);
         const up = Math.abs(result.ucl - result.center);
         const symmetric = Math.abs(down - up) < 0.005;
-        leftLabel.textContent = (symmetric ? '\u00B1' : '\u2212') + down.toFixed(2);
-        rightLabel.textContent = '+' + up.toFixed(2);
+        leftLabel.textContent = (symmetric ? '\u00B1' : '\u2212') + (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(down, 'measurement') : down.toFixed(2));
+        rightLabel.textContent = '+' + (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(up, 'measurement') : up.toFixed(2));
         lclLabel.hidden = false;
         uclLabel.hidden = false;
-        lclLabel.textContent = 'LCL: ' + result.lcl.toFixed(3);
-        uclLabel.textContent = 'UCL: ' + result.ucl.toFixed(3);
+        lclLabel.textContent = 'LCL: ' + (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(result.lcl, 'measurement') : result.lcl.toFixed(3));
+        uclLabel.textContent = 'UCL: ' + (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(result.ucl, 'measurement') : result.ucl.toFixed(3));
         placeEndpointLabel(lclLabel, leftPos);
         placeEndpointLabel(uclLabel, leftPos + width);
         return;
@@ -2731,6 +2743,11 @@
         if (typeof StatisticoHeader !== 'undefined') {
           StatisticoHeader.init('confidence', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') { StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Confidence Intervals'); };
+      if (window.StatisticoUniDecimals) {
+        StatisticoUniDecimals.bind(function () {
+          if (lastResult) displayResults(lastResult);
+        });
+      }
           setTimeout(fitLayout, 150);
         } else {
           setTimeout(initHeader, 100);

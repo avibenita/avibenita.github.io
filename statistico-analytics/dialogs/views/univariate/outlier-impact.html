@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <style>
@@ -325,6 +326,7 @@
 
       function fmt(value) {
         if (value == null || !isFinite(value)) return '—';
+        if (window.StatisticoUniDecimals) return StatisticoUniDecimals.number(value, 'measurement');
         var abs = Math.abs(value);
         if (abs !== 0 && (abs < 0.001 || abs >= 100000)) return value.toExponential(2);
         var rounded = Math.round(value * 1000) / 1000;
@@ -348,6 +350,7 @@
 
       function fmtAt(value, digits) {
         if (value == null || !isFinite(value)) return '—';
+        if (window.StatisticoUniDecimals) return StatisticoUniDecimals.number(value, 'measurement');
         return value.toFixed(digits);
       }
 
@@ -1009,6 +1012,7 @@
         StatisticoHeader.init('outlier-impact', 'Variable', 0, 'univariate');
         StatisticoHeader.initSidebarPage();
         StatisticoHeader.updateTitle('Explore outlier impact');
+        if (window.StatisticoUniDecimals) StatisticoUniDecimals.bind(paint);
         if (api()) api().session().setMode('all');
         paint();
       }

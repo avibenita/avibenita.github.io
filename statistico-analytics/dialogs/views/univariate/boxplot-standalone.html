@@ -25,9 +25,10 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <link rel="stylesheet" href="uni-live.css?v=20261130live1">
   <script src="uni-live-math.js?v=20261130live1"></script>
-  <script src="uni-live.js?v=20261130live3"></script>
+  <script src="uni-live.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -495,6 +496,11 @@
         StatisticoHeader.initSidebarPage();
         StatisticoHeader.updateTitle(classicBox ? 'Summary & location' : 'Outliers impact · Outliers');
       }
+      if (window.StatisticoUniDecimals) {
+        StatisticoUniDecimals.bind(function () {
+          if (originalData && originalData.length) displayBoxPlot();
+        });
+      }
       const trim = document.getElementById('uniTrim');
       if (trim) {
         trim.addEventListener('input', function () {
@@ -823,11 +829,11 @@
             headerFormat: '<em>{point.key}</em><br/>',
             pointFormatter: function() {
               return `
-                <b>Maximum:</b> ${this.high != null ? this.high.toFixed(2) : '--'}<br/>
-                <b>Q3 (75%):</b> ${this.q3 != null ? this.q3.toFixed(2) : '--'}<br/>
-                <b>Median:</b> ${this.median != null ? this.median.toFixed(2) : '--'}<br/>
-                <b>Q1 (25%):</b> ${this.q1 != null ? this.q1.toFixed(2) : '--'}<br/>
-                <b>Minimum:</b> ${this.low != null ? this.low.toFixed(2) : '--'}<br/>
+                <b>Maximum:</b> ${this.high != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.high) : this.high.toFixed(2)) : '--'}<br/>
+                <b>Q3 (75%):</b> ${this.q3 != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.q3) : this.q3.toFixed(2)) : '--'}<br/>
+                <b>Median:</b> ${this.median != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.median) : this.median.toFixed(2)) : '--'}<br/>
+                <b>Q1 (25%):</b> ${this.q1 != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.q1) : this.q1.toFixed(2)) : '--'}<br/>
+                <b>Minimum:</b> ${this.low != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.low) : this.low.toFixed(2)) : '--'}<br/>
                 <b>n = ${boxData.allData.length}</b>
               `;
             }
@@ -859,11 +865,11 @@
           name: 'Stat Labels',
           type: 'scatter',
           data: [
-            { x: 0, y: boxArray[0], name: `Min: ${boxArray[0].toFixed(1)}` },
-            { x: 0, y: boxArray[1], name: `Q1: ${boxArray[1].toFixed(1)}` },
-            { x: 0, y: boxArray[2], name: `Median: ${boxArray[2].toFixed(1)}` },
-            { x: 0, y: boxArray[3], name: `Q3: ${boxArray[3].toFixed(1)}` },
-            { x: 0, y: boxArray[4], name: `Max: ${boxArray[4].toFixed(1)}` }
+            { x: 0, y: boxArray[0], name: `Min: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[0]) : boxArray[0].toFixed(1)}` },
+            { x: 0, y: boxArray[1], name: `Q1: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[1]) : boxArray[1].toFixed(1)}` },
+            { x: 0, y: boxArray[2], name: `Median: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[2]) : boxArray[2].toFixed(1)}` },
+            { x: 0, y: boxArray[3], name: `Q3: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[3]) : boxArray[3].toFixed(1)}` },
+            { x: 0, y: boxArray[4], name: `Max: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[4]) : boxArray[4].toFixed(1)}` }
           ],
           marker: { enabled: false },
           enableMouseTracking: false,
@@ -940,11 +946,11 @@
             headerFormat: '<em>{point.key}</em><br/>',
             pointFormatter: function() {
               return `
-                <b>Maximum (no outliers):</b> ${this.high != null ? this.high.toFixed(2) : '--'}<br/>
-                <b>Q3 (75%):</b> ${this.q3 != null ? this.q3.toFixed(2) : '--'}<br/>
-                <b>Median:</b> ${this.median != null ? this.median.toFixed(2) : '--'}<br/>
-                <b>Q1 (25%):</b> ${this.q1 != null ? this.q1.toFixed(2) : '--'}<br/>
-                <b>Minimum (no outliers):</b> ${this.low != null ? this.low.toFixed(2) : '--'}<br/>
+                <b>Maximum (no outliers):</b> ${this.high != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.high) : this.high.toFixed(2)) : '--'}<br/>
+                <b>Q3 (75%):</b> ${this.q3 != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.q3) : this.q3.toFixed(2)) : '--'}<br/>
+                <b>Median:</b> ${this.median != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.median) : this.median.toFixed(2)) : '--'}<br/>
+                <b>Q1 (25%):</b> ${this.q1 != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.q1) : this.q1.toFixed(2)) : '--'}<br/>
+                <b>Minimum (no outliers):</b> ${this.low != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.low) : this.low.toFixed(2)) : '--'}<br/>
                 <b>n = ${boxData.dataWithoutOutliers.length}</b> (outliers excluded)
               `;
             }
@@ -962,18 +968,18 @@
           },
           tooltip: {
             pointFormatter: function() {
-              return `<b>Outlier Point:</b> ${this.y != null ? this.y.toFixed(2) : '--'}`;
+              return `<b>Outlier Point:</b> ${this.y != null ? (window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.y) : this.y.toFixed(2)) : '--'}`;
             }
           }
         }, {
           name: 'Stat Labels',
           type: 'scatter',
           data: [
-            { x: 0, y: boxArray[0], name: `Min: ${boxArray[0].toFixed(1)}` },
-            { x: 0, y: boxArray[1], name: `Q1: ${boxArray[1].toFixed(1)}` },
-            { x: 0, y: boxArray[2], name: `Median: ${boxArray[2].toFixed(1)}` },
-            { x: 0, y: boxArray[3], name: `Q3: ${boxArray[3].toFixed(1)}` },
-            { x: 0, y: boxArray[4], name: `Max: ${boxArray[4].toFixed(1)}` }
+            { x: 0, y: boxArray[0], name: `Min: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[0]) : boxArray[0].toFixed(1)}` },
+            { x: 0, y: boxArray[1], name: `Q1: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[1]) : boxArray[1].toFixed(1)}` },
+            { x: 0, y: boxArray[2], name: `Median: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[2]) : boxArray[2].toFixed(1)}` },
+            { x: 0, y: boxArray[3], name: `Q3: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[3]) : boxArray[3].toFixed(1)}` },
+            { x: 0, y: boxArray[4], name: `Max: ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(boxArray[4]) : boxArray[4].toFixed(1)}` }
           ],
           marker: { enabled: false },
           enableMouseTracking: false,

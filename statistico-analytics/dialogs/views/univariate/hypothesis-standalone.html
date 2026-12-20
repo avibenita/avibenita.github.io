@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -2231,6 +2232,11 @@
       if (!headerInitialized && typeof StatisticoHeader !== 'undefined') {
         StatisticoHeader.init('hypothesis', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') { StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('One-Sample Test'); };
+      if (window.StatisticoUniDecimals) {
+        StatisticoUniDecimals.bind(function () {
+          if (window.currentTestResults) displayResults(window.currentTestResults);
+        });
+      }
         StatisticoHeader.registerActions({});
           setTimeout(fitLayout, 150);
         headerInitialized = true;
@@ -2799,8 +2805,12 @@
       
       document.getElementById('result-test-type').textContent = result.testType;
       document.getElementById('result-orientation').textContent = result.orientation;
-      document.getElementById('result-stat-value').textContent = result.testStat.toFixed(4);
-      document.getElementById('result-pvalue').textContent = result.pValue.toFixed(4);
+      document.getElementById('result-stat-value').textContent = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.number(result.testStat, 'statistic')
+        : result.testStat.toFixed(4);
+      document.getElementById('result-pvalue').textContent = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.pValue(result.pValue, currentAlpha)
+        : result.pValue.toFixed(4);
       
       const decisionEl = document.getElementById('decision-result');
       if (result.reject) {
@@ -3177,8 +3187,9 @@
       const alpha = slider ? parseFloat(slider.value) : currentAlpha;
 
       // Get current test results
-      const testStat = parseFloat(document.getElementById('result-stat-value').textContent) || 0;
-      const pValue   = parseFloat(document.getElementById('result-pvalue').textContent) || 0;
+      const stored = window.currentTestResults || {};
+      const testStat = Number.isFinite(stored.testStat) ? stored.testStat : (parseFloat(document.getElementById('result-stat-value').textContent) || 0);
+      const pValue   = Number.isFinite(stored.pValue) ? stored.pValue : (parseFloat(document.getElementById('result-pvalue').textContent) || 0);
       const orientation = document.getElementById('result-orientation').textContent || 'Two-tailed';
       const testType    = document.getElementById('result-test-type').textContent || '';
 
@@ -3235,7 +3246,7 @@
       const offScaleNote = !statDisplay.inRange && testStat
         ? ` <span style="opacity:0.75">(${testStat < CHART_X_MIN ? 'off scale \u25C0' : 'off scale \u25B6'})</span>`
         : '';
-      const subtitleText = `z = ${testStat.toFixed(4)} &nbsp;|&nbsp; p = ${pValue.toFixed(4)} &nbsp;|&nbsp; \u03B1 = ${alpha.toFixed(2)}${offScaleNote}`;
+      const subtitleText = `z = ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(testStat, 'statistic') : testStat.toFixed(4)} &nbsp;|&nbsp; p = ${window.StatisticoUniDecimals ? StatisticoUniDecimals.pValue(pValue, alpha) : pValue.toFixed(4)} &nbsp;|&nbsp; \u03B1 = ${alpha.toFixed(2)}${offScaleNote}`;
 
       const existing = Highcharts.charts.find(c => c && c.renderTo && c.renderTo.id === 'chart');
       if (existing) {
@@ -3343,9 +3354,9 @@
             <div style="color: var(--text-muted);">Alpha Level:</div>
             <div>&alpha; = ${alpha.toFixed(2)} <span style="color: var(--accent-2);">(${(100 * (1 - alpha)).toFixed(0)}% confidence)</span></div>
             <div style="color: var(--text-muted);">Test Statistic:</div>
-            <div style="font-weight: 600; color: rgb(255,215,0);">${testStat.toFixed(4)}${!statDisplay.inRange ? ` <span style="font-size: 11px; opacity: 0.85;">(${testStat < CHART_X_MIN ? 'left of chart' : 'right of chart'})</span>` : ''}</div>
+            <div style="font-weight: 600; color: rgb(255,215,0);">${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(testStat, 'statistic') : testStat.toFixed(4)}${!statDisplay.inRange ? ` <span style="font-size: 11px; opacity: 0.85;">(${testStat < CHART_X_MIN ? 'left of chart' : 'right of chart'})</span>` : ''}</div>
             <div style="color: var(--text-muted);">P-Value:</div>
-            <div style="font-weight: 600; color: var(--accent-2);">${pValue.toFixed(4)}</div>
+            <div style="font-weight: 600; color: var(--accent-2);">${window.StatisticoUniDecimals ? StatisticoUniDecimals.pValue(pValue, alpha) : pValue.toFixed(4)}</div>
             <div style="color: var(--text-muted);">Decision:</div>
             <div style="font-size: 14px;">${decision}</div>
           </div>

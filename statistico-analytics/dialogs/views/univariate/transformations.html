@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="uni-live.css?v=20261204export1">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="uni-live-math.js?v=20261130tf1"></script>
@@ -163,10 +164,12 @@
     }
 
     function fmtStat(n) {
+      if (window.StatisticoUniDecimals) return StatisticoUniDecimals.number(n, 'statistic');
       return isFinite(n) ? Number(n).toFixed(3) : '—';
     }
 
     function fmtP(p) {
+      if (window.StatisticoUniDecimals) return StatisticoUniDecimals.pValue(p, 0.05);
       if (!isFinite(p)) return '—';
       if (p < 0.001) return '< 0.001';
       return p.toFixed(3);
@@ -540,6 +543,7 @@
       StatisticoHeader.init('transformations', 'Variable', 0);
       StatisticoHeader.initSidebarPage();
       StatisticoHeader.updateTitle('Normality · Transformations');
+      if (window.StatisticoUniDecimals) StatisticoUniDecimals.bind(function () { paint(); });
       var params = new URLSearchParams(location.search);
       var stored = SR.tryLoadUnivariateFromStorage();
       if (stored && params.get('demo') !== '1') loadPayload(stored);

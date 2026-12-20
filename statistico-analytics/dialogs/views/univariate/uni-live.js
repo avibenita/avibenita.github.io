@@ -213,7 +213,13 @@
     if (typeof state.onSplit === 'function') state.onSplit(state.splitIndex);
   }
 
+  function fmtMeasure(value) {
+    if (window.StatisticoUniDecimals) return StatisticoUniDecimals.number(value, 'measurement');
+    return Number(value).toFixed(2);
+  }
+
   function fmtP(p) {
+    if (window.StatisticoUniDecimals) return StatisticoUniDecimals.pValue(p, 0.05);
     if (!isFinite(p)) return '—';
     if (p < 0.001) return '< 0.001';
     return p.toFixed(3);
@@ -546,8 +552,8 @@
       });
       var caption = svgEl('text', { x: cx, y: height - 8, 'text-anchor': 'middle', class: 'uni-live-svg-label' });
       var metric = state.metricMode === 'robust'
-        ? ('Median ' + stats.median.toFixed(2) + ' · IQR ' + stats.iqr.toFixed(2) + ' · MAD ' + stats.mad.toFixed(2))
-        : ('Mean ' + stats.mean.toFixed(2) + ' · SD ' + stats.sd.toFixed(2));
+        ? ('Median ' + fmtMeasure(stats.median) + ' · IQR ' + fmtMeasure(stats.iqr) + ' · MAD ' + fmtMeasure(stats.mad))
+        : ('Mean ' + fmtMeasure(stats.mean) + ' · SD ' + fmtMeasure(stats.sd));
       caption.textContent = (packs.length > 1 ? pack.name + ' · ' : '') + metric;
       svg.appendChild(caption);
     });
@@ -561,8 +567,8 @@
     if (read && packs.length === 1) {
       var full = M().sampleMoments(analysisValues);
       read.textContent = state.metricMode === 'robust'
-        ? ('Median ' + full.median.toFixed(3) + '   IQR ' + full.iqr.toFixed(3) + '   MAD ' + full.mad.toFixed(3))
-        : ('Mean ' + full.mean.toFixed(3) + '   SD ' + full.sd.toFixed(3));
+        ? ('Median ' + fmtMeasure(full.median) + '   IQR ' + fmtMeasure(full.iqr) + '   MAD ' + fmtMeasure(full.mad))
+        : ('Mean ' + fmtMeasure(full.mean) + '   SD ' + fmtMeasure(full.sd));
     }
     return analysisValues;
   }

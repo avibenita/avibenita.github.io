@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -541,7 +542,9 @@
     
     window.updateAlpha = function(value) {
       currentAlpha = parseFloat(value);
-      document.getElementById('significance').textContent = currentAlpha.toFixed(2);
+      document.getElementById('significance').textContent = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.number(currentAlpha, 'statistic')
+        : currentAlpha.toFixed(2);
       if (dataReady && librariesLoaded && originalData.length > 0) {
         runNormalityTests();
       }
@@ -840,9 +843,16 @@
         const pass = test.pValue >= currentAlpha;
         if (pass) passCount++; else failCount++;
         
-        document.getElementById(`${test.id}-stat`).textContent = test.statistic.toFixed(4);
-        document.getElementById(`${test.id}-p`).textContent = test.pValue.toFixed(4);
-        document.getElementById(`${test.id}-crit`).textContent = test.critical.toFixed(4);
+        const decimals = window.StatisticoUniDecimals;
+        document.getElementById(`${test.id}-stat`).textContent = decimals
+          ? decimals.number(test.statistic, 'statistic')
+          : test.statistic.toFixed(4);
+        document.getElementById(`${test.id}-p`).textContent = decimals
+          ? decimals.pValue(test.pValue, currentAlpha)
+          : test.pValue.toFixed(4);
+        document.getElementById(`${test.id}-crit`).textContent = decimals
+          ? decimals.number(test.critical, 'statistic')
+          : test.critical.toFixed(4);
         
         const badge = document.getElementById(`${test.id}-badge`);
         badge.textContent = pass ? 'PASS' : 'FAIL';
@@ -853,6 +863,18 @@
       document.getElementById('fail-count').textContent = failCount;
       document.getElementById('sample-size').textContent = originalData.length;
     }
+
+    function refreshNormalityDecimals() {
+      if (window.currentNormalityResults) {
+        displayResults(window.currentNormalityResults);
+        calculateNSI(window.currentNormalityResults);
+      }
+      const sig = document.getElementById('significance');
+      if (sig && window.StatisticoUniDecimals) {
+        sig.textContent = StatisticoUniDecimals.number(currentAlpha, 'statistic');
+      }
+    }
+    if (window.StatisticoUniDecimals) StatisticoUniDecimals.bind(refreshNormalityDecimals);
 
     // ===========================================
     // NSI (Normality Strength Index) - VB6 version
@@ -1057,7 +1079,7 @@
               setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
             }
           });
-      if (typeof StatisticoHeader !== 'undefined') { StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Normality \u00B7 Tests'); };
+      if (typeof StatisticoHeader !== 'undefined') { StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Normality \u00B7 Tests'); if (typeof refreshNormalityDecimals === 'function') refreshNormalityDecimals(); };
           setTimeout(fitLayout, 150);
         } else {
           setTimeout(initHeader, 100);

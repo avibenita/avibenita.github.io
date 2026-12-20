@@ -18,6 +18,7 @@
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../shared/by-group-standard.js?v=20260929levels15"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <script src="../shared/group-column-suitability.js?v=20260929levels15"></script>
   <script src="../../shared/uni-normality-tests.js?v=20260601g"></script>
   <script src="../../shared/distribution-similarity.js?v=20260919pair0"></script>
@@ -807,7 +808,9 @@
 
     function fmt(value, digits = 2) {
       const n = Number(value);
-      return Number.isFinite(n) ? n.toFixed(digits) : '-';
+      if (!Number.isFinite(n)) return '-';
+      if (window.StatisticoUniDecimals) return StatisticoUniDecimals.number(n, 'measurement');
+      return n.toFixed(digits);
     }
 
     function quantile(sorted, p) {
@@ -2045,11 +2048,15 @@
       const p = test.pValue;
       if (!Number.isFinite(p)) return '<span class="p-na">—</span>';
       if (test.name === 'Shapiro-Wilk' && test.unreliable) {
-        const label = p < 0.0001 ? '&lt;0.0001' : p.toFixed(4);
+        const label = window.StatisticoUniDecimals
+          ? StatisticoUniDecimals.pValue(p, NORM_ALPHA)
+          : (p < 0.0001 ? '&lt;0.0001' : p.toFixed(4));
         return `<span class="p-sw-unreliable" title="Sensitive to ties/discrete values.">${label} <span class="norm-sw-warn" aria-hidden="true">⚠</span></span>`;
       }
       const cls = p >= NORM_ALPHA ? 'p-pass' : 'p-fail';
-      const label = p < 0.0001 ? '&lt;0.0001' : p.toFixed(4);
+      const label = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.pValue(p, NORM_ALPHA)
+        : (p < 0.0001 ? '&lt;0.0001' : p.toFixed(4));
       return `<span class="${cls}">${label}</span>`;
     }
 
@@ -2702,6 +2709,11 @@
         StatisticoHeader.init('by-group', 'By-Group Analysis', 0, 'univariate');
         StatisticoHeader.initSidebarPage();
         StatisticoHeader.updateTitle('By-Group Analysis');
+      }
+      if (window.StatisticoUniDecimals) {
+        StatisticoUniDecimals.bind(function () {
+          if (typeof renderByGroup === 'function') renderByGroup();
+        });
       }
       if (window.StatisticoByGroup) {
         window.StatisticoByGroup.applyPageTitles();

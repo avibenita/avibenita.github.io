@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -638,13 +639,16 @@
       else if (range < 10) autoDecimals = 3;
       else if (range < 100) autoDecimals = 2;
       currentDecimals = forcedDecimals === null ? autoDecimals : forcedDecimals;
+      const show = function (value) {
+        return window.StatisticoUniDecimals ? StatisticoUniDecimals.number(value, 'measurement') : value.toFixed(currentDecimals);
+      };
       
       // Update quartile boxes
-      document.getElementById('q1-value').textContent = q1.toFixed(currentDecimals);
-      document.getElementById('median-value').textContent = median.toFixed(currentDecimals);
-      document.getElementById('avg-value').textContent = avg.toFixed(currentDecimals);
-      document.getElementById('q3-value').textContent = q3.toFixed(currentDecimals);
-      document.getElementById('p95-value').textContent = p95.toFixed(currentDecimals);
+      document.getElementById('q1-value').textContent = show(q1);
+      document.getElementById('median-value').textContent = show(median);
+      document.getElementById('avg-value').textContent = show(avg);
+      document.getElementById('q3-value').textContent = show(q3);
+      document.getElementById('p95-value').textContent = show(p95);
       
       initializeChart();
       initializeSlider();
@@ -745,7 +749,7 @@
           borderColor: '#78c8ff',
           style: { color: '#ffffff' },
           formatter: function() {
-            return `<b>x = ${this.x.toFixed(currentDecimals)}</b><br/>` +
+            return `<b>x = ${window.StatisticoUniDecimals ? StatisticoUniDecimals.number(this.x, 'measurement') : this.x.toFixed(currentDecimals)}</b><br/>` +
                    `F(x) = ${(this.y * 100).toFixed(2)}%`;
           }
         }
@@ -797,7 +801,7 @@
       }
       
       // Update text display
-      document.getElementById('x-value').textContent = xValue.toFixed(currentDecimals);
+      document.getElementById('x-value').textContent = window.StatisticoUniDecimals ? StatisticoUniDecimals.number(xValue, 'measurement') : xValue.toFixed(currentDecimals);
       document.getElementById('probability').textContent = (probability * 100).toFixed(2) + '%';
       
       // Update shaded area in chart
@@ -847,12 +851,13 @@
     }
 
     function setDecimalPrecision() {
-      const select = document.getElementById('decimalSelect');
-      if (!select) return;
-      const selected = String(select.value || 'auto');
+      const selected = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.preference()
+        : String((document.getElementById('decimalSelect') || {}).value || 'auto');
       forcedDecimals = selected === 'auto' ? null : Math.max(0, parseInt(selected, 10) || 0);
       if (originalData && originalData.length) processData(originalData);
     }
+    if (window.StatisticoUniDecimals) StatisticoUniDecimals.bind(setDecimalPrecision);
     
     function onDistributionChange() {
       const distType = document.getElementById('distribution-select').value;

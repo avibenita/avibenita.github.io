@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -461,7 +462,9 @@
 
       _kStats = { mean, median, stdDev, variance, skewness, kurtosis, range, min: sorted[0], max: sorted[n-1], q1, q3, n };
 
-      const fmt = v => Number.isFinite(v) ? v.toFixed(2) : '--';
+      const fmt = v => window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.number(v, 'measurement')
+        : (Number.isFinite(v) ? v.toFixed(2) : '--');
       document.getElementById('statN').textContent = n;
       document.getElementById('statMean').textContent = fmt(mean);
       document.getElementById('statMedian').textContent = fmt(median);
@@ -502,7 +505,9 @@
       
       const { densityData, bandwidth } = calculateKDE(originalData, kernelType, bandwidthMultiplier);
       
-      document.getElementById('bandwidthValue').textContent = bandwidth.toFixed(4);
+      document.getElementById('bandwidthValue').textContent = window.StatisticoUniDecimals
+        ? StatisticoUniDecimals.number(bandwidth, 'statistic')
+        : bandwidth.toFixed(4);
       
       const rawDataPoints = originalData.map(val => [val, 0]);
       
@@ -668,6 +673,14 @@
         if (typeof StatisticoHeader !== 'undefined') {
           StatisticoHeader.init('kernel', 'Variable', 0);
       if (typeof StatisticoHeader !== 'undefined') { StatisticoHeader.initSidebarPage(); StatisticoHeader.updateTitle('Kernel'); };
+      if (window.StatisticoUniDecimals) {
+        StatisticoUniDecimals.bind(function () {
+          if (originalData && originalData.length) {
+            updateStats(originalData);
+            createKernelChart(false);
+          }
+        });
+      }
           setTimeout(fitLayout, 150);
           console.log('? Shared header initialized');
         } else {

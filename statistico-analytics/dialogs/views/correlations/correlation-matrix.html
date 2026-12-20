@@ -3754,25 +3754,80 @@
     scatterState.chart.redraw();
   }
 
+  function formatFitCoefficient(value) {
+    if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatNumber === 'function') {
+      return StatisticoNumberFormat.formatNumber({ value: value, role: 'coefficient' });
+    }
+    const original = Number.prototype.__statisticoToFixedOriginal || Number.prototype.toFixed;
+    return original.call(Number(value), 3);
+  }
+
+  function signedFitTerm(value) {
+    return (value < 0 ? ' - ' : ' + ') + formatFitCoefficient(Math.abs(value));
+  }
+
+  function formatLinearFitEquation(fit) {
+    return 'y = ' + formatFitCoefficient(fit.slope) + 'x' + signedFitTerm(fit.intercept);
+  }
+
+  function formatCurveFitEquation(type, model) {
+    const eq = model && model.equation;
+    if (!eq || !eq.length) return model && model.string ? model.string : null;
+    if (type === 'polynomial') {
+      const parts = [];
+      for (let power = eq.length - 1; power >= 0; power--) {
+        const coeff = eq[eq.length - 1 - power];
+        const magnitude = formatFitCoefficient(Math.abs(coeff));
+        const term = power === 0 ? magnitude : (power === 1 ? magnitude + 'x' : magnitude + 'x^' + power);
+        if (!parts.length) parts.push((coeff < 0 ? '-' : '') + term);
+        else parts.push((coeff < 0 ? ' - ' : ' + ') + term);
+      }
+      return 'y = ' + parts.join('');
+    }
+    if (type === 'exponential') return 'y = ' + formatFitCoefficient(eq[0]) + 'e^(' + formatFitCoefficient(eq[1]) + 'x)';
+    if (type === 'logarithmic') return 'y = ' + formatFitCoefficient(eq[0]) + signedFitTerm(eq[1]) + ' ln(x)';
+    if (type === 'power') return 'y = ' + formatFitCoefficient(eq[0]) + 'x^' + formatFitCoefficient(eq[1]);
+    return model.string || null;
+  }
+
   function buildFitSeries(points, type) {
-    if (type === 'none' || points.length < 2 || typeof regression === 'undefined') return null;
-    let model;
-    if (type === 'linear')      model = regression.linear(points);
-    if (type === 'polynomial')  model = regression.polynomial(points, { order: 2 });
-    if (type === 'exponential') model = regression.exponential(points);
-    if (type === 'logarithmic') model = regression.logarithmic(points);
-    if (type === 'power')       model = regression.power(points);
-    if (!model || !model.predict) return null;
+    if (type === 'none' || points.length < 2) return null;
 
     const xExtent = pairExtent(points, 0);
     const minX = xExtent.min, maxX = xExtent.max;
     const line = [];
-    for (let i = 0; i <= 50; i++) {
-      const x = minX + (maxX - minX) * (i / 50);
-      const y = model.predict(x)[1];
-      if (isFinite(y)) line.push([x, y]);
+    let equation = null;
+
+    if (type === 'linear') {
+      const fit = linearFit(points);
+      if (!fit) return null;
+      for (let i = 0; i <= 50; i++) {
+        const x = minX + (maxX - minX) * (i / 50);
+        const y = fit.intercept + fit.slope * x;
+        if (isFinite(y)) line.push([x, y]);
+      }
+      equation = formatLinearFitEquation(fit);
+    } else {
+      if (typeof regression === 'undefined') return null;
+      // regression.js rounds each prediction to 2 decimals unless precision is set.
+      // That rounding turns a smooth fit into a staircase. Keep the drawn curve precise.
+      const precision = 12;
+      let model;
+      if (type === 'polynomial')  model = regression.polynomial(points, { order: 2, precision: precision });
+      if (type === 'exponential') model = regression.exponential(points, { precision: precision });
+      if (type === 'logarithmic') model = regression.logarithmic(points, { precision: precision });
+      if (type === 'power')       model = regression.power(points, { precision: precision });
+      if (!model || !model.predict) return null;
+      for (let i = 0; i <= 50; i++) {
+        const x = minX + (maxX - minX) * (i / 50);
+        const y = model.predict(x)[1];
+        if (isFinite(y)) line.push([x, y]);
+      }
+      equation = formatCurveFitEquation(type, model);
     }
-    return { series: { name: 'Fit', type: 'line', data: line, color: 'rgba(120,200,255,0.9)', marker: { enabled: false }, lineWidth: 2 }, equation: model.string || null };
+
+    if (line.length < 2) return null;
+    return { series: { name: 'Fit', type: 'line', data: line, color: 'rgba(120,200,255,0.9)', marker: { enabled: false }, lineWidth: 2 }, equation: equation };
   }
 
   function updateFitEquation(type, equation) {

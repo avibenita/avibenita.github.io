@@ -14,11 +14,21 @@ describe('Meta-analysis Descriptives', () => {
     expect(studies.filter((s) => isFinite(s.yi))).toHaveLength(3);
   });
 
-  test('results page exposes a Descriptives tab', () => {
+  test('uses total participants when sizes exist and SE when they do not', () => {
+    expect(desc.xMode([{ n1: 10, n2: 12, se: 0.2 }])).toBe('n');
+    expect(desc.xMode([{ se: 0.2 }, { se: 0.3 }])).toBe('se');
+    expect(desc.median([0.1, 0.9, 0.3])).toBeCloseTo(0.3, 10);
+  });
+
+  test('results page exposes a Descriptives scatter workspace', () => {
     const html = fs.readFileSync(path.join(__dirname, 'meta-results.html'), 'utf8');
     expect(html).toMatch(/id="metaDescWorkspace"/);
-    expect(html).toMatch(/meta-descriptives\.js\?v=20261220share/);
+    expect(html).toMatch(/meta-descriptives\.js\?v=20261220lenovo/);
     expect(html).toMatch(/function renderMetaDescriptives/);
     expect(html).toMatch(/switchTab\('descriptives'\)/);
+    const js = fs.readFileSync(path.join(__dirname, 'meta-descriptives.js'), 'utf8');
+    expect(js).toMatch(/Study size versus effect/);
+    expect(js).toMatch(/Cohen's d/);
+    expect(js).not.toMatch(/Study estimates/);
   });
 });

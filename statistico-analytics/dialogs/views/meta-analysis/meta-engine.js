@@ -558,6 +558,7 @@ function buildMetaBundle(headers, rows, spec) {
       studies.push(Object.assign({
         name: String(studyName),
         rowIndex: idx,
+        sourceId: "r" + idx,
         yi: extracted.yi,
         vi: extracted.vi,
         se: extracted.se
@@ -666,6 +667,116 @@ function buildMetaBundle(headers, rows, spec) {
   } catch (err) {
     return { error: err.message };
   }
+}
+
+function studySourceId(study, idx) {
+  if (study && study.sourceId) return String(study.sourceId);
+  if (study && study.rowIndex != null && isFinite(study.rowIndex)) return "r" + study.rowIndex;
+  if (study && (study.id || study.name)) return String(study.id || study.name);
+  return "r" + (idx == null ? 0 : idx);
+}
+
+function hasDependentEstimates(spec, studies) {
+  if (spec && (spec.dependentEstimates || spec.clustered || spec.multiEstimate)) return true;
+  const seen = {};
+  const list = studies || [];
+  for (let i = 0; i < list.length; i++) {
+    const key = String((list[i] && (list[i].clusterId || list[i].name)) || "");
+    if (!key) continue;
+    if (seen[key] && list[i].clusterId) return true;
+    seen[key] = true;
+  }
+  return false;
+}
+
+/**
+ * Leave-one-out preview. Each row refits the same model on the remaining
+ * included studies. Failures stay null; they are never replaced with zero.
+ */
+function leaveOneOut(headers, rows, spec, opts) {
+  opts = opts || {};
+  spec = spec || {};
+  const included = Array.isArray(opts.includedRowIndexes)
+    ? opts.includedRowIndexes.map(Number).filter(function (n) { return isFinite(n); })
+    : null;
+  const sourceRows = Array.isArray(rows) ? rows : [];
+  const workingRows = included
+    ? sourceRows.filter(function (_row, idx) { return included.indexOf(idx) >= 0; })
+    : sourceRows.slice();
+  const workingIndex = included
+    ? included.slice()
+    : sourceRows.map(function (_row, idx) { return idx; });
+
+  if (hasDependentEstimates(spec, opts.studies)) {
+    return {
+      disabled: true,
+      reason: "Leave-one-out needs independent studies. Dependent estimates require a clustered fit, which is not available here.",
+      rows: []
+    };
+  }
+
+  const baseline = buildMetaBundle(headers, workingRows, spec);
+  if (!baseline || baseline.error) {
+    return { error: (baseline && baseline.error) || "Leave-one-out needs a valid baseline fit.", rows: [] };
+  }
+  baseline.studies.forEach(function (study) {
+    const original = workingIndex[study.rowIndex];
+    study.rowIndex = original;
+    study.sourceId = "r" + original;
+  });
+  if (baseline.k < 3) {
+    return {
+      disabled: true,
+      reason: "Leave-one-out needs at least 3 included studies so each subset can still be pooled.",
+      baseline: baseline,
+      rows: []
+    };
+  }
+
+  const out = [];
+  baseline.studies.forEach(function (study) {
+    const omitAt = study.rowIndex;
+    const subsetRows = sourceRows.filter(function (_row, idx) {
+      if (included && included.indexOf(idx) < 0) return false;
+      return idx !== omitAt;
+    });
+    const fit = buildMetaBundle(headers, subsetRows, spec);
+    const row = {
+      sourceId: studySourceId(study),
+      name: study.name,
+      omittedRowIndex: omitAt,
+      k: null,
+      effect: null,
+      ciLower: null,
+      ciUpper: null,
+      I2: null,
+      tau2: null,
+      delta: null,
+      error: null
+    };
+    if (!fit || fit.error) {
+      row.error = (fit && fit.error) || "Subset fit failed";
+      out.push(row);
+      return;
+    }
+    row.k = fit.k;
+    row.effect = fit.pooled.effect;
+    row.ciLower = fit.pooled.ciLower;
+    row.ciUpper = fit.pooled.ciUpper;
+    row.I2 = fit.heterogeneity && isFinite(fit.heterogeneity.I2) ? fit.heterogeneity.I2 : null;
+    row.tau2 = fit.heterogeneity && isFinite(fit.heterogeneity.tau2) ? fit.heterogeneity.tau2 : null;
+    row.delta = fit.pooled.effect - baseline.pooled.effect;
+    out.push(row);
+  });
+
+  out.sort(function (a, b) {
+    const da = a.delta == null ? -1 : Math.abs(a.delta);
+    const db = b.delta == null ? -1 : Math.abs(b.delta);
+    if (db !== da) return db - da;
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+
+  return { baseline: baseline, rows: out };
 }
 
 function approximateNormalCDF(z) {
@@ -813,6 +924,9 @@ global.MetaEngine = {
   parseNumber: parseMetaNumber,
   buildMetaBundle: buildMetaBundle,
   extractStudyEffect: _metaExtractStudyEffect,
+  studySourceId: studySourceId,
+  leaveOneOut: leaveOneOut,
+  hasDependentEstimates: hasDependentEstimates,
   studentTTwoSidedP: studentTTwoSidedP,
   isLogRatio: isLogRatioSpec,
   isOddsRatio: isOddsRatioSpec,

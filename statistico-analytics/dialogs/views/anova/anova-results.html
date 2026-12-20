@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
-  <script src="../shared-header.js?v=20261220table"></script>
+  <script src="../shared-header.js?v=20261220pair"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -633,20 +633,31 @@
     .anova-hero-kicker{ font-size:11px; font-weight:700; letter-spacing:.04em; color:rgba(190,220,240,.78); }
     .anova-hero-value{ font-size:14px; font-weight:750; color:#f3f7fc; white-space:normal; }
     .anova-hero-alpha{ margin-left:auto; font-size:13px; font-weight:700; color:#dce9f8; white-space:nowrap; }
-    .anova-hyp{ margin-left:0; }
-    .anova-hyp summary{
-      cursor:pointer; list-style:none; padding:6px 10px; border-radius:8px;
+    .anova-hyp-btn{
+      margin-left:0; cursor:pointer; padding:6px 10px; border-radius:8px;
       border:1px solid rgba(148,163,184,.45);
       background:linear-gradient(145deg,rgba(148,163,184,.18),rgba(100,116,139,.16));
       color:#fff; font-size:12px; font-weight:650;
     }
-    .anova-hyp summary::-webkit-details-marker{ display:none; }
-    .anova-hyp-card{
-      margin-top:8px; padding:10px 12px; border-radius:8px;
-      border:1px solid rgba(74,144,226,.38); background:rgba(16,27,39,.92);
-      color:#e8eef4; font-size:13px; line-height:1.45; max-width:420px;
+    .anova-hyp-btn:focus-visible{ outline:2px solid #8ed3ff; outline-offset:2px; }
+    .anova-hyp-panel{ margin:0 0 12px; }
+    .anova-hyp-grid{
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px;
     }
+    .anova-hyp-grid.is-one{ grid-template-columns:minmax(0,1fr); }
+    .anova-hyp-grid.is-two{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .anova-hyp-card{
+      padding:10px 12px; border-radius:8px;
+      border:1px solid rgba(74,144,226,.38); background:rgba(16,27,39,.92);
+      color:#e8eef4; font-size:13px; line-height:1.45;
+    }
+    .anova-hyp-card b{ display:block; margin-bottom:6px; color:#98def7; }
     .anova-hyp-card p{ margin:0 0 6px; }
+    .anova-hyp-dialog{
+      border:1px solid rgba(74,144,226,.38); border-radius:10px; padding:14px;
+      background:#1A212B; color:#e8eef4; max-width:920px; width:calc(100% - 32px);
+    }
+    .anova-hyp-dialog::backdrop{ background:rgba(8,12,18,.55); }
     :root[data-theme="light"] .anova-hero{
       background:linear-gradient(90deg,#f7fafc 0 58%,rgba(247,250,252,0) 100%),linear-gradient(135deg,rgba(13,33,55,.03) 25%,transparent 25%,transparent 50%,rgba(13,33,55,.03) 50%,rgba(13,33,55,.03) 75%,transparent 75%) 0 0/14px 14px,linear-gradient(180deg,#f7fafc 0%,#d5e3ef 100%);
       border:1px solid rgba(46,95,138,.28); border-left:4px solid #2e5f8a;
@@ -656,8 +667,10 @@
     :root[data-theme="light"] .anova-hero-value{ color:#0D2137; }
     :root[data-theme="light"] .anova-hero-kicker{ color:#2e5f8a; }
     :root[data-theme="light"] .anova-hero-alpha{ color:#0D2137; }
-    :root[data-theme="light"] .anova-hyp summary{ color:#0D2137; background:#fff; border-color:rgba(46,95,138,.35); }
+    :root[data-theme="light"] .anova-hyp-btn{ color:#0D2137; background:#fff; border-color:rgba(46,95,138,.35); }
     :root[data-theme="light"] .anova-hyp-card{ background:#fff; color:#0D2137; border-color:rgba(46,95,138,.28); }
+    :root[data-theme="light"] .anova-hyp-card b{ color:#0E8A8A; }
+    :root[data-theme="light"] .anova-hyp-dialog{ background:#fff; color:#0D2137; }
     #anovaTableBody{ overflow:auto; }
     #anovaTableBody table{ font-variant-numeric:tabular-nums; }
     #anovaTableBody th, #anovaTableBody td{ white-space:nowrap; }
@@ -930,6 +943,32 @@
     tr.cmp-pair.cmp-brush-on td:first-child{ color:#5eead4; font-weight:750; }
     :root[data-theme="light"] .cmp-chip.active{ color:#fff; }
     .cmp-chip-all{ font-style:normal; }
+    .cmp-controls{
+      display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px;
+      margin:0 0 8px; font-size:14px; color:var(--text-primary);
+    }
+    .cmp-controls select, .cmp-level-btn{
+      border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary);
+      border-radius:8px; padding:5px 10px; font-size:13px; font-weight:650; cursor:pointer;
+    }
+    .cmp-level-btn[aria-pressed="true"]{
+      background:var(--accent-1); border-color:var(--accent-1); color:#082016;
+    }
+    .cmp-controls select:focus-visible, .cmp-level-btn:focus-visible, tr.cmp-pair:focus-visible{
+      outline:2px solid #8ed3ff; outline-offset:2px;
+    }
+    .cmp-meta{ margin:0 0 8px; font-size:13px; color:var(--text-muted); }
+    .cmp-scroll{ overflow:auto; max-height:min(62vh, 560px); }
+    .cmp-merged{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+    .cmp-merged th, .cmp-merged td{ padding:7px 8px; border-bottom:1px solid var(--border); text-align:right; }
+    .cmp-merged th:first-child, .cmp-merged td:first-child{ text-align:left; }
+    .cmp-merged thead th{ position:sticky; top:0; background:var(--surface-1); z-index:1; font-size:12px; }
+    .cmp-merged td.cmp-ci, .cmp-merged th.cmp-ci{ width:38%; text-align:center; padding:4px 6px; }
+    .cmp-merged svg{ display:block; width:100%; height:34px; }
+    .cmp-axis svg{ height:22px; }
+    .cmp-readout{ min-height:22px; margin:8px 0 0; font-size:13px; color:var(--text-secondary); }
+    :root[data-theme="light"] .cmp-level-btn[aria-pressed="true"]{ color:#fff; background:#0E8A8A; border-color:#0E8A8A; }
+    :root[data-theme="light"] .cmp-merged thead th{ background:#fff; }
     .cmp-rerun{
       font-size:13px; color:var(--text-muted);
       padding:9px 12px; border:1px dashed var(--border);
@@ -1766,10 +1805,7 @@
               <div class="anova-hero-value" id="anovaHeroXValue">—</div>
             </div>
             <div class="anova-hero-alpha" id="anovaHeroAlpha">α = .05</div>
-            <details class="anova-hyp" id="anovaHypotheses">
-              <summary>Hypotheses</summary>
-              <div class="anova-hyp-card" id="anovaHypothesesBody"></div>
-            </details>
+            <button type="button" class="anova-hyp-btn" id="anovaHypothesesBtn" aria-expanded="false" aria-controls="anovaHypothesesPanel">Hypotheses</button>
           </div>
           <!-- Smart warning banner -->
           <div id="welchWarning" class="results-panel" style="display:none;border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.06);margin-bottom:10px;">
@@ -1780,9 +1816,10 @@
               </span>
             </div>
           </div>
+          <div id="anovaHeroGap" aria-hidden="true" style="height:12px;"></div>
 
           <!-- PRIMARY: ANOVA table — full width, always open -->
-          <div class="results-panel" id="anovaTablePanel" style="margin-bottom:12px;">
+          <div class="results-panel" id="anovaTablePanel" style="margin:0 0 12px;">
             <div class="results-panel-heading">
               <span><i class="fa-solid fa-table"></i>ANOVA table</span>
             </div>
@@ -1859,6 +1896,13 @@
               </div>
             </div>
           </div>
+          <div class="anova-hyp-panel" id="anovaHypothesesPanel" hidden>
+            <div class="anova-hyp-grid" id="anovaHypothesesBody"></div>
+          </div>
+          <dialog class="anova-hyp-dialog" id="anovaHypothesesDialog" aria-labelledby="anovaHypothesesDialogTitle">
+            <div id="anovaHypothesesDialogTitle" style="font-weight:750;margin-bottom:10px;">Hypotheses</div>
+            <div class="anova-hyp-grid" id="anovaHypothesesDialogBody"></div>
+          </dialog>
 
           <!-- SECONDARY: Accordion row — Welch | KW -->
           <div id="accWelch" class="acc-panel acc-recommended">
@@ -1901,12 +1945,11 @@
             <div class="results-panel-body" id="posthocBody">
               <!-- skeleton shown until real data arrives -->
               <div id="posthocSkeleton">
-                <div class="cmp-section-head"><i class="fa-solid fa-layer-group"></i> Post-hoc Comparisons</div>
+                <div class="cmp-section-head">Pairwise Comparisons</div>
                 <div class="cmp-factor-panel">
                   <div class="cmp-factor-head">
-                    <span class="cmp-factor-label"><i class="fa-solid fa-tag"></i>&nbsp;Factor A</span>
+                    <span class="cmp-factor-label">Compare</span>
                     <span class="cmp-factor-meta">3 levels</span>
-                    <span class="badge badge-sig"><i class="fa-solid fa-check" style="font-size:9px;"></i> Eligible</span>
                   </div>
                   <div class="cmp-factor-body">
                     <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Method: Tukey HSD &nbsp;|&nbsp; α = 0.05</div>
@@ -2290,6 +2333,7 @@
   var _summaryChartMode = 'bar';
   var _summaryView = 'a';
   var _cmpFilter = {};
+  var _cmpSel = { factorKey: null, level: null, pair: 0 };
   var _cmpPane = 'table';
   var _spreadShowObs = false;
   var _varianceChartMode = 'bar';
@@ -2385,7 +2429,7 @@
     'overview':    'Test Results',
     'assumptions': 'Assumptions',
     'results':     'Test Results',
-    'comparisons': 'Comparisons',
+    'comparisons': 'Pairwise Comparisons',
     'patterns':    'Descriptives',
     'interactions':'Interactions',
     'power':       'Power & Sample Size',
@@ -2537,10 +2581,11 @@
       }
       var errBody = document.getElementById('anovaTableBody');
       if (errBody) errBody.innerHTML = '<p style="color:var(--danger);padding:14px;">' + (b && b.error ? b.error : 'No results available.') + '</p>';
+      var posthocBody = document.getElementById('posthocBody');
+      if (posthocBody) posthocBody.innerHTML = '';
       return;
     }
     window._bundle = b;
-    _cmpFilter = {};
     _setAnovaFilterNote('');
     if (typeof closeDrill === 'function') closeDrill();
     _syncAnovaSidebarFromBundle(b);
@@ -2752,13 +2797,12 @@
     var xValue = document.getElementById('anovaHeroXValue');
     var alphaEl = document.getElementById('anovaHeroAlpha');
     var hyp = document.getElementById('anovaHypothesesBody');
-    var details = document.getElementById('anovaHypotheses');
     if (design) design.textContent = 'ANOVA';
     if (xLabel) xLabel.textContent = 'Grouping variables (X)';
     if (xValue) { xValue.textContent = '—'; xValue.title = ''; }
     if (alphaEl) alphaEl.textContent = 'α = —';
     if (hyp) hyp.innerHTML = '';
-    if (details) details.open = false;
+    _setHypothesesOpen(false);
   }
   function _termEstimable(F, p, df1, df2) {
     return _num(F) && F >= 0 && _pReported(p) && _dfPositive(df1) && _dfPositive(df2);
@@ -2815,40 +2859,126 @@
     }
     if (alphaEl) alphaEl.textContent = 'α = ' + _fmtAlpha(alpha);
     if (!hyp) return;
-    var lines = [];
-    var yName = y.label || y.raw || 'the response';
+    var terms = _hypothesisTerms(b, y);
+    var gridClass = 'anova-hyp-grid' + (terms.length === 1 ? ' is-one' : terms.length === 2 ? ' is-two' : '');
+    var html = terms.length
+      ? terms.map(function (term) {
+          return '<div class="anova-hyp-card"><b>' + _escHtml(term.name) + '</b><p>H₀　' + _escHtml(term.h0) + '</p><p>H₁　' + _escHtml(term.h1) + '</p></div>';
+        }).join('')
+      : '<div class="anova-hyp-card"><p>No fitted hypothesis is available for this result.</p></div>';
+    hyp.className = gridClass;
+    hyp.innerHTML = html;
+    var dialogBody = document.getElementById('anovaHypothesesDialogBody');
+    if (dialogBody) { dialogBody.className = gridClass; dialogBody.innerHTML = html; }
+  }
+  function _hypFactorLabel(raw) {
+    if (/^cure_temp_band$/i.test(String(raw || ''))) return 'Cure temperature band';
+    return _friendlyName(raw) || String(raw || '');
+  }
+  function _hypOutcomeWord(y) {
+    var raw = (y && (y.raw || y.label)) || '';
+    if (/adhesion/i.test(raw)) return 'adhesion';
+    return (y && (y.label || y.raw)) || 'the response';
+  }
+  function _joinLevels(levels) {
+    if (!levels || !levels.length) return '';
+    if (levels.length === 1) return levels[0];
+    if (levels.length === 2) return levels[0] + ' and ' + levels[1];
+    return levels.slice(0, -1).join(', ') + ' and ' + levels[levels.length - 1];
+  }
+  function _hypothesisTerms(b, y) {
+    var terms = [];
+    var yWord = _hypOutcomeWord(y);
     if (b.type === 'one-way' && b.oneWay && _termEstimable(b.oneWay.F, b.oneWay.p, b.oneWay.df1, b.oneWay.df2)) {
-      var fName = _friendlyName((b.spec && (b.spec.factor1 || b.spec.factor)) || 'the grouping variable');
-      lines.push('H₀ · Equal means of ' + yName + ' across ' + fName + '.');
-      lines.push('H₁ · At least one mean differs.');
+      var fName = _hypFactorLabel((b.spec && (b.spec.factor1 || b.spec.factor)) || 'the grouping variable');
+      var nG = _fittedLevelList(b, 'A').length;
+      terms.push({
+        name: fName,
+        h0: 'Mean ' + yWord + ' is equal across ' + fName + '.',
+        h1: nG === 2 ? 'The two means differ.' : 'At least one mean differs.'
+      });
     } else if (b.type === 'repeated' && b.repeated && _termEstimable(b.repeated.F, b.repeated.p, b.repeated.dfConditions, b.repeated.dfError)) {
-      lines.push('H₀ · Equal means of ' + yName + ' across conditions.');
-      lines.push('H₁ · At least one condition mean differs.');
+      var nC = _fittedLevelList(b, 'A').length;
+      terms.push({
+        name: 'Condition',
+        h0: 'Mean ' + yWord + ' is equal across conditions.',
+        h1: nC === 2 ? 'The two means differ.' : 'At least one condition mean differs.'
+      });
     } else if (b.type === 'two-way' && b.twoWay) {
       var tw = b.twoWay;
-      var nameA = _friendlyName((b.spec && b.spec.factor1) || 'Factor A');
-      var nameB = _friendlyName((b.spec && b.spec.factor2) || 'Factor B');
+      var rawA = (b.spec && b.spec.factor1) || 'Factor A';
+      var rawB = (b.spec && b.spec.factor2) || 'Factor B';
+      var nameA = _hypFactorLabel(rawA);
+      var nameB = _hypFactorLabel(rawB);
+      var levelsA = _fittedLevelList(b, 'A');
+      var levelsB = _fittedLevelList(b, 'B');
+      var balanced = !_unbalancedTwoWay(b);
+      var illustration = balanced && /coating/i.test(rawA) && /cure_temp/i.test(rawB) && /adhesion/i.test((b.spec && b.spec.dv) || '');
+      var pluralA = illustration ? 'coatings' : nameA.toLowerCase();
+      var avgB = illustration ? 'temperatures' : nameB.toLowerCase();
+      var avgA = illustration ? 'coatings' : nameA.toLowerCase();
       if (_termEstimable(tw.FA, tw.pA, tw.dfA, tw.dfError)) {
-        lines.push('H₀ · Equal marginal means of ' + yName + ' across ' + nameA + '.');
-        lines.push('H₁ · At least one ' + nameA + ' marginal mean differs.');
+        terms.push({
+          name: nameA,
+          h0: balanced
+            ? ('Mean ' + yWord + ' is equal across ' + pluralA + ', averaged over ' + avgB + '.')
+            : ('The fitted ' + nameA + ' contrast for ' + yWord + ' is zero.'),
+          h1: levelsA.length === 2 ? 'The two means differ.' : 'At least one mean differs.'
+        });
       }
       if (_termEstimable(tw.FB, tw.pB, tw.dfB, tw.dfError)) {
-        lines.push('H₀ · Equal marginal means of ' + yName + ' across ' + nameB + '.');
-        lines.push('H₁ · At least one ' + nameB + ' marginal mean differs.');
+        terms.push({
+          name: nameB,
+          h0: balanced
+            ? ('Mean ' + yWord + ' is equal at ' + _joinLevels(levelsB) + ', averaged over ' + avgA + '.')
+            : ('The fitted ' + nameB + ' contrast for ' + yWord + ' is zero.'),
+          h1: levelsB.length === 2 ? 'The two means differ.' : 'At least one mean differs.'
+        });
       }
       if (_interactionEstimable(b)) {
-        lines.push('H₀ · All ' + nameA + ' × ' + nameB + ' interaction contrasts are zero.');
-        lines.push('H₁ · At least one interaction contrast is not zero.');
-      }
-      if (lines.length) {
-        lines.unshift(_unbalancedTwoWay(b)
-          ? 'Fitted contrasts; equal cell weights are not assumed.'
-          : 'Alternatives negate each null.');
+        var hi = levelsB.length ? levelsB[levelsB.length - 1] : 'the later level';
+        var lo = levelsB.length ? levelsB[0] : 'the earlier level';
+        terms.push({
+          name: 'Interaction',
+          h0: balanced
+            ? ('The ' + hi + ' − ' + lo + ' difference is the same for all ' + pluralA + '.')
+            : ('The fitted ' + nameA + ' × ' + nameB + ' interaction contrasts are zero.'),
+          h1: balanced
+            ? ('It differs for at least two ' + pluralA + '.')
+            : 'At least one interaction contrast is not zero.'
+        });
       }
     }
-    hyp.innerHTML = lines.length
-      ? lines.map(function (line) { return '<p>' + _escHtml(line) + '</p>'; }).join('')
-      : '<p>No fitted hypothesis is available for this result.</p>';
+    return terms;
+  }
+  function _hypothesesPanelFits() {
+    var table = document.getElementById('anovaTablePanel');
+    if (!table) return true;
+    return (window.innerHeight - table.getBoundingClientRect().bottom) >= 132;
+  }
+  function _setHypothesesOpen(open) {
+    var btn = document.getElementById('anovaHypothesesBtn');
+    var panel = document.getElementById('anovaHypothesesPanel');
+    var dialog = document.getElementById('anovaHypothesesDialog');
+    var useDialog = !!(open && !_hypothesesPanelFits() && dialog && typeof dialog.showModal === 'function');
+    if (panel) panel.hidden = !open || useDialog;
+    if (dialog) {
+      if (useDialog && !dialog.open) dialog.showModal();
+      if (!useDialog && dialog.open) dialog.close();
+    }
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (btn) btn.setAttribute('aria-controls', useDialog ? 'anovaHypothesesDialog' : 'anovaHypothesesPanel');
+  }
+  function toggleAnovaHypotheses() {
+    var btn = document.getElementById('anovaHypothesesBtn');
+    var open = !(btn && btn.getAttribute('aria-expanded') === 'true');
+    _setHypothesesOpen(open);
+  }
+  function closeAnovaHypotheses() {
+    var btn = document.getElementById('anovaHypothesesBtn');
+    var wasOpen = btn && btn.getAttribute('aria-expanded') === 'true';
+    _setHypothesesOpen(false);
+    if (wasOpen && btn) btn.focus();
   }
   function _designStripHtml(b) {
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
@@ -3204,6 +3334,7 @@
 
   /* ── Pair chart: means on the outcome scale, difference beside them ── */
   var _cmpView = {};
+  var _b_posthoc = null;
   var _qTukeyCache = {};
   function _logGammaCmp(z) {
     var c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953];
@@ -3213,12 +3344,15 @@
     for (var j = 0; j < 6; j++) ser += c[j] / ++y;
     return Math.log(2.5066282746310005 * ser / x) - tmp;
   }
-  function _normCdfCmp(z) {
-    var sign = z < 0 ? -1 : 1;
-    var ax = Math.abs(z);
+  function _erfCmp(x) {
+    var sign = x < 0 ? -1 : 1;
+    var ax = Math.abs(x);
     var t = 1 / (1 + 0.3275911 * ax);
     var y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
-    return 0.5 * (1 + sign * y);
+    return sign * y;
+  }
+  function _normCdfCmp(z) {
+    return 0.5 * (1 + _erfCmp(z / Math.SQRT2));
   }
   function _rangeCdfCmp(w, k) {
     if (!(w > 0)) return 0;
@@ -3314,25 +3448,34 @@
     return { a: resolve(parts[0]), b: resolve(parts[1]) };
   }
   function _cmpInterval(row, view) {
-    if (row && isFinite(row.ciLow) && isFinite(row.ciHigh)) {
-      return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || 'Tukey' };
-    }
+    if (row && row.unavailable) return { lo: NaN, hi: NaN, kind: '' };
     var diff = row ? row.diff : NaN;
     var se = row ? row.se : NaN;
-    if (!isFinite(diff) || !isFinite(se)) return { lo: NaN, hi: NaN, kind: '' };
     var half = NaN, kind = 'Tukey';
-    if (view.method === 'bonferroni') {
+    if (view.method === 'bonferroni' && isFinite(diff) && isFinite(se)) {
       kind = 'Bonferroni';
       var m = Math.max(1, (view.rows || []).length);
       half = _tCritCmp(1 - view.alpha / (2 * m), view.df) * se;
-    } else if (view.method === 'games') {
+      return { lo: diff - half, hi: diff + half, kind: kind };
+    }
+    if (view.method === 'games' && isFinite(diff) && isFinite(se)) {
       kind = 'Games-Howell';
       var qg = _qTukey(1 - view.alpha, view.k, (row && isFinite(row.df)) ? row.df : view.df);
       half = qg / Math.SQRT2 * se;
-    } else if (isFinite(view.df) && view.k >= 2) {
-      half = _qTukey(1 - view.alpha, view.k, view.df) * se;
+      return { lo: diff - half, hi: diff + half, kind: kind };
     }
-    return { lo: diff - half, hi: diff + half, kind: kind };
+    var analysisAlpha = (_b_posthoc && _b_posthoc.spec && _b_posthoc.spec.alpha) || 0.05;
+    if (row && isFinite(row.ciLow) && isFinite(row.ciHigh) && Math.abs((view.alpha || 0.05) - analysisAlpha) < 1e-12) {
+      return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || 'Tukey' };
+    }
+    if (isFinite(diff) && isFinite(se) && isFinite(view.df) && view.k >= 2) {
+      half = _qTukey(1 - view.alpha, view.k, view.df) * (se / Math.SQRT2);
+      return { lo: diff - half, hi: diff + half, kind: 'Tukey' };
+    }
+    if (row && isFinite(row.ciLow) && isFinite(row.ciHigh)) {
+      return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || 'Tukey' };
+    }
+    return { lo: NaN, hi: NaN, kind: '' };
   }
   function _cmpItems(view) {
     return (view.rows || []).map(function (r, i) {
@@ -3376,494 +3519,272 @@
     if (p < 0.001) return 'p < .001';
     return 'p = ' + fmtP(p);
   }
+  function _cmpPCell(p) {
+    if (!_pReported(p)) return '—';
+    if (p < 0.001) return '< .001';
+    return fmtP(p);
+  }
+  function _cmpCountWord(n) {
+    return ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] || String(n);
+  }
+  function _cmpUnit(b) {
+    return _verifiedUnit((b && b.spec && b.spec.dv) || '') || '';
+  }
+  function _cmpNiceTicks(min, max) {
+    var span = (max - min) || 1;
+    var raw = span / 4;
+    var mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var step = mag;
+    if (raw / mag >= 5) step = 5 * mag;
+    else if (raw / mag >= 2) step = 2 * mag;
+    var start = Math.ceil(min / step) * step;
+    var ticks = [];
+    for (var v = start; v <= max + step * 0.01; v += step) ticks.push(v);
+    if (ticks.indexOf(0) < 0 && min < 0 && max > 0) ticks.push(0);
+    ticks.sort(function (a, b) { return a - b; });
+    return ticks;
+  }
+  function _cmpX(v, scale, w, pad) {
+    var t = (v - scale.min) / ((scale.max - scale.min) || 1);
+    return pad + t * (w - 2 * pad);
+  }
+  function _cmpSparkSvg(item, scale) {
+    var w = 320, pad = 10;
+    var zero = _cmpX(0, scale, w, pad);
+    var lo = isFinite(item.lo) ? _cmpX(item.lo, scale, w, pad) : _cmpX(item.diff, scale, w, pad);
+    var hi = isFinite(item.hi) ? _cmpX(item.hi, scale, w, pad) : _cmpX(item.diff, scale, w, pad);
+    var pt = isFinite(item.diff) ? _cmpX(item.diff, scale, w, pad) : NaN;
+    var point = isFinite(pt) ? '<circle cx="' + pt.toFixed(2) + '" cy="17" r="5" fill="#71ead2"/>' : '';
+    return '<svg viewBox="0 0 320 34" aria-hidden="true">' +
+      '<path d="M' + zero.toFixed(2) + ' 0V34" stroke="currentColor" opacity=".45"/>' +
+      '<path d="M' + Math.min(lo, hi).toFixed(2) + ' 17H' + Math.max(lo, hi).toFixed(2) + '" stroke="currentColor" stroke-width="2"/>' +
+      point + '</svg>';
+  }
+  function _cmpAxisSvg(scale) {
+    var w = 320, pad = 10;
+    var ticks = _cmpNiceTicks(scale.min, scale.max);
+    var labels = ticks.map(function (v) {
+      var x = _cmpX(v, scale, w, pad);
+      var text = (v < 0 ? '−' : '') + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1).replace(/\.0$/, '');
+      if (Math.abs(v) < 1e-9) text = '0';
+      return '<tspan x="' + x.toFixed(1) + '">' + text + '</tspan>';
+    }).join('');
+    return '<svg viewBox="0 0 320 22" aria-hidden="true"><text fill="currentColor" font-size="12" text-anchor="middle" y="15">' + labels + '</text></svg>';
+  }
   function _cmpRowsHtml(rows, alpha, key, selected) {
+    var view = _cmpView[key] || { rows: rows, alpha: alpha, groups: [], k: 0, df: NaN, method: 'tukey' };
+    view.rows = rows;
+    var items = _cmpItems(view);
+    var scale = _cmpDiffScale(items);
     return rows.map(function (r, i) {
       var p = r.pAdj !== undefined ? r.pAdj : r.p;
-      var brushed = _brushGroup && !_labelHasGroup(r.comparison, _brushGroup);
-      var ends = _cmpEnds(r.comparison, (_cmpView[key] && _cmpView[key].groups) || []);
-      var label = (ends.a && ends.b) ? (ends.a.level + ' − ' + ends.b.level) : String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
-      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + (brushed ? ' cmp-brush-off' : '') + '" tabindex="0" data-groups="' + _escHtml(r.comparison) + '" onclick="selectCmpPair(\'' + key + '\',' + i + ')" onkeydown="if(event.key===\'Enter\'){selectCmpPair(\'' + key + '\',' + i + ');} if(event.key===\'Escape\'){selectCmpPair(\'' + key + '\',0);}">' +
+      var item = items[i] || {};
+      var label = item.title || String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
+      if (r.unavailable) {
+        return '<tr class="cmp-pair" tabindex="0"><td>' + _escHtml(label) + '</td><td class="num" colspan="4">' + _escHtml(r.unavailable) + '</td></tr>';
+      }
+      return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + '" tabindex="0" data-groups="' + _escHtml(r.comparison) + '"' +
+        ' onclick="selectCmpPair(\'' + key + '\',' + i + ')"' +
+        ' onmouseenter="previewCmpPair(' + i + ')" onmouseleave="previewCmpPair(null)"' +
+        ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();selectCmpPair(\'' + key + '\',' + i + ');}">' +
         '<td>' + _escHtml(label) + '</td>' +
         '<td class="num">' + fmt(r.diff) + '</td>' +
         '<td class="num">' + fmt(r.se) + '</td>' +
-        '<td class="num ' + sigCell(p, alpha) + '">' + fmtP(p) + '</td></tr>';
+        '<td class="num">' + _cmpPCell(p) + '</td>' +
+        '<td class="cmp-ci">' + _cmpSparkSvg(item, scale) + '</td></tr>';
     }).join('');
   }
-  function _cmpPairMeta(view) {
+  function _cmpReadoutText(view, index) {
     var items = _cmpItems(view);
-    var item = items[view.index] || items[0];
-    if (!item) return null;
-    var stats = _signedDiff(item.diff);
-    if (isFinite(item.lo) && isFinite(item.hi)) {
-      stats += '  ·  ' + item.kind + ' CI ' + _bound2(item.lo) + ' to ' + _bound2(item.hi);
-    }
-    stats += '  ·  ' + _cmpPLabel(item.p);
-    return { title: item.title, note: stats, item: item };
+    var item = items[index];
+    if (!item) return '';
+    var unit = view.unit ? (' ' + view.unit) : '';
+    var ci = (isFinite(item.lo) && isFinite(item.hi))
+      ? (' · 95% CI [' + _bound2(item.lo) + ', ' + _bound2(item.hi) + ']' + unit)
+      : '';
+    return item.title + ci;
+  }
+  function _cmpPaintSelection(index, preview) {
+    var view = _cmpView.main;
+    var panel = document.getElementById('cmpPanel_main');
+    if (!view || !panel) return;
+    var trs = panel.querySelectorAll('tbody tr.cmp-pair');
+    Array.prototype.forEach.call(trs, function (tr, i) {
+      tr.classList.toggle('cmp-selected', i === view.index);
+    });
+    var readout = document.getElementById('cmpReadout');
+    if (readout) readout.textContent = _cmpReadoutText(view, preview == null ? view.index : preview);
   }
   function selectCmpPair(key, index) {
-    var view = _cmpView[key];
+    var view = _cmpView.main || _cmpView[key];
     if (!view || !view.rows || !view.rows.length) return;
     view.index = Math.max(0, Math.min(view.rows.length - 1, index));
-    var panel = document.getElementById('cmpPanel_' + key);
-    if (panel) {
-      var trs = panel.querySelectorAll('tbody tr.cmp-pair');
-      Array.prototype.forEach.call(trs, function (tr, i) {
-        tr.classList.toggle('cmp-selected', i === view.index);
+    _cmpSel.pair = view.index;
+    _cmpPaintSelection(view.index, null);
+  }
+  function previewCmpPair(index) {
+    var view = _cmpView.main;
+    if (!view) return;
+    _cmpPaintSelection(view.index, index);
+  }
+  function _drawCmpChart() {
+    if (_b_posthoc) _renderPosthoc(_b_posthoc);
+  }
+  function _cmpFactorMeta(b, factorKey) {
+    if (b.type === 'two-way' && factorKey === 'B') {
+      return { key: 'B', name: (b.spec && b.spec.factor2) || 'Factor B', levels: b.bLevels || [], otherKey: 'A', otherName: (b.spec && b.spec.factor1) || 'Factor A', otherLevels: b.aLevels || [] };
+    }
+    if (b.type === 'two-way') {
+      return { key: 'A', name: (b.spec && b.spec.factor1) || 'Factor A', levels: b.aLevels || [], otherKey: 'B', otherName: (b.spec && b.spec.factor2) || 'Factor B', otherLevels: b.bLevels || [] };
+    }
+    if (b.type === 'repeated') {
+      return { key: 'A', name: 'Condition', levels: (b.spec && b.spec.conditions) || [], otherKey: null, otherName: '', otherLevels: [] };
+    }
+    return { key: 'A', name: (b.spec && (b.spec.factor1 || b.spec.factor)) || 'Group', levels: b.levels || [], otherKey: null, otherName: '', otherLevels: [] };
+  }
+  function _cmpRowsFor(b, factor, level) {
+    if (level && level !== '__all__' && b.type === 'two-way') {
+      var se = (b.simpleEffects || []).find(function (s) {
+        return s.stratum === (factor.otherName + ' = ' + level) && s.withinFactor === factor.name;
       });
+      return se ? (se.rows || []) : [];
     }
-    var meta = _cmpPairMeta(view);
-    var head = document.getElementById('cmpHead_' + key);
-    var note = document.getElementById('cmpNote_' + key);
-    if (head && meta) head.textContent = meta.title;
-    if (note && meta) note.textContent = meta.note;
-    _drawCmpChart(key);
-  }
-  function _cmpBarColor(selected, isDark) {
-    if (selected) return isDark ? '#5eead4' : '#0f766e';
-    return isDark ? 'rgba(148,163,184,.42)' : 'rgba(100,116,139,.42)';
-  }
-  function _cmpTip(point) {
-    var c = point && point.custom;
-    if (!c) return false;
-    var ci = (isFinite(c.lo) && isFinite(c.hi))
-      ? (c.kind + ' CI ' + _bound2(c.lo) + ' to ' + _bound2(c.hi) + '<br>')
-      : '';
-    return '<b>' + _escHtml(c.title) + '</b><br>' +
-      'Difference = <b>' + _signedDiff(c.diff) + '</b><br>' +
-      ci + _cmpPLabel(c.p);
-  }
-  function _placePairLabels(chart, isDark) {
-    var series = chart && chart.series && chart.series[1];
-    if (!series || !chart.yAxis || !chart.yAxis[0]) return;
-    if (!chart._pairLabels) chart._pairLabels = [];
-    var mute = isDark ? 'rgba(226,232,240,.72)' : '#334155';
-    var hot = isDark ? '#5eead4' : '#0f766e';
-    series.points.forEach(function (pt, i) {
-      var c = pt && pt.custom;
-      if (!pt || !c || !isFinite(pt.plotX) || !isFinite(c.diff)) {
-        if (chart._pairLabels[i]) chart._pairLabels[i].attr({ text: '' });
-        return;
-      }
-      var lbl = chart._pairLabels[i];
-      if (!lbl) {
-        lbl = chart.renderer.text('', 0, 0)
-          .css({ fontSize: '12px', fontWeight: '750', fontFamily: 'Segoe UI, sans-serif' })
-          .attr({ align: 'center', zIndex: 6 })
-          .add();
-        chart._pairLabels[i] = lbl;
-      }
-      var outer = c.diff >= 0 ? (isFinite(c.hi) ? c.hi : c.diff) : (isFinite(c.lo) ? c.lo : c.diff);
-      var yPx = chart.yAxis[0].toPixels(outer, false);
-      lbl.css({ color: c.selected ? hot : mute });
-      lbl.attr({
-        text: _signedDiff(c.diff) + (c.sig ? ' *' : ''),
-        x: pt.plotX + chart.plotLeft,
-        y: c.diff >= 0 ? yPx - 4 : yPx + 14
-      });
+    return (b.posthoc || []).filter(function (r) {
+      return (r.factor === factor.name) || (!r.factor && factor.key === 'A');
     });
-    while (chart._pairLabels.length > series.points.length) {
-      var extra = chart._pairLabels.pop();
-      try { extra.destroy(); } catch (e) {}
-    }
   }
-  function _drawCmpChart(key, attempt) {
-    var view = _cmpView[key];
-    var host = document.getElementById('cmpChart_' + key);
-    if (!view || !host || !view.rows || !view.rows.length) return;
-    if (host.offsetWidth < 20) {
-      if ((attempt || 0) < 6) setTimeout(function () { _drawCmpChart(key, (attempt || 0) + 1); }, 50);
-      return;
-    }
-    var items = _cmpItems(view);
-    var scale = _cmpDiffScale(items);
-    var t = _visTheme();
-    var zero = t.isDark ? 'rgba(255,255,255,.38)' : 'rgba(15,23,42,.38)';
-    var band = t.isDark ? 'rgba(94,234,212,.10)' : 'rgba(15,118,110,.10)';
-    var grid = t.isDark ? 'rgba(255,255,255,.06)' : '#e6eef2';
-    var whisker = t.isDark ? '#f8fafc' : '#111827';
-    var customOf = function (it) {
-      return { i: it.i, title: it.title, diff: it.diff, lo: it.lo, hi: it.hi, kind: it.kind, p: it.p, sig: it.sig, selected: it.selected, a: it.a, b: it.b };
-    };
-    var errData = items.map(function (it) {
-      return (isFinite(it.lo) && isFinite(it.hi))
-        ? { low: it.lo, high: it.hi, color: whisker, custom: customOf(it) }
-        : { low: null, high: null, custom: customOf(it) };
-    });
-    var colData = items.map(function (it) {
-      return { y: isFinite(it.diff) ? it.diff : null, color: _cmpBarColor(it.selected, t.isDark), custom: customOf(it) };
-    });
-    var xAxis = {
-      categories: items.map(function (it) { return it.sig ? (it.title + ' *') : it.title; }),
-      lineColor: grid,
-      tickLength: 0,
-      labels: {
-        useHTML: true,
-        rotation: 0,
-        style: { color: t.tc, fontSize: '12px', fontWeight: '650', textAlign: 'center' },
-        formatter: function () {
-          var v = String(this.value);
-          var cut = v.indexOf(' − ');
-          if (cut < 0) return _escHtml(v);
-          return _escHtml(v.slice(0, cut)) + '<br>− ' + _escHtml(v.slice(cut + 3));
-        }
-      },
-      plotBands: [{
-        id: 'sel',
-        from: view.index - 0.5,
-        to: view.index + 0.5,
-        color: band
-      }]
-    };
-    var yAxis = {
-      min: scale.min, max: scale.max, startOnTick: false, endOnTick: false,
-      title: { text: 'First − second', style: { color: t.tc, fontSize: '13px', fontWeight: '700' } },
-      labels: { style: { color: t.tc, fontSize: '12px', fontWeight: '600' } },
-      gridLineColor: grid,
-      plotLines: [{ id: 'zero', value: 0, color: zero, width: 1.25, zIndex: 4 }]
-    };
-    var tooltip = {
-      backgroundColor: t.isDark ? '#1e293b' : '#fff',
-      style: { color: t.isDark ? '#f1f5f9' : '#1f2937', fontSize: '13px' },
-      borderRadius: 8,
-      useHTML: true,
-      formatter: function () { return _cmpTip(this.point); }
-    };
-    var pick = function () {
-      var i = this.custom ? this.custom.i : this.index;
-      selectCmpPair(key, i);
-    };
-    var existing = _charts['cmp_' + key];
-    if (existing && existing.series && existing.series.length === 2 && existing.series[0].type === 'errorbar' && existing.series[1].type === 'bar') {
-      existing.update({ xAxis: xAxis, yAxis: yAxis, tooltip: tooltip }, false);
-      existing.series[0].setData(errData, false);
-      existing.series[1].setData(colData, false);
-      existing.redraw();
-      _applyGroupBrush();
-      return;
-    }
-    if (existing) {
-      try { existing.destroy(); } catch (e) {}
-      _charts['cmp_' + key] = null;
-    }
-    _charts['cmp_' + key] = Highcharts.chart(host, {
-      chart: {
-        backgroundColor: 'transparent',
-        style: { fontFamily: 'Segoe UI, sans-serif' },
-        spacingTop: 22, spacingRight: 16, spacingBottom: 8, spacingLeft: 8,
-        animation: { duration: 280 },
-        events: { render: function () { _placePairLabels(this, t.isDark); } }
-      },
-      title: { text: '' },
-      credits: { enabled: false },
-      legend: { enabled: false },
-      xAxis: xAxis,
-      yAxis: yAxis,
-      tooltip: tooltip,
-      plotOptions: {
-        series: { animation: { duration: 280 }, cursor: 'pointer' },
-        bar: {
-          borderWidth: 0,
-          borderRadius: 3,
-          pointPadding: 0.14,
-          groupPadding: 0.16,
-          point: { events: { click: pick } }
-        },
-        errorbar: {
-          color: whisker,
-          stemWidth: 2,
-          whiskerWidth: 2,
-          whiskerLength: 12,
-          point: { events: { click: pick } }
-        }
-      },
-      series: [
-        { type: 'errorbar', name: '95% CI', zIndex: 6, color: whisker, data: errData },
-        { type: 'bar', name: 'Difference', zIndex: 1, data: colData }
-      ]
-    });
-    _applyGroupBrush();
+  function _cmpLevelEstimable(b, factor, level) {
+    var rows = _cmpRowsFor(b, factor, level);
+    return rows.some(function (r) { return r && !r.unavailable && isFinite(r.diff) && isFinite(r.se); });
   }
-
-  var _b_posthoc = null;
-
-  /* ── chip filter: factorKey = 'A'|'B', level = string|'__all__' ── */
+  function _cmpDefaultLevel(b, factor) {
+    if (b.type !== 'two-way' || !factor.otherLevels.length) return '__all__';
+    for (var i = 0; i < factor.otherLevels.length; i++) {
+      if (_cmpLevelEstimable(b, factor, factor.otherLevels[i])) return factor.otherLevels[i];
+    }
+    return _cmpLevelEstimable(b, factor, '__all__') ? '__all__' : (factor.otherLevels[0] || '__all__');
+  }
+  function _cmpResolveSel(b) {
+    var keys = b.type === 'two-way' ? ['A', 'B'] : ['A'];
+    var factorKey = keys.indexOf(_cmpSel.factorKey) >= 0 ? _cmpSel.factorKey : keys[0];
+    var factor = _cmpFactorMeta(b, factorKey);
+    if ((factor.levels || []).length < 2) {
+      factorKey = keys[0];
+      factor = _cmpFactorMeta(b, factorKey);
+    }
+    var level = _cmpSel.level;
+    var allowed = b.type === 'two-way' ? (factor.otherLevels || []).concat(['__all__']) : ['__all__'];
+    if (!level || allowed.indexOf(level) < 0 || !_cmpLevelEstimable(b, factor, level)) {
+      level = _cmpDefaultLevel(b, factor);
+    }
+    _cmpSel.factorKey = factorKey;
+    _cmpSel.level = level;
+    return { factor: factor, level: level };
+  }
+  function setCmpFactor(factorKey) {
+    _cmpSel.factorKey = factorKey;
+    _cmpSel.level = null;
+    _cmpSel.pair = 0;
+    if (_b_posthoc) _renderPosthoc(_b_posthoc);
+  }
   function switchFactorFilter(factorKey, level) {
-    if (!_b_posthoc) return;
-    var b     = _b_posthoc;
-    var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
-    var method = (b.spec && b.spec.posthocMethod) || 'tukey';
-    var methodLabel = method === 'games' ? 'Games-Howell' : method === 'bonferroni' ? 'Bonferroni' : 'Tukey HSD';
-
-    var panelId = 'cmpPanel_' + factorKey;
-    var panel   = document.getElementById(panelId);
-    if (!panel) return;
-
-    _cmpFilter[factorKey] = level;
-    /* update chip active state */
-    panel.querySelectorAll('.cmp-chip').forEach(function(ch) {
-      ch.classList.toggle('active', ch.dataset.level === level);
-    });
-
-    /* determine this factor's name */
-    var isTwoWay = b.type === 'two-way';
-    var fAname = (b.spec && b.spec.factor1) || 'Factor A';
-    var fBname = (b.spec && b.spec.factor2) || 'Factor B';
-    var thisFactorName = (factorKey === 'A') ? fAname : fBname;
-    var otherFactorName = (factorKey === 'A') ? fBname : fAname;
-
-    var tbody = panel.querySelector('tbody');
-    if (!tbody) return;
-
-    if (level === '__all__') {
-      /* restore marginal (main-effect) rows */
-      var margRows = (b.posthoc || []).filter(function(r){
-        return (r.factor === thisFactorName) || (!r.factor && factorKey === 'A');
-      });
-      tbody.innerHTML = margRows.length
-        ? _cmpRowsHtml(margRows, alpha, factorKey, 0)
-        : '<tr><td colspan="5" style="color:var(--text-muted);font-style:italic;padding:8px 0;">No marginal comparisons available</td></tr>';
-      _cmpBind(factorKey, margRows, null);
-
-      /* update label */
-      var metaEl = panel.querySelector('.cmp-strata-note');
-      if (metaEl) metaEl.textContent = 'Marginal means · ' + methodLabel;
-    } else {
-      /* find simple-effects rows for: otherFactor = level, withinFactor = thisFactorName */
-      var stratumKey = otherFactorName + ' = ' + level;
-      var se = (b.simpleEffects || []).find(function(s){
-        return s.stratum === stratumKey && s.withinFactor === thisFactorName;
-      });
-      var seRows = se ? se.rows : [];
-
-      tbody.innerHTML = seRows.length
-        ? _cmpRowsHtml(seRows, alpha, factorKey, 0)
-        : '<tr><td colspan="5" style="color:var(--text-muted);font-style:italic;padding:8px 0;">No pairs for ' + otherFactorName + ' = ' + level + '</td></tr>';
-      _cmpBind(factorKey, seRows, level);
-
-      /* update label */
-      var metaEl = panel.querySelector('.cmp-strata-note');
-      if (metaEl) metaEl.textContent = otherFactorName + ' = ' + level + ' · ' + methodLabel;
-    }
+    _cmpSel.factorKey = factorKey || _cmpSel.factorKey;
+    _cmpSel.level = level;
+    _cmpSel.pair = 0;
+    if (_b_posthoc) _renderPosthoc(_b_posthoc);
   }
-
   function _cmpBind(factorKey, rows, stratumLevel) {
-    var view = _cmpView[factorKey];
+    var view = _cmpView.main;
     if (!view) return;
     view.rows = rows || [];
     view.groups = _cmpGroups(_b_posthoc, factorKey, stratumLevel || null);
     view.k = view.groups.length;
     view.index = 0;
-    view.scale = null;
-    var meta = view.rows.length ? _cmpPairMeta(view) : null;
-    var head = document.getElementById('cmpHead_' + factorKey);
-    var note = document.getElementById('cmpNote_' + factorKey);
-    if (head) head.textContent = meta ? meta.title : '';
-    if (note) note.textContent = meta ? meta.note : '';
-    if (_charts['cmp_' + factorKey]) {
-      try { _charts['cmp_' + factorKey].destroy(); } catch (e) {}
-      _charts['cmp_' + factorKey] = null;
-    }
-    _drawCmpChart(factorKey);
   }
 
   function _renderPosthoc(b) {
-    Object.keys(_charts).forEach(function (k) {
-      if (k.indexOf('cmp_') === 0) {
-        try { _charts[k].destroy(); } catch (e) {}
-        delete _charts[k];
-      }
-    });
-    _cmpView = {};
-    var el    = document.getElementById('posthocBody');
+    _b_posthoc = b;
+    var el = document.getElementById('posthocBody');
+    if (!el) return;
+    var sk = document.getElementById('posthocSkeleton');
+    if (sk) sk.style.display = 'none';
+    var N = b && (b.oneWay ? b.oneWay.N : (b.twoWay ? b.twoWay.N : (b.repeated ? b.repeated.N : 0)));
+    if (!b || !(_num(N) && N > 0)) {
+      el.innerHTML = '';
+      _cmpView = {};
+      return;
+    }
     var alpha = (b.spec && b.spec.alpha) ? b.spec.alpha : 0.05;
     var method = (b.spec && b.spec.posthocMethod) || 'tukey';
     var methodLabel = method === 'games' ? 'Games-Howell' : method === 'bonferroni' ? 'Bonferroni' : 'Tukey HSD';
-    var leveneUnequal = b.levene && _effectSig(b.levene.p, alpha);
-    var isTwoWay = b.type === 'two-way';
-    /* hide skeleton once real data arrives */
-    var sk = document.getElementById('posthocSkeleton');
-    if (sk) sk.style.display = 'none';
+    var sel = _cmpResolveSel(b);
+    var factor = sel.factor;
+    var level = sel.level;
+    var rows = _cmpRowsFor(b, factor, level);
+    var unit = _cmpUnit(b);
+    var familyN = (factor.levels || []).length;
+    var meta;
+    if (b.type === 'two-way' && level !== '__all__') {
+      meta = methodLabel + ' · ' + _cmpCountWord(familyN) + ' ' + (/coating/i.test(factor.name) ? 'coatings' : ('levels of ' + _hypFactorLabel(factor.name))) + ' within ' + level;
+    } else if (b.type === 'two-way') {
+      var avg = _unbalancedTwoWay(b)
+        ? ('pool observations across ' + _hypFactorLabel(factor.otherName))
+        : ('average over ' + _hypFactorLabel(factor.otherName));
+      meta = methodLabel + ' · Marginal ' + _hypFactorLabel(factor.name).toLowerCase() + ' means ' + avg;
+    } else {
+      meta = methodLabel + ' · ' + _cmpCountWord(familyN) + ' ' + _hypFactorLabel(factor.name).toLowerCase();
+    }
+    meta += ' · Δ = first − second' + (unit ? (' (' + unit + ')') : '');
 
-    /* ── Factor list ── */
-    var factors = [];
-    if (b.type === 'one-way') {
-      factors = [{ name: (b.spec && b.spec.factor1) || (b.spec && b.spec.factor) || 'Group',
-                   levels: b.levels ? b.levels.length : 0, key:'A' }];
-    } else if (isTwoWay) {
-      factors = [
-        { name: (b.spec && b.spec.factor1) || 'Factor A', levels: b.aLevels ? b.aLevels.length : 0, key:'A' },
-        { name: (b.spec && b.spec.factor2) || 'Factor B', levels: b.bLevels ? b.bLevels.length : 0, key:'B' }
-      ];
-    } else if (b.type === 'repeated') {
-      var nCond = b.spec && b.spec.conditions ? b.spec.conditions.length : 0;
-      factors = [{ name: 'Condition', levels: nCond, key:'A' }];
+    var html = '<div class="cmp-controls">Compare ';
+    if (b.type === 'two-way') {
+      html += '<select id="cmpFactorSelect" aria-label="Comparison factor" onchange="setCmpFactor(this.value)">' +
+        '<option value="A"' + (factor.key === 'A' ? ' selected' : '') + '>' + _escHtml(_hypFactorLabel(factor.key === 'A' ? factor.name : factor.otherName)) + '</option>' +
+        '<option value="B"' + (factor.key === 'B' ? ' selected' : '') + '>' + _escHtml(_hypFactorLabel(factor.key === 'B' ? factor.name : factor.otherName)) + '</option>' +
+        '</select> by ' + _escHtml(_hypFactorLabel(factor.otherName)) + ' ';
+      (factor.otherLevels || []).forEach(function (lv) {
+        html += '<button type="button" class="cmp-level-btn" aria-pressed="' + (level === lv ? 'true' : 'false') + '" onclick="switchFactorFilter(\'' + factor.key + '\',\'' + String(lv).replace(/'/g, "\\'") + '\')">' + _escHtml(lv) + '</button>';
+      });
+      html += '<button type="button" class="cmp-level-btn" aria-pressed="' + (level === '__all__' ? 'true' : 'false') + '" onclick="switchFactorFilter(\'' + factor.key + '\',\'__all__\')">Marginal means</button>';
+    } else {
+      html += _escHtml(_hypFactorLabel(factor.name));
+    }
+    html += '</div><p class="cmp-meta">' + _escHtml(meta) + '</p>';
+
+    if (!rows.length) {
+      html += '<p class="cmp-meta">No estimable pairwise contrasts are available for this selection.</p>';
+      el.innerHTML = html;
+      _cmpView = {};
+      return;
     }
 
-    var eligibleFactors = factors.filter(function(f){ return f.levels >= (isTwoWay ? 2 : 3); });
-    var interactionSig  = b.interactionSig === true ||
-      (isTwoWay && b.twoWay && _effectSig(b.twoWay.pAB, alpha));
-
-    var html = '';
-
-    /* ══ BANNER ════════════════════════════════════════════ */
-    if (leveneUnequal) {
-      html += '<div class="cmp-box cmp-warn" style="margin-bottom:10px;">' +
-        '<div class="cmp-box-title"><i class="fa-solid fa-flask"></i> Levene p &lt; α</div>' +
-        '<div class="cmp-box-body">Levene\'s test p is below α. The selected post-hoc method is <strong>' +
-          _escHtml(methodLabel || method || 'the current method') + '</strong>.</div></div>';
-    }
-    if (isTwoWay && interactionSig) {
-      var twIx = b.twoWay || {};
-      html += '<div class="cmp-box" style="margin-bottom:10px;">' +
-        '<div class="cmp-box-title">Interaction term</div>' +
-        '<div class="cmp-box-body" style="font-size:12.5px;">' +
-          _escHtml(factors[0].name + ' × ' + factors[1].name) +
-          ' · F(' + _fmtDf(twIx.dfAB) + ', ' + _fmtDf(twIx.dfError) + ') = ' + fmt(twIx.FAB, 2) +
-          ' · p = ' + fmtP(twIx.pAB) +
-          '. Main-effect comparisons pool over the other factor. The first estimable stratum is opened below.' +
-        '</div></div>';
-    }
-
-    /* ══ MAIN EFFECTS only ══════════════════════════════════ */
-    html += _renderMainEffectsSection(b, factors, eligibleFactors, methodLabel, alpha, interactionSig);
-
+    _cmpView = { main: {
+      rows: rows,
+      groups: _cmpGroups(b, factor.key, level === '__all__' ? null : level),
+      index: Math.max(0, Math.min(rows.length - 1, _cmpSel.pair || 0)),
+      alpha: alpha,
+      method: method,
+      dv: (b.spec && b.spec.dv) || 'Outcome',
+      df: _cmpDf(b),
+      unit: unit,
+      scale: null
+    } };
+    _cmpView.main.k = _cmpView.main.groups.length || familyN;
+    _cmpSel.pair = _cmpView.main.index;
+    var items = _cmpItems(_cmpView.main);
+    var scale = _cmpDiffScale(items);
+    var ciHead = '95% simultaneous CI' + (unit ? (' (' + unit + ')') : '');
+    html += '<div class="cmp-scroll" id="cmpPanel_main"><table class="cmp-merged"><thead><tr>' +
+      '<th>Comparison</th><th class="num">Δ</th><th class="num">SE(Δ)</th><th class="num">p (adj)</th>' +
+      '<th class="cmp-ci">' + _escHtml(ciHead) + '</th></tr></thead><tbody>' +
+      _cmpRowsHtml(rows, alpha, 'main', _cmpView.main.index) +
+      '</tbody><tfoot><tr class="cmp-axis"><td colspan="4"></td><td class="cmp-ci">' + _cmpAxisSvg(scale) + '</td></tr></tfoot></table></div>' +
+      '<p class="cmp-readout" id="cmpReadout" aria-live="polite">' + _escHtml(_cmpReadoutText(_cmpView.main, _cmpView.main.index)) + '</p>';
     el.innerHTML = html;
-    _fitCmpSplits();
-    var cmpTab = document.getElementById('tab-posthoc');
-    if (cmpTab && cmpTab.style.display !== 'none') {
-      Object.keys(_cmpView).forEach(function (key) { _drawCmpChart(key); });
-    }
   }
-  function switchCmpPane(key, pane) {
-    _cmpPane = pane === 'chart' ? 'chart' : 'table';
-    document.querySelectorAll('.cmp-split').forEach(function (split) {
-      split.setAttribute('data-pane', _cmpPane);
-    });
-    if (_cmpPane === 'chart') _drawCmpChart(key);
-  }
-  function _fitCmpSplits() {
-    document.querySelectorAll('.cmp-split').forEach(function (split) {
-      var narrow = split.clientWidth > 0 && split.clientWidth < 720;
-      split.classList.toggle('is-narrow', narrow);
-      split.setAttribute('data-pane', _cmpPane);
-    });
-  }
-
-  /* ── Section: one panel per eligible factor, with level-filter chips ── */
-  function _renderMainEffectsSection(b, factors, eligibleFactors, methodLabel, alpha, interactionSig) {
-    var html = '<div class="cmp-section-head">' +
-      '<i class="fa-solid fa-layer-group"></i> Post-hoc Comparisons' +
-      (interactionSig ? ' <span style="font-size:12px;color:#f59e0b;font-weight:400;">(interpret cautiously — interaction present)</span>' : '') +
-    '</div>';
-
-    if (eligibleFactors.length === 0) {
-      return html + '<div class="cmp-box cmp-info" style="margin-bottom:14px;">' +
-        '<div class="cmp-box-title"><i class="fa-solid fa-circle-info"></i> No post-hoc required</div>' +
-        '<div class="cmp-box-body">Every factor has only 2 levels — the F-test directly answers the question.</div>' +
-        '</div>';
-    }
-
-    var isTwoWay = b.type === 'two-way';
-
-    factors.forEach(function(f, fi) {
-      var eligible  = f.levels >= (isTwoWay ? 2 : 3);
-      /* the "other" factor provides the filter levels (two-way only) */
-      var otherFactor = isTwoWay ? factors[1 - fi] : null;
-      var otherLevels = otherFactor
-        ? (f.key === 'A' ? (b.bLevels || []) : (b.aLevels || []))
-        : [];
-
-      /* panel with unique id for chip targeting */
-      html += '<div class="cmp-factor-panel" id="cmpPanel_' + f.key + '">';
-
-      /* ── header row ── */
-      html += '<div class="cmp-factor-head">' +
-        '<span class="cmp-factor-label"><i class="fa-solid fa-tag"></i>&nbsp;' + f.name + '</span>' +
-        '<span class="cmp-factor-meta">' + f.levels + ' levels</span>' +
-        (eligible
-          ? '<span class="badge badge-sig"><i class="fa-solid fa-check" style="font-size:9px;"></i> Eligible</span>'
-          : '<span class="badge badge-ns">2 levels — direct comparison</span>') +
-      '</div>';
-
-      /* ── strata chips (nested under factor, two-way only) ── */
-      if (eligible && isTwoWay && otherLevels.length) {
-        var chipLabel = 'Within ' + otherFactor.name + ':';
-        var startChip = _cmpFilter[f.key] || ((interactionSig && otherLevels.length) ? otherLevels[0] : '__all__');
-        html += '<div class="cmp-strata-bar">' +
-          '<span class="cmp-strata-label">' + chipLabel + '</span>' +
-          '<span class="cmp-chip cmp-chip-all' + (startChip === '__all__' ? ' active' : '') + '" data-level="__all__" ' +
-            'onclick="switchFactorFilter(\'' + f.key + '\',\'__all__\')">Marginal means</span>' +
-          otherLevels.map(function(lv) {
-            return '<span class="cmp-chip' + (startChip === lv ? ' active' : '') + '" data-level="' + lv + '" ' +
-              'onclick="switchFactorFilter(\'' + f.key + '\',\'' + lv.replace(/'/g,"\\'") + '\')">' +
-              lv + '</span>';
-          }).join('') +
-        '</div>';
-      }
-
-      if (!eligible) {
-        html += '<div class="cmp-factor-body cmp-factor-na">With only 2 levels the ANOVA F-test is the pairwise comparison — no post-hoc needed.</div>';
-      } else {
-        var startLevel = _cmpFilter[f.key];
-        if (!startLevel) startLevel = (isTwoWay && interactionSig && otherLevels.length) ? otherLevels[0] : '__all__';
-        var rows = [];
-        var stratumLevel = null;
-        if (startLevel !== '__all__' && isTwoWay) {
-          var se0 = (b.simpleEffects || []).find(function (s) {
-            return s.stratum === (otherFactor.name + ' = ' + startLevel) && s.withinFactor === f.name;
-          });
-          rows = se0 ? se0.rows : [];
-          stratumLevel = startLevel;
-        } else {
-          rows = (b.posthoc || []).filter(function(r){
-            return (r.factor === f.name) || (!r.factor && f.key === 'A');
-          });
-        }
-        if (!rows.length && startLevel !== '__all__') {
-          html += '<div class="cmp-factor-body"><div class="cmp-rerun">Within-level contrasts are not available for ' + _escHtml(otherFactor.name + ' = ' + startLevel) + '.</div></div>';
-        } else if (!rows.length) {
-          html += '<div class="cmp-factor-body">' +
-            (f.levels < 3
-              ? '<div class="cmp-factor-na">The main-effect F test compares the two marginal means. Open a stratum to see the within-level contrast.</div>'
-              : '<div class="cmp-rerun"><i class="fa-solid fa-rotate"></i> Re-run the analysis to populate this table (' + (f.levels*(f.levels-1)/2) + ' pairs, ' + methodLabel + ')</div>') +
-          '</div>';
-        } else {
-          _cmpView[f.key] = {
-            rows: rows,
-            groups: _cmpGroups(b, f.key, stratumLevel),
-            index: 0,
-            alpha: alpha,
-            method: (b.spec && b.spec.posthocMethod) || 'tukey',
-            dv: (b.spec && b.spec.dv) || 'Outcome',
-            df: _cmpDf(b),
-            scale: null
-          };
-          _cmpView[f.key].k = _cmpView[f.key].groups.length;
-          var pair0 = _cmpPairMeta(_cmpView[f.key]);
-          var note0 = stratumLevel
-            ? (otherFactor.name + ' = ' + stratumLevel + ' · ' + methodLabel)
-            : ('Marginal means · ' + methodLabel);
-          html += '<div class="cmp-factor-body"><div class="cmp-split" data-pane="' + _cmpPane + '">' +
-            '<div class="cmp-view-switch"><button type="button" onclick="switchCmpPane(\'' + f.key + '\',\'table\')">Table</button><button type="button" onclick="switchCmpPane(\'' + f.key + '\',\'chart\')">Chart</button></div>' +
-            '<div class="cmp-table-pane">' +
-              '<div class="cmp-strata-note" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">' + _escHtml(note0) + ' &nbsp;|&nbsp; α = ' + alpha + '</div>' +
-              '<table><thead><tr><th>Comparison</th><th class="num">Δ</th><th class="num">SE</th><th class="num">p (adj)</th></tr></thead><tbody>' +
-              _cmpRowsHtml(rows, alpha, f.key, 0) +
-              '</tbody></table>' +
-            '</div>' +
-            '<div class="cmp-chart-pane">' +
-              '<div class="cmp-chart-head" id="cmpHead_' + f.key + '">' + _escHtml(pair0 ? pair0.title : '') + '</div>' +
-              '<div class="cmp-chart-note" id="cmpNote_' + f.key + '">' + _escHtml(pair0 ? pair0.note : '') + '</div>' +
-              '<div id="cmpChart_' + f.key + '" class="cmp-chart"></div>' +
-            '</div>' +
-          '</div></div>';
-        }
-      }
-      html += '</div>'; /* end cmp-factor-panel */
-    });
-
-    return html;
-  }
+  function switchCmpPane() {}
+  function _fitCmpSplits() {}
+  function _renderMainEffectsSection() { return ''; }
 
   /* ── Non-Parametric ──────────────────────────────────────── */
   function populateNonParam(b) {
@@ -4452,9 +4373,9 @@
       var tw = b.twoWay;
       var fA = (b.spec && b.spec.factor1) || 'Factor A';
       var fB = (b.spec && b.spec.factor2) || 'Factor B';
-      lines.push(fA + ': F(' + _fmtDf(tw.dfA) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FA, 2) + ', p = ' + fmtP(tw.pA) + ', η² = ' + fmt(tw.etaSqA, 3) + '.');
-      lines.push(fB + ': F(' + _fmtDf(tw.dfB) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FB, 2) + ', p = ' + fmtP(tw.pB) + ', η² = ' + fmt(tw.etaSqB, 3) + '.');
-      lines.push(fA + ' × ' + fB + ': F(' + _fmtDf(tw.dfAB) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FAB, 2) + ', p = ' + fmtP(tw.pAB) + ', η² = ' + fmt(tw.etaSqAB, 3) + '.');
+      lines.push(fA + ': F(' + _fmtDf(tw.dfA) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FA, 2) + ', ' + _pPhrase(tw.pA) + ', η² = ' + fmt(tw.etaSqA, 3) + '.');
+      lines.push(fB + ': F(' + _fmtDf(tw.dfB) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FB, 2) + ', ' + _pPhrase(tw.pB) + ', η² = ' + fmt(tw.etaSqB, 3) + '.');
+      lines.push(fA + ' × ' + fB + ': F(' + _fmtDf(tw.dfAB) + ', ' + _fmtDf(tw.dfError) + ') = ' + fmt(tw.FAB, 2) + ', ' + _pPhrase(tw.pAB) + ', η² = ' + fmt(tw.etaSqAB, 3) + '.');
     } else if (b.type === 'repeated' && b.repeated) {
       var rm = b.repeated;
       lines.push('Condition: F(' + _fmtDf(rm.dfConditions) + ', ' + _fmtDf(rm.dfError) + ') = ' + fmt(rm.F, 2) + ', p = ' + fmtP(rm.p) + ', η²p = ' + fmt(rm.etaSqP, 3) + '.');
@@ -7132,6 +7053,17 @@
     /* Hide all panels except Test Results on init */
     document.querySelectorAll('.tab-panel').forEach(function(p) { p.style.display = 'none'; p.classList.remove('active'); });
     switchTab('results');
+
+    var hypBtn = document.getElementById('anovaHypothesesBtn');
+    if (hypBtn) hypBtn.addEventListener('click', toggleAnovaHypotheses);
+    var hypDialog = document.getElementById('anovaHypothesesDialog');
+    if (hypDialog) hypDialog.addEventListener('close', function () {
+      var btn = document.getElementById('anovaHypothesesBtn');
+      if (btn && btn.getAttribute('aria-expanded') === 'true') closeAnovaHypotheses();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') closeAnovaHypotheses();
+    });
 
     if (typeof Office !== 'undefined' && typeof Office.onReady === 'function') {
       Office.onReady(function() { initOfficeBridge(); });

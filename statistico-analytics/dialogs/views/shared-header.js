@@ -10492,7 +10492,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'reliability-by-group': 'By Group',
       'anova-overview': 'Summary',
       'anova-inference': 'Inference',
-      'anova-comparisons': 'Comparisons',
+      'anova-comparisons': 'Pairwise Comparisons',
       'anova-diagnostics': 'Diagnostics',
       'anova-visuals': 'Visuals',
       'anova-report': 'Report',

@@ -397,38 +397,66 @@ function _tukeyCdf(q, k, df) {
   }
   return sum * h;
 }
+const _qTukeyMemo = Object.create(null);
 function qTukey(p, k, df) {
   k = Math.max(2, Math.round(k));
   df = Math.max(1, Math.round(df));
   if (df > 5000) df = 5000;
+  const memoKey = p + '|' + k + '|' + df;
+  if (_qTukeyMemo[memoKey] != null) return _qTukeyMemo[memoKey];
   let lo = 0.1, hi = 12;
   for (let i = 0; i < 26; i++) {
     const mid = (lo + hi) / 2;
     if (_tukeyCdf(mid, k, df) < p) lo = mid;
     else hi = mid;
   }
-  return (lo + hi) / 2;
+  _qTukeyMemo[memoKey] = (lo + hi) / 2;
+  return _qTukeyMemo[memoKey];
+}
+function pTukey(q, k, df) {
+  /* Studentized-range tail from the same quadrature as qTukey.
+     This is an approximation, not a closed form. */
+  if (!isFinite(q) || q < 0 || !(k >= 2) || !(df > 0)) return NaN;
+  if (q === 0) return 1;
+  k = Math.max(2, Math.round(k));
+  df = Math.max(1, Math.round(df));
+  if (df > 5000) df = 5000;
+  return Math.max(0, Math.min(1, 1 - _tukeyCdf(q, k, df)));
 }
 
-/* ── Post-hoc: Tukey HSD (balanced) ─────────────────────────── */
+/* ── Post-hoc: Tukey HSD / Tukey-Kramer ─────────────────────── */
 function tukeyHSD(grouped, levels, msError, dfError, alpha) {
   alpha = alpha > 0 && alpha < 1 ? alpha : 0.05;
-  const qCrit = (levels.length >= 2 && dfError > 0) ? qTukey(1 - alpha, levels.length, dfError) : NaN;
+  const k = levels.length;
+  const qCrit = (k >= 2 && dfError > 0) ? qTukey(1 - alpha, k, dfError) : NaN;
   const rows = [];
   for (let i = 0; i < levels.length - 1; i++) {
     for (let j = i + 1; j < levels.length; j++) {
       const a = grouped[levels[i]] || [];
       const b = grouped[levels[j]] || [];
       const na = a.length, nb = b.length;
+      const comparison = `${levels[i]} vs ${levels[j]}`;
+      if (na < 1 || nb < 1 || !(msError > 0) || !(dfError > 0) || k < 2) {
+        rows.push({
+          comparison, diff: NaN, se: NaN, q: NaN, p: NaN, method: 'Tukey HSD',
+          ciLow: NaN, ciHigh: NaN, ciKind: 'Tukey',
+          unavailable: 'This contrast is not estimable.'
+        });
+        continue;
+      }
       const diff = mean(a) - mean(b);
-      const se = msError > 0 ? Math.sqrt(msError * (1 / Math.max(1, na) + 1 / Math.max(1, nb)) / 2) : 0;
-      const q  = se > 0 ? Math.abs(diff) / se : 0;
-      /* Approximate p via normal CDF (studentized range) */
-      const p  = Math.max(0, Math.min(1, 2 * (1 - normalCdf(q / Math.SQRT2))));
-      const half = isFinite(qCrit) ? qCrit * se : NaN;
+      /* SE(Δ) from the pooled residual variance. The studentized-range
+         statistic uses SE(Δ)/√2 once; the interval half-width is
+         q_crit × SE(Δ)/√2. */
+      const se = Math.sqrt(msError * (1 / na + 1 / nb));
+      const qDenom = se / Math.SQRT2;
+      const q = qDenom > 0 ? Math.abs(diff) / qDenom : 0;
+      const p = pTukey(q, k, dfError);
+      const half = isFinite(qCrit) ? qCrit * qDenom : NaN;
       rows.push({
-        comparison: `${levels[i]} vs ${levels[j]}`, diff, se, q, p, method: 'Tukey HSD',
-        ciLow: diff - half, ciHigh: diff + half, ciKind: 'Tukey'
+        comparison, diff, se, q, p, method: 'Tukey HSD',
+        ciLow: diff - half, ciHigh: diff + half, ciKind: 'Tukey',
+        n1: na, n2: nb, df: dfError, k
       });
     }
   }

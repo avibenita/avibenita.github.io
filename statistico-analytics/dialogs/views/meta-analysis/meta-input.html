@@ -1004,19 +1004,29 @@
     function qs(id) { return document.getElementById(id); }
 
     function send(action, data) {
+      var body = {
+        action: action,
+        data: data || null,
+        payload: data || null
+      };
+      var demo = window.__statisticoDemo;
+      if (demo && demo.headers && demo.rows && demo.rows.length &&
+          action !== 'ready' && action !== 'requestData' && action !== 'close' && action !== 'cancel') {
+        body.demo = {
+          headers: demo.headers.slice(),
+          rows: demo.rows.map(function (row) { return Array.isArray(row) ? row.slice() : row; }),
+          address: demo.address || 'Built-in sample'
+        };
+      }
       try {
         if (typeof Office !== 'undefined' && Office.context && Office.context.ui &&
             typeof Office.context.ui.messageParent === 'function') {
-          Office.context.ui.messageParent(JSON.stringify({
-            action: action,
-            data: data || null,
-            payload: data || null
-          }));
+          Office.context.ui.messageParent(JSON.stringify(body));
         }
       } catch (_e) {}
       try {
         if (window.__META_WEB_DEMO__ && window.parent && window.parent !== window) {
-          window.parent.postMessage({ action: action, data: data || null, source: 'meta-analysis' }, '*');
+          window.parent.postMessage({ action: action, data: data || null, demo: body.demo || null, source: 'meta-analysis' }, '*');
         }
       } catch (_e2) {}
     }

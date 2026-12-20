@@ -566,7 +566,8 @@ function approximateChiSquare(chiSq, df) {
   return Math.min(1, Math.max(0, p));
 }
 
-function openMetaResultsDialog(bundle) {
+function openMetaResultsDialog(bundle, attempt) {
+  attempt = attempt || 0;
   sessionStorage.setItem("metaBundle", JSON.stringify(bundle));
 
   function getDialogsBaseUrl() {
@@ -579,7 +580,16 @@ function openMetaResultsDialog(bundle) {
   
   Office.context.ui.displayDialogAsync(url, DIALOG_SIZES.RESULTS, (result) => {
     if (result.status === Office.AsyncResultStatus.Failed) {
-      console.error("Failed to open results dialog:", result.error.message);
+      var err = result.error || {};
+      var errCode = Number(err.code);
+      if ((errCode === 12007 || errCode === 12009) && attempt < 8) {
+        setTimeout(function () { openMetaResultsDialog(bundle, attempt + 1); }, 400);
+        return;
+      }
+      console.error("Failed to open results dialog:", err.message);
+      try {
+        alert("Could not open meta-analysis results" + (err.code != null ? " (code " + err.code + ")" : "") + ".\n\n" + (err.message || "Unknown error"));
+      } catch (_e) {}
       return;
     }
     
@@ -706,7 +716,7 @@ function updateButtonState() {
   };
 })('meta-analysis', function (gr) {
   var spec = {};
-  try { spec = JSON.parse(sessionStorage.getItem('metaModelSpec') || '{}'); } catch (_e) {}
+  try { spec = JSON.parse(sessionStorage.getItem('metaModelSpec') || '{}') || {}; } catch (_e) { spec = {}; }
   var bundle = buildMetaBundle(gr.values[0], gr.values.slice(1), spec);
   if (bundle.error) {
     alert('Error: ' + bundle.error);

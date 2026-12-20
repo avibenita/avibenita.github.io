@@ -3099,7 +3099,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261220ranges1',
+  _TAB_ASSET_VER: '20261220bins1',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 

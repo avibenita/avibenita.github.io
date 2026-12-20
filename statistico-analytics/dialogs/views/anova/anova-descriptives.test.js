@@ -199,6 +199,9 @@ describe('ANOVA demo descriptives bind to included rows', () => {
       const rebuilt = grouped.edges.map((_, i) => grouped.panels.reduce((s, p) => s + p.counts[i], 0));
       expect(rebuilt).toEqual(pooled.counts);
       expect(desc.equalGroupSizes(groups)).toBe(true);
+      grouped.panels.forEach((panel, i) => {
+        expect(panel.mean).toBeCloseTo(desc.describe(groups[i].cases.map((c) => c.y)).mean, 12);
+      });
     });
   });
 
@@ -211,7 +214,27 @@ describe('ANOVA demo descriptives bind to included rows', () => {
     const empty = grouped.panels.find((p) => p.label === 'Acrylic · High');
     expect(empty.n).toBe(0);
     expect(empty.empty).toBe(true);
+    expect(empty.mean).toBeNaN();
     expect(empty.counts.every((n) => n === 0)).toBe(true);
+  });
+
+  test('histogram panel means match the raw included-row means', () => {
+    const all = pack.cases.map((c) => c.y);
+    const overall = desc.groupedHistograms(all, [{ label: 'All observations', cases: pack.cases }], 12);
+    expect(overall.panels[0].mean).toBeCloseTo(60.90572023809527, 10);
+    const coating = desc.groupCases(pack.cases, { kind: 'factor', factor: 'a' }, bundle, bundle.aLevels, bundle.bLevels);
+    const grouped = desc.groupedHistograms(all, coating, 7);
+    expect(grouped.panels.map((p) => p.label)).toEqual(['Polyurethane', 'Epoxy', 'Acrylic']);
+    expect(grouped.panels[0].mean).toBeCloseTo(60.151875, 10);
+    expect(grouped.panels[1].mean).toBeCloseTo(66.5186607142857, 10);
+    expect(grouped.panels[2].mean).toBeCloseTo(56.046625, 10);
+    const constant = desc.groupedHistograms([4, 4, 4], [{ label: 'Same', cases: [4, 4, 4] }], 12);
+    expect(constant.min).toBe(4);
+    expect(constant.max).toBe(4);
+    expect(constant.panels[0].mean).toBe(4);
+    const single = desc.groupedHistograms([9], [{ label: 'One', cases: [9] }], 12);
+    expect(single.panels[0].n).toBe(1);
+    expect(single.panels[0].mean).toBe(9);
   });
 });
 
@@ -220,9 +243,13 @@ describe('ANOVA Descriptives workspace markup', () => {
 
   test('the Descriptives tab is one workspace without the stacked panels', () => {
     expect(html).toMatch(/id="anovaDescWorkspace"/);
-    expect(html).toMatch(/anova-descriptives\.js\?v=20261220histfit/);
+    expect(html).toMatch(/anova-descriptives\.js\?v=20261220histmean/);
     expect(html).toMatch(/anova-desc-histwrap/);
+    expect(html).toMatch(/anova-desc-histmean/);
     expect(html).not.toMatch(/anova-desc-histsvg\{[^}]*max-height:112px/);
+    const js = fs.readFileSync(path.join(__dirname, 'anova-descriptives.js'), 'utf8');
+    expect(js).toMatch(/anova-desc-histmean/);
+    expect(js).toMatch(/Mean ' \+ fmt\(panel\.mean, 3\)/);
     expect(html).toMatch(/function renderAnovaDescriptives/);
     expect(html).not.toMatch(/id="panelOverallHist"/);
     expect(html).not.toMatch(/id="panelTimes"/);

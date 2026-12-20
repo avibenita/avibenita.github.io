@@ -229,11 +229,13 @@
       var values = (group && group.cases ? group.cases : group) || [];
       var nums = values.map(function (item) { return item && item.y != null ? item.y : item; });
       var counted = countOnSharedEdges(nums, template);
+      var stats = describe(nums);
       return {
         key: group && group.key,
         label: group && group.label,
         n: counted.n,
         counts: counted.counts,
+        mean: stats.mean,
         empty: counted.n === 0
       };
     });
@@ -743,12 +745,22 @@
           html += '<div class="anova-desc-empty">n = 0</div></div>';
           return;
         }
-        html += '<svg class="anova-desc-histsvg" role="img" aria-label="' + esc(panel.label) + ' histogram"></svg></div>';
+        var meanNote = isFinite(panel.mean) ? ', mean ' + fmt(panel.mean, 3) : '';
+        html += '<svg class="anova-desc-histsvg" role="img" aria-label="' +
+          esc(panel.label + ' histogram' + meanNote) + '"></svg></div>';
       });
       html += '</div>';
       html += '<div class="anova-desc-histaxis" aria-hidden="true"></div>';
       html += '<div class="anova-desc-axisnote">' + esc(unitLabel()) + '</div>';
       return '<div class="anova-desc-histwrap">' + html + '</div>';
+    }
+
+    function histValueX(value, grouped, left, width) {
+      if (!(grouped.max > grouped.min)) return left + width / 2;
+      var t = (value - grouped.min) / (grouped.max - grouped.min);
+      if (t < 0) t = 0;
+      if (t > 1) t = 1;
+      return left + t * width;
     }
 
     function drawHistPanel(svg, panel, model) {
@@ -780,6 +792,18 @@
       });
       html += '<text class="anova-desc-tick" x="4" y="16">' + (model.pct ? fmt(model.peak, 0) + '%' : String(Math.round(model.peak))) + '</text>';
       html += '<text class="anova-desc-tick" x="4" y="' + (top + plotH) + '">0</text>';
+      if (isFinite(panel.mean)) {
+        var mx = histValueX(panel.mean, grouped, left, width);
+        var meanText = 'Mean ' + fmt(panel.mean, 3);
+        var labelW = meanText.length * 7.2;
+        var placeRight = mx + 6 + labelW <= left + width;
+        var lx = placeRight ? mx + 6 : mx - 6;
+        var anchor = placeRight ? 'start' : 'end';
+        html += '<line class="anova-desc-histmean" x1="' + mx + '" y1="' + top + '" x2="' + mx +
+          '" y2="' + (top + plotH) + '"><title>' + esc(meanText + unitSuffix()) + '</title></line>';
+        html += '<text class="anova-desc-histmeanlab" x="' + lx + '" y="16" text-anchor="' + anchor + '">' +
+          esc(meanText) + '</text>';
+      }
       svg.innerHTML = html;
     }
 

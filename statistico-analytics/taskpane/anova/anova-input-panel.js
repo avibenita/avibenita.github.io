@@ -696,7 +696,7 @@ function buildAnovaBundle(headers, rows, spec) {
     /* ── Main-effect post-hoc (used when interaction NOT significant) */
     const posthocRows = [];
 
-    if (anova.estimable !== false && aLevels.length >= 3) {
+    if (anova.estimable !== false && aLevels.length >= 2) {
       const margGroupsA = {};
       aLevels.forEach(a => { margGroupsA[a] = bLevels.flatMap(b => cells[`${a}::${b}`] || []).filter(isFinite); });
       runPosthoc(margGroupsA, aLevels).forEach(r => {
@@ -707,7 +707,7 @@ function buildAnovaBundle(headers, rows, spec) {
       });
     }
 
-    if (anova.estimable !== false && bLevels.length >= 3) {
+    if (anova.estimable !== false && bLevels.length >= 2) {
       const margGroupsB = {};
       bLevels.forEach(b => { margGroupsB[b] = aLevels.flatMap(a => cells[`${a}::${b}`] || []).filter(isFinite); });
       runPosthoc(margGroupsB, bLevels).forEach(r => {

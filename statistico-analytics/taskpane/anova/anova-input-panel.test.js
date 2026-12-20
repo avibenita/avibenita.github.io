@@ -335,6 +335,30 @@ describe('ANOVA demo run stays on the demo table', () => {
     expect(coatingLow.rows[0].ciHigh).toBeCloseTo(4.941154952550848, 8);
     expect(bundle.posthoc[0].n1).toBe(56);
     expect(bundle.posthoc[0].se).toBeCloseTo(Math.sqrt(bundle.twoWay.msError * (1 / 56 + 1 / 56)), 10);
+    const tempMarg = bundle.posthoc.find(function (r) { return r.factor === 'cure_temp_band'; });
+    expect(tempMarg.n1).toBe(84);
+    expect(tempMarg.n2).toBe(84);
+    expect(tempMarg.k).toBe(2);
+    expect(tempMarg.se).toBeCloseTo(Math.sqrt(bundle.twoWay.msError * (1 / 84 + 1 / 84)), 10);
+    const highPa = coatingHigh.rows.find(function (r) {
+      return /Polyurethane/.test(r.comparison) && /Acrylic/.test(r.comparison);
+    });
+    expect(highPa.diff).toBeCloseTo(0.9936428571428593, 10);
+    expect(highPa.se).toBeCloseTo(1.4649753511773476, 10);
+    expect(highPa.se / Math.SQRT2).toBeCloseTo(1.0358940050886463, 10);
+    expect(highPa.p).toBeCloseTo(0.7764733161070372, 8);
+    expect(highPa.k).toBe(3);
+    expect(highPa.df).toBe(162);
+  });
+
+  test('pairwise comparison markup names scope counts and marginal-mean weights', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../../dialogs/views/anova/anova-results.html'), 'utf8');
+    expect(html).toMatch(/Across temperatures/);
+    expect(html).toMatch(/Equal weights across/);
+    expect(html).toMatch(/What are marginal means\?/);
+    expect(html).toMatch(/n = ' \+ ns\[0\]\.n \+ ' per '/);
+    expect(html).toMatch(/anova-input-panel\.js\?v=20261220paircounts/);
+    expect(html).toMatch(/buildAnovaBundle\(_vdCols, _vdFiltered, twoSpec\)/);
   });
 
   test('Tukey keeps one unrounded contrast, updates CI with alpha, and handles edge families', () => {

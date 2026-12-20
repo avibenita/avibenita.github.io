@@ -27,6 +27,7 @@
   <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
   <script src="../shared-header.js?v=20261220pair"></script>
   <script src="anova-descriptives.js?v=20261220histmean"></script>
+  <script src="../../../taskpane/anova/anova-input-panel.js?v=20261220paircounts"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1119,6 +1120,7 @@
     .cmp-controls{
       display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px;
       margin:0 0 8px; font-size:14px; color:var(--text-primary);
+      min-width:0; width:100%;
     }
     .cmp-controls select, .cmp-level-btn{
       border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary);
@@ -1131,6 +1133,10 @@
       outline:2px solid #8ed3ff; outline-offset:2px;
     }
     .cmp-meta{ margin:0 0 8px; font-size:13px; color:var(--text-muted); }
+    .cmp-help{ margin:0 0 8px; font-size:13px; color:var(--text-secondary); }
+    .cmp-help summary{ cursor:pointer; color:#8ddafa; }
+    .cmp-empty-note{ margin:0 0 8px; font-size:13px; color:var(--text-muted); }
+    :root[data-theme="light"] .cmp-help summary{ color:#0E8A8A; }
     .cmp-scroll{ overflow:auto; max-height:min(62vh, 560px); }
     .cmp-merged{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
     .cmp-merged th, .cmp-merged td{ padding:7px 8px; border-bottom:1px solid var(--border); text-align:right; }
@@ -3694,8 +3700,11 @@
       var p = r.pAdj !== undefined ? r.pAdj : r.p;
       var item = items[i] || {};
       var label = item.title || String(r.comparison || '').replace(/\s+vs\s+/i, ' − ');
+      if (!view.balanced && isFinite(r.n1) && isFinite(r.n2) && item.a && item.b) {
+        label = item.a + ' (n = ' + r.n1 + ') − ' + item.b + ' (n = ' + r.n2 + ')';
+      }
       if (r.unavailable) {
-        return '<tr class="cmp-pair" tabindex="0"><td>' + _escHtml(label) + '</td><td class="num" colspan="4">' + _escHtml(r.unavailable) + '</td></tr>';
+        return '';
       }
       return '<tr class="cmp-pair' + (i === selected ? ' cmp-selected' : '') + '" tabindex="0" data-groups="' + _escHtml(r.comparison) + '"' +
         ' onclick="selectCmpPair(\'' + key + '\',' + i + ')"' +
@@ -3757,15 +3766,96 @@
     return { key: 'A', name: (b.spec && (b.spec.factor1 || b.spec.factor)) || 'Group', levels: b.levels || [], otherKey: null, otherName: '', otherLevels: [] };
   }
   function _cmpRowsFor(b, factor, level) {
+    var rows;
     if (level && level !== '__all__' && b.type === 'two-way') {
       var se = (b.simpleEffects || []).find(function (s) {
         return s.stratum === (factor.otherName + ' = ' + level) && s.withinFactor === factor.name;
       });
-      return se ? (se.rows || []) : [];
+      rows = se ? (se.rows || []) : [];
+    } else {
+      rows = (b.posthoc || []).filter(function (r) {
+        return (r.factor === factor.name) || (!r.factor && factor.key === 'A');
+      });
     }
-    return (b.posthoc || []).filter(function (r) {
-      return (r.factor === factor.name) || (!r.factor && factor.key === 'A');
+    return rows.filter(function (r) {
+      return r && !r.unavailable && isFinite(r.diff) && isFinite(r.se);
     });
+  }
+  function _cmpAcrossLabel(otherName) {
+    var raw = String(otherName || '');
+    var friendly = _hypFactorLabel(raw);
+    if (/temp/i.test(raw) || /temperature/i.test(friendly)) return 'Across temperatures';
+    if (/coating/i.test(raw) || /coating/i.test(friendly)) return 'Across coatings';
+    var base = friendly.replace(/\s*\([^)]*\)\s*$/, '').trim() || 'levels';
+    return 'Across ' + base.toLowerCase();
+  }
+  function _cmpAcrossPhrase(otherName) {
+    return _cmpAcrossLabel(otherName).replace(/^Across\s+/i, '');
+  }
+  function _cmpLevelNoun(factorName) {
+    if (/coating/i.test(factorName || '')) return 'coating';
+    if (/temp/i.test(factorName || '')) return 'temperature';
+    return 'group';
+  }
+  function _cmpScopeNs(b, factor, level) {
+    if (level && level !== '__all__') {
+      return ((b && b.cellDesc) || []).filter(function (c) {
+        return factor.key === 'A' ? c.b === level : c.a === level;
+      }).map(function (c) { return { level: String(factor.key === 'A' ? c.a : c.b), n: +c.n || 0 }; });
+    }
+    var desc = factor.key === 'B' ? ((b && b.descB) || []) : ((b && b.descA) || []);
+    return desc.map(function (d) { return { level: String(d.level), n: +d.n || 0 }; });
+  }
+  function _cmpEmptyCells(b, factor, level) {
+    return ((b && b.cellDesc) || []).filter(function (c) {
+      if (!c || c.n > 0) return false;
+      if (!level || level === '__all__') return true;
+      return factor.key === 'A' ? c.b === level : c.a === level;
+    }).map(function (c) { return c.a + ' · ' + c.b; });
+  }
+  function _cmpBalancedNs(ns) {
+    var observed = (ns || []).filter(function (row) { return row && row.n > 0; });
+    if (!observed.length) return false;
+    var n0 = observed[0].n;
+    return observed.every(function (row) { return row.n === n0; });
+  }
+  function _cmpMetaLine(b, factor, level, methodLabel, unit) {
+    var ns = _cmpScopeNs(b, factor, level);
+    var total = ns.reduce(function (sum, row) { return sum + row.n; }, 0);
+    var balanced = _cmpBalancedNs(ns);
+    var noun = _cmpLevelNoun(factor.name);
+    var meta = methodLabel;
+    if (b.type === 'two-way' && level !== '__all__') {
+      meta += ' · ' + level + ' · ' + total + ' observations';
+      if (balanced) meta += ' · n = ' + ns[0].n + ' per ' + noun;
+    } else if (b.type === 'two-way') {
+      if (!_unbalancedTwoWay(b) && balanced) {
+        meta += ' · Equal weights across ' + _cmpAcrossPhrase(factor.otherName);
+        meta += ' · n = ' + ns[0].n + ' observed per ' + noun;
+      } else {
+        meta += ' · Pooled observations across ' + _cmpAcrossPhrase(factor.otherName);
+        if (balanced) meta += ' · n = ' + ns[0].n + ' observed per ' + noun;
+      }
+    } else {
+      meta += ' · ' + total + ' observations';
+      if (balanced) meta += ' · n = ' + ns[0].n + ' per ' + noun;
+    }
+    meta += ' · Δ = first − second' + (unit ? (' (' + unit + ')') : '');
+    return { meta: meta, balanced: balanced, ns: ns };
+  }
+  function _cmpMarginalHelp(b, factor) {
+    var otherLevels = factor.otherLevels || [];
+    var y = _friendlyName((b.spec && b.spec.dv) || '') || 'the response';
+    var subject = _hypFactorLabel(factor.name).toLowerCase();
+    var over = otherLevels.length ? otherLevels.join(' and ') : _hypFactorLabel(factor.otherName);
+    if (!_unbalancedTwoWay(b) && otherLevels.length) {
+      var pct = (100 / otherLevels.length);
+      var pctText = Math.abs(pct - Math.round(pct)) < 1e-9 ? String(Math.round(pct)) : pct.toFixed(1);
+      return 'Marginal means are each ' + subject + ' mean ' + y + ' averaged over ' + over +
+        '. Here each ' + _cmpLevelNoun(factor.otherName) + ' receives ' + pctText + '% weight.';
+    }
+    return 'Marginal means are each ' + subject + ' mean from the included observations. ' +
+      'Levels of ' + _hypFactorLabel(factor.otherName) + ' are weighted by their observed counts.';
   }
   function _cmpLevelEstimable(b, factor, level) {
     var rows = _cmpRowsFor(b, factor, level);
@@ -3837,33 +3927,33 @@
     var rows = _cmpRowsFor(b, factor, level);
     var unit = _cmpUnit(b);
     var familyN = (factor.levels || []).length;
-    var meta;
-    if (b.type === 'two-way' && level !== '__all__') {
-      meta = methodLabel + ' · ' + _cmpCountWord(familyN) + ' ' + (/coating/i.test(factor.name) ? 'coatings' : ('levels of ' + _hypFactorLabel(factor.name))) + ' within ' + level;
-    } else if (b.type === 'two-way') {
-      var avg = _unbalancedTwoWay(b)
-        ? ('pool observations across ' + _hypFactorLabel(factor.otherName))
-        : ('average over ' + _hypFactorLabel(factor.otherName));
-      meta = methodLabel + ' · Marginal ' + _hypFactorLabel(factor.name).toLowerCase() + ' means ' + avg;
-    } else {
-      meta = methodLabel + ' · ' + _cmpCountWord(familyN) + ' ' + _hypFactorLabel(factor.name).toLowerCase();
-    }
-    meta += ' · Δ = first − second' + (unit ? (' (' + unit + ')') : '');
+    var scope = _cmpMetaLine(b, factor, level, methodLabel, unit);
+    var meta = scope.meta;
+    var emptyCells = b.type === 'two-way' ? _cmpEmptyCells(b, factor, level) : [];
 
     var html = '<div class="cmp-controls">Compare ';
     if (b.type === 'two-way') {
       html += '<select id="cmpFactorSelect" aria-label="Comparison factor" onchange="setCmpFactor(this.value)">' +
         '<option value="A"' + (factor.key === 'A' ? ' selected' : '') + '>' + _escHtml(_hypFactorLabel(factor.key === 'A' ? factor.name : factor.otherName)) + '</option>' +
         '<option value="B"' + (factor.key === 'B' ? ' selected' : '') + '>' + _escHtml(_hypFactorLabel(factor.key === 'B' ? factor.name : factor.otherName)) + '</option>' +
-        '</select> by ' + _escHtml(_hypFactorLabel(factor.otherName)) + ' ';
+        '</select> ';
       (factor.otherLevels || []).forEach(function (lv) {
         html += '<button type="button" class="cmp-level-btn" aria-pressed="' + (level === lv ? 'true' : 'false') + '" onclick="switchFactorFilter(\'' + factor.key + '\',\'' + String(lv).replace(/'/g, "\\'") + '\')">' + _escHtml(lv) + '</button>';
       });
-      html += '<button type="button" class="cmp-level-btn" aria-pressed="' + (level === '__all__' ? 'true' : 'false') + '" onclick="switchFactorFilter(\'' + factor.key + '\',\'__all__\')">Marginal means</button>';
+      html += '<button type="button" class="cmp-level-btn" aria-pressed="' + (level === '__all__' ? 'true' : 'false') + '" onclick="switchFactorFilter(\'' + factor.key + '\',\'__all__\')">' +
+        _escHtml(_cmpAcrossLabel(factor.otherName)) + '</button>';
     } else {
       html += _escHtml(_hypFactorLabel(factor.name));
     }
     html += '</div><p class="cmp-meta">' + _escHtml(meta) + '</p>';
+    if (b.type === 'two-way') {
+      html += '<details class="cmp-help"><summary>What are marginal means?</summary><p>' +
+        _escHtml(_cmpMarginalHelp(b, factor)) + '</p></details>';
+    }
+    if (emptyCells.length) {
+      html += '<p class="cmp-empty-note">Empty cells: ' + _escHtml(emptyCells.join(', ')) +
+        '. Contrasts that need those cells are omitted.</p>';
+    }
 
     if (!rows.length) {
       html += '<p class="cmp-meta">No estimable pairwise contrasts are available for this selection.</p>';
@@ -3881,7 +3971,8 @@
       dv: (b.spec && b.spec.dv) || 'Outcome',
       df: _cmpDf(b),
       unit: unit,
-      scale: null
+      scale: null,
+      balanced: scope.balanced
     } };
     _cmpView.main.k = _cmpView.main.groups.length || familyN;
     _cmpSel.pair = _cmpView.main.index;
@@ -6245,12 +6336,9 @@
   /* ────────────────────────────────────────────────────────────────────
      Recompute analysis from the current row filter.
 
-     Today: one-way ANOVA recomputes F / p / η² / N / SS / df / MS / Welch
-     directly from the filtered rows so the displayed stats agree with the
-     row-filter banner. Two-way and repeated-measures designs fall back to
-     the host-precomputed bundle (the dialog only filters the View Data
-     tab in those cases — banner still says "filter active" but stats
-     reflect the original sample).
+     One-way and two-way ANOVA recompute from the filtered rows so counts,
+     estimates, intervals, labels and the header N agree with the filter.
+     Repeated-measures designs still fall back to the host-precomputed bundle.
 
      When the filter is cleared, we restore the original bundle exactly.
      ──────────────────────────────────────────────────────────────────── */
@@ -6259,7 +6347,7 @@
     if (!_originalBundle) return;
     var isFiltered = Array.isArray(_vdFiltered) &&
                      Array.isArray(_vdRows) &&
-                     _vdFiltered.length > 0 &&
+                     _vdRows.length > 0 &&
                      _vdFiltered.length < _vdRows.length;
 
     if (!isFiltered) {
@@ -6311,9 +6399,20 @@
       }
     }
 
-    // Fallback: filter applied but we can't safely recompute (two-way,
-    // repeated, or one-way with degenerate groups). Keep the host stats
-    // and flag the staleness in the decision banner so the user knows.
+    if (_originalBundle.type === 'two-way' && typeof buildAnovaBundle === 'function') {
+      var twoSpec = Object.assign({}, _originalBundle.spec || {}, { type: 'two-way' });
+      var rebuilt = buildAnovaBundle(_vdCols, _vdFiltered, twoSpec);
+      if (rebuilt && !rebuilt.error) {
+        _bundle = rebuilt;
+        populateAll(_bundle);
+        try { renderAnovaDescriptives(true); } catch (_eTwoDesc) {}
+        return;
+      }
+    }
+
+    // Fallback: filter applied but we can't safely recompute (repeated
+    // measures, or a degenerate one-way / two-way rebuild). Keep the host
+    // stats and flag the staleness in the decision banner so the user knows.
     try { _bundle = JSON.parse(JSON.stringify(_originalBundle)); } catch (_e) { _bundle = _originalBundle; }
     populateAll(_bundle);
     _setAnovaFilterNote('Row filter applies to View Data only. The analysis still reflects the original sample.');

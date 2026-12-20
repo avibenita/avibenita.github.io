@@ -26,7 +26,7 @@ describe('light-mode contrast', () => {
   });
 
   test('cache-busts theme CSS after contrast changes', () => {
-    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20260922closeread'/);
+    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261220ranges1'/);
   });
 
   test('light close buttons and range sliders stay readable', () => {

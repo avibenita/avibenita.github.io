@@ -528,16 +528,18 @@ const StatisticoHeader = {
       <div class="header-decimals-wrap" id="headerDecimalWrap">
         <button type="button" class="header-decimals-btn" id="headerDecimalBtn"
           aria-haspopup="dialog" aria-expanded="false" aria-controls="headerDecimalMenu"
-          title="Number format" onclick="StatisticoHeader.toggleDecimalMenu()">
-          <span class="header-decimals-btn-label">Format</span>
+          aria-label="Decimals ${label}" title="Decimals" onclick="StatisticoHeader.toggleDecimalMenu()">
+          <span class="header-decimals-btn-label">Decimals</span>
           <span id="headerDecimalValue">${label}</span>
+          <span class="header-decimals-btn-arrow" aria-hidden="true">▾</span>
         </button>
-        <div class="header-decimals-menu" id="headerDecimalMenu" role="dialog" aria-label="Number format">
+        <div class="header-decimals-menu" id="headerDecimalMenu" role="dialog" aria-label="Decimals">
           <div class="header-decimals-heading">Result decimals</div>
           <div class="header-decimals-options" role="listbox" aria-label="Result decimals">${options}</div>
           <div class="header-decimals-example">Example <strong id="headerDecimalExample">${example}</strong></div>
           <button type="button" class="header-decimals-restore" onclick="StatisticoHeader.selectDecimalOption('auto')">Restore Auto</button>
-          <p class="header-decimals-note">Axes adapt to the scale. Counts and p-values follow reporting rules.</p>
+          <p class="header-decimals-note">Counts and p-values follow reporting rules.</p>
+          <p class="header-decimals-override" id="headerDecimalOverride" hidden></p>
           <p class="header-decimals-storage" id="headerDecimalStorage" hidden>This choice lasts for this session and resets when storage is unavailable.</p>
         </div>
       </div>`;
@@ -3097,7 +3099,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261208bin1',
+  _TAB_ASSET_VER: '20261220ranges1',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -6597,6 +6599,8 @@ const StatisticoHeader = {
     if (headerSelect && headerSelect.value !== normalized) headerSelect.value = normalized;
     const headerValue = document.getElementById('headerDecimalValue');
     if (headerValue) headerValue.textContent = normalized === 'auto' ? 'Auto' : normalized;
+    const headerBtn = document.getElementById('headerDecimalBtn');
+    if (headerBtn) headerBtn.setAttribute('aria-label', 'Decimals ' + (normalized === 'auto' ? 'Auto' : normalized));
     const headerExample = document.getElementById('headerDecimalExample');
     if (headerExample && window.StatisticoNumberFormat) {
       headerExample.textContent = window.StatisticoNumberFormat.formatNumber({
@@ -6641,6 +6645,14 @@ const StatisticoHeader = {
 
   onDecimalChange(value) {
     this.applyDecimalPreferenceToPage(value, { isUserChange: true });
+  },
+
+  setDecimalOverrideNote(text) {
+    const note = document.getElementById('headerDecimalOverride');
+    if (!note) return;
+    const message = text ? String(text) : '';
+    note.textContent = message;
+    note.hidden = !message;
   },
 
   toggleDecimalMenu() {

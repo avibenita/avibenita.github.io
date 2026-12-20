@@ -13,6 +13,23 @@ function speedLike(n) {
   return values;
 }
 
+function illustrativeModel() {
+  const edges = Array.from({ length: 15 }, (_, i) => -0.8 + i * 2.25 / 14);
+  const bins = [];
+  for (let i = 0; i < 14; i++) {
+    bins.push({
+      index: i,
+      lo: edges[i],
+      hi: edges[i + 1],
+      last: i === 13,
+      count: 1,
+      center: (edges[i] + edges[i + 1]) / 2,
+      width: edges[i + 1] - edges[i]
+    });
+  }
+  return { min: edges[0], max: edges[14], binWidth: bins[0].width, bins, n: 14 };
+}
+
 describe('Univariate histogram display', () => {
   test('14 bins on the Speed range keep membership when labels change', () => {
     const values = speedLike(5000);
@@ -24,28 +41,93 @@ describe('Univariate histogram display', () => {
     expect(model.bins[13].last).toBe(true);
     expect(model.bins[13].hi).toBe(model.max);
 
-    const autoTip = display.tooltipHtml(model.bins[6], model.n, { preference: 'auto', locale: 'en-US' });
-    const zeroTip = display.tooltipHtml(model.bins[6], model.n, { preference: '0', locale: 'en-US' });
-    expect(autoTip.count).toBe(zeroTip.count);
-    expect(autoTip.range).not.toBe(zeroTip.range);
+    const autoTip = display.tooltipHtml(model.bins[6], model.n, { preference: 'auto', locale: 'en-US', model });
+    const threeTip = display.tooltipHtml(model.bins[6], model.n, { preference: '3', locale: 'en-US', model });
+    expect(autoTip.count).toBe(threeTip.count);
+    expect(autoTip.range).not.toBe(threeTip.range);
     expect(display.sameBins(model, display.buildBins(values, 14))).toBe(true);
   });
 
   test('tooltips report bounds, inclusion, count, and percent', () => {
     const model = display.buildBins([-0.8, -0.1, 0.2, 1.45], 2);
-    const first = display.tooltipHtml(model.bins[0], 4, { preference: '2', locale: 'en-US' });
-    const last = display.tooltipHtml(model.bins[1], 4, { preference: '2', locale: 'en-US' });
+    const first = display.tooltipHtml(model.bins[0], 4, { preference: '2', locale: 'en-US', model });
+    const last = display.tooltipHtml(model.bins[1], 4, { preference: '2', locale: 'en-US', model });
     expect(first.inclusion).toMatch(/excludes the upper bound/);
     expect(last.inclusion).toMatch(/includes both ends/);
     expect(first.html).toMatch(/observations/);
-    expect(last.range.endsWith(']')).toBe(true);
+    expect(first.range).toMatch(/ to /);
+    expect(last.range).toMatch(/\u2212|1\.45|0\./);
   });
 
   test('constant and empty series stay defined', () => {
     expect(display.buildBins([], 10).bins).toHaveLength(0);
+    expect(display.rangePlan(display.buildBins([], 10), 'auto', 'en-US').labels).toHaveLength(0);
     const constant = display.buildBins([1.2, 1.2, 1.2], 8);
     expect(constant.bins).toHaveLength(1);
     expect(constant.bins[0].count).toBe(3);
     expect(fmt.niceTicks(1.2, 1.2, 400).ticks).toEqual([1.2]);
+    const plan = display.rangePlan(constant, 'auto', 'en-US', 640, 13);
+    expect(plan.labels).toHaveLength(1);
+    expect(plan.labels[0].text).toMatch(/1\.20 to 1\.20/);
+  });
+
+  test('illustrative Speed edges use Auto 2 places and manual 3 places', () => {
+    const model = illustrativeModel();
+    expect(model.bins[0].lo).toBeCloseTo(-0.8, 12);
+    expect(model.bins[0].hi).toBeCloseTo(-0.639285714, 8);
+    const autoPlan = display.rangePlan(model, 'auto', 'en-US', 900, 13);
+    const threePlan = display.rangePlan(model, '3', 'en-US', 900, 13);
+    expect(autoPlan.labels[0].text).toBe('\u22120.80 to \u22120.64');
+    expect(threePlan.labels[0].text).toBe('\u22120.800 to \u22120.639');
+    expect(autoPlan.labels).toHaveLength(14);
+    expect(autoPlan.labels[0].hi).toBe(autoPlan.labels[1].lo);
+  });
+
+  test('Speed 14-bin ranges stay complete at Auto, 0, 3, and 6', () => {
+    const values = speedLike(5000);
+    const model = display.buildBins(values, 14);
+    const raw = model.bins.map((bin) => [bin.lo, bin.hi, bin.count]);
+    ['auto', '0', '3', '6'].forEach((preference) => {
+      const plan = display.rangePlan(model, preference, 'en-US', 900, 13);
+      expect(plan.labels).toHaveLength(14);
+      plan.labels.forEach((label, index) => {
+        expect(label.text).toMatch(/ to /);
+        expect(label.lo).toBeTruthy();
+        expect(label.hi).toBeTruthy();
+        if (index > 0) expect(label.lo).toBe(plan.labels[index - 1].hi);
+      });
+      expect(model.bins.map((bin) => [bin.lo, bin.hi, bin.count])).toEqual(raw);
+    });
+    const zeroPlan = display.rangePlan(model, '0', 'en-US', 900, 13);
+    expect(zeroPlan.digits).toBeGreaterThanOrEqual(2);
+    expect(zeroPlan.overrideNote).toMatch(/Ranges need \d+ decimals/);
+  });
+
+  test('negative, zero-crossing, tiny, and integral edges stay distinct', () => {
+    const negative = display.rangePlan(display.buildBins([-4.2, -3.1, -1.4, -0.2], 3), 'auto', 'en-US');
+    expect(negative.labels.every((label) => label.text.indexOf('\u2212') !== -1)).toBe(true);
+
+    const crossing = display.rangePlan(display.buildBins([-1.2, -0.1, 0.4, 1.1], 4), 'auto', 'en-US');
+    expect(crossing.labels).toHaveLength(4);
+    expect(crossing.labels.some((label) => /0\.00|0 to|to 0/.test(label.text) || label.lo.indexOf('\u2212') === 0)).toBe(true);
+
+    const tiny = display.rangePlan(display.buildBins([1.2e-6, 1.8e-6, 2.4e-6, 3.1e-6], 3), 'auto', 'en-US');
+    expect(tiny.labels[0].lo).not.toBe(tiny.labels[0].hi);
+    expect(tiny.scale === 1 || tiny.scale < 1e-4).toBe(true);
+
+    const integral = display.rangePlan(display.buildBins([0, 1, 2, 3, 4, 5, 6], 3), 'auto', 'en-US');
+    expect(integral.start).toBe(0);
+    expect(integral.labels[0].text).toMatch(/0 to /);
+
+    const zeroish = display.rangePlan(display.buildBins([-0.0004, 0.0002, 0.0008], 2), '2', 'en-US');
+    expect(zeroish.labels.join(' ')).not.toMatch(/\u22120\.00 to 0\.00/);
+  });
+
+  test('dense labels stack or scroll instead of shrinking type', () => {
+    const model = illustrativeModel();
+    const plan = display.rangePlan(model, '6', 'en-US', 280, 13);
+    expect(plan.layout.fontPx).toBeGreaterThanOrEqual(12);
+    expect(['stack', 'scroll']).toContain(plan.layout.mode);
+    if (plan.layout.mode === 'scroll') expect(plan.layout.minWidth).toBeGreaterThan(280);
   });
 });

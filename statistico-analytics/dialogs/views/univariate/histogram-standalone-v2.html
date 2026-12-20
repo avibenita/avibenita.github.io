@@ -42,10 +42,10 @@
   
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261220numfmt4">
+  <link rel="stylesheet" href="../shared-header.css?v=20261220ranges1">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared/number-format.js?v=20261220numfmt"></script>
-  <script src="../shared-header.js?v=20261220numfmt2"></script>
+  <script src="../shared-header.js?v=20261220ranges1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -54,7 +54,7 @@
   <link rel="stylesheet" href="univariate-workspace.css?v=20261216compact1">
   <script src="uni-live-math.js?v=20261130live1"></script>
   <script src="uni-live.js?v=20261220numfmt"></script>
-  <script src="histogram-display.js?v=20261220numfmt"></script>
+  <script src="histogram-display.js?v=20261220ranges2"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -619,6 +619,20 @@
       flex: 1;
       overflow: hidden;
     }
+    #histogram-chart.hist-range-scroll {
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .hist-range-label {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.15;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      white-space: nowrap;
+    }
+    .hist-range-lo,
+    .hist-range-to { white-space: nowrap; }
     
     .chart-panel {
       flex: 1 1 auto;
@@ -1600,7 +1614,7 @@
           spacingBottom: 16,
           spacingLeft: 8,
           spacingRight: 12,
-          marginBottom: 52,
+          marginBottom: 72,
           marginTop: 22
         },
         xAxis: {
@@ -1608,6 +1622,7 @@
           labels: {
             rotation: 0,
             y: 16,
+            allowOverlap: true,
             style: { fontSize: '12px' }
           }
         },
@@ -1682,7 +1697,10 @@
 
       requestAnimationFrame(function () {
         if (histogramChart && histogramChart.setSize) {
-          histogramChart.setSize(null, chartH, false);
+          const rangeWidth = window._histRangePlan && window._histRangePlan.layout && window._histRangePlan.layout.scroll
+            ? window._histRangePlan.layout.minWidth
+            : null;
+          histogramChart.setSize(rangeWidth, chartH, false);
         } else if (histogramChart && histogramChart.reflow) {
           histogramChart.reflow();
         } else if (typeof Highcharts !== 'undefined') {
@@ -1760,12 +1778,18 @@
       const target = document.querySelector('.right-col') || document.querySelector('.laptop-frame');
       if (!target || typeof ResizeObserver === 'undefined') return;
       window._histLayoutObserver = new ResizeObserver(function () {
-        requestAnimationFrame(fitLayout);
+        requestAnimationFrame(function () {
+          fitLayout();
+          if (typeof refreshHistogramFormatting === 'function') refreshHistogramFormatting();
+        });
       });
       window._histLayoutObserver.observe(target);
     }
 
-    window.addEventListener('resize', fitLayout);
+    window.addEventListener('resize', function () {
+      fitLayout();
+      if (typeof refreshHistogramFormatting === 'function') refreshHistogramFormatting();
+    });
     attachLayoutObserver();
 
 
@@ -2399,6 +2423,17 @@
           try { histogramChart.destroy(); } catch (_e) {}
           histogramChart = null;
         }
+        const emptyChart = document.getElementById('histogram-chart');
+        if (emptyChart) {
+          emptyChart.innerHTML = '';
+          emptyChart.classList.remove('hist-range-scroll');
+        }
+        window._histBinModel = null;
+        window._histRangePlan = null;
+        window._histFocusBin = 0;
+        if (window.StatisticoHeader && typeof StatisticoHeader.setDecimalOverrideNote === 'function') {
+          StatisticoHeader.setDecimalOverrideNote('');
+        }
         return;
       }
       const numBinsInput = document.getElementById('numBins');
@@ -2511,14 +2546,24 @@
       }
       const chartEl = document.getElementById('histogram-chart');
       const axisWidth = (chartEl && chartEl.clientWidth) || 720;
-      const tickPlan = window.StatisticoNumberFormat
-        ? StatisticoNumberFormat.niceTicks(min, max, axisWidth)
-        : { ticks: [min, max], decimals: 2, scale: 1, offset: 0 };
       const axisName = (typeof varName !== 'undefined' && varName) ? varName : ((_uniMeta && _uniMeta.column) || 'Value');
+      const rangePlan = window.StatisticoHistogramDisplay && binModel
+        ? StatisticoHistogramDisplay.rangePlan(binModel, decimalPreference(), undefined, axisWidth, isCompactLayout() ? 12 : 14)
+        : { labels: [], layout: { mode: 'line', marginBottom: 52, rotation: 0, minWidth: axisWidth, scroll: false }, overrideNote: '', scale: 1, offset: 0 };
+      window._histRangePlan = rangePlan;
+      const tickPlan = {
+        ticks: binModel ? binModel.bins.map(function (bin) { return bin.center; }) : [min, max],
+        decimals: rangePlan.digits,
+        scale: rangePlan.scale || 1,
+        offset: rangePlan.offset || 0
+      };
       const axisTitleText = window.StatisticoNumberFormat
         ? StatisticoNumberFormat.axisTitle(axisName, _uniMeta && _uniMeta.unit, tickPlan)
         : axisName;
       window._histTickPlan = tickPlan;
+      if (window.StatisticoHeader && typeof StatisticoHeader.setDecimalOverrideNote === 'function') {
+        StatisticoHeader.setDecimalOverrideNote(rangePlan.overrideNote || '');
+      }
 
       // Create chart. While a handle is moving, update the live chart instead of
       // destroying it — a full rebuild on every pointer move makes the slider lag.
@@ -2529,16 +2574,11 @@
       if (reuseChart) {
         try {
           histogramChart.update({
-            xAxis: {
-              min: min,
-              max: max,
-              tickPositions: tickPlan.ticks,
-              plotLines: _chartPlotLines,
-              plotBands: _chartPlotBands
-            },
-            chart: { spacingTop: 10 },
+            xAxis: histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, _chartPlotLines, _chartPlotBands),
+            chart: { spacingTop: 10, marginBottom: rangePlan.layout.marginBottom },
             series: series
           }, true, false, false);
+          applyHistogramRangeLayout();
           return;
         } catch (rangeUpdateError) {
           try { histogramChart.destroy(); } catch (ignore) {}
@@ -2558,6 +2598,7 @@
           spacingLeft: 6,
           spacingRight: 10,
           height: chartHeight,
+          marginBottom: rangePlan.layout.marginBottom,
           plotBackgroundColor: null,
           plotBorderColor: null,
           plotBorderWidth: 0,
@@ -2566,31 +2607,7 @@
         title: {
           text: null
         },
-        xAxis: {
-          type: 'linear',
-          min: min,
-          max: max,
-          tickPositions: tickPlan.ticks,
-          title: {
-            text: axisTitleText,
-            style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
-            margin: 10
-          },
-          labels: {
-            rotation: 0,
-            formatter: function () {
-              return window.StatisticoNumberFormat
-                ? StatisticoNumberFormat.formatAxisTick(this.value, window._histTickPlan)
-                : String(this.value);
-            },
-            style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace' }
-          },
-          lineColor: 'rgba(255,255,255,0.14)',
-          tickColor: 'rgba(255,255,255,0.14)',
-          gridLineColor: 'rgba(255,255,255,0.08)',
-          plotLines: _chartPlotLines,
-          plotBands: _chartPlotBands
-        },
+        xAxis: histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, _chartPlotLines, _chartPlotBands),
         yAxis: {
           title: {
             text: 'Frequency',
@@ -2674,7 +2691,7 @@
               var tip = StatisticoHistogramDisplay.tooltipHtml(
                 { lo: custom.lo, hi: custom.hi, last: !!custom.last, count: custom.count },
                 currentData.length,
-                { preference: decimalPreference() }
+                { preference: decimalPreference(), model: window._histBinModel, plan: window._histRangePlan }
               );
               return tip.html;
             }
@@ -2690,32 +2707,142 @@
         credits: { enabled: false }
       };
       if (isCompactLayout()) Highcharts.merge(true, chartOptions, compactHistogramChartOptions());
+      chartOptions.chart.marginBottom = rangePlan.layout.marginBottom;
+      if (chartOptions.xAxis && chartOptions.xAxis.labels) {
+        chartOptions.xAxis.labels.rotation = 0;
+        chartOptions.xAxis.labels.useHTML = rangePlan.layout.mode === 'stack' || rangePlan.layout.mode === 'scroll';
+        chartOptions.xAxis.labels.allowOverlap = true;
+        chartOptions.xAxis.labels.overflow = 'allow';
+        chartOptions.xAxis.labels.crop = false;
+      }
       histogramChart = Highcharts.chart('histogram-chart', chartOptions);
+      applyHistogramRangeLayout();
+      bindHistogramKeyboard();
 
       if (!isSliderMoving) setTimeout(fitLayout, 100);
     }
 
+    function histogramRangeLabel(value) {
+      const plan = window._histRangePlan;
+      const model = window._histBinModel;
+      if (!plan || !model || !window.StatisticoHistogramDisplay) return '';
+      const bin = StatisticoHistogramDisplay.binForTick(model, value);
+      const label = bin && plan.labels[bin.index];
+      if (!label) return '';
+      if (plan.layout && (plan.layout.mode === 'stack' || plan.layout.mode === 'scroll')) return label.html;
+      return label.text;
+    }
+
+    function histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, plotLines, plotBands) {
+      const layout = (rangePlan && rangePlan.layout) || { mode: 'line', rotation: 0 };
+      const useHTML = layout.mode === 'stack' || layout.mode === 'scroll';
+      return {
+        type: 'linear',
+        min: min,
+        max: max,
+        tickPositions: tickPlan.ticks,
+        title: {
+          text: axisTitleText,
+          style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
+          margin: 10
+        },
+          labels: {
+            rotation: 0,
+            allowOverlap: true,
+            autoRotation: false,
+            overflow: 'allow',
+            crop: false,
+            useHTML: useHTML,
+            formatter: function () { return histogramRangeLabel(this.value); },
+            style: { color: 'rgba(228,232,240,0.85)', fontSize: (isCompactLayout() ? '12px' : '14px'), fontFamily: 'JetBrains Mono, Consolas, monospace', textOverflow: 'none' }
+          },
+        lineColor: 'rgba(255,255,255,0.14)',
+        tickColor: 'rgba(255,255,255,0.14)',
+        gridLineColor: 'rgba(255,255,255,0.08)',
+        plotLines: plotLines,
+        plotBands: plotBands
+      };
+    }
+
+    function applyHistogramRangeLayout() {
+      const plan = window._histRangePlan;
+      const chartEl = document.getElementById('histogram-chart');
+      if (!plan || !chartEl || !histogramChart) return;
+      chartEl.classList.toggle('hist-range-scroll', !!plan.layout.scroll);
+      chartEl.setAttribute('tabindex', '0');
+      chartEl.setAttribute('role', 'img');
+      const first = plan.labels[0] ? plan.labels[0].text : '';
+      chartEl.setAttribute('aria-label', plan.labels.length
+        ? ('Histogram with ' + plan.labels.length + ' ranges. First range ' + first + '. Use arrow keys to inspect each bin.')
+        : 'Histogram');
+      const width = plan.layout.scroll ? plan.layout.minWidth : null;
+      if (histogramChart.setSize) histogramChart.setSize(width, histogramChart.chartHeight, false);
+    }
+
+    function bindHistogramKeyboard() {
+      const chartEl = document.getElementById('histogram-chart');
+      if (!chartEl || chartEl._histKeysBound) return;
+      chartEl._histKeysBound = true;
+      chartEl.addEventListener('keydown', function (event) {
+        const model = window._histBinModel;
+        if (!model || !model.bins.length || !histogramChart) return;
+        const series = histogramChart.series && histogramChart.series[0];
+        if (!series || !series.points) return;
+        let index = window._histFocusBin || 0;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') index = Math.min(model.bins.length - 1, index + 1);
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') index = Math.max(0, index - 1);
+        else if (event.key === 'Home') index = 0;
+        else if (event.key === 'End') index = model.bins.length - 1;
+        else if (event.key === 'Escape') {
+          if (histogramChart.tooltip) histogramChart.tooltip.hide();
+          return;
+        } else return;
+        event.preventDefault();
+        window._histFocusBin = index;
+        const point = series.points[index];
+        if (point && histogramChart.tooltip) histogramChart.tooltip.refresh(point);
+      });
+    }
+
     function refreshHistogramFormatting() {
+      if (refreshHistogramFormatting._busy || !histogramChart || !window._histBinModel) return;
+      refreshHistogramFormatting._busy = true;
+      try {
+      refreshHistogramFormattingNow();
+      } finally {
+        refreshHistogramFormatting._busy = false;
+      }
+    }
+
+    function refreshHistogramFormattingNow() {
       if (!histogramChart || !window._histBinModel) return;
       const chartEl = document.getElementById('histogram-chart');
       const axisWidth = (chartEl && chartEl.clientWidth) || 720;
       const model = window._histBinModel;
-      const tickPlan = window.StatisticoNumberFormat
-        ? StatisticoNumberFormat.niceTicks(model.min, model.max, axisWidth)
-        : window._histTickPlan;
+      const rangePlan = window.StatisticoHistogramDisplay
+        ? StatisticoHistogramDisplay.rangePlan(model, decimalPreference(), undefined, axisWidth, isCompactLayout() ? 12 : 14)
+        : window._histRangePlan;
+      window._histRangePlan = rangePlan;
+      const tickPlan = {
+        ticks: model.bins.map(function (bin) { return bin.center; }),
+        decimals: rangePlan.digits,
+        scale: rangePlan.scale || 1,
+        offset: rangePlan.offset || 0
+      };
       window._histTickPlan = tickPlan;
+      if (window.StatisticoHeader && typeof StatisticoHeader.setDecimalOverrideNote === 'function') {
+        StatisticoHeader.setDecimalOverrideNote(rangePlan.overrideNote || '');
+      }
+      const axisName = (typeof varName !== 'undefined' && varName) ? varName : ((_uniMeta && _uniMeta.column) || 'Value');
+      const axisTitleText = window.StatisticoNumberFormat
+        ? StatisticoNumberFormat.axisTitle(axisName, _uniMeta && _uniMeta.unit, tickPlan)
+        : axisName;
       histogramChart.update({
-        xAxis: {
-          tickPositions: tickPlan.ticks,
-          labels: {
-            formatter: function () {
-              return window.StatisticoNumberFormat
-                ? StatisticoNumberFormat.formatAxisTick(this.value, window._histTickPlan)
-                : String(this.value);
-            }
-          }
-        }
+        chart: { marginBottom: rangePlan.layout.marginBottom },
+        xAxis: histogramRangeAxisOptions(model.min, model.max, tickPlan, axisTitleText, rangePlan,
+          histogramChart.xAxis[0].options.plotLines, histogramChart.xAxis[0].options.plotBands)
       }, true, false, false);
+      applyHistogramRangeLayout();
     }
 
     // Calculate optimal bins

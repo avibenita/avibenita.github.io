@@ -154,6 +154,46 @@ describe('Create outlier worksheet planning', () => {
     expect(status.reason).toMatch(/unavailable/i);
   });
 
+  test('dialog writes go to the Excel host instead of dialog Excel.run', async () => {
+    const payload = norm4Fixture();
+    const flags = detectIqr(payload.values);
+    const sent = [];
+    global.window = global;
+    let handler = null;
+    global.Office = {
+      EventType: { DialogParentMessageReceived: 'dialogParentMessageReceived' },
+      context: {
+        ui: {
+          messageParent(text) {
+            const message = JSON.parse(text);
+            sent.push(message);
+            if (handler) {
+              handler({
+                message: JSON.stringify({
+                  action: 'outlierWorksheetResult',
+                  requestId: message.requestId,
+                  ok: true,
+                  name: 'Outliers_Norm4'
+                })
+              });
+            }
+          },
+          addHandlerAsync(_event, cb) { handler = cb; }
+        }
+      }
+    };
+    global.Excel = {
+      run() { throw new Error('Dialog Excel.run must not write the worksheet.'); }
+    };
+    const name = await Worksheet.createWorksheet({ payload, flags, method: 'iqr' });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].action).toBe('createOutlierWorksheet');
+    expect(sent[0].payload.flags).toHaveLength(32);
+    expect(name).toBe('Outliers_Norm4');
+    delete global.Office;
+    delete global.Excel;
+  });
+
   test('writer creates a unique sheet, verifies 32 records, and deletes only that sheet on failure', async () => {
     const payload = norm4Fixture();
     const flags = detectIqr(payload.values);

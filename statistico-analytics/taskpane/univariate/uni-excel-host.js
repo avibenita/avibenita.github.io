@@ -132,6 +132,37 @@
     });
   }
 
+  function activateWorksheet(message, dialog) {
+    var name = message && message.name;
+    if (!name || typeof Excel === 'undefined' || !Excel.run) {
+      reply(dialog, {
+        action: 'outlierSheetActivated',
+        requestId: message && message.requestId,
+        ok: false,
+        error: 'The outlier sheet could not be opened.'
+      });
+      return;
+    }
+    Excel.run(function (context) {
+      context.workbook.worksheets.getItem(name).activate();
+      return context.sync();
+    }).then(function () {
+      reply(dialog, {
+        action: 'outlierSheetActivated',
+        requestId: message.requestId,
+        ok: true,
+        name: name
+      });
+    }).catch(function (error) {
+      reply(dialog, {
+        action: 'outlierSheetActivated',
+        requestId: message.requestId,
+        ok: false,
+        error: (error && error.message) || 'The outlier sheet could not be opened.'
+      });
+    });
+  }
+
   function handle(message, dialog) {
     if (!message) return false;
     if (message.action === 'selectRows') {
@@ -144,6 +175,10 @@
     }
     if (message.action === 'createOutlierWorksheet') {
       createOutlierWorksheet(message, dialog);
+      return true;
+    }
+    if (message.action === 'activateWorksheet') {
+      activateWorksheet(message, dialog);
       return true;
     }
     return false;

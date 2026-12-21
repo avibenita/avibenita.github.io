@@ -451,6 +451,12 @@
           Office.EventType.DialogMessageReceived,
           onMessageReceived
         );
+        if (Office.EventType.DialogParentMessageReceived) {
+          Office.context.ui.addHandlerAsync(
+            Office.EventType.DialogParentMessageReceived,
+            onMessageReceived
+          );
+        }
         
         // Send ready status
         setTimeout(() => {
@@ -573,6 +579,14 @@
       try {
         console.log('Message received:', arg);
         const message = JSON.parse(arg.message);
+
+        if (message.action === 'outlierWorksheetResult' || message.action === 'outlierSheetActivated') {
+          try { window.postMessage(message, '*'); } catch (_ow) {}
+          Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (frame) {
+            try { frame.contentWindow.postMessage(message, '*'); } catch (_ow2) {}
+          });
+          return;
+        }
         
         // Handle both old format (type: 'data') and new format (action: 'loadData')
         if (message.type === 'data') {

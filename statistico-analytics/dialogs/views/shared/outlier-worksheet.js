@@ -363,6 +363,24 @@
     return null;
   }
 
+  function findDialogWindow(win) {
+    var current = win;
+    var guard = 0;
+    while (current && guard < 6) {
+      try {
+        if (current.Office && current.Office.context && current.Office.context.ui && current.Office.context.ui.messageParent) {
+          return current;
+        }
+      } catch (_e) {}
+      try {
+        if (!current.parent || current.parent === current) break;
+        current = current.parent;
+      } catch (_e2) { break; }
+      guard += 1;
+    }
+    return null;
+  }
+
   function excelReady(win) {
     return !!(findExcel(win) || findOffice(win));
   }
@@ -465,39 +483,43 @@
 
   function hostRequest(office, payload) {
     return new Promise(function (resolve, reject) {
+      var dialogWin = findDialogWindow(typeof window !== 'undefined' ? window : null);
+      var hostOffice = (dialogWin && dialogWin.Office) || office;
       var requestId = 'ow-' + Date.now() + '-' + Math.random().toString(16).slice(2);
       var timer = setTimeout(function () {
         cleanup();
         reject(new Error('The Excel host did not finish the outlier worksheet.'));
-      }, 30000);
+      }, 90000);
       function onMessage(arg) {
         try {
           var message = typeof arg === 'string' ? JSON.parse(arg) : (arg && arg.message ? JSON.parse(arg.message) : arg);
-          if (!message || message.action !== 'outlierWorksheetResult' || message.requestId !== requestId) return;
+          if (!message || (message.action !== 'outlierWorksheetResult' && message.action !== 'outlierSheetActivated') || message.requestId !== requestId) return;
           cleanup();
-          if (message.ok) resolve(message.name);
+          if (message.ok) resolve(message.name || true);
           else reject(new Error(message.error || 'The outlier worksheet could not be created.'));
         } catch (_e) {}
       }
       function cleanup() {
         clearTimeout(timer);
-        try {
-          if (office.context.ui.removeHandlerAsync) {
-            office.context.ui.removeHandlerAsync(office.EventType.DialogParentMessageReceived);
-          }
-        } catch (_e) {}
         window.removeEventListener('message', onWindow);
+        if (dialogWin && dialogWin !== window) {
+          try { dialogWin.removeEventListener('message', onWindow); } catch (_e2) {}
+        }
       }
       function onWindow(event) {
         if (event && event.data) onMessage(event.data);
       }
       try {
-        office.context.ui.addHandlerAsync(office.EventType.DialogParentMessageReceived, onMessage);
+        hostOffice.context.ui.addHandlerAsync(hostOffice.EventType.DialogParentMessageReceived, onMessage);
       } catch (_e) {}
       window.addEventListener('message', onWindow);
-      office.context.ui.messageParent(JSON.stringify({
-        action: 'createOutlierWorksheet',
+      if (dialogWin && dialogWin !== window) {
+        try { dialogWin.addEventListener('message', onWindow); } catch (_e3) {}
+      }
+      hostOffice.context.ui.messageParent(JSON.stringify({
+        action: payload && payload.activateName ? 'activateWorksheet' : 'createOutlierWorksheet',
         requestId: requestId,
+        name: payload && payload.activateName,
         payload: payload
       }));
     });
@@ -512,11 +534,21 @@
     if (!plan.records.length) {
       return Promise.reject(new Error('No flagged rows to export.'));
     }
-    var ExcelApi = options.Excel || findExcel(typeof window !== 'undefined' ? window : null);
     var payload = options.payload || {};
     if (options.requestedRange) payload = Object.assign({}, payload, { dataSource: options.requestedRange });
     var parsed = parseAddress(payload.dataSource);
     plan.parsed = parsed.ok ? parsed : plan.parsed;
+    var office = options.Office || findOffice(typeof window !== 'undefined' ? window : null);
+    if (!options.Excel && office) {
+      return hostRequest(office, {
+        payload: payload,
+        flags: options.flags,
+        method: options.method,
+        results: options.results,
+        requestedRange: options.requestedRange || ''
+      });
+    }
+    var ExcelApi = options.Excel || findExcel(typeof window !== 'undefined' ? window : null);
 
     function afterLive(live) {
       if (live) {
@@ -561,16 +593,6 @@
     if (ExcelApi && options.allowSnapshotWrite) {
       return writePlan(ExcelApi, plan, null);
     }
-    var office = options.Office || findOffice(typeof window !== 'undefined' ? window : null);
-    if (office) {
-      return hostRequest(office, {
-        payload: payload,
-        flags: options.flags,
-        method: options.method,
-        results: options.results,
-        requestedRange: options.requestedRange || ''
-      });
-    }
     return Promise.reject(new Error('Excel source is unavailable.'));
   }
 
@@ -596,8 +618,11 @@
   }
 
   function activateSheet(name) {
+    if (!name) return Promise.resolve();
+    var office = findOffice(typeof window !== 'undefined' ? window : null);
+    if (office) return hostRequest(office, { activateName: name });
     var ExcelApi = findExcel(typeof window !== 'undefined' ? window : null);
-    if (!ExcelApi || !name) return Promise.resolve();
+    if (!ExcelApi) return Promise.resolve();
     return ExcelApi.run(function (context) {
       context.workbook.worksheets.getItem(name).activate();
       return context.sync();

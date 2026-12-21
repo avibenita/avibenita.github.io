@@ -8849,6 +8849,18 @@ ${sectionsHtml}
               const message = JSON.parse(arg.message);
               console.log('📥 Received message from taskpane:', message.type);
               
+              if (message.action === 'outlierWorksheetResult' || message.action === 'outlierSheetActivated') {
+                try { window.postMessage(message, '*'); } catch (_ow) {}
+                Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (frame) {
+                  try { frame.contentWindow.postMessage(message, '*'); } catch (_ow2) {}
+                  try {
+                    Array.prototype.forEach.call(frame.contentWindow.document.querySelectorAll('iframe'), function (inner) {
+                      try { inner.contentWindow.postMessage(message, '*'); } catch (_ow3) {}
+                    });
+                  } catch (_ow4) {}
+                });
+                return;
+              }
               if (message.type === 'REGRESSION_RESULTS') {
                 console.log('✅ Received regression data and model spec');
                 console.log('   Headers:', message.payload.headers);

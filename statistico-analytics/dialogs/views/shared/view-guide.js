@@ -23,9 +23,9 @@
       'Histogram',
       'Shows how often values fall into intervals, so you can see where the sample sits, how wide it is, and whether the shape is simple or lumpy.',
       [
-        'Binning chooses Sturges, Scott, Freedman–Diaconis, or Custom. Dragging Bins sets a count from 5 to 60 and switches the menu to Custom.',
+        'Binning chooses Sturges, Scott, Freedman–Diaconis, or Custom. The Bins stepper or slider sets a count from 2 to 100 and switches the menu to Custom.',
         'Normal, Mean, and Median add reference marks. Normal uses this sample’s mean and standard deviation.',
-        'Data Range limits which observations are drawn. The n= figure is how many remain. Reset restores the full range.',
+        'Data Range limits which observations are drawn. The summary keeps n for the displayed sample. Reset restores the full range.',
         'Explore transformations opens Normality · Transformations, with the current sample beside a log, square root, or Box–Cox copy.'
       ],
       [

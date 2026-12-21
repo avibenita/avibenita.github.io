@@ -42,20 +42,20 @@
   
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261220bins1">
+  <link rel="stylesheet" href="../shared-header.css?v=20261221bins4">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared/number-format.js?v=20261220dec3"></script>
-  <script src="../shared-header.js?v=20261220bins1"></script>
+  <script src="../shared-header.js?v=20261221bins4"></script>
   <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <link rel="stylesheet" href="uni-live.css?v=20261130tf1">
-  <link rel="stylesheet" href="univariate-workspace.css?v=20261216compact1">
+  <link rel="stylesheet" href="univariate-workspace.css?v=20261221bins4">
   <script src="uni-live-math.js?v=20261130live1"></script>
   <script src="uni-live.js?v=20261220unidec"></script>
-  <script src="histogram-display.js?v=20261220fit1"></script>
+  <script src="histogram-display.js?v=20261221bins4"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -629,6 +629,7 @@
       order: 1;
       min-height: 0;
       min-width: 0;
+      height: 100%;
       display: flex;
       flex-direction: column;
     }
@@ -636,6 +637,7 @@
       order: 1;
       flex: 1 1 auto;
       min-height: 160px;
+      height: 100%;
     }
     .hist-range-caption {
       order: 2;
@@ -651,7 +653,66 @@
       min-height: 22px;
       margin: 4px 0 0;
       color: #7ee7e4;
-      font: 13px/1.4 'JetBrains Mono', Consolas, monospace;
+      font: 14px/1.4 'JetBrains Mono', Consolas, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hist-bin-error {
+      min-height: 0;
+      margin: 4px 0 0;
+      color: #ffb4a2;
+      font: 14px/1.35 Inter, "Segoe UI", sans-serif;
+    }
+    .hist-bin-error[hidden] { display: none; }
+    #histogram-title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+    #histogram-panel > .panel-heading {
+      justify-content: flex-start;
+    }
+    #numBinsEntry {
+      width: 4.4rem;
+      height: 30px;
+      font-size: 14px;
+      text-align: center;
+    }
+    #histogram-panel .range-n { display: none !important; }
+    #histogram-panel .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: stretch;
+      order: 2;
+    }
+    #histogram-panel .hist-footer-bins,
+    #histogram-panel .hist-footer-range {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+    html[data-density="compact"] #histogram-panel .hist-footer-range,
+    html[data-density="compact"] #histogram-panel .range-control.hist-footer-range,
+    html[data-density="compact"] body.uni-workspace-v1 #histogram-panel .range-control.hist-footer-range {
+      flex: 1 1 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+    }
+    #histogram-panel .range-control {
+      overflow: visible !important;
+    }
+    #histogram-panel .reset-button {
+      flex: 0 0 auto !important;
+    }
+    #histogram-panel .hist-footer-bins {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
     html[data-theme="light"] .hist-range-caption { color: rgba(228,232,240,0.82); }
     html[data-theme="light"] .hist-bin-readout { color: #7ee7e4; }
@@ -680,9 +741,9 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      gap: 4px;
-      overflow: visible;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 8px;
+      overflow: hidden;
     }
 
     /* Range slider styling - EXACT match */
@@ -1418,11 +1479,11 @@
     html[data-theme="light"] #histogram-panel .range-sliders input[type="range"]::-webkit-slider-thumb {
       background: radial-gradient(circle at 32% 30%, #ffffff 0%, #e0e7ff 40%, #6366f1 78%);
     }
-    /* The binning menu is one control, so Data Range shares this row.
-       Thumbs stay inset so the right handle is not clipped. */
+    /* Two footer groups wrap before the range endpoints or Reset collide. */
     #histogram-panel .controls {
-      flex-wrap: nowrap !important;
+      flex-wrap: wrap !important;
       overflow: visible !important;
+      gap: 12px !important;
     }
     #histogram-panel .range-control {
       flex: 1 1 280px !important;
@@ -1431,8 +1492,18 @@
       max-width: none !important;
       gap: 6px !important;
       padding: 6px 8px !important;
-      overflow: hidden !important;
+      overflow: visible !important;
       box-sizing: border-box;
+    }
+    html[data-density="compact"] body.uni-workspace-v1 #histogram-panel .controls {
+      flex-wrap: wrap !important;
+    }
+    html[data-density="compact"] body.uni-workspace-v1 #histogram-panel .range-control.hist-footer-range {
+      flex: 1 1 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      overflow: visible !important;
     }
     #histogram-panel .range-sliders {
       flex: 1 1 36px !important;
@@ -1535,9 +1606,15 @@
 
 
       <div class="panel-body" style="padding: 8px;">
-        <!-- Main Controls -->
+        <div class="hist-plot-stack">
+          <div id="histogram-chart"></div>
+          <div id="hist-range-caption" class="hist-range-caption" hidden></div>
+          <div id="hist-bin-readout" class="hist-bin-readout" aria-live="polite" title=""></div>
+          <div id="hist-bin-error" class="hist-bin-error" hidden></div>
+        </div>
+
         <div class="controls">
-          <div class="uni-live-bar" id="uniDistBar">
+          <div class="uni-live-bar hist-footer-bins" id="uniDistBar">
             <label class="uni-bin-method" for="binningMethod">Binning
               <select id="binningMethod" onchange="updateBinningMethod()">
                 <option value="sturges" selected>Sturges</option>
@@ -1546,15 +1623,14 @@
                 <option value="manual">Custom</option>
               </select>
             </label>
-            <label class="uni-live-slider" id="manualBinsControl">Bins
-              <input type="range" id="numBins" min="5" max="60" value="12" step="1" oninput="updateBins()" aria-label="Bin count">
-              <span class="uni-live-value" id="numBinsValue">12</span>
+            <label class="uni-live-slider" id="manualBinsControl" for="numBinsEntry">Bins
+              <input type="number" id="numBinsEntry" min="2" max="100" step="1" value="12" inputmode="numeric" aria-label="Bin count">
+              <input type="range" id="numBins" min="2" max="100" value="12" step="1" aria-label="Bin count slider">
             </label>
           </div>
           <div class="uni-group-pill" id="uniGroupPill"></div>
 
-          <!-- Data Range shares the toolbar row and grows into the leftover width -->
-          <div class="range-control">
+          <div class="range-control hist-footer-range">
             <label>Data Range:</label>
             <span class="value-display" id="leftRangeValue">0</span>
             <div class="range-sliders">
@@ -1564,16 +1640,9 @@
               <input type="range" id="rightTruncation" min="0" max="100" value="100" step="0.1" oninput="updateRangeSliders(event)">
             </div>
             <span class="value-display" id="rightRangeValue">100</span>
-            <span class="range-n value-display">n=<span id="remainingN">--</span></span>
+            <span class="range-n value-display" hidden>n=<span id="remainingN">--</span></span>
             <button type="button" class="reset-button" onclick="resetRangeSliders()">Reset</button>
           </div>
-        </div>
-
-        <!-- Chart -->
-        <div class="hist-plot-stack">
-          <div id="histogram-chart"></div>
-          <div id="hist-range-caption" class="hist-range-caption" hidden></div>
-          <div id="hist-bin-readout" class="hist-bin-readout" aria-live="polite"></div>
         </div>
       </div>
     </div>
@@ -1620,7 +1689,8 @@
     function histogramReadoutHeight() {
       const caption = document.getElementById('hist-range-caption');
       const readout = document.getElementById('hist-bin-readout');
-      return (caption ? caption.offsetHeight : 18) + (readout ? readout.offsetHeight : 22) + 8;
+      const error = document.getElementById('hist-bin-error');
+      return (caption ? caption.offsetHeight : 18) + (readout ? readout.offsetHeight : 22) + (error && !error.hidden ? error.offsetHeight : 0) + 8;
     }
 
     function histogramPlotWidth() {
@@ -1668,7 +1738,9 @@
         if (dr.height > 8 && dr.width > 8) limit = Math.min(limit, dr.top - 6);
       }
       const bodyBottom = panelBody ? panelBody.getBoundingClientRect().bottom : limit;
-      const fitted = Math.floor(Math.min(limit, bodyBottom) - top - histogramReadoutHeight() - 2);
+      const controls = panelBody ? panelBody.querySelector('.controls') : null;
+      const controlsH = controls ? controls.offsetHeight : 0;
+      const fitted = Math.floor(Math.min(limit, bodyBottom) - top - histogramReadoutHeight() - controlsH - 8);
       return Math.max(180, fitted > 0 ? fitted : 180);
     }
 
@@ -1682,18 +1754,18 @@
           marginBottom: 72,
           marginTop: 22
         },
-        xAxis: {
-          title: { style: { fontSize: '13px' }, margin: 4 },
+          xAxis: {
+          title: { style: { fontSize: '14px' }, margin: 4 },
           labels: {
             rotation: 0,
             y: 16,
             allowOverlap: true,
-            style: { fontSize: '12px' }
+            style: { fontSize: '14px' }
           }
         },
         yAxis: {
           title: { style: { fontSize: '14px' }, margin: 8 },
-          labels: { style: { fontSize: '13px' } }
+          labels: { style: { fontSize: '14px' } }
         },
         legend: {
           align: 'right',
@@ -1706,7 +1778,7 @@
           padding: 2,
           itemMarginBottom: 0,
           itemDistance: 12,
-          itemStyle: { fontSize: '12px' },
+          itemStyle: { fontSize: '14px' },
           navigation: { enabled: false }
         }
       };
@@ -1783,7 +1855,8 @@
           chartEl.style.setProperty('min-height', '0', 'important');
         }
         if (chartPanel) {
-          chartPanel.style.setProperty('height', 'auto', 'important');
+          const keepH = Math.max(chartPanel.getBoundingClientRect().height, next + 80);
+          chartPanel.style.setProperty('height', Math.floor(keepH) + 'px', 'important');
           chartPanel.style.setProperty('max-height', 'none', 'important');
           chartPanel.style.setProperty('min-height', '0', 'important');
           chartPanel.style.setProperty('overflow', 'visible', 'important');
@@ -2430,36 +2503,160 @@
       setDecimalPrecision();
     });
 
-    // Update binning method
-    function updateBinningMethod() {
+    let histManualCount = 12;
+    let histAutoCount = 12;
+    let histSampleKey = '';
+    let histAutoMethod = '';
+    let histWasConstant = false;
+    let histSkipEntryBlur = false;
+    let histBinError = '';
+
+    function histDisplay() {
+      return window.StatisticoHistogramDisplay;
+    }
+
+    function finiteCurrentData() {
+      const api = histDisplay();
+      const source = Array.isArray(currentData) ? currentData : [];
+      return api && api.finiteSample ? api.finiteSample(source) : source.filter(function (v) { return Number.isFinite(Number(v)); }).map(Number);
+    }
+
+    function sampleKey(values) {
+      if (!values.length) return 'empty';
+      return values.length + ':' + values[0] + ':' + values[values.length - 1] + ':' + values.reduce(function (s, v) { return s + v; }, 0);
+    }
+
+    function setBinError(message) {
+      histBinError = message || '';
+      const el = document.getElementById('hist-bin-error');
+      if (!el) return;
+      el.hidden = !histBinError;
+      el.textContent = histBinError;
+    }
+
+    function setBinControlsDisabled(disabled) {
+      ['binningMethod', 'numBins', 'numBinsEntry'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !!disabled;
+      });
+    }
+
+    function syncBinControls(drawnCount, autoCount, method) {
+      const slider = document.getElementById('numBins');
+      const entry = document.getElementById('numBinsEntry');
+      const over = method !== 'manual' && autoCount > 100;
+      if (slider) {
+        slider.min = '2';
+        slider.max = '100';
+        slider.disabled = over || slider.disabled;
+        slider.value = String(Math.max(2, Math.min(100, method === 'manual' ? histManualCount : Math.min(autoCount, 100))));
+      }
+      if (entry) {
+        const shown = over ? autoCount : (method === 'manual' ? histManualCount : autoCount);
+        if (document.activeElement !== entry || method !== 'manual') entry.value = String(shown);
+        entry.disabled = over || entry.disabled;
+      }
+      if (over && entry) entry.value = String(autoCount);
+    }
+
+    function commitManualCount(value) {
+      histManualCount = value;
+      const method = document.getElementById('binningMethod');
+      if (method) method.value = 'manual';
+      const slider = document.getElementById('numBins');
+      const entry = document.getElementById('numBinsEntry');
+      if (slider) slider.value = String(value);
+      if (entry) entry.value = String(value);
+      setBinError('');
+      window._histFocusBin = null;
       createHistogram();
     }
 
-    // Update bins slider
-    function updateBins() {
-      const value = document.getElementById('numBins').value;
-      document.getElementById('numBinsValue').textContent = value;
+    function updateBinningMethod() {
+      const method = document.getElementById('binningMethod');
+      const entry = document.getElementById('numBinsEntry');
+      if (method && method.value === 'manual') {
+        const autoCount = histAutoCount || 12;
+        histManualCount = autoCount > 100 ? 100 : Math.max(2, Math.min(100, autoCount));
+      }
+      histSkipEntryBlur = true;
+      if (entry) entry.blur();
+      histSkipEntryBlur = false;
+      setBinError('');
+      window._histFocusBin = null;
+      createHistogram();
+    }
+
+    function previewBins(value) {
       const method = document.getElementById('binningMethod');
       if (method) method.value = 'manual';
-      
-      // Set slider moving flag to disable animation
+      histManualCount = value;
+      const entry = document.getElementById('numBinsEntry');
+      if (entry) entry.value = String(value);
       isSliderMoving = true;
-      
-      // Clear existing timeout
-      if (sliderTimeout) {
-        clearTimeout(sliderTimeout);
-      }
-      
-      // Re-enable animation after slider stops moving for 300ms
-      sliderTimeout = setTimeout(() => {
-        isSliderMoving = false;
-      }, 300);
-
       if (updateBins._raf) return;
       updateBins._raf = requestAnimationFrame(function () {
         updateBins._raf = 0;
         createHistogram();
       });
+    }
+
+    function finishBins() {
+      isSliderMoving = false;
+      window._histFocusBin = null;
+      createHistogram();
+    }
+
+    function bindBinEntry() {
+      const slider = document.getElementById('numBins');
+      const entry = document.getElementById('numBinsEntry');
+      if (!slider || slider._histBound) return;
+      slider._histBound = true;
+      slider.addEventListener('input', function () {
+        const parsed = histDisplay() ? histDisplay().parseBinEntry(slider.value) : { ok: true, value: parseInt(slider.value, 10) };
+        if (parsed.ok) previewBins(parsed.value);
+      });
+      slider.addEventListener('change', finishBins);
+      slider.addEventListener('pointerup', finishBins);
+      if (!entry) return;
+      entry.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const parsed = histDisplay().parseBinEntry(entry.value);
+          if (!parsed.ok) { setBinError(parsed.error); return; }
+          commitManualCount(parsed.value);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          entry.value = String(document.getElementById('binningMethod').value === 'manual' ? histManualCount : histAutoCount);
+          setBinError('');
+        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const current = histDisplay().parseBinEntry(entry.value);
+          const base = current.ok ? current.value : histManualCount;
+          const next = Math.max(2, Math.min(100, base + (event.key === 'ArrowUp' ? 1 : -1)));
+          commitManualCount(next);
+        }
+      });
+      entry.addEventListener('blur', function () {
+        if (histSkipEntryBlur) return;
+        const parsed = histDisplay().parseBinEntry(entry.value);
+        if (!parsed.ok) {
+          setBinError(parsed.error);
+          return;
+        }
+        const methodNow = document.getElementById('binningMethod').value;
+        const currentCount = methodNow === 'manual' ? histManualCount : histAutoCount;
+        if (parsed.value !== currentCount || methodNow !== 'manual') {
+          commitManualCount(parsed.value);
+        } else {
+          setBinError('');
+        }
+      });
+    }
+
+    function updateBins() {
+      const parsed = histDisplay() ? histDisplay().parseBinEntry(document.getElementById('numBins').value) : { ok: false };
+      if (parsed.ok) previewBins(parsed.value);
     }
 
     // Create histogram - EXACT COPY of original logic
@@ -2490,51 +2687,69 @@
       if (!isSliderMoving) applyHistogramChrome();
       const groupPill = document.getElementById('uniGroupPill');
       if (groupPill) groupPill.innerHTML = '';
-      if (!Array.isArray(currentData) || !currentData.length) {
+      bindBinEntry();
+      const plotted = finiteCurrentData();
+      if (!plotted.length) {
         if (histogramChart) {
           try { histogramChart.destroy(); } catch (_e) {}
           histogramChart = null;
         }
         const emptyChart = document.getElementById('histogram-chart');
-        if (emptyChart) emptyChart.innerHTML = '';
+        if (emptyChart) emptyChart.innerHTML = '<div class="hist-empty-state">No valid values to plot.</div>';
         clearHistogramFitChrome();
+        setBinControlsDisabled(true);
         window._histBinModel = null;
         window._histRangePlan = null;
-        window._histFocusBin = 0;
+        window._histFocusBin = null;
         if (window.StatisticoHeader && typeof StatisticoHeader.setDecimalOverrideNote === 'function') {
           StatisticoHeader.setDecimalOverrideNote('');
         }
         return;
       }
-      const numBinsInput = document.getElementById('numBins');
+      currentData = plotted;
       const showNormal = document.getElementById('showNormalCurve').checked;
       const showMeanLine = document.getElementById('showMeanLine').checked;
       const showMedianLine = document.getElementById('showMedianLine').checked;
-      
-      let numBins = parseInt(numBinsInput.value, 10);
-      const method = document.getElementById('binningMethod').value;
-      
-      // Calculate bins based on method
-      if (method !== 'manual') {
-        numBins = window.UniLiveMath
-          ? UniLiveMath.binCount(method, currentData)
-          : calculateOptimalBins(method, currentData);
-      }
-      numBins = Math.max(5, Math.min(60, isFinite(numBins) ? numBins : 12));
-      numBinsInput.value = numBins;
-      document.getElementById('numBinsValue').textContent = numBins;
-      
+      const methodEl = document.getElementById('binningMethod');
+      const method = methodEl ? methodEl.value : 'sturges';
       const displayApi = window.StatisticoHistogramDisplay;
+      const nextKey = sampleKey(plotted);
+      const sampleChanged = nextKey !== histSampleKey;
+      if (sampleChanged) histSampleKey = nextKey;
+      const constant = plotted.every(function (v) { return v === plotted[0]; });
+      const leftConstant = histWasConstant && !constant;
+      histWasConstant = constant;
+      setBinControlsDisabled(constant);
+      const autoMethod = method !== 'manual' ? method : (histAutoMethod || 'sturges');
+      if (constant) {
+        histAutoCount = 1;
+      } else if (sampleChanged || leftConstant || !histAutoCount || histAutoCount < 2 || (method !== 'manual' && histAutoMethod !== method)) {
+        histAutoCount = displayApi
+          ? displayApi.automaticBinCount(autoMethod, plotted)
+          : calculateOptimalBins(autoMethod, plotted);
+        if (method !== 'manual') histAutoMethod = method;
+      }
+      let numBins;
+      if (constant) {
+        numBins = 1;
+      } else if (method !== 'manual') {
+        numBins = histAutoCount;
+      } else {
+        numBins = histManualCount;
+      }
+      syncBinControls(numBins, histAutoCount, constant ? method : method);
+      
       const binModel = displayApi
-        ? displayApi.buildBins(currentData, numBins)
+        ? displayApi.buildBins(plotted, numBins)
         : null;
       const min = binModel ? binModel.min : Math.min(...currentData);
       const max = binModel ? binModel.max : Math.max(...currentData);
       const binWidth = binModel ? binModel.binWidth : ((max - min) / numBins);
       const previousBinCount = window._histBinModel && window._histBinModel.bins ? window._histBinModel.bins.length : 0;
+      const previousDomain = window._histBinModel ? [window._histBinModel.min, window._histBinModel.max] : null;
       window._histBinModel = binModel;
-      if (binModel && binModel.bins.length) {
-        window._histFocusBin = Math.max(0, Math.min(binModel.bins.length - 1, window._histFocusBin || 0));
+      if (!binModel || previousBinCount !== (binModel.bins ? binModel.bins.length : 0) || (previousDomain && (previousDomain[0] !== binModel.min || previousDomain[1] !== binModel.max))) {
+        window._histFocusBin = null;
       }
       
       const histogramData = binModel
@@ -2628,7 +2843,7 @@
       const axisWidth = histogramPlotWidth();
       const axisName = (typeof varName !== 'undefined' && varName) ? varName : ((_uniMeta && _uniMeta.column) || 'Value');
       const rangePlan = window.StatisticoHistogramDisplay && binModel
-        ? StatisticoHistogramDisplay.rangePlan(binModel, decimalPreference(), undefined, axisWidth, isCompactLayout() ? 12 : 14, window._histFocusBin || 0)
+          ? StatisticoHistogramDisplay.rangePlan(binModel, decimalPreference(), undefined, axisWidth, 14, window._histFocusBin || 0)
         : { labels: [], layout: { mode: 'line', marginBottom: 52, rotation: 0, minWidth: axisWidth, scroll: false, shown: [], shownCount: 0, totalCount: 0, caption: '' }, overrideNote: '', scale: 1, offset: 0 };
       window._histRangePlan = rangePlan;
       const tickPlan = histogramTickPlan(binModel, rangePlan, min, max);
@@ -2697,7 +2912,17 @@
           },
           gridLineColor: 'rgba(255,255,255,0.08)',
           gridLineDashStyle: 'Dot',
-          min: 0
+          min: 0,
+          max: (function () {
+            const counts = binModel ? binModel.bins.map(function (bin) { return bin.count; }) : [];
+            let curvePeak = 0;
+            if (showNormal && plotted.length > 1) {
+              const mean = plotted.reduce(function (a, b) { return a + b; }, 0) / plotted.length;
+              const stdDev = Math.sqrt(plotted.reduce(function (sum, v) { return sum + Math.pow(v - mean, 2); }, 0) / plotted.length);
+              if (stdDev > 0 && binWidth > 0) curvePeak = plotted.length * binWidth / (stdDev * Math.sqrt(2 * Math.PI));
+            }
+            return displayApi && displayApi.yLimit ? displayApi.yLimit(counts, curvePeak) : undefined;
+          })()
         },
         legend: {
           itemStyle: { color: 'rgba(228,232,240,0.9)', fontSize: '14px', fontWeight: '500', fontFamily: 'Inter, sans-serif' },
@@ -2800,6 +3025,17 @@
     }
 
     function histogramTickPlan(binModel, rangePlan, min, max) {
+      const plotWidth = histogramPlotWidth();
+      const highCount = binModel && binModel.bins && (binModel.bins.length > 16 || (rangePlan && rangePlan.layout && rangePlan.layout.mode === 'sparse' && binModel.bins.length > Math.round(plotWidth / 90)));
+      if (highCount && window.StatisticoHistogramDisplay && StatisticoHistogramDisplay.numericTicks) {
+        return {
+          ticks: StatisticoHistogramDisplay.numericTicks(min, max, plotWidth),
+          decimals: rangePlan.digits,
+          scale: rangePlan.scale || 1,
+          offset: rangePlan.offset || 0,
+          numeric: true
+        };
+      }
       const shown = rangePlan && rangePlan.layout && rangePlan.layout.shown;
       const ticks = binModel
         ? ((shown && shown.length && shown.length < binModel.bins.length)
@@ -2810,11 +3046,25 @@
         ticks: ticks,
         decimals: rangePlan.digits,
         scale: rangePlan.scale || 1,
-        offset: rangePlan.offset || 0
+        offset: rangePlan.offset || 0,
+        numeric: false
       };
     }
 
     function histogramRangeLabel(value) {
+      const tickPlan = window._histTickPlan;
+      if (tickPlan && tickPlan.numeric) {
+        const digits = tickPlan.decimals == null ? 2 : tickPlan.decimals;
+        if (window.StatisticoNumberFormat) {
+          return StatisticoNumberFormat.formatNumber({
+            value: value,
+            role: 'measurement',
+            preference: String(digits),
+            scientific: false
+          });
+        }
+        return Number(value).toFixed(Math.min(6, Math.max(0, digits)));
+      }
       const plan = window._histRangePlan;
       const model = window._histBinModel;
       if (!plan || !model || !window.StatisticoHistogramDisplay) return '';
@@ -2853,7 +3103,7 @@
             crop: false,
             useHTML: useHTML,
             formatter: function () { return histogramRangeLabel(this.value); },
-            style: { color: 'rgba(228,232,240,0.85)', fontSize: (isCompactLayout() ? '12px' : '14px'), fontFamily: 'JetBrains Mono, Consolas, monospace', textOverflow: 'none' }
+            style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace', textOverflow: 'none' }
           },
         lineColor: 'rgba(255,255,255,0.14)',
         tickColor: 'rgba(255,255,255,0.14)',
@@ -2867,13 +3117,10 @@
       const model = window._histBinModel;
       const plan = window._histRangePlan;
       if (!model || !plan || !model.bins[index] || !window.StatisticoHistogramDisplay) return '';
-      const tip = StatisticoHistogramDisplay.tooltipHtml(model.bins[index], model.n, {
+      return StatisticoHistogramDisplay.hoverLine(model.bins[index], model.n, {
         preference: decimalPreference(),
-        model: model,
-        plan: plan
+        locale: undefined
       });
-      return 'Bin ' + (index + 1) + ' · ' + tip.range + ' · ' + tip.inclusion + ' · ' +
-        tip.count + ' observations · ' + tip.percent;
     }
 
     function selectHistogramBin(index) {
@@ -2890,7 +3137,12 @@
         });
       }
       const readout = document.getElementById('hist-bin-readout');
-      if (readout) readout.textContent = histogramBinReadout(next);
+      if (readout) {
+        readout.textContent = histogramBinReadout(next);
+        readout.title = model.bins[next] && window.StatisticoHistogramDisplay
+          ? StatisticoHistogramDisplay.boundsExplanation(model.bins[next])
+          : '';
+      }
       const plan = window._histRangePlan;
       if (plan && plan.layout && plan.layout.shownCount === 1 && previous !== next) {
         refreshHistogramFormatting();
@@ -2974,7 +3226,8 @@
       fitHistogramAxisEdges();
       const caption = document.getElementById('hist-range-caption');
       if (caption) {
-        caption.textContent = plan.layout && plan.layout.caption ? plan.layout.caption : '';
+        const numeric = window._histTickPlan && window._histTickPlan.numeric;
+        caption.textContent = (!numeric && plan.layout && plan.layout.caption) ? plan.layout.caption : '';
         caption.hidden = !caption.textContent;
       }
       shiftHistogramEndpointLabels();
@@ -2984,7 +3237,7 @@
         const model = window._histBinModel;
         if (model && window.StatisticoHistogramDisplay) {
           const nextPlan = StatisticoHistogramDisplay.rangePlan(
-            model, decimalPreference(), undefined, histogramPlotWidth(), isCompactLayout() ? 12 : 14, window._histFocusBin || 0
+            model, decimalPreference(), undefined, histogramPlotWidth(), 14, window._histFocusBin || 0
           );
           if (nextPlan.layout.shownCount > thinner) {
             nextPlan.layout.shown = StatisticoHistogramDisplay.spacedIndices(model.bins.length, thinner, window._histFocusBin || 0);
@@ -3000,7 +3253,14 @@
         applyHistogramRangeLayout._thinning = false;
         return;
       }
-      selectHistogramBin(window._histFocusBin || 0);
+      if (window._histFocusBin != null) selectHistogramBin(window._histFocusBin);
+      else {
+        const readout = document.getElementById('hist-bin-readout');
+        if (readout) {
+          readout.textContent = '';
+          readout.title = 'Point to a bar to inspect its range. Left closed, right open, except the last bin includes the maximum.';
+        }
+      }
     }
 
     function bindHistogramKeyboard() {
@@ -3045,7 +3305,7 @@
       const rangePlan = applyHistogramRangeLayout._thinning && window._histRangePlan
         ? window._histRangePlan
         : (window.StatisticoHistogramDisplay
-          ? StatisticoHistogramDisplay.rangePlan(model, decimalPreference(), undefined, axisWidth, isCompactLayout() ? 12 : 14, window._histFocusBin || 0)
+          ? StatisticoHistogramDisplay.rangePlan(model, decimalPreference(), undefined, axisWidth, 14, window._histFocusBin || 0)
           : window._histRangePlan);
       window._histRangePlan = rangePlan;
       const tickPlan = histogramTickPlan(model, rangePlan, model.min, model.max);
@@ -3364,8 +3624,9 @@
     }
     window.registerHeaderActions = registerHeaderActions;
     bindRangeDrag();
+    bindBinEntry();
     </script>
-    <script src="univariate-workspace.js?v=20261216compact1"></script>
+    <script src="univariate-workspace.js?v=20261221bins4"></script>
 
   </div><!-- end right-col -->
 </body>

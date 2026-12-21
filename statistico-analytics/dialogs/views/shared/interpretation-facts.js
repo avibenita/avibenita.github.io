@@ -658,7 +658,7 @@
     } else if (key === 'histogram') {
       bottom = describeShape(input).text;
       evidence = [bottom, describeSpread(Object.assign({ variable: input.variable }, input)).text, describeHistogramSetup(input.histogram)].filter(Boolean);
-      meaning = 'Bar height is the count in each interval. Sturges, Scott, or Freedman–Diaconis sets that count from the data, and Bins can set it from 5 to 60. The normal curve uses this sample’s mean and standard deviation. Data Range only changes what this chart draws. Kernel density is a separate screen.';
+      meaning = 'Bar height is the count in each interval. Sturges, Scott, or Freedman–Diaconis sets that count from the data, and Bins can set it from 2 to 100. The normal curve uses this sample’s mean and standard deviation. Data Range only changes what this chart draws. Kernel density is a separate screen.';
       next = ['Open Transformations to compare a log, square root, or Box–Cox copy with this sample.'];
     } else if (key === 'cdf') {
       bottom = describeShape(input).text;

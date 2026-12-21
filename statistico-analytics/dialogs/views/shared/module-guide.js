@@ -46,7 +46,7 @@
       }),
       section('works', 'How it works', {
         paragraphs: [
-          'The module orders and summarises the observed numbers, then draws them. A histogram counts values that fall in each interval. Sturges, Scott, or Freedman–Diaconis chooses the interval count, or you set it from 5 to 60. The cumulative curve shows the share of the sample at or below each value. A box plot marks the quartiles and the whiskers. Kernel density, on its own screen, draws a smooth curve through the same values.',
+          'The module orders and summarises the observed numbers, then draws them. A histogram counts values that fall in each interval. Sturges, Scott, or Freedman–Diaconis chooses the interval count, or you set it from 2 to 100. The cumulative curve shows the share of the sample at or below each value. A box plot marks the quartiles and the whiskers. Kernel density, on its own screen, draws a smooth curve through the same values.',
           'Transformations keeps the current histogram and normal Q–Q plot fixed, and redraws them for a log, square root, or Box–Cox copy. The comparison reports skewness and a Shapiro–Wilk p-value. Export can write that copy as a new Excel column.',
           'The formal screens — normality tests, a confidence interval, and the one-sample test — use the method you select on that screen, classical or bootstrap where those choices exist.'
         ],
@@ -97,7 +97,7 @@
           'The screens use standard one-sample procedures. They do not apply survey weights, clustered standard errors, or an adjustment for other variables. Where a screen offers a population size, that entry is a finite-population correction, not a model of dependence.'
         ],
         items: [
-          'Histogram intervals: Sturges (1926), Scott (1979), and Freedman and Diaconis (1981), or a chosen count from 5 to 60. Bar labels on Transformations are shares of the sample.',
+          'Histogram intervals: Sturges (1926), Scott (1979), and Freedman and Diaconis (1981), or a chosen count from 2 to 100. Bar labels on Transformations are shares of the sample.',
           'Power transformations: natural log, square root, and the Box–Cox family (Box and Cox, 1964). λ is chosen on a grid from −2 to 2 in steps of 0.05 by the profile log-likelihood. Positive data is required. No shift is added.',
           'Percentiles: SAS, Excel inclusive, Excel exclusive, and nearest rank. The chosen rule can move the reported cut.',
           'Kernel density: Gaussian, Epanechnikov, triangular, and uniform kernels, with a bandwidth multiplier.',

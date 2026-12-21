@@ -2957,7 +2957,7 @@ const StatisticoHeader = {
 
   _getUniViewCaption(tabKey) {
     const captions = {
-      histogram: 'Counts by interval. Binning chooses Sturges, Scott, Freedman–Diaconis, or a custom count from 5 to 60. Explore transformations compares a power copy.',
+      histogram: 'Counts by interval. Binning chooses Sturges, Scott, Freedman–Diaconis, or a custom count from 2 to 100. Explore transformations compares a power copy.',
       transformations: 'Current stays fixed. Transformed shows the log, square root, or Box–Cox histogram, its normal Q–Q plot, and the skewness and Shapiro–Wilk comparison.',
       cdf: 'See how probability accumulates across the value range.',
       percentile: 'Look up cut points and rank-based values.',
@@ -3099,7 +3099,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261220bins1',
+  _TAB_ASSET_VER: '20261221bins4',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -12951,7 +12951,7 @@ ${this._overallAiReplyFormat()}`;
    */
   _viewControlsDoc() {
     return {
-      histogram: `Controls available: (1) Binning menu — Sturges, Scott, or Freedman–Diaconis chooses the bar count from the data; Custom keeps the count you set; (2) Bins slider, 5–60 — sets the bar count directly and switches Binning to Custom; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — on the same row, limits which observations are drawn. Reset restores the full range. The n= figure is how many remain; (5) Explore transformations — opens the Current versus Transformed comparison.`,
+      histogram: `Controls available: (1) Binning menu — Sturges, Scott, or Freedman–Diaconis chooses the bar count from the data; Custom keeps the count you set; (2) Bins stepper and slider, 2–100 — sets the bar count directly and switches Binning to Custom; (3) Normal, Mean, and Median checkboxes — reference marks. Normal uses this sample’s mean and standard deviation. There is no kernel-density curve on this chart; (4) Data Range — limits which observations are drawn. Reset restores the full range. The summary keeps n for the displayed sample; (5) Explore transformations — opens the Current versus Transformed comparison.`,
       transformations: `Current shows the original histogram and its normal Q–Q plot, and those charts stay fixed. Transformed, under its own heading, shows skewness and Shapiro–Wilk p for the current sample and then the transformed sample, followed by the transformed histogram and normal Q–Q plot. Family buttons: Original, Log, Square root, Box–Cox. Box–Cox puts λ, the value, Estimate λ, and Reset on that same row. Estimate λ searches −2 to 2 in steps of 0.05 by the Box–Cox profile log-likelihood. Bars are labeled with the percent of the sample. Q–Q hover values are shown to two decimals. Log, square root, and Box–Cox require every value to be positive and add no offset. Export as new Excel column writes the transformed values and does not replace the analyzed column. Original disables export.`,
 
       boxplot: `Two tabbed views under Box plot: (1) Box plot — stacked charts showing the full data range and the IQR-fence view together; (2) Outliers — the full outlier detection module (IQR, Z-Score, Grubbs, MAD) with scatter visualization and detail table. Switch tabs in the header bar.`,

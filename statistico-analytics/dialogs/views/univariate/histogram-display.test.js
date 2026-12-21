@@ -187,4 +187,47 @@ describe('Univariate histogram display', () => {
       expect(plan.labels[21].text).toMatch(/ to /);
     }
   });
+
+  test('Speed n=5000 Sturges stays 14 and two bins on 0..4 split 2 and 3', () => {
+    expect(display.automaticBinCount('sturges', speedLike(5000))).toBe(14);
+    const model = display.buildBins([0, 1, 2, 3, 4], 2);
+    expect(model.bins.map((bin) => bin.count)).toEqual([2, 3]);
+    expect(model.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(5);
+    expect(model.min).toBe(0);
+    expect(model.max).toBe(4);
+  });
+
+  test('manual bin entry accepts 2 to 100 and rejects blank, fractions, and ends', () => {
+    expect(display.parseBinEntry('60')).toEqual({ ok: true, value: 60 });
+    expect(display.parseBinEntry('2')).toEqual({ ok: true, value: 2 });
+    expect(display.parseBinEntry('100')).toEqual({ ok: true, value: 100 });
+    ['0', '101', '2.5', '', '  ', 'abc'].forEach((raw) => {
+      expect(display.parseBinEntry(raw)).toEqual({ ok: false, error: 'Enter a whole number from 2 to 100.' });
+    });
+  });
+
+  test('hover readout is one line with half-open bounds and a closed last bin', () => {
+    const model = display.buildBins(speedLike(5000), 14);
+    const line = display.hoverLine(model.bins[9], model.n, { preference: '4', locale: 'en-US' });
+    expect(line).toMatch(/^Bin 10 · \[/);
+    expect(line).toMatch(/\d of 5,000 · \d+\.\d{2}%$/);
+    expect(line).not.toMatch(/\d+\.\d{3}%/);
+    expect(line).not.toMatch(/\n/);
+    expect(display.boundsExplanation(model.bins[9])).toMatch(/excludes the upper bound/);
+    expect(display.hoverLine(model.bins[13], model.n, { preference: '4', locale: 'en-US' })).toMatch(/\] · /);
+  });
+
+  test('numeric ticks stay independent of bin count at about one per 90 CSS px', () => {
+    const ticks = display.numericTicks(-0.8, 1.45, 900);
+    expect(ticks.length).toBe(Math.round(900 / 90) + 1);
+    expect(ticks[0]).toBeCloseTo(-0.8, 10);
+    expect(ticks[ticks.length - 1]).toBeCloseTo(1.45, 10);
+  });
+
+  test('constant samples collapse to one bin and empty samples stay empty', () => {
+    expect(display.automaticBinCount('sturges', [3, 3, 3])).toBe(1);
+    expect(display.buildBins([3, 3, 3], 8).bins).toHaveLength(1);
+    expect(display.automaticBinCount('sturges', [])).toBe(0);
+    expect(display.yLimit([10, 40, 12], 55)).toBeGreaterThanOrEqual(55);
+  });
 });

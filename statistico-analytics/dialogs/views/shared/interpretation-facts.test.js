@@ -439,7 +439,7 @@ describe('module distinctions', () => {
     expect(overall).toMatch(/log transform is selected/);
     expect(overall).toMatch(/Sturges/);
     const histogram = facts.assessmentPlainText(facts.buildUnivariateViewAssessment(input, 'histogram'));
-    expect(histogram).toMatch(/5 to 60/);
+    expect(histogram).toMatch(/2 to 100/);
     expect(histogram).toMatch(/Sturges/);
     const blocked = facts.assessmentPlainText(facts.buildUnivariateViewAssessment(
       facts.assembleUnivariateInput({

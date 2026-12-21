@@ -408,6 +408,122 @@
     return best;
   }
 
+  var MANUAL_BIN_MIN = 2;
+  var MANUAL_BIN_MAX = 100;
+  var BIN_ENTRY_ERROR = 'Enter a whole number from 2 to 100.';
+
+  function finiteSample(values) {
+    return finiteValues(values);
+  }
+
+  function sampleMomentsLite(xs) {
+    var n = xs.length;
+    var min = xs[0];
+    var max = xs[0];
+    var sum = 0;
+    for (var i = 0; i < n; i++) {
+      var v = xs[i];
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    var mean = n ? sum / n : NaN;
+    var m2 = 0;
+    for (var j = 0; j < n; j++) m2 += (xs[j] - mean) * (xs[j] - mean);
+    var sd = n > 1 ? Math.sqrt(m2 / (n - 1)) : 0;
+    var sorted = xs.slice().sort(function (a, b) { return a - b; });
+    function q(p) {
+      if (!sorted.length) return NaN;
+      var pos = (sorted.length - 1) * p;
+      var lo = Math.floor(pos);
+      var hi = Math.ceil(pos);
+      if (lo === hi) return sorted[lo];
+      return sorted[lo] * (hi - pos) + sorted[hi] * (pos - lo);
+    }
+    return { n: n, min: min, max: max, sd: sd, iqr: q(0.75) - q(0.25) };
+  }
+
+  function formulaBinCount(method, values) {
+    var xs = finiteSample(values);
+    var n = xs.length;
+    if (!n) return 0;
+    var stats = sampleMomentsLite(xs);
+    var range = stats.max - stats.min;
+    var count = 10;
+    if (method === 'sturges') count = Math.ceil(Math.log(n) / Math.LN2 + 1);
+    else if (method === 'scott') {
+      var h = 3.5 * stats.sd * Math.pow(n, -1 / 3);
+      count = h > 0 ? Math.ceil(range / h) : 10;
+    } else if (method === 'fd') {
+      var width = 2 * stats.iqr * Math.pow(n, -1 / 3);
+      count = width > 0 ? Math.ceil(range / width) : formulaBinCount('scott', xs);
+    }
+    if (!isFinite(count) || count < 1) count = 10;
+    return count;
+  }
+
+  function automaticBinCount(method, values) {
+    var xs = finiteSample(values);
+    if (!xs.length) return 0;
+    if (xs.every(function (v) { return v === xs[0]; })) return 1;
+    return Math.max(5, formulaBinCount(method, xs));
+  }
+
+  function parseBinEntry(raw) {
+    var text = String(raw == null ? '' : raw).trim();
+    if (!/^[0-9]+$/.test(text)) return { ok: false, error: BIN_ENTRY_ERROR };
+    var value = parseInt(text, 10);
+    if (value < MANUAL_BIN_MIN || value > MANUAL_BIN_MAX) return { ok: false, error: BIN_ENTRY_ERROR };
+    return { ok: true, value: value };
+  }
+
+  function formatCountPlain(n, locale) {
+    try {
+      return Number(n).toLocaleString(locale || undefined);
+    } catch (_e) {
+      return String(n);
+    }
+  }
+
+  function hoverLine(bin, plottedN, options) {
+    var opts = options || {};
+    var digits = opts.digits;
+    if (digits == null) digits = boundDigits(bin.lo, bin.hi, opts.preference);
+    digits = Math.max(digits, 4);
+    var lo = formatBound(bin.lo, digits, opts.locale);
+    var hi = formatBound(bin.hi, digits, opts.locale);
+    var close = bin.last ? ']' : ')';
+    var pct = plottedN ? (100 * bin.count) / plottedN : 0;
+    var pctHundredths = Math.round(pct * 100);
+    var pctText = Math.floor(pctHundredths / 100) + '.' + String(pctHundredths % 100).padStart(2, '0');
+    return 'Bin ' + (bin.index + 1) + ' · [' + lo + ', ' + hi + close +
+      ' · ' + formatCountPlain(bin.count, opts.locale) + ' of ' + formatCountPlain(plottedN, opts.locale) +
+      ' · ' + pctText + '%';
+  }
+
+  function boundsExplanation(bin) {
+    return inclusionText(bin);
+  }
+
+  function numericTicks(min, max, plotWidth) {
+    var width = Math.max(90, plotWidth || 640);
+    var count = Math.max(2, Math.round(width / 90) + 1);
+    var ticks = [];
+    if (!(max > min)) return [min];
+    for (var i = 0; i < count; i++) ticks.push(min + (max - min) * i / (count - 1));
+    return ticks;
+  }
+
+  function yLimit(counts, curvePeak) {
+    var peak = 0;
+    (counts || []).forEach(function (c) { if (c > peak) peak = c; });
+    if (curvePeak > peak) peak = curvePeak;
+    if (!(peak > 0)) return 1;
+    var step = Math.pow(10, Math.floor(Math.log(peak) / Math.LN10));
+    if (step < 1) step = 1;
+    return Math.ceil(peak / step) * step;
+  }
+
   return {
     buildBins: buildBins,
     tooltipHtml: tooltipHtml,
@@ -418,6 +534,17 @@
     rangePlan: rangePlan,
     labelLayout: labelLayout,
     spacedIndices: spacedIndices,
-    binForTick: binForTick
+    binForTick: binForTick,
+    finiteSample: finiteSample,
+    formulaBinCount: formulaBinCount,
+    automaticBinCount: automaticBinCount,
+    parseBinEntry: parseBinEntry,
+    hoverLine: hoverLine,
+    boundsExplanation: boundsExplanation,
+    numericTicks: numericTicks,
+    yLimit: yLimit,
+    MANUAL_BIN_MIN: MANUAL_BIN_MIN,
+    MANUAL_BIN_MAX: MANUAL_BIN_MAX,
+    BIN_ENTRY_ERROR: BIN_ENTRY_ERROR
   };
 });

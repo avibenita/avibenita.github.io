@@ -640,17 +640,23 @@
     function writePayload(row) {
       if (!row || row.kind !== 'numeric') return;
       var values = row.values || [];
+      var scope = currentScope();
+      var headers = options.headers || [];
+      var allRows = options.rows || [];
+      var scopeRows = scope.rows || allRows;
+      var columnIndex = 0;
+      headers.forEach(function (name, index) { if (name === row.name) columnIndex = index; });
       var payload = {
         column: row.name,
         variableName: row.name,
         values: values,
         data: values,
         n: values.length,
-        columnIndex: 0,
-        sourceHeaders: [row.name],
-        sourceRows: values.map(function (value) { return [value]; }),
-        sourceRowsAll: values.map(function (value) { return [value]; }),
-        dataSource: 'Descriptives selection',
+        columnIndex: headers.length ? columnIndex : 0,
+        sourceHeaders: headers.length ? headers : [row.name],
+        sourceRows: scopeRows.length ? scopeRows : values.map(function (value) { return [value]; }),
+        sourceRowsAll: allRows.length ? allRows : (scopeRows.length ? scopeRows : values.map(function (value) { return [value]; })),
+        dataSource: options.dataSource || 'Descriptives selection',
         descriptivesEmbed: true,
         transform: 'none',
         trim: { min: 0, max: 100 }
@@ -835,7 +841,10 @@
       variables: variables,
       scopes: scopes,
       defaultScope: 'analysis',
-      parentN: input.parentN
+      parentN: input.parentN,
+      headers: headers,
+      rows: rows,
+      dataSource: input.dataSource || input.address || ''
     };
   }
 

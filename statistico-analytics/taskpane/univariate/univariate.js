@@ -635,7 +635,7 @@ function openNewView(dialogUrl, results) {
                         const message = JSON.parse(arg.message);
                         console.log('📩 Message from new view:', message);
                         
-                        if (window.UniExcelHost && UniExcelHost.handle(message)) {
+                        if (window.UniExcelHost && UniExcelHost.handle(message, resultsDialog)) {
                             return;
                         }
                         if (message.status === 'ready') {
@@ -819,7 +819,7 @@ function openResultsDialog(results) {
                         const message = JSON.parse(arg.message);
                         console.log('📩 Message from dialog:', message);
                         
-                        if (window.UniExcelHost && UniExcelHost.handle(message)) {
+                        if (window.UniExcelHost && UniExcelHost.handle(message, dialog)) {
                             return;
                         }
                         if (message.status === 'ready') {

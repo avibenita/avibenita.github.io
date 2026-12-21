@@ -27,6 +27,8 @@
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
+  <link rel="stylesheet" href="../shared/outlier-worksheet.css?v=20261221ow1">
+  <script src="../shared/outlier-worksheet.js?v=20261221ow1"></script>
   
   <style>
     :root {
@@ -296,7 +298,7 @@
 
     .results-panel {
       flex: 1 1 0;
-      min-height: 0;
+      min-height: 160px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -310,6 +312,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-bottom: 8px;
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
@@ -365,6 +369,12 @@
       margin-bottom: 0;
       overflow: auto;
       visibility: visible;
+    }
+
+    @media (max-height: 760px) {
+      #outliersTableContainer.visible {
+        max-height: 132px;
+      }
     }
 
     #outliersTableContent {
@@ -552,6 +562,7 @@
         <div id="summaryCard" class="summary-stat">
           <div class="summary-label">Outliers Detected</div>
           <div class="summary-value" id="outlierCount">-</div>
+          <div id="outlierSheetSlotSummary" class="outlier-sheet-slot"></div>
         </div>
         <div style="flex: 2;">
           <div id="comparisonTable"></div>
@@ -590,6 +601,7 @@
             <i class="fa-solid fa-table"></i>
             Detected Outliers
           </div>
+          <div id="outlierSheetSlotDetails" class="outlier-sheet-slot"></div>
         </div>
         <div id="outliersTableContent"></div>
       </div>
@@ -635,6 +647,8 @@
     let outlierResults = null;
     let librariesLoaded = false;
     let dataReady = false;
+    let analysisPayload = null;
+    let outlierSheetAction = null;
 
     // Check libraries
     function checkLibraries() {
@@ -651,6 +665,26 @@
 
     // Excel address converter
     function getExcelAddress(rowIndex) {
+      if (window.StatisticoOutlierWorksheet && analysisPayload) {
+        const mapped = StatisticoOutlierWorksheet.mapFlags(analysisPayload, [{ index: rowIndex, type: '' }]);
+        const hit = mapped.flags[0];
+        const parsed = StatisticoOutlierWorksheet.parseAddress(analysisPayload.dataSource);
+        if (hit && parsed.ok) {
+          const excelRow = parsed.startRow + 1 + hit.sourceIndex;
+          const colIndex = analysisPayload.columnIndex != null ? Number(analysisPayload.columnIndex) : 0;
+          const startLetters = parsed.startCol || 'A';
+          let startNum = 0;
+          for (let i = 0; i < startLetters.length; i++) startNum = startNum * 26 + (startLetters.charCodeAt(i) - 64);
+          let n = startNum + colIndex;
+          let col = '';
+          while (n > 0) {
+            const rem = (n - 1) % 26;
+            col = String.fromCharCode(65 + rem) + col;
+            n = Math.floor((n - 1) / 26);
+          }
+          return `${col || columnName}${excelRow}`;
+        }
+      }
       return `${columnName}${rowIndex + 2}`;
     }
 
@@ -696,6 +730,7 @@
         toggleText.textContent = 'Show Details';
         toggleIcon.className = 'fa-solid fa-eye';
       }
+      if (outlierSheetAction) outlierSheetAction.place();
       requestAnimationFrame(fitLayout);
     };
 
@@ -835,6 +870,7 @@
       };
       displayResults();
       createChart();
+      if (outlierSheetAction) outlierSheetAction.refresh();
     }
 
     // Display results
@@ -1163,6 +1199,22 @@
         setTimeout(initHeader, 100);
       };
       initHeader();
+      if (window.StatisticoOutlierWorksheet) {
+        outlierSheetAction = StatisticoOutlierWorksheet.bindAction({
+          detailsVisible: function () {
+            const tableContainer = document.getElementById('outliersTableContainer');
+            return !!(tableContainer && tableContainer.classList.contains('visible'));
+          },
+          getState: function () {
+            return {
+              payload: analysisPayload,
+              flags: outlierResults && outlierResults.outliers ? outlierResults.outliers : [],
+              method: currentMethod,
+              results: outlierResults
+            };
+          }
+        });
+      }
 
       let attempts = 0;
       const maxAttempts = 50; // 5 seconds max wait
@@ -1253,6 +1305,14 @@
       originalData = sampleData;
       varName = 'Sample Data';
       columnName = 'A';
+      analysisPayload = {
+        column: varName,
+        values: sampleData,
+        columnIndex: 0,
+        sourceHeaders: [varName],
+        sourceRows: sampleData.map(function (value) { return [value]; }),
+        dataSource: ''
+      };
       dataReady = true;
       
       const updateHeader = () => {
@@ -1291,6 +1351,7 @@
         originalData = rawData
           .map(v => typeof v === 'string' ? parseFloat(v) : v)
           .filter(v => !isNaN(v) && v != null);
+        analysisPayload = data;
         
         // Extract variable name from multiple possible fields
         varName = data.variable || data.variableName || data.column || 'Variable';

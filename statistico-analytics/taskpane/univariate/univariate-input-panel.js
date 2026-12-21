@@ -392,7 +392,7 @@ function openResultsDialog(results) {
           if (message.status === 'ready' || message.action === 'ready' || message.action === 'requestData') {
             hideUnivariateResultsLoading();
             sendData();
-          } else if (window.UniExcelHost && UniExcelHost.handle(message)) {
+          } else if (window.UniExcelHost && UniExcelHost.handle(message, dialog)) {
             return;
           } else if (message.action === 'switchView') {
             if (dialog !== univariateResultsDialog) return;
@@ -468,7 +468,7 @@ function openNewView(dialogUrl, results) {
           if (message.status === 'ready' || message.action === 'ready' || message.action === 'requestData') {
             hideUnivariateResultsLoading();
             sendData();
-          } else if (window.UniExcelHost && UniExcelHost.handle(message)) {
+          } else if (window.UniExcelHost && UniExcelHost.handle(message, dialog)) {
             return;
           } else if (message.action === 'switchView') {
             if (dialog !== univariateResultsDialog) return;

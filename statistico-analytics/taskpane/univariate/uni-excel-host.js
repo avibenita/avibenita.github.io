@@ -99,7 +99,40 @@
     });
   }
 
-  function handle(message) {
+  function reply(dialog, payload) {
+    if (!dialog || typeof dialog.messageChild !== 'function') return;
+    try { dialog.messageChild(JSON.stringify(payload)); } catch (_e) {}
+  }
+
+  function createOutlierWorksheet(message, dialog) {
+    var writer = global.StatisticoOutlierWorksheet;
+    if (!writer || typeof writer.writeFromHost !== 'function') {
+      reply(dialog, {
+        action: 'outlierWorksheetResult',
+        requestId: message.requestId,
+        ok: false,
+        error: 'The outlier worksheet writer is unavailable.'
+      });
+      return;
+    }
+    writer.writeFromHost(message).then(function (name) {
+      reply(dialog, {
+        action: 'outlierWorksheetResult',
+        requestId: message.requestId,
+        ok: true,
+        name: name
+      });
+    }).catch(function (error) {
+      reply(dialog, {
+        action: 'outlierWorksheetResult',
+        requestId: message.requestId,
+        ok: false,
+        error: (error && error.message) || 'The outlier worksheet could not be created.'
+      });
+    });
+  }
+
+  function handle(message, dialog) {
     if (!message) return false;
     if (message.action === 'selectRows') {
       selectRows(message);
@@ -107,6 +140,10 @@
     }
     if (message.action === 'writeTransformedColumn') {
       writeColumn(message);
+      return true;
+    }
+    if (message.action === 'createOutlierWorksheet') {
+      createOutlierWorksheet(message, dialog);
       return true;
     }
     return false;

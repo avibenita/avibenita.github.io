@@ -3522,6 +3522,7 @@ function openRegressionResultsFromHub() {
         try {
           var msg = JSON.parse(arg.message || "{}");
           if (msg.action === "ready" || msg.action === "requestData") sendRegressionResultsDataFromHub();
+          else if (window.UniExcelHost && UniExcelHost.handle(msg, hubRegressionResultsDialog)) return;
           else if (msg.action === "close") {
             hubRegressionResultsDialog.close();
             hubRegressionResultsDialog = null;

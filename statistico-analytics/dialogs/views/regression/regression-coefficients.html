@@ -49,8 +49,11 @@
   </script>
   <link rel="stylesheet" href="../shared-header.css?v=20261127adj" />
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
+  <link rel="stylesheet" href="../shared/universal-descriptives.css?v=20261221ud1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared/number-format.js?v=20261221ud1"></script>
+  <script src="../shared/universal-descriptives.js?v=20261221ud1"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
@@ -313,7 +316,7 @@
       animation: fadeIn 0.2s ease;
     }
 
-    /* Correlations / Descriptives iframe tabs fill the panel edge-to-edge */
+    /* Correlations / Descriptives tabs fill the panel edge-to-edge */
     #tab-descriptive.active,
     #tab-correlations.active {
       padding: 0;
@@ -326,6 +329,14 @@
       width: 100%;
       border: none;
       background: transparent;
+    }
+    #tab-descriptive.active,
+    #descriptivePanel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
     }
 
     /* Interactions — single view */
@@ -12031,58 +12042,30 @@ ${sectionsHtml}
       
       console.log('📊 Loading descriptive stats tab...');
       const panel = document.getElementById('descriptivePanel');
-      const baseUrl = window.location.href.split('/regression/')[0];
-      const embedQs = 'embed=1&parent=regression';
-      const iframeUrl = `${baseUrl}/correlations/descriptive-stats.html?${embedQs}&cb=${Date.now()}`;
-
-      // Prepare column info from the terms still in the model
-      const { headers, rows, address } = receivedRegressionData;
+      const { headers, rows } = receivedRegressionData;
       const includedVars = includedAnalysisVariables();
       const y = includedVars ? includedVars.y : receivedModelSpec.y;
       const xn = includedVars ? includedVars.xn : (receivedModelSpec.xn || []);
       const xc = includedVars ? includedVars.xc : (receivedModelSpec.xc || []);
-      const modelVars = [y, ...xn, ...xc];
-      const indices = modelVars.map(v => headers.indexOf(v)).filter(i => i !== -1);
-      const filteredHeaders = indices.map(i => headers[i]);
-
-      const usedCount = rows.filter(row => _isUsedRow(row, indices)).length;
-      const totalCount = rows.length;
-
-      let usedOnly = true; // default: show used obs
-
-      // Build wrapper with filter bar + iframe
+      const parentN = (window.regressionResults && window.regressionResults.n) || null;
       panel.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0;padding:0;';
-      panel.innerHTML = `
-        <div class="tab-obs-filter-bar">
-          <span class="tab-obs-info" id="descObsInfo">Showing <strong>${usedCount}</strong> used obs of ${totalCount} total</span>
-          <div class="tab-obs-btns">
-            <button id="descBtnUsed" class="tab-obs-btn active" onclick="setDescFilter(true)">
-              <i class="fa-solid fa-check"></i> Used obs
-            </button>
-            <button id="descBtnAll" class="tab-obs-btn" onclick="setDescFilter(false)">
-              <i class="fa-solid fa-bars"></i> All rows
-            </button>
-          </div>
-        </div>
-        <iframe id="descIframe" style="width:100%;flex:1;min-height:0;border:none;background:transparent;" src="${iframeUrl}"></iframe>
-      `;
-
-      const iframe = document.getElementById('descIframe');
-      iframe.onload = function() {
-        const data = _buildIframeData(rows, filteredHeaders, indices, usedOnly);
-        _sendDataToIframe(iframe, filteredHeaders, data, address);
-      };
-
-      window.setDescFilter = function(useUsedOnly) {
-        usedOnly = useUsedOnly;
-        document.getElementById('descBtnUsed').classList.toggle('active', usedOnly);
-        document.getElementById('descBtnAll').classList.toggle('active', !usedOnly);
-        const shownCount = usedOnly ? usedCount : totalCount;
-        document.getElementById('descObsInfo').innerHTML = `Showing <strong>${shownCount}</strong> ${usedOnly ? 'used obs' : 'all rows'} of ${totalCount} total`;
-        const data = _buildIframeData(rows, filteredHeaders, indices, usedOnly);
-        if (iframe.contentWindow) _sendDataToIframe(iframe, filteredHeaders, data, address, 0);
-      };
-
+      panel.innerHTML = '';
+      if (!window.UniversalDescriptives) {
+        panel.innerHTML = '<div style="padding:24px;color:var(--text-muted);">Descriptives workspace is unavailable.</div>';
+        return;
+      }
+      const model = UniversalDescriptives.regressionModel({
+        headers: headers,
+        rows: rows,
+        y: y,
+        xn: xn,
+        xc: xc,
+        parentN: parentN
+      });
+      if (parentN != null && model.scopes[0] && model.scopes[0].included !== parentN) {
+        model.scopes[0].note = 'Parent result n = ' + parentN;
+      }
+      UniversalDescriptives.mount(panel, model);
       window.descriptiveLoaded = true;
     }
     

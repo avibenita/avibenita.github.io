@@ -55,22 +55,20 @@ function kolmogorovSmirnovTest(data) {
   const n = data.length;
   const sorted = [...data].sort((a, b) => a - b);
   const mean = sorted.reduce((a, b) => a + b, 0) / n;
-  const variance = sorted.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / n;
+  const variance = n > 1 ? sorted.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / (n - 1) : 0;
   const stdDev = Math.sqrt(variance);
-  
+  if (!(stdDev > 0)) return { statistic: NaN, pValue: NaN };
+
   let maxD = 0;
   for (let i = 0; i < n; i++) {
-    const z = (sorted[i] - mean) / stdDev;
-    const Fn = (i + 1) / n;
-    const Fz = jStat.normal.cdf(z, 0, 1);
-    const D = Math.abs(Fn - Fz);
-    if (D > maxD) maxD = D;
+    const Fz = jStat.normal.cdf((sorted[i] - mean) / stdDev, 0, 1);
+    maxD = Math.max(maxD, Math.abs((i + 1) / n - Fz), Math.abs(i / n - Fz));
   }
-  
-  const sqrtN = Math.sqrt(n);
-  const KS = maxD * sqrtN;
-  const pValue = 1 - kolmogorovCDF(KS);
-  
+
+  const pValue = typeof StatisticoLilliefors !== 'undefined' && typeof StatisticoLilliefors.pValue === 'function'
+    ? StatisticoLilliefors.pValue(maxD, n)
+    : NaN;
+
   return { statistic: maxD, pValue };
 }
 
@@ -159,7 +157,7 @@ function displayNormalityView() {
   const normalityScore = calculateNormalityScore(sw, jb, ks, ad);
   
   const getResultClass = (pValue) => !Number.isFinite(pValue) ? '' : (pValue >= 0.05 ? 'pass' : 'fail');
-  const getResultText = (pValue) => !Number.isFinite(pValue) ? 'Unavailable' : (pValue >= 0.05 ? 'Pass' : 'Fail');
+  const getResultText = (pValue) => !Number.isFinite(pValue) ? 'Unavailable' : (pValue >= 0.05 ? 'Do not reject' : 'Reject normality');
   const getResultIcon = (pValue) => !Number.isFinite(pValue) ? 'fa-minus' : (pValue >= 0.05 ? 'fa-circle-check' : 'fa-circle-xmark');
   const swDecision = !Number.isFinite(sw.pValue)
     ? 'Unavailable'

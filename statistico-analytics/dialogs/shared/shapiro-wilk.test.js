@@ -30,6 +30,7 @@ function loadRuntime(options) {
     sandbox.jStat = require(loadJStatPath());
   }
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'shapiro-wilk.js'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'lilliefors.js'), 'utf8'), sandbox);
   if (opts.liveMath) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'views', 'univariate', 'uni-live-math.js'), 'utf8'), sandbox);
   }
@@ -202,5 +203,75 @@ describe('Shapiro-Wilk AS R94', () => {
     const result = fallback.UniLiveMath.normality(PREFIX).shapiro;
     expect(Math.abs(result.statistic - PREFIX_REF[12].W)).toBeLessThanOrEqual(1e-8);
     expect(Math.abs(result.pValue - PREFIX_REF[12].p)).toBeLessThanOrEqual(1e-6);
+  });
+
+  test('tiny-p edge case keeps a positive tail on both provider paths', () => {
+    const edge = Array(99).fill(0).concat([100]);
+    const jstatRuntime = loadRuntime({ liveMath: false });
+    const fallbackRuntime = loadRuntime({ jStat: false, liveMath: true });
+    const jstatResult = jstatRuntime.StatisticoShapiroWilk.test(edge);
+    const fallbackResult = fallbackRuntime.StatisticoShapiroWilk.test(edge);
+    const rW = 0.075192575607123779;
+    const rP = 3.3711422979834025e-22;
+    expect(Math.abs(jstatResult.statistic - rW)).toBeLessThanOrEqual(1e-8);
+    expect(Math.abs(fallbackResult.statistic - rW)).toBeLessThanOrEqual(1e-8);
+    expect(jstatResult.pValue).toBeGreaterThan(0);
+    expect(fallbackResult.pValue).toBeGreaterThan(0);
+    expect(Math.abs(Math.log(jstatResult.pValue) - Math.log(rP))).toBeLessThan(1e-10);
+    expect(Math.abs(jstatResult.pValue - rP) / rP).toBeLessThan(1e-8);
+    expect(Math.abs(Math.log(fallbackResult.pValue) - Math.log(rP))).toBeLessThan(1e-6);
+    expect(Math.abs(fallbackResult.pValue - rP) / rP).toBeLessThan(1e-6);
+  });
+
+  test('provider CDFs underflow in the far tail, so survival is computed directly', () => {
+    const jStat = runtime.jStat;
+    expect(1 - jStat.normal.cdf(9.617542272535273, 0, 1)).toBe(0);
+    expect(jStat.normal.cdf(-9.617542272535273, 0, 1)).toBe(0);
+    expect(1 - runtime.UniLiveMath.normalCdf(9.617542272535273)).toBe(0);
+  });
+});
+
+describe('Normality dashboard calibration', () => {
+  const runtime = loadRuntime({ liveMath: true, sharedBattery: true });
+
+  test('DAgostino-Pearson cutoff is the chi-square(2) quantile', () => {
+    const cut05 = runtime.UniNormalityTests.getCritical('dp', 0.05, 5000);
+    const cut01 = runtime.UniNormalityTests.getCritical('dp', 0.01, 5000);
+    expect(Math.abs(cut05 - 5.991464547108)).toBeLessThan(1e-9);
+    expect(cut05.toFixed(2)).toBe('5.99');
+    expect(Math.abs(cut01 - 9.210340371976184)).toBeLessThan(1e-9);
+    expect(cut01.toFixed(2)).toBe('9.21');
+    expect(runtime.UniNormalityTests.getCritical('ks', 0.05, 5000)).toBeNull();
+  });
+
+  test('rounded Speed Lilliefors p matches the verified R value', () => {
+    const full = readSpeed();
+    if (!full) throw new Error('Speed CSV is missing');
+    const rounded = full.map((v) => Math.round(v * 100) / 100);
+    const tests = runtime.UniNormalityTests.runAll(rounded, 0.05);
+    const ks = tests.find((t) => t.id === 'ks');
+    const dp = tests.find((t) => t.id === 'dp');
+    expect(Number.isFinite(ks.statistic)).toBe(true);
+    expect(Math.abs(ks.pValue - 0.009120512392)).toBeLessThan(1e-8);
+    expect(ks.pValue).toBeLessThan(0.05);
+    expect(dp.pValue).toBeGreaterThan(0.05);
+    expect(runtime.UniNormalityTests.getCritical('dp', 0.05, rounded.length).toFixed(2)).toBe('5.99');
+  });
+
+  test('full-precision Speed Lilliefors formula stays above 5 percent', () => {
+    const full = readSpeed();
+    if (!full) throw new Error('Speed CSV is missing');
+    const tests = runtime.UniNormalityTests.runAll(full, 0.05);
+    const ks = tests.find((t) => t.id === 'ks');
+    expect(Math.abs(ks.pValue - 0.2040)).toBeLessThan(5e-4);
+    expect(ks.pValue).toBeGreaterThan(0.05);
+  });
+
+  test('Lilliefors is unavailable below n = 5 and leaves D defined', () => {
+    expect(Number.isNaN(runtime.StatisticoLilliefors.pValue(0.2, 4))).toBe(true);
+    const tests = runtime.UniNormalityTests.runAll([1, 2, 3, 4], 0.05);
+    const ks = tests.find((t) => t.id === 'ks');
+    expect(Number.isFinite(ks.statistic)).toBe(true);
+    expect(Number.isFinite(ks.pValue)).toBe(false);
   });
 });

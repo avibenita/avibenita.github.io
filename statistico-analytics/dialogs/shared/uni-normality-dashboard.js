@@ -78,14 +78,13 @@
       badge.style.backgroundColor = '';
       badge.style.color = '';
       if (testResult.pval !== null && Number.isFinite(testResult.pval)) {
-        const isSw = normalizeTestName(testResult.name) === 'shapirowilk';
         if (testResult.pval >= cutoff) {
-          badge.textContent = isSw ? 'Do not reject normality' : 'PASS';
+          badge.textContent = 'Do not reject';
           badge.classList.remove('fail');
           badge.classList.add('pass');
           pass += 1;
         } else {
-          badge.textContent = isSw ? 'Reject normality' : 'FAIL';
+          badge.textContent = 'Reject normality';
           badge.classList.remove('pass');
           badge.classList.add('fail');
           fail += 1;

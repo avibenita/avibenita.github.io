@@ -81,15 +81,10 @@
       const Ft = global.jStat.normal.cdf((sorted[i] - m) / sd, 0, 1);
       maxD = Math.max(maxD, Math.abs((i + 1) / n - Ft), Math.abs(i / n - Ft));
     }
-    const sqN = Math.sqrt(n);
-    const lam = (sqN + 0.12 + 0.11 / sqN) * maxD;
-    let pValue = 0;
-    for (let k = 1; k <= 100; k++) {
-      const term = (k % 2 === 1 ? 1 : -1) * Math.exp(-2 * k * k * lam * lam);
-      pValue += term;
-      if (Math.abs(term) < 1e-10) break;
-    }
-    return { statistic: maxD, pValue: Math.max(0, Math.min(1, 2 * pValue)) };
+    const pValue = global.StatisticoLilliefors && typeof global.StatisticoLilliefors.pValue === 'function'
+      ? global.StatisticoLilliefors.pValue(maxD, n)
+      : NaN;
+    return { statistic: maxD, pValue: pValue };
   }
 
   function andersonDarlingTest(data) {
@@ -232,11 +227,13 @@
       case 'ad':
         return andersonDarlingCritical(a);
       case 'ks':
-        return n > 0 ? 1.36 / Math.sqrt(n) : null;
+        return null;
       case 'cvm':
         return cramerVonMisesCritical(a);
       case 'dp':
-        return andersonDarlingCritical(a);
+        return typeof global.jStat !== 'undefined'
+          ? global.jStat.chisquare.inv(1 - a, 2)
+          : null;
       case 'jb':
         return typeof global.jStat !== 'undefined'
           ? global.jStat.chisquare.inv(1 - a, 2)

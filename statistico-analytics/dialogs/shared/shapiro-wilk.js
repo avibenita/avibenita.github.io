@@ -26,14 +26,46 @@
     return NaN;
   }
 
+  // Direct erfc keeps the far upper tail. jStat 1.9.4 and UniLiveMath both
+  // underflow 1 - CDF, and the matching lower-tail CDF, to 0 near z = 9.6.
+  function erfc(x) {
+    if (x === 0) return 1;
+    var ax = Math.abs(x);
+    if (ax < 0.5) {
+      var sum = ax;
+      var term = ax;
+      for (var n = 1; n < 80; n++) {
+        term *= -ax * ax / n;
+        var add = term / (2 * n + 1);
+        sum += add;
+        if (Math.abs(add) < 1e-20 * Math.abs(sum)) break;
+      }
+      var erf = (2 / Math.sqrt(Math.PI)) * sum;
+      return x >= 0 ? 1 - erf : 1 + erf;
+    }
+    var z = ax;
+    var f = z;
+    var C = f;
+    var D = 0;
+    for (var i = 1; i <= 200; i++) {
+      var a = i / 2;
+      D = z + a * D;
+      if (D === 0) D = 1e-300;
+      C = z + a / C;
+      if (C === 0) C = 1e-300;
+      D = 1 / D;
+      var delta = C * D;
+      f *= delta;
+      if (Math.abs(delta - 1) < 1e-16) break;
+    }
+    var erfcPos = Math.exp(-z * z) / (Math.sqrt(Math.PI) * f);
+    return x >= 0 ? erfcPos : 2 - erfcPos;
+  }
+
   function normalUpper(z) {
-    if (global.jStat && global.jStat.normal && typeof global.jStat.normal.cdf === 'function') {
-      return 1 - global.jStat.normal.cdf(z, 0, 1);
-    }
-    if (global.UniLiveMath && typeof global.UniLiveMath.normalCdf === 'function') {
-      return 1 - global.UniLiveMath.normalCdf(z);
-    }
-    return NaN;
+    if (!Number.isFinite(z)) return NaN;
+    if (z < 0) return 1 - 0.5 * erfc((-z) / Math.SQRT2);
+    return 0.5 * erfc(z / Math.SQRT2);
   }
 
   function unavailable(reason, n) {

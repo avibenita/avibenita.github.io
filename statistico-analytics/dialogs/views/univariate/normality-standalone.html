@@ -16,7 +16,8 @@
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://code.highcharts.com/modules/solid-gauge.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
-  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
+  <script src="../../shared/lilliefors.js?v=20261221nf1"></script>
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
@@ -348,11 +349,11 @@
             <div class="summary-stats">
               <div class="stat-item">
                 <div class="stat-value" id="pass-count">0</div>
-                <div class="stat-label">Tests Passed</div>
+                <div class="stat-label">Did not reject</div>
               </div>
               <div class="stat-item">
                 <div class="stat-value" id="fail-count">0</div>
-                <div class="stat-label">Tests Failed</div>
+                <div class="stat-label">Rejected</div>
               </div>
               <div class="stat-item">
                 <div class="stat-value" id="sample-size">-</div>
@@ -616,7 +617,7 @@
       return { statistic: JB, pValue, critical, assumptions };
     }
 
-    // 3. KOLMOGOROV-SMIRNOV  (sample std, accurate series — matches scipy.stats.kstest)
+    // 3. KOLMOGOROV-SMIRNOV  (sample std; Lilliefors p for estimated mean and SD)
     function kolmogorovSmirnovTest(data) {
       const n      = data.length;
       const sorted = [...data].sort((a, b) => a - b);
@@ -629,24 +630,17 @@
         { label: 'Parameters estimated', met: true,   note: 'Mean & SD from data (Lilliefors-style)' },
         { label: 'Independent obs.',     met: true,   note: 'Assumed' }
       ];
-      if (!ok) return { statistic: NaN, pValue: NaN, critical: 1.36 / Math.sqrt(n), assumptions };
+      if (!ok) return { statistic: NaN, pValue: NaN, critical: null, assumptions };
 
       let maxD = 0;
       for (let i = 0; i < n; i++) {
         const Ft = jStat.normal.cdf((sorted[i] - m) / sd, 0, 1);
         maxD = Math.max(maxD, Math.abs((i + 1) / n - Ft), Math.abs(i / n - Ft));
       }
-      // Kolmogorov distribution — accurate alternating series (matches scipy)
-      const sqN = Math.sqrt(n);
-      const lam = (sqN + 0.12 + 0.11 / sqN) * maxD;
-      let pValue = 0;
-      for (let k = 1; k <= 100; k++) {
-        const term = (k % 2 === 1 ? 1 : -1) * Math.exp(-2 * k * k * lam * lam);
-        pValue += term;
-        if (Math.abs(term) < 1e-10) break;
-      }
-      pValue = Math.max(0, Math.min(1, 2 * pValue));
-      return { statistic: maxD, pValue, critical: 1.36 / sqN, assumptions };
+      const pValue = window.StatisticoLilliefors && typeof StatisticoLilliefors.pValue === 'function'
+        ? StatisticoLilliefors.pValue(maxD, n)
+        : NaN;
+      return { statistic: maxD, pValue, critical: null, assumptions };
     }
 
     // 4. ANDERSON-DARLING  (sample std ddof=1 — matches scipy.stats.anderson)
@@ -727,7 +721,7 @@
         { label: 'Continuous data',  met: true,   note: 'Assumed' },
         { label: 'Independent obs.', met: true,   note: 'Assumed' }
       ];
-      if (n < 8) return { statistic: NaN, pValue: NaN, critical: andersonDarlingCritical(currentAlpha), assumptions: asmpts };
+      if (n < 8) return { statistic: NaN, pValue: NaN, critical: jStat.chisquare.inv(1 - currentAlpha, 2), assumptions: asmpts };
 
       const m  = _mean(data);
       const s2 = data.reduce((s, v) => s + (v - m) ** 2, 0) / n;   // biased (ddof=0)
@@ -757,7 +751,7 @@
 
       const K2     = Zs ** 2 + Zk ** 2;
       const pValue = Math.max(0, Math.min(1, 1 - jStat.chisquare.cdf(K2, 2)));
-      return { statistic: K2, pValue, critical: andersonDarlingCritical(currentAlpha), assumptions: asmpts };
+      return { statistic: K2, pValue, critical: jStat.chisquare.inv(1 - currentAlpha, 2), assumptions: asmpts };
     }
 
 
@@ -835,11 +829,8 @@
         if (!available) {
           badge.textContent = 'Unavailable';
           badge.className = 'test-badge na';
-        } else if (test.id === 'sw') {
-          badge.textContent = pass ? 'Do not reject normality' : 'Reject normality';
-          badge.className = pass ? 'test-badge pass' : 'test-badge fail';
         } else {
-          badge.textContent = pass ? 'PASS' : 'FAIL';
+          badge.textContent = pass ? 'Do not reject' : 'Reject normality';
           badge.className = pass ? 'test-badge pass' : 'test-badge fail';
         }
       });
@@ -1045,8 +1036,7 @@
                 const available = Number.isFinite(t.pValue);
                 const pass = available && t.pValue >= alpha;
                 let badge = 'Unavailable';
-                if (available && t.id === 'sw') badge = pass ? 'Do not reject normality' : 'Reject normality';
-                else if (available) badge = pass ? 'PASS' : 'FAIL';
+                if (available) badge = pass ? 'Do not reject' : 'Reject normality';
                 return {
                   name      : t.name,
                   statistic : t.statistic,

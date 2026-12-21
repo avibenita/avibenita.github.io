@@ -21,7 +21,8 @@
   <script src="../shared/group-descriptives.js?v=20261220share"></script>
   <script src="independent-descriptives.js?v=20261220share"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
-  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
+  <script src="../../shared/lilliefors.js?v=20261221nf1"></script>
   <script defer src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script defer src="../shared-power-template.js?v=20261105a"></script>
@@ -5055,15 +5056,10 @@
         var Ft = jStat.normal.cdf((sorted[i] - m) / sd, 0, 1);
         maxD = Math.max(maxD, Math.abs((i + 1) / n - Ft), Math.abs(i / n - Ft));
       }
-      var sqN = Math.sqrt(n);
-      var lam = (sqN + 0.12 + 0.11 / sqN) * maxD;
-      var pValue = 0;
-      for (var k = 1; k <= 100; k++) {
-        var term = (k % 2 === 1 ? 1 : -1) * Math.exp(-2 * k * k * lam * lam);
-        pValue += term;
-        if (Math.abs(term) < 1e-10) break;
-      }
-      return { statistic: maxD, pValue: Math.max(0, Math.min(1, 2 * pValue)) };
+      var pValue = window.StatisticoLilliefors && typeof StatisticoLilliefors.pValue === "function"
+        ? StatisticoLilliefors.pValue(maxD, n)
+        : NaN;
+      return { statistic: maxD, pValue: pValue };
     }
     function andersonDarlingTest(data) {
       var n = data.length, sorted = data.slice().sort(function(a, b){ return a - b; });
@@ -5139,8 +5135,7 @@
       if (!badge) return false;
       if (!isFinite(result.pValue)) { badge.textContent = "Unavailable"; badge.className = "test-badge"; return false; }
       var meets = result.pValue >= alpha;
-      if (id === "sw") badge.textContent = meets ? "Do not reject normality" : "Reject normality";
-      else badge.textContent = meets ? "Meets α" : "Below α";
+      badge.textContent = meets ? "Do not reject" : "Reject normality";
       badge.className = meets ? "test-badge pass" : "test-badge fail";
       return meets;
     }

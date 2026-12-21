@@ -297,8 +297,9 @@
     }
 
     .results-panel {
-      flex: 1 1 0;
-      min-height: 160px;
+      flex: 1 1 42%;
+      min-height: 140px;
+      max-height: 48%;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -350,6 +351,7 @@
       border-radius: 8px;
       padding: 0 10px;
       max-height: 0;
+      min-height: 0;
       opacity: 0;
       overflow: hidden;
       transform: translateY(-15px);
@@ -362,24 +364,36 @@
     }
 
     #outliersTableContainer.visible {
-      max-height: 200px;
+      flex: 1 1 52%;
+      max-height: none;
+      min-height: 180px;
       opacity: 1;
       transform: translateY(0);
       padding: 10px;
       margin-bottom: 0;
-      overflow: auto;
+      overflow: hidden;
       visibility: visible;
+      display: flex;
+      flex-direction: column;
     }
 
     @media (max-height: 760px) {
+      .results-panel {
+        max-height: 42%;
+        min-height: 120px;
+      }
       #outliersTableContainer.visible {
-        max-height: 132px;
+        min-height: 140px;
       }
     }
 
     #outliersTableContent {
-      max-height: 100%;
-      overflow: visible;
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
 
     .order-toggle {
@@ -410,10 +424,26 @@
 
     /* Outliers Table */
     .outliers-table-container {
-      max-height: 250px;
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
       overflow-y: auto;
       overflow-x: hidden;
       border-radius: 6px;
+    }
+
+    .outliers-table tbody tr[data-index] {
+      cursor: pointer;
+    }
+
+    .outliers-table tbody tr.is-selected td {
+      background: rgba(255, 165, 120, 0.18);
+      color: var(--text-primary);
+    }
+
+    :root[data-theme="light"] .outliers-table tbody tr.is-selected td {
+      background: rgba(14, 138, 138, 0.16) !important;
+      color: #0D2137 !important;
     }
 
     /* Outliers table inherits the global premium scrollbar */
@@ -664,6 +694,7 @@
     let dataReady = false;
     let analysisPayload = null;
     let outlierSheetAction = null;
+    let selectedOutlierIndex = null;
 
     // Check libraries
     function checkLibraries() {
@@ -883,6 +914,12 @@
         outliers: outlierResults ? outlierResults.outliers : [],
         bounds: outlierResults ? { lower: outlierResults.lowerBound, upper: outlierResults.upperBound } : null
       };
+      if (selectedOutlierIndex != null) {
+        const stillFlagged = (outlierResults && outlierResults.outliers || []).some(function (item) {
+          return item.index === selectedOutlierIndex;
+        });
+        if (!stillFlagged) selectedOutlierIndex = null;
+      }
       displayResults();
       createChart();
       if (outlierSheetAction) outlierSheetAction.refresh();
@@ -977,7 +1014,7 @@
               </thead>
               <tbody>
                 ${sortedOutliers.map(o => `
-                  <tr>
+                  <tr data-index="${o.index}" class="${selectedOutlierIndex === o.index ? 'is-selected' : ''}">
                     <td>${o.index}</td>
                     <td>${o.value.toFixed(4)}</td>
                     <td><span class="outlier-badge ${o.type}">${o.type}</span></td>
@@ -1007,7 +1044,38 @@
           </div>
         `;
       }
+      bindOutlierRowClicks();
+      if (selectedOutlierIndex != null) selectOutlierRow(selectedOutlierIndex, false);
     }
+
+    function bindOutlierRowClicks() {
+      document.querySelectorAll('#outliersTableContent tbody tr[data-index]').forEach(function (row) {
+        row.addEventListener('click', function () {
+          selectOutlierRow(Number(row.getAttribute('data-index')), false);
+        });
+      });
+    }
+
+    function selectOutlierRow(index, revealTable) {
+      index = Number(index);
+      if (!Number.isFinite(index)) return;
+      selectedOutlierIndex = index;
+      const tableContainer = document.getElementById('outliersTableContainer');
+      if (revealTable !== false && tableContainer && !tableContainer.classList.contains('visible')) {
+        toggleOutliersTable();
+      }
+      const rows = document.querySelectorAll('#outliersTableContent tbody tr[data-index]');
+      let target = null;
+      rows.forEach(function (row) {
+        const match = Number(row.getAttribute('data-index')) === index;
+        row.classList.toggle('is-selected', match);
+        if (match) target = row;
+      });
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+    window.selectOutlierRow = selectOutlierRow;
 
     // Create chart
     function createChart() {
@@ -1022,7 +1090,7 @@
         normalPoints = originalData.map((val, idx) => 
           outlierIndices.has(idx) ? null : [idx, val]
         ).filter(p => p !== null);
-        outlierPoints = outliers.map(o => [o.index, o.value]);
+        outlierPoints = outliers.map(o => ({ x: o.index, y: o.value, obsIndex: o.index }));
         xAxisTitle = 'Observation Index';
       } else {
         const allData = originalData.map((val, idx) => ({ 
@@ -1033,7 +1101,7 @@
         outlierPoints = [];
         allData.forEach((item, sortedPosition) => {
           if (item.isOutlier) {
-            outlierPoints.push([sortedPosition, item.val]);
+            outlierPoints.push({ x: sortedPosition, y: item.val, obsIndex: item.idx });
           } else {
             normalPoints.push([sortedPosition, item.val]);
           }
@@ -1123,6 +1191,18 @@
         plotOptions: {
           scatter: {
             marker: { radius: 5 }
+          },
+          series: {
+            cursor: 'pointer',
+            point: {
+              events: {
+                click: function () {
+                  if (!this.series || this.series.name !== 'Outliers') return;
+                  const idx = this.obsIndex != null ? this.obsIndex : this.options && this.options.obsIndex;
+                  selectOutlierRow(idx, true);
+                }
+              }
+            }
           }
         },
         credits: { enabled: false },
@@ -1136,6 +1216,7 @@
           {
             name: 'Outliers',
             data: outlierPoints,
+            cursor: 'pointer',
             color: '#ffd8b0',
             marker: {
               radius: 7,

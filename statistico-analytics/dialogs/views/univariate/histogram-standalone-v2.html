@@ -42,21 +42,21 @@
   
   <!-- Shared Header -->
   <!-- build: 20260519u -->
-  <link rel="stylesheet" href="../shared-header.css?v=20261221bins4">
+  <link rel="stylesheet" href="../shared-header.css?v=20261221histv3">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared/number-format.js?v=20261220dec3"></script>
-  <script src="../shared-header.js?v=20261221bins4"></script>
+  <script src="../shared-header.js?v=20261221histv3"></script>
   <script src="uni-decimals.js?v=20261220unidec"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <link rel="stylesheet" href="uni-live.css?v=20261130tf1">
-  <link rel="stylesheet" href="univariate-workspace.css?v=20261221bins4">
+  <link rel="stylesheet" href="univariate-workspace.css?v=20261221histv3">
   <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
   <script src="uni-live-math.js?v=20261221sw1"></script>
   <script src="uni-live.js?v=20261220unidec"></script>
-  <script src="histogram-display.js?v=20261221bins4"></script>
+  <script src="histogram-display.js?v=20261221histv3"></script>
   <style>
     /* EXACT COPY OF ORIGINAL HISTOGRAM STYLES */
     :root {
@@ -641,13 +641,7 @@
       height: 100%;
     }
     .hist-range-caption {
-      order: 2;
-      min-height: 18px;
-      margin: 4px 0 0;
-      text-align: center;
-      color: rgba(228,232,240,0.72);
-      font-size: 12px;
-      line-height: 1.3;
+      display: none;
     }
     .hist-bin-readout {
       order: 3;
@@ -698,11 +692,41 @@
     html[data-density="compact"] #histogram-panel .hist-footer-range,
     html[data-density="compact"] #histogram-panel .range-control.hist-footer-range,
     html[data-density="compact"] body.uni-workspace-v1 #histogram-panel .range-control.hist-footer-range {
-      flex: 1 1 100% !important;
-      width: 100% !important;
+      flex: 1 1 280px !important;
+      width: auto !important;
       max-width: 100% !important;
       min-width: 0 !important;
     }
+    .hist-overlay-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-right: auto;
+      color: rgba(228,232,240,0.9);
+      font: 14px/1.2 Inter, "Segoe UI", sans-serif;
+      white-space: nowrap;
+    }
+    .hist-overlay-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .hist-leg-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: rgba(99,102,241,0.95);
+      border: 1px solid rgba(165,180,252,0.85);
+    }
+    .hist-leg-line {
+      width: 16px;
+      height: 0;
+      border-top: 2.5px solid #ffab69;
+    }
+    .hist-leg-mode {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffad70;
+      border: 1px solid #fff;
+    }
+    html[data-theme="light"] .hist-overlay-legend { color: #0D2137; }
     #histogram-panel .range-control {
       overflow: visible !important;
     }
@@ -1500,8 +1524,8 @@
       flex-wrap: wrap !important;
     }
     html[data-density="compact"] body.uni-workspace-v1 #histogram-panel .range-control.hist-footer-range {
-      flex: 1 1 100% !important;
-      width: 100% !important;
+      flex: 1 1 280px !important;
+      width: auto !important;
       max-width: 100% !important;
       min-width: 0 !important;
       overflow: visible !important;
@@ -1584,6 +1608,11 @@
     <div class="panel chart-panel" id="histogram-panel">
       <div class="panel-heading">
         <span id="histogram-title">Variable - Interactive Histogram</span>
+        <div class="hist-overlay-legend" aria-hidden="true">
+          <span><i class="hist-leg-swatch"></i>Frequency</span>
+          <span><i class="hist-leg-line"></i>Normal distribution</span>
+          <span><i class="hist-leg-mode"></i>Mode</span>
+        </div>
         <span class="panel-heading-actions">
           <div class="control-group overlay-toggles" id="overlayControls">
             <label class="overlay-toggle" for="showNormalCurve">
@@ -1749,14 +1778,14 @@
       return {
         chart: {
           spacingTop: 8,
-          spacingBottom: 16,
+          spacingBottom: 8,
           spacingLeft: 8,
           spacingRight: 12,
-          marginBottom: 72,
-          marginTop: 22
+          marginBottom: 64,
+          marginTop: 6
         },
           xAxis: {
-          title: { style: { fontSize: '14px' }, margin: 4 },
+          title: { style: { fontSize: '16px' }, margin: 4 },
           labels: {
             rotation: 0,
             y: 16,
@@ -1765,23 +1794,10 @@
           }
         },
         yAxis: {
-          title: { style: { fontSize: '14px' }, margin: 8 },
+          title: { style: { fontSize: '16px' }, margin: 8 },
           labels: { style: { fontSize: '14px' } }
         },
-        legend: {
-          align: 'right',
-          verticalAlign: 'top',
-          layout: 'horizontal',
-          floating: true,
-          x: 0,
-          y: 0,
-          margin: 0,
-          padding: 2,
-          itemMarginBottom: 0,
-          itemDistance: 12,
-          itemStyle: { fontSize: '14px' },
-          navigation: { enabled: false }
-        }
+        legend: { enabled: false }
       };
     }
 
@@ -1931,6 +1947,11 @@
     window.addEventListener('resize', function () {
       fitLayout();
       if (typeof refreshHistogramFormatting === 'function') refreshHistogramFormatting();
+      clearTimeout(window._histResizeFitTimer);
+      window._histResizeFitTimer = setTimeout(function () {
+        fitLayout();
+        if (typeof refreshHistogramFormatting === 'function') refreshHistogramFormatting();
+      }, 160);
     });
     attachLayoutObserver();
 
@@ -2845,7 +2866,7 @@
       const axisName = (typeof varName !== 'undefined' && varName) ? varName : ((_uniMeta && _uniMeta.column) || 'Value');
       const rangePlan = window.StatisticoHistogramDisplay && binModel
           ? StatisticoHistogramDisplay.rangePlan(binModel, decimalPreference(), undefined, axisWidth, 14, window._histFocusBin || 0)
-        : { labels: [], layout: { mode: 'line', marginBottom: 52, rotation: 0, minWidth: axisWidth, scroll: false, shown: [], shownCount: 0, totalCount: 0, caption: '' }, overrideNote: '', scale: 1, offset: 0 };
+        : { labels: [], layout: { mode: 'stack', marginBottom: 64, rotation: 0, minWidth: axisWidth, scroll: false, shown: [], shownCount: 0, totalCount: 0, caption: '' }, overrideNote: '', scale: 1, offset: 0 };
       window._histRangePlan = rangePlan;
       const tickPlan = histogramTickPlan(binModel, rangePlan, min, max);
       const axisTitleText = window.StatisticoNumberFormat
@@ -2866,6 +2887,7 @@
         try {
           histogramChart.update({
             xAxis: histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, _chartPlotLines, _chartPlotBands),
+            yAxis: chartOptionsYAxis(binModel, showNormal, plotted, binWidth),
             chart: { spacingTop: 10, marginBottom: rangePlan.layout.marginBottom },
             plotOptions: { column: { pointRange: binWidth || 1, pointPadding: 0, groupPadding: 0 } },
             series: series
@@ -2900,40 +2922,8 @@
           text: null
         },
         xAxis: histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, _chartPlotLines, _chartPlotBands),
-        yAxis: {
-          title: {
-            text: 'Frequency',
-            style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
-            margin: 10
-          },
-          allowDecimals: false,
-          labels: {
-            formatter: function () { return formatCount(this.value); },
-            style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace' }
-          },
-          gridLineColor: 'rgba(255,255,255,0.08)',
-          gridLineDashStyle: 'Dot',
-          min: 0,
-          max: (function () {
-            const counts = binModel ? binModel.bins.map(function (bin) { return bin.count; }) : [];
-            let curvePeak = 0;
-            if (showNormal && plotted.length > 1) {
-              const mean = plotted.reduce(function (a, b) { return a + b; }, 0) / plotted.length;
-              const stdDev = Math.sqrt(plotted.reduce(function (sum, v) { return sum + Math.pow(v - mean, 2); }, 0) / plotted.length);
-              if (stdDev > 0 && binWidth > 0) curvePeak = plotted.length * binWidth / (stdDev * Math.sqrt(2 * Math.PI));
-            }
-            return displayApi && displayApi.yLimit ? displayApi.yLimit(counts, curvePeak) : undefined;
-          })()
-        },
-        legend: {
-          itemStyle: { color: 'rgba(228,232,240,0.9)', fontSize: '14px', fontWeight: '500', fontFamily: 'Inter, sans-serif' },
-          itemHoverStyle: { color: '#e4e8f0' },
-          padding: 6,
-          itemMarginBottom: 2,
-          symbolRadius: 3,
-          backgroundColor: 'transparent',
-          borderWidth: 0
-        },
+        yAxis: chartOptionsYAxis(binModel, showNormal, plotted, binWidth),
+        legend: { enabled: false },
         plotOptions: {
           column: {
             groupPadding: 0,
@@ -3013,7 +3003,7 @@
       chartOptions.chart.marginBottom = rangePlan.layout.marginBottom;
       if (chartOptions.xAxis && chartOptions.xAxis.labels) {
         chartOptions.xAxis.labels.rotation = 0;
-        chartOptions.xAxis.labels.useHTML = rangePlan.layout.mode === 'stack' || rangePlan.layout.mode === 'sparse';
+        chartOptions.xAxis.labels.useHTML = true;
         chartOptions.xAxis.labels.allowOverlap = true;
         chartOptions.xAxis.labels.overflow = 'allow';
         chartOptions.xAxis.labels.crop = false;
@@ -3022,21 +3012,48 @@
       applyHistogramRangeLayout();
       bindHistogramKeyboard();
 
-      if (!isSliderMoving) setTimeout(fitLayout, 100);
+      if (!isSliderMoving) {
+        setTimeout(fitLayout, 100);
+        setTimeout(fitLayout, 280);
+      }
+    }
+
+    function chartOptionsYAxis(binModel, showNormal, plotted, binWidth) {
+      const displayApi = window.StatisticoHistogramDisplay;
+      const counts = binModel ? binModel.bins.map(function (bin) { return bin.count; }) : [];
+      let curvePeak = 0;
+      if (showNormal && plotted && plotted.length > 1) {
+        const mean = plotted.reduce(function (a, b) { return a + b; }, 0) / plotted.length;
+        const stdDev = Math.sqrt(plotted.reduce(function (sum, v) { return sum + Math.pow(v - mean, 2); }, 0) / plotted.length);
+        if (stdDev > 0 && binWidth > 0) curvePeak = plotted.length * binWidth / (stdDev * Math.sqrt(2 * Math.PI));
+      }
+      const scale = displayApi && displayApi.yScale
+        ? displayApi.yScale(counts, curvePeak, curvePeak * 0.03)
+        : { max: displayApi && displayApi.yLimit ? displayApi.yLimit(counts, curvePeak) : undefined, ticks: undefined };
+      window._histYScale = scale;
+      return {
+        title: {
+          text: 'Frequency',
+          style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
+          margin: 10
+        },
+        allowDecimals: false,
+        labels: {
+          formatter: function () { return formatCount(this.value); },
+          style: { color: 'rgba(228,232,240,0.85)', fontSize: '14px', fontFamily: 'JetBrains Mono, Consolas, monospace' }
+        },
+        gridLineColor: 'rgba(255,255,255,0.08)',
+        gridLineDashStyle: 'Dot',
+        min: 0,
+        max: scale.max,
+        tickPositions: scale.ticks,
+        maxPadding: 0,
+        endOnTick: true,
+        startOnTick: true
+      };
     }
 
     function histogramTickPlan(binModel, rangePlan, min, max) {
-      const plotWidth = histogramPlotWidth();
-      const highCount = binModel && binModel.bins && (binModel.bins.length > 16 || (rangePlan && rangePlan.layout && rangePlan.layout.mode === 'sparse' && binModel.bins.length > Math.round(plotWidth / 90)));
-      if (highCount && window.StatisticoHistogramDisplay && StatisticoHistogramDisplay.numericTicks) {
-        return {
-          ticks: StatisticoHistogramDisplay.numericTicks(min, max, plotWidth),
-          decimals: rangePlan.digits,
-          scale: rangePlan.scale || 1,
-          offset: rangePlan.offset || 0,
-          numeric: true
-        };
-      }
       const shown = rangePlan && rangePlan.layout && rangePlan.layout.shown;
       const ticks = binModel
         ? ((shown && shown.length && shown.length < binModel.bins.length)
@@ -3053,19 +3070,6 @@
     }
 
     function histogramRangeLabel(value) {
-      const tickPlan = window._histTickPlan;
-      if (tickPlan && tickPlan.numeric) {
-        const digits = tickPlan.decimals == null ? 2 : tickPlan.decimals;
-        if (window.StatisticoNumberFormat) {
-          return StatisticoNumberFormat.formatNumber({
-            value: value,
-            role: 'measurement',
-            preference: String(digits),
-            scientific: false
-          });
-        }
-        return Number(value).toFixed(Math.min(6, Math.max(0, digits)));
-      }
       const plan = window._histRangePlan;
       const model = window._histBinModel;
       if (!plan || !model || !window.StatisticoHistogramDisplay) return '';
@@ -3074,13 +3078,12 @@
       if (!label) return '';
       const shown = plan.layout && plan.layout.shown;
       if (shown && shown.length && shown.indexOf(bin.index) === -1) return '';
-      if (plan.layout && (plan.layout.mode === 'stack' || plan.layout.mode === 'sparse')) return label.html;
-      return label.text;
+      return label.html;
     }
 
     function histogramRangeAxisOptions(min, max, tickPlan, axisTitleText, rangePlan, plotLines, plotBands) {
-      const layout = (rangePlan && rangePlan.layout) || { mode: 'line', rotation: 0 };
-      const useHTML = layout.mode === 'stack' || layout.mode === 'sparse';
+      const layout = (rangePlan && rangePlan.layout) || { mode: 'stack', rotation: 0 };
+      const useHTML = true;
       return {
         type: 'linear',
         min: min,
@@ -3090,7 +3093,7 @@
         startOnTick: false,
         endOnTick: false,
         tickPositions: tickPlan.ticks,
-        tickLength: 7,
+        tickLength: 0,
         title: {
           text: axisTitleText,
           style: { color: 'rgba(228,232,240,0.88)', fontSize: '16px', fontWeight: '600', letterSpacing: '0.04em' },
@@ -3112,6 +3115,17 @@
         plotLines: plotLines,
         plotBands: plotBands
       };
+    }
+
+    function setIdleHistogramReadout() {
+      const readout = document.getElementById('hist-bin-readout');
+      const plan = window._histRangePlan;
+      if (!readout) return;
+      const layout = plan && plan.layout;
+      readout.textContent = layout
+        ? (layout.caption || ('Showing ' + layout.shownCount + ' of ' + layout.totalCount + ' ranges'))
+        : '';
+      readout.title = 'Point to a bar to inspect its range. Left closed, right open, except the last bin includes the maximum.';
     }
 
     function histogramBinReadout(index) {
@@ -3204,7 +3218,7 @@
       for (let i = 1; i < nodes.length; i++) {
         const prev = nodes[i - 1].getBoundingClientRect();
         const next = nodes[i].getBoundingClientRect();
-        if (next.left < prev.right + 8) return true;
+        if (next.left < prev.right + 10) return true;
       }
       return false;
     }
@@ -3227,9 +3241,8 @@
       fitHistogramAxisEdges();
       const caption = document.getElementById('hist-range-caption');
       if (caption) {
-        const numeric = window._histTickPlan && window._histTickPlan.numeric;
-        caption.textContent = (!numeric && plan.layout && plan.layout.caption) ? plan.layout.caption : '';
-        caption.hidden = !caption.textContent;
+        caption.textContent = '';
+        caption.hidden = true;
       }
       shiftHistogramEndpointLabels();
       if (histogramLabelsOverlap() && plan.layout && plan.layout.shownCount > 1 && !applyHistogramRangeLayout._thinning) {
@@ -3255,13 +3268,7 @@
         return;
       }
       if (window._histFocusBin != null) selectHistogramBin(window._histFocusBin);
-      else {
-        const readout = document.getElementById('hist-bin-readout');
-        if (readout) {
-          readout.textContent = '';
-          readout.title = 'Point to a bar to inspect its range. Left closed, right open, except the last bin includes the maximum.';
-        }
-      }
+      else setIdleHistogramReadout();
     }
 
     function bindHistogramKeyboard() {
@@ -3627,7 +3634,7 @@
     bindRangeDrag();
     bindBinEntry();
     </script>
-    <script src="univariate-workspace.js?v=20261221bins4"></script>
+    <script src="univariate-workspace.js?v=20261221histv3"></script>
 
   </div><!-- end right-col -->
 </body>

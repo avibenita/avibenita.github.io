@@ -222,7 +222,7 @@
     return {
       mode: mode,
       fontPx: font,
-      marginBottom: mode === 'line' ? 52 : 72,
+      marginBottom: 64,
       rotation: 0,
       minWidth: width,
       scroll: false,
@@ -234,31 +234,21 @@
   }
 
   function labelLayout(labels, plotWidth, fontPx, activeIndex) {
-    var font = Math.max(12, fontPx || 13);
+    var font = Math.max(14, fontPx || 14);
     var width = Math.max(120, plotWidth || 640);
     var list = labels || [];
-    var n = Math.max(1, list.length || 1);
-    var slot = width / n;
-    var lineFits = list.length > 0 && list.every(function (label) {
-      return measureText(label.text, font) + 10 <= slot;
-    });
-    if (lineFits) {
-      return layoutResult('line', font, width, allIndices(list.length), list.length);
-    }
-    var stackFits = list.length > 0 && list.every(function (label) {
-      return stackedWidth(label, font) + 10 <= slot;
-    });
+    var stackFits = list.length > 0 && labelBoxesClear(allIndices(list.length), list, width, font, 10);
     if (stackFits) {
       return layoutResult('stack', font, width, allIndices(list.length), list.length);
     }
     var widest = list.reduce(function (max, label) {
       return Math.max(max, stackedWidth(label, font));
     }, 48);
-    var start = Math.min(list.length, Math.max(1, Math.floor(width / (widest + 8))));
+    var start = Math.min(list.length, Math.max(1, Math.floor(width / (widest + 10))));
     var chosen = null;
     for (var count = start; count >= 1; count--) {
       var indices = spacedIndices(list.length, count, activeIndex);
-      if (labelBoxesClear(indices, list, width, font, 8)) {
+      if (labelBoxesClear(indices, list, width, font, 10)) {
         chosen = indices;
         break;
       }
@@ -505,23 +495,86 @@
     return inclusionText(bin);
   }
 
-  function numericTicks(min, max, plotWidth) {
-    var width = Math.max(90, plotWidth || 640);
-    var count = Math.max(2, Math.round(width / 90) + 1);
+  function niceStep(raw) {
+    if (!(raw > 0)) return 1;
+    var exp = Math.floor(Math.log(raw) / Math.LN10);
+    var base = Math.pow(10, exp);
+    var n = raw / base;
+    var nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    var step = nice * base;
+    return step < 1 ? 1 : step;
+  }
+
+  function previousNiceStep(step) {
+    if (!(step > 1)) return 1;
+    var exp = Math.floor(Math.log(step) / Math.LN10);
+    var base = Math.pow(10, exp);
+    var n = step / base;
+    if (n > 5) return 5 * base;
+    if (n > 2.5) return 2.5 * base;
+    if (n > 2) return 2 * base;
+    if (n > 1) return 1 * base;
+    return 5 * base / 10;
+  }
+
+  function yTicks(max, step) {
     var ticks = [];
-    if (!(max > min)) return [min];
-    for (var i = 0; i < count; i++) ticks.push(min + (max - min) * i / (count - 1));
+    for (var value = 0; value <= max + step * 0.001; value += step) {
+      ticks.push(Math.round(value * 1000) / 1000);
+    }
+    if (ticks[ticks.length - 1] !== max) ticks.push(max);
     return ticks;
   }
 
-  function yLimit(counts, curvePeak) {
+  function yCandidate(peak, needed, target, intervals, forcedStep) {
+    var step = forcedStep || niceStep(target / intervals);
+    var max = Math.ceil(target / step) * step;
+    while (max < needed) max += step;
+    while (max < needed * 1.10) max += step;
+    while (max - step >= needed && ((max - peak) / peak) > 0.15 && ((max - step) - peak) / peak >= 0.10) {
+      max -= step;
+    }
+    return {
+      max: max,
+      tickInterval: step,
+      ticks: yTicks(max, step),
+      peak: peak,
+      headroom: (max - peak) / peak
+    };
+  }
+
+  function yScale(counts, curvePeak, markerClearance) {
     var peak = 0;
     (counts || []).forEach(function (c) { if (c > peak) peak = c; });
     if (curvePeak > peak) peak = curvePeak;
-    if (!(peak > 0)) return 1;
-    var step = Math.pow(10, Math.floor(Math.log(peak) / Math.LN10));
-    if (step < 1) step = 1;
-    return Math.ceil(peak / step) * step;
+    if (!(peak > 0)) return { max: 1, tickInterval: 1, ticks: [0, 1], peak: 0 };
+    var clearance = markerClearance > 0 ? markerClearance : 0;
+    var needed = peak + clearance;
+    var target = needed * 1.12;
+    var chosen = yCandidate(peak, needed, target, 5);
+    if (chosen.headroom > 0.20) {
+      var finer = previousNiceStep(chosen.tickInterval);
+      [finer, previousNiceStep(finer)].forEach(function (step) {
+        var candidate = yCandidate(peak, needed, target, 5, step);
+        if (candidate.ticks.length > 10) return;
+        var chosenGap = Math.abs(chosen.headroom - 0.12);
+        var candidateGap = Math.abs(candidate.headroom - 0.12);
+        var chosenInBand = chosen.headroom >= 0.10 && chosen.headroom <= 0.15;
+        var candidateInBand = candidate.headroom >= 0.10 && candidate.headroom <= 0.15;
+        if (candidateInBand && !chosenInBand) chosen = candidate;
+        else if (candidateInBand === chosenInBand && candidateGap < chosenGap) chosen = candidate;
+      });
+    }
+    return {
+      max: chosen.max,
+      tickInterval: chosen.tickInterval,
+      ticks: chosen.ticks,
+      peak: peak
+    };
+  }
+
+  function yLimit(counts, curvePeak) {
+    return yScale(counts, curvePeak).max;
   }
 
   return {
@@ -541,7 +594,7 @@
     parseBinEntry: parseBinEntry,
     hoverLine: hoverLine,
     boundsExplanation: boundsExplanation,
-    numericTicks: numericTicks,
+    yScale: yScale,
     yLimit: yLimit,
     MANUAL_BIN_MIN: MANUAL_BIN_MIN,
     MANUAL_BIN_MAX: MANUAL_BIN_MAX,

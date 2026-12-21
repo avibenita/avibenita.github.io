@@ -128,13 +128,36 @@ describe('Univariate histogram display', () => {
 
   test('dense labels stack or thin instead of shrinking type or scrolling', () => {
     const model = illustrativeModel();
-    const plan = display.rangePlan(model, '6', 'en-US', 280, 13);
-    expect(plan.layout.fontPx).toBeGreaterThanOrEqual(12);
+    const plan = display.rangePlan(model, '6', 'en-US', 280, 14);
+    expect(plan.layout.fontPx).toBeGreaterThanOrEqual(14);
     expect(['stack', 'sparse']).toContain(plan.layout.mode);
+    expect(plan.layout.mode).not.toBe('line');
     expect(plan.layout.scroll).toBe(false);
     expect(plan.layout.minWidth).toBe(280);
     expect(plan.layout.shown.length).toBeGreaterThan(0);
     expect(plan.layout.shown.length).toBeLessThanOrEqual(14);
+    expect(plan.labels[0].html).toMatch(/hist-range-lo/);
+    expect(plan.labels[0].html).toMatch(/to /);
+  });
+
+  test('two-decimal Speed labels read as a lower line above to plus the upper line', () => {
+    const plan = display.rangePlan(illustrativeModel(), '2', 'en-US', 900, 14);
+    expect(plan.labels[0].lo).toBe('\u22120.80');
+    expect(plan.labels[0].hi).toBe('\u22120.64');
+    expect(plan.labels[0].html).toContain('\u22120.80');
+    expect(plan.labels[0].html).toContain('to \u22120.64');
+    expect(plan.layout.mode).not.toBe('line');
+  });
+
+  test('fourteen Speed bins thin to bins 1, 3, 5, 8, 10, 12 and 14 when seven labels fit', () => {
+    const plan = display.rangePlan(display.buildBins(speedLike(5000), 14), '4', 'en-US', 720, 14);
+    expect(plan.layout.shownCount).toBeLessThanOrEqual(14);
+    if (plan.layout.shownCount === 7) {
+      expect(plan.layout.shown).toEqual([0, 2, 4, 7, 9, 11, 13]);
+      expect(plan.layout.caption).toBe('Showing 7 of 14 ranges');
+    }
+    expect(plan.layout.shown[0]).toBe(0);
+    expect(plan.layout.shown[plan.layout.shown.length - 1]).toBe(13);
   });
 
   test('16 Speed bins at 5 decimals keep the full plot and complete ranges', () => {
@@ -217,11 +240,20 @@ describe('Univariate histogram display', () => {
     expect(display.hoverLine(model.bins[13], model.n, { preference: '4', locale: 'en-US' })).toMatch(/\] · /);
   });
 
-  test('numeric ticks stay independent of bin count at about one per 90 CSS px', () => {
-    const ticks = display.numericTicks(-0.8, 1.45, 900);
-    expect(ticks.length).toBe(Math.round(900 / 90) + 1);
-    expect(ticks[0]).toBeCloseTo(-0.8, 10);
-    expect(ticks[ticks.length - 1]).toBeCloseTo(1.45, 10);
+  test('frequency scale starts at zero and gives a peak near 1080 a 1250 ceiling by 250', () => {
+    const scale = display.yScale([1080], 0);
+    expect(scale.max).toBe(1250);
+    expect(scale.tickInterval).toBe(250);
+    expect(scale.ticks[0]).toBe(0);
+    expect(scale.ticks[scale.ticks.length - 1]).toBe(1250);
+    expect(scale.ticks).toEqual([0, 250, 500, 750, 1000, 1250]);
+    expect(display.yLimit([10, 40, 12], 55)).toBeGreaterThanOrEqual(55);
+    expect(display.yScale([40], 55).max).toBeGreaterThanOrEqual(55);
+    const wide = display.yScale([2648], 7429.6, 7429.6 * 0.03);
+    expect(wide.max).toBeGreaterThanOrEqual(7429.6);
+    expect(wide.max).toBeLessThan(10000);
+    expect(wide.ticks[0]).toBe(0);
+    expect(wide.ticks[wide.ticks.length - 1]).toBe(wide.max);
   });
 
   test('constant samples collapse to one bin and empty samples stay empty', () => {

@@ -23,7 +23,7 @@
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261216compact"></script>
+  <script src="../shared-header.js?v=20261221pct1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1122,6 +1122,24 @@
     let regressionResults = null;
 
     // Tab switching function
+    function formatResidualPercent(value, unit) {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+      var declared = unit === 'percent' ? 'percent' : 'fraction';
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercent === 'function') {
+        return StatisticoNumberFormat.formatPercent(Number(value), { unit: declared });
+      }
+      var shown = declared === 'percent' ? Number(value) : Number(value) * 100;
+      return shown.toFixed(1) + '%';
+    }
+
+    function formatResidualPp(value) {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercentagePoints === 'function') {
+        return StatisticoNumberFormat.formatPercentagePoints(Number(value), { unit: 'fraction' });
+      }
+      return (Number(value) * 100).toFixed(1) + ' pp';
+    }
+
     function switchTab(tabName) {
       // Hide all tab contents
       document.querySelectorAll('.tab-content').forEach(tab => {
@@ -1426,7 +1444,7 @@
           </div>
           <div class="test-stat">Mean: ${residuals.reduce((a,b)=>a+b,0)/residuals.length < 0.001 ? '≈ 0.000' : (residuals.reduce((a,b)=>a+b,0)/residuals.length).toFixed(4)}</div>
           <div class="test-stat">Std Dev: ${Math.sqrt(residuals.reduce((s,r)=>s+r*r,0)/residuals.length).toFixed(4)}</div>
-          <div class="test-stat">Outliers: ${outlierCount} (${(outlierCount/residuals.length*100).toFixed(1)}%)</div>
+          <div class="test-stat">Outliers: ${outlierCount} (${formatResidualPercent(outlierCount / residuals.length, 'fraction')})</div>
           <div class="test-result ${outlierCount < residuals.length * 0.05 ? 'pass' : 'warning'}">
             ${outlierCount < residuals.length * 0.05 ? '✓' : '⚠'} ${residuals.length} Observations
           </div>
@@ -1902,7 +1920,7 @@
                 <span class="tooltiptext">Observations with standardized residuals > ±2. May indicate unusual cases or model limitations.</span>
               </span>
             </div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${results.outlierCount} (${results.outlierPct.toFixed(1)}%)</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${results.outlierCount} (${formatResidualPercent(results.outlierPct, 'percent')})</div>
           </div>
         </div>
       `;
@@ -1936,7 +1954,7 @@
 
       // Update badge
       document.getElementById('outliersBadge').textContent =
-        `Outliers: ${outlierCount} (${(outlierCount/n*100).toFixed(1)}%) | Severe: ${severeCount} (${(severeCount/n*100).toFixed(1)}%)`;
+        `Outliers: ${outlierCount} (${formatResidualPercent(outlierCount / n, 'fraction')}) | Severe: ${severeCount} (${formatResidualPercent(severeCount / n, 'fraction')})`;
 
       // ── Descriptive stats ────────────────────────────────────────────
       const mean = standardized.reduce((a,b)=>a+b,0) / n;
@@ -1969,8 +1987,8 @@
         <tr><td>Skewness</td><td>${fmt(skew)}</td></tr>
         <tr><td>Excess Kurt.</td><td>${fmt(kurt)}</td></tr>
         <tr class="dist-section-head"><td colspan="2">Outliers</td></tr>
-        <tr><td>|z| &gt; 2</td><td>${outlierCount} (${(outlierCount/n*100).toFixed(1)}%)</td></tr>
-        <tr><td>|z| &gt; 3</td><td>${severeCount} (${(severeCount/n*100).toFixed(1)}%)</td></tr>
+        <tr><td>|z| &gt; 2</td><td>${outlierCount} (${formatResidualPercent(outlierCount / n, 'fraction')})</td></tr>
+        <tr><td>|z| &gt; 3</td><td>${severeCount} (${formatResidualPercent(severeCount / n, 'fraction')})</td></tr>
         <tr><td>N</td><td>${n}</td></tr>
       `;
 
@@ -2395,11 +2413,11 @@
       
       let summaryText = `<i class="fa-solid fa-circle-check"></i> `;
       if (r2Improved && rmseImproved) {
-        summaryText += `<strong>Model improved!</strong> R² increased by ${((refitted.R2 - original.R2) * 100).toFixed(2)}% and RMSE decreased by ${((original.RMSE - refitted.RMSE) / original.RMSE * 100).toFixed(2)}% after excluding ${excludedCount} flagged observation(s).`;
+        summaryText += `<strong>Model improved!</strong> R² increased by ${formatResidualPp(refitted.R2 - original.R2)} and RMSE decreased by ${formatResidualPercent((original.RMSE - refitted.RMSE) / original.RMSE, 'fraction')} after excluding ${excludedCount} flagged observation(s).`;
       } else if (r2Improved) {
-        summaryText += `R² improved by ${((refitted.R2 - original.R2) * 100).toFixed(2)}% after excluding ${excludedCount} observation(s).`;
+        summaryText += `R² improved by ${formatResidualPp(refitted.R2 - original.R2)} after excluding ${excludedCount} observation(s).`;
       } else if (rmseImproved) {
-        summaryText += `RMSE improved by ${((original.RMSE - refitted.RMSE) / original.RMSE * 100).toFixed(2)}% after excluding ${excludedCount} observation(s).`;
+        summaryText += `RMSE improved by ${formatResidualPercent((original.RMSE - refitted.RMSE) / original.RMSE, 'fraction')} after excluding ${excludedCount} observation(s).`;
       } else {
         summaryText = `<i class="fa-solid fa-info-circle"></i> Model metrics changed after excluding ${excludedCount} observation(s). Review coefficients for significance changes.`;
       }

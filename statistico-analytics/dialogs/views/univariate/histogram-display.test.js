@@ -233,8 +233,8 @@ describe('Univariate histogram display', () => {
     const model = display.buildBins(speedLike(5000), 14);
     const line = display.hoverLine(model.bins[9], model.n, { preference: '4', locale: 'en-US' });
     expect(line).toMatch(/^Bin 10 · \[/);
-    expect(line).toMatch(/\d of 5,000 · \d+\.\d{2}%$/);
-    expect(line).not.toMatch(/\d+\.\d{3}%/);
+    expect(line).toMatch(/\d of 5,000 · \d+\.\d%$/);
+    expect(line).not.toMatch(/\d+\.\d{2}%/);
     expect(line).not.toMatch(/\n/);
     expect(display.boundsExplanation(model.bins[9])).toMatch(/excludes the upper bound/);
     expect(display.hoverLine(model.bins[13], model.n, { preference: '4', locale: 'en-US' })).toMatch(/\] · /);

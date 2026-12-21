@@ -51,8 +51,8 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <link rel="stylesheet" href="../shared/universal-descriptives.css?v=20261221ud1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261216compact"></script>
-  <script src="../shared/number-format.js?v=20261221ud1"></script>
+  <script src="../shared-header.js?v=20261221pct1"></script>
+  <script src="../shared/number-format.js?v=20261221pct1"></script>
   <script src="../shared/universal-descriptives.js?v=20261221ud1"></script>
   <script src="../shared/outlier-worksheet.js?v=20261221ow3"></script>
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
@@ -7501,8 +7501,8 @@
       if (r2 >= 0.6)      r2Strength = 'strong';
       else if (r2 >= 0.3) r2Strength = 'moderate';
 
-      const r2Now = `${(r2 * 100).toFixed(2)}%`;
-      const r2Full = fullFit && Number.isFinite(fullFit.R2) ? `${(fullFit.R2 * 100).toFixed(2)}%` : '';
+      const r2Now = formatRegPercent(r2, 'fraction');
+      const r2Full = fullFit && Number.isFinite(fullFit.R2) ? formatRegPercent(fullFit.R2, 'fraction') : '';
       const detailText =
         `Explains ${withFull(r2Now, r2Full)} of the variance — ` +
         `${r2Strength} explanatory power. ` +
@@ -10279,16 +10279,36 @@ ${sectionsHtml}
       };
     }
 
+    function formatRegPercent(value, unit) {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+      var declared = unit === 'percent' ? 'percent' : 'fraction';
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercent === 'function') {
+        return StatisticoNumberFormat.formatPercent(Number(value), { unit: declared });
+      }
+      var shown = declared === 'percent' ? Number(value) : Number(value) * 100;
+      return shown.toFixed(1) + '%';
+    }
+
+    function formatRegPp(value, unit) {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+      var declared = unit === 'percent' ? 'percent' : 'fraction';
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercentagePoints === 'function') {
+        return StatisticoNumberFormat.formatPercentagePoints(Number(value), { unit: declared });
+      }
+      var shown = declared === 'percent' ? Number(value) : Number(value) * 100;
+      return shown.toFixed(1) + ' pp';
+    }
+
     function formatContributionR2(value) {
       return Number.isFinite(value) ? value.toFixed(4) : '—';
     }
 
     function formatContributionPoints(drop) {
-      return Number.isFinite(drop) ? (100 * drop).toFixed(2) : '—';
+      return formatRegPp(drop, 'fraction');
     }
 
     function formatContributionPercent(value) {
-      return Number.isFinite(value) ? (100 * value).toFixed(2) + '%' : '—';
+      return formatRegPercent(value, 'fraction');
     }
 
     function contributionAxisCeiling(percent) {
@@ -10398,7 +10418,7 @@ ${sectionsHtml}
           html += '<button type="button" class="pred-contrib-row' + (categorical ? ' is-categorical' : '') + (isSelected ? ' is-selected' : '') + '"'
             + ' data-pred-contrib-id="' + escapeHtmlText(bar.id) + '"'
             + ' aria-pressed="' + (isSelected ? 'true' : 'false') + '"'
-            + ' title="' + escapeHtmlText(bar.name + (categorical ? ' (category)' : '') + ': ' + points + ' percentage points') + '">'
+            + ' title="' + escapeHtmlText(bar.name + (categorical ? ' (category)' : '') + ': ' + points) + '">'
             + '<span class="pred-contrib-name"><span class="pred-contrib-name-text">' + escapeHtmlText(bar.name) + '</span>'
             + (categorical ? '<span class="pred-contrib-kind">Category</span>' : '')
             + (isSelected ? '<span class="pred-contrib-selected-tag">Selected</span>' : '')
@@ -11075,7 +11095,7 @@ ${sectionsHtml}
               <div class="res-verdict-item"><i class="fa-solid ${outIcon} res-verdict-icon ${outCls}"></i>
                 <div>
                   <div class="res-verdict-label">Outliers ${tooltip('Observations with standardized residuals > ±2.')}</div>
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${r.outlierCount} (${r.outlierPct.toFixed(1)}%)</div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${r.outlierCount} (${formatRegPercent(r.outlierPct, 'percent')})</div>
                 </div></div>
             </div>
           </div>
@@ -11102,7 +11122,7 @@ ${sectionsHtml}
                 <div class="res-test-name"><i class="fa-solid fa-chart-simple"></i> Residual Summary</div>
                 <div class="res-test-stat">Mean: ${(d.residuals.reduce((a,b)=>a+b,0)/d.n).toFixed(4)}</div>
                 <div class="res-test-stat">Std Dev: ${Math.sqrt(d.residuals.reduce((s,r)=>s+r*r,0)/d.n).toFixed(4)}</div>
-                <div class="res-test-stat">Outliers: ${r.outlierCount} (${r.outlierPct.toFixed(1)}%)</div>
+                <div class="res-test-stat">Outliers: ${r.outlierCount} (${formatRegPercent(r.outlierPct, 'percent')})</div>
               </div>
             </div>
           </div>
@@ -11857,7 +11877,7 @@ ${sectionsHtml}
       const outlierCount = standardized.filter(s=>Math.abs(s)>2).length;
       const severeCount  = standardized.filter(s=>Math.abs(s)>3).length;
       const badge = document.getElementById('resOutliersBadge');
-      if (badge) badge.textContent = `Outliers: ${outlierCount} (${(outlierCount/n*100).toFixed(1)}%) | Severe: ${severeCount}`;
+      if (badge) badge.textContent = `Outliers: ${outlierCount} (${formatRegPercent(outlierCount / n, 'fraction')}) | Severe: ${severeCount}`;
       const mean = standardized.reduce((a,b)=>a+b,0)/n;
       const variance = standardized.reduce((a,b)=>a+Math.pow(b-mean,2),0)/(n-1);
       const sd = Math.sqrt(variance);
@@ -11867,7 +11887,7 @@ ${sectionsHtml}
       const kurt = n>=4&&sd>0?((n*(n+1))/((n-1)*(n-2)*(n-3)))*standardized.reduce((a,b)=>a+Math.pow((b-mean)/sd,4),0)-(3*Math.pow(n-1,2))/((n-2)*(n-3)):0;
       const fmt = v=>(isNaN(v)||!isFinite(v))?'—':v.toFixed(4);
       const tbl = document.getElementById('resDistTable');
-      if (tbl) tbl.innerHTML = `<tr class="res-section-head"><td colspan="2">Location</td></tr><tr><td>Mean</td><td>${fmt(mean)}</td></tr><tr><td>Median</td><td>${fmt(median)}</td></tr><tr class="res-section-head"><td colspan="2">Spread</td></tr><tr><td>Std Dev</td><td>${fmt(sd)}</td></tr><tr><td>Min</td><td>${fmt(sorted[0])}</td></tr><tr><td>Max</td><td>${fmt(sorted[n-1])}</td></tr><tr class="res-section-head"><td colspan="2">Shape</td></tr><tr><td>Skewness</td><td>${fmt(skew)}</td></tr><tr><td>Excess Kurt.</td><td>${fmt(kurt)}</td></tr><tr class="res-section-head"><td colspan="2">Outliers</td></tr><tr><td>|z| &gt; 2</td><td>${outlierCount} (${(outlierCount/n*100).toFixed(1)}%)</td></tr><tr><td>|z| &gt; 3</td><td>${severeCount}</td></tr><tr><td>N</td><td>${n}</td></tr>`;
+      if (tbl) tbl.innerHTML = `<tr class="res-section-head"><td colspan="2">Location</td></tr><tr><td>Mean</td><td>${fmt(mean)}</td></tr><tr><td>Median</td><td>${fmt(median)}</td></tr><tr class="res-section-head"><td colspan="2">Spread</td></tr><tr><td>Std Dev</td><td>${fmt(sd)}</td></tr><tr><td>Min</td><td>${fmt(sorted[0])}</td></tr><tr><td>Max</td><td>${fmt(sorted[n-1])}</td></tr><tr class="res-section-head"><td colspan="2">Shape</td></tr><tr><td>Skewness</td><td>${fmt(skew)}</td></tr><tr><td>Excess Kurt.</td><td>${fmt(kurt)}</td></tr><tr class="res-section-head"><td colspan="2">Outliers</td></tr><tr><td>|z| &gt; 2</td><td>${outlierCount} (${formatRegPercent(outlierCount / n, 'fraction')})</td></tr><tr><td>|z| &gt; 3</td><td>${severeCount}</td></tr><tr><td>N</td><td>${n}</td></tr>`;
       const bw=0.5,bins=[];
       for(let b=-4;b<4;b+=bw){const mid=b+bw/2;const cnt=standardized.filter(s=>s>=b&&s<b+bw).length;bins.push({x:mid,y:cnt});}
       const inSDBins  = bins.filter(b => Math.abs(b.x) <  2).map(b=>[b.x,b.y]);
@@ -12370,8 +12390,8 @@ ${sectionsHtml}
       const fpRaw = parsePValue(stats.fPValue || stats.pValue);
       const nRaw = parseNumericValue(stats.observations || stats.validObs || stats.n);
 
-      const r2Text = Number.isNaN(r2Raw) ? 'N/A' : `${(r2Raw * 100).toFixed(2)}%`;
-      const adjR2Text = Number.isNaN(adjR2Raw) ? 'N/A' : `${(adjR2Raw * 100).toFixed(2)}%`;
+      const r2Text = Number.isNaN(r2Raw) ? 'N/A' : formatRegPercent(r2Raw, 'fraction');
+      const adjR2Text = Number.isNaN(adjR2Raw) ? 'N/A' : formatRegPercent(adjR2Raw, 'fraction');
       const rmseText = Number.isNaN(rmseRaw) ? 'N/A' : rmseRaw.toFixed(2);
       let fpText = 'N/A';
       if (!Number.isNaN(fpRaw)) {
@@ -12381,8 +12401,8 @@ ${sectionsHtml}
       }
       const nText = Number.isNaN(nRaw) ? (stats.observations || stats.validObs || stats.n || 'N/A') : String(Math.round(nRaw));
       const full = fullModel();
-      const fullR2Text = full && Number.isFinite(full.R2) ? `${(full.R2 * 100).toFixed(2)}%` : '';
-      const fullAdjText = full && Number.isFinite(full.R2_adj) ? `${(full.R2_adj * 100).toFixed(2)}%` : '';
+      const fullR2Text = full && Number.isFinite(full.R2) ? formatRegPercent(full.R2, 'fraction') : '';
+      const fullAdjText = full && Number.isFinite(full.R2_adj) ? formatRegPercent(full.R2_adj, 'fraction') : '';
       const fullRmseText = full && Number.isFinite(full.RMSE) ? full.RMSE.toFixed(2) : '';
       const fullFpText = full && Number.isFinite(full.F_pvalue) ? formatFPValue(full.F_pvalue) : (full ? '—' : '');
       const fullNText = full && full.n != null ? String(full.n) : '';
@@ -12410,7 +12430,7 @@ ${sectionsHtml}
       const full = fullModel();
       const r2Shown = Number.isNaN(r2)
         ? ''
-        : withFull(`${(r2 * 100).toFixed(2)}%`, full && Number.isFinite(full.R2) ? `${(full.R2 * 100).toFixed(2)}%` : '');
+        : withFull(formatRegPercent(r2, 'fraction'), full && Number.isFinite(full.R2) ? formatRegPercent(full.R2, 'fraction') : '');
       let fitStatement = 'Model fit could not be evaluated from current outputs.';
       if (!Number.isNaN(r2)) {
         if (r2 < 0.3) fitStatement = `The model explains ${r2Shown} of variance, indicating weak explanatory power.`;
@@ -15841,8 +15861,8 @@ ${sectionsHtml}
       }
       const dR2 = cmp.r2Change != null ? cmp.r2Change : 0;
       compareEl.innerHTML = ''
-        + '<div class="ix-side-stat"><span>Full model R²</span><strong>' + (100 * cmp.r2Full).toFixed(2) + '%</strong></div>'
-        + '<div class="ix-side-stat"><span>ΔR²</span><strong>' + (dR2 >= 0 ? '+' : '') + (100 * dR2).toFixed(2) + ' pp</strong></div>'
+        + '<div class="ix-side-stat"><span>Full model R²</span><strong>' + formatRegPercent(cmp.r2Full, 'fraction') + '</strong></div>'
+        + '<div class="ix-side-stat"><span>ΔR²</span><strong>' + (dR2 >= 0 ? '+' : '') + formatRegPp(dR2, 'fraction') + '</strong></div>'
         + '<div class="ix-side-stat"><span>p (F-change)</span><strong>' + formatIxPValue(cmp.pPartial) + '</strong></div>';
     }
 
@@ -17656,7 +17676,7 @@ ${sectionsHtml}
           <i class="fa-solid ${icon}" style="font-size: 64px; color: ${badge === 'good' ? '#2ecc71' : badge === 'warning' ? '#f1c40f' : '#e74c3c'}; margin-bottom: 16px;"></i>
           <div style="font-size: 1.5rem; font-weight: 700; margin-bottom: 8px;">${quality} Model Quality</div>
           <div style="font-size: 1rem; color: var(--text-muted); margin-bottom: 20px;">
-            Your model explains <strong>${(fit.adjR2 * 100).toFixed(1)}%</strong> of the variance in ${payload.meta.yName}
+            Your model explains <strong>${formatRegPercent(fit.adjR2, 'fraction')}</strong> of the variance in ${payload.meta.yName}
           </div>
           <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
             <span class="ai-badge ${badge}">R² = ${fit.r2.toFixed(3)}</span>
@@ -17773,7 +17793,7 @@ ${sectionsHtml}
           <div class="ai-insight">
             <div class="ai-insight-title"><i class="fa-solid fa-lightbulb"></i> Consider Additional Predictors</div>
             <div class="ai-insight-text">
-              The current model explains ${(fit.adjR2 * 100).toFixed(1)}% of variance. Consider adding more relevant predictors, 
+              The current model explains ${formatRegPercent(fit.adjR2, 'fraction')} of variance. Consider adding more relevant predictors, 
               interaction terms, or polynomial terms to improve model fit.
             </div>
           </div>

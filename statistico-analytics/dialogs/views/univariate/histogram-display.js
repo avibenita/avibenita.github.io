@@ -343,7 +343,7 @@
     var approx = format.formatFixedAscii(bin.lo, digits) !== preciseLo || format.formatFixedAscii(bin.hi, digits) !== preciseHi;
     var count = format.formatCount(bin.count, opts.locale);
     var pct = plottedN ? (100 * bin.count) / plottedN : 0;
-    var pctText = format.formatPercent(pct, opts.preference, opts.locale);
+    var pctText = format.formatPercent(pct, { unit: 'percent', locale: opts.locale });
     var range = lo + ' to ' + hi;
     return {
       range: range,
@@ -484,8 +484,7 @@
     var hi = formatBound(bin.hi, digits, opts.locale);
     var close = bin.last ? ']' : ')';
     var pct = plottedN ? (100 * bin.count) / plottedN : 0;
-    var pctHundredths = Math.round(pct * 100);
-    var pctText = Math.floor(pctHundredths / 100) + '.' + String(pctHundredths % 100).padStart(2, '0');
+    var pctText = getFmt().formatPercent(pct, { unit: 'percent', locale: opts.locale }).replace(/%$/, '');
     return 'Bin ' + (bin.index + 1) + ' · [' + lo + ', ' + hi + close +
       ' · ' + formatCountPlain(bin.count, opts.locale) + ' of ' + formatCountPlain(plottedN, opts.locale) +
       ' · ' + pctText + '%';

@@ -30,7 +30,7 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
   <link rel="stylesheet" href="../shared-header.css?v=20261122glass"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
-  <script src="../shared-header.js?v=20261217hi1"></script>
+  <script src="../shared-header.js?v=20261221pct1"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1978,7 +1978,11 @@
     }
 
     function formatPercent(v) {
-      return (v == null || !isFinite(v)) ? "—" : Math.round(v * 100) + "%";
+      if (v == null || !isFinite(v)) return "—";
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercent === "function") {
+        return StatisticoNumberFormat.formatPercent(v, { unit: "fraction" });
+      }
+      return (Number(v) * 100).toFixed(1) + "%";
     }
 
     function renderQualityPanel(bundle) {
@@ -2363,8 +2367,11 @@
         // Explained variance is >= 0 by definition; clamp float noise and keep a
         // decimal for small shares so PC2 never reads as a misleading "0%".
         var fmtPct = function(v) {
-          var p = Math.max(0, Number(v) * 100);
-          return (p >= 10 ? Math.round(p) : p.toFixed(1)) + "%";
+          var share = Math.max(0, Number(v));
+          if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercent === "function") {
+            return StatisticoNumberFormat.formatPercent(share, { unit: "fraction" });
+          }
+          return (share * 100).toFixed(1) + "%";
         };
         xLabel = "PC1" + (ex && isFinite(ex[0]) ? " (" + fmtPct(ex[0]) + " of variance)" : "");
         yLabel = "PC2" + (ex && isFinite(ex[1]) ? " (" + fmtPct(ex[1]) + " of variance)" : "");

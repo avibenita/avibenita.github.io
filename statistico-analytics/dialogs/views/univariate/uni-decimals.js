@@ -28,6 +28,7 @@
       if (role === 'percent') return 1;
       return 2;
     }
+    if (role === 'percent') return 1;
     var n = parseInt(pref, 10);
     return Number.isFinite(n) ? Math.max(0, Math.min(6, n)) : 3;
   }
@@ -65,11 +66,13 @@
     return String(Math.round(Number(value)));
   }
 
-  function percent(value) {
+  function percent(value, unit) {
     if (missing(value)) return '—';
     var api = formatApi();
-    if (api && typeof api.formatPercent === 'function') return api.formatPercent(value);
-    return Number(value).toFixed(fallbackDigits('percent')) + '%';
+    var declared = unit === 'fraction' ? 'fraction' : 'percent';
+    if (api && typeof api.formatPercent === 'function') return api.formatPercent(value, { unit: declared });
+    var shown = declared === 'fraction' ? Number(value) * 100 : Number(value);
+    return shown.toFixed(1) + '%';
   }
 
   function bind(rerender) {

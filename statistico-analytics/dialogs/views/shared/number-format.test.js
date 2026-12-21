@@ -4,6 +4,7 @@ const fmt = require('./number-format.js');
 describe('Statistico number format', () => {
   beforeEach(() => {
     fmt.setPreference('3');
+    fmt.setPercentDigits(null);
   });
 
   test('missing and invalid settings fall back to 3 decimals', () => {
@@ -54,5 +55,64 @@ describe('Statistico number format', () => {
   test('decimal-comma locales keep a comma decimal mark', () => {
     expect(fmt.formatNumber({ value: 0.3, role: 'measurement', preference: '2', locale: 'de-DE' })).toBe('0,30');
     expect(fmt.formatCount(5000, 'de-DE')).toMatch(/5.000/);
+  });
+
+  test('percentages keep one decimal and ignore general Decimals', () => {
+    fmt.setPreference('4');
+    expect(fmt.formatPercent(0.78617, { unit: 'fraction' })).toBe('78.6%');
+    expect(fmt.formatPercent(78.617, { unit: 'percent' })).toBe('78.6%');
+    expect(fmt.formatPercent(0.5, { unit: 'percent' })).toBe('0.5%');
+    expect(fmt.formatPercent(0, { unit: 'percent' })).toBe('0.0%');
+    expect(fmt.formatPercent(50, { unit: 'percent' })).toBe('50.0%');
+    expect(fmt.formatPercent(100, { unit: 'percent' })).toBe('100.0%');
+    expect(fmt.formatPercent(78.617, '4')).toBe('78.6%');
+    expect(fmt.formatPercent(78.617, 'auto')).toBe('78.6%');
+    expect(fmt.formatNumber({ value: 78.617, role: 'percent', preference: '4' })).toBe('78.6%');
+    expect(fmt.resolveDecimals('percent', '4')).toBe(1);
+    expect(fmt.formatPercentagePoints(0.449, { unit: 'fraction' })).toBe('44.9 pp');
+  });
+
+  test('an explicit percentage override includes zero and clears back to one decimal', () => {
+    expect(fmt.formatPercent(0.78617, { unit: 'fraction', digits: 2 })).toBe('78.62%');
+    expect(fmt.formatPercent(0.78617, { unit: 'fraction', digits: 0 })).toBe('79%');
+    fmt.setPercentDigits(2);
+    expect(fmt.formatPercent(78.617)).toBe('78.62%');
+    fmt.setPercentDigits(0);
+    expect(fmt.formatPercent(78.617)).toBe('79%');
+    fmt.setPercentDigits(null);
+    expect(fmt.formatPercent(78.617)).toBe('78.6%');
+  });
+
+  test('missing percentages stay missing and negative zero is suppressed', () => {
+    expect(fmt.formatPercent(null)).toBe('—');
+    expect(fmt.formatPercent(undefined)).toBe('—');
+    expect(fmt.formatPercent('')).toBe('—');
+    expect(fmt.formatPercent(Number.NaN)).toBe('—');
+    expect(fmt.formatPercent(null)).not.toBe('0.0%');
+    expect(fmt.formatPercentagePoints(null, { unit: 'fraction' })).toBe('—');
+    expect(fmt.formatPercent(-0.0001, { unit: 'percent' })).toBe('0.0%');
+    expect(fmt.formatNumber({ value: null, role: 'percent' })).toBe('—');
+  });
+
+  test('formatted export uses the same percentage text as the cards', () => {
+    const exported = '<td>' + fmt.formatPercent(0.78617, { unit: 'fraction' }) + '</td>';
+    expect(exported).toBe('<td>78.6%</td>');
+    expect(fmt.formatPercent(0.78617, { unit: 'fraction' })).toBe(
+      fmt.formatNumber({ value: 0.78617, role: 'percent', unit: 'fraction', preference: '4' })
+    );
+  });
+
+  test('Excel percentage cells stay numeric with a one-decimal display format', () => {
+    const fraction = fmt.excelPercentCell(0.78617, { unit: 'fraction' });
+    expect(fraction.value).toBe(0.78617);
+    expect(fraction.numberFormat).toBe('0.0%');
+    expect(fraction.text).toBe('78.6%');
+    const scaled = fmt.excelPercentCell(78.617, { unit: 'percent' });
+    expect(scaled.value).toBeCloseTo(0.78617);
+    expect(scaled.numberFormat).toBe('0.0%');
+    const points = fmt.excelPercentCell(0.449, { unit: 'fraction', asPercentagePoints: true });
+    expect(points.value).toBeCloseTo(44.9);
+    expect(points.numberFormat).toBe('0.0" pp"');
+    expect(fmt.excelPercentCell(null, { unit: 'fraction' }).value).toBeNull();
   });
 });

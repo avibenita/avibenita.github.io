@@ -55,6 +55,15 @@
     return typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= SEED_MAX;
   }
 
+  function formatSamplePercent(points) {
+    var api = (typeof globalThis !== 'undefined' && globalThis.StatisticoNumberFormat) || null;
+    if (api && typeof api.formatPercent === 'function') {
+      return api.formatPercent(points, { unit: 'percent' });
+    }
+    if (points == null || !isFinite(points)) return '—';
+    return Number(points).toFixed(1) + '%';
+  }
+
   function stratumKey(value) {
     if (value == null) return MISSING;
     if (typeof value === 'number' && !isFinite(value)) return MISSING;
@@ -104,7 +113,7 @@
       n: n,
       mode: mode,
       note: note,
-      fractionText: fraction.toFixed(1) + '%'
+      fractionText: formatSamplePercent(fraction)
     };
   }
 
@@ -316,7 +325,7 @@
       test: N - T,
       mode: mode,
       note: note,
-      fractionText: trainPct.toFixed(1) + '%'
+      fractionText: formatSamplePercent(trainPct)
     };
   }
 
@@ -359,7 +368,7 @@
       n: k,
       mode: 'clusters',
       note: k === M ? 'All eligible clusters are included.' : '',
-      fractionText: ((100 * k) / M).toFixed(1) + '%'
+      fractionText: formatSamplePercent((100 * k) / M)
     };
   }
 
@@ -2135,7 +2144,7 @@
           sourceRow: sourceRowLabel(item.index, spec.address, !!spec.demo),
           position: item.index + 1,
           count: item.count,
-          share: item.count ? (item.share * 100).toFixed(1) + '%' : '0%'
+          share: item.count ? formatSamplePercent(item.share * 100) : formatSamplePercent(0)
         };
       });
       var report = buildReport({

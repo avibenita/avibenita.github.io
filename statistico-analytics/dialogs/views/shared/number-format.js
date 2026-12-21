@@ -13,6 +13,8 @@
   var DEFAULT_PREFERENCE = '3';
   var DEFAULT_VERSION_KEY = 'statistico-decimals-default';
   var DEFAULT_VERSION = '3';
+  var PERCENT_STORAGE_KEY = 'statistico-percent-digits';
+  var DEFAULT_PERCENT_DIGITS = 1;
   var ROLE_AUTO = {
     measurement: 2,
     coefficient: 3,
@@ -24,7 +26,9 @@
   };
 
   var memoryPreference = null;
+  var memoryPercentDigits = undefined;
   var storageFailed = false;
+  var percentStorageFailed = false;
 
   function originalToFixed(value, digits) {
     var fn = Number.prototype.__statisticoToFixedOriginal || Number.prototype.toFixed;
@@ -33,6 +37,10 @@
 
   function isFiniteNumber(value) {
     return typeof value === 'number' ? Number.isFinite(value) : Number.isFinite(Number(value));
+  }
+
+  function isMissingValue(value) {
+    return value === null || value === undefined || value === '' || (typeof value === 'number' && !Number.isFinite(value));
   }
 
   function normalizePreference(value) {
@@ -97,7 +105,64 @@
     return ROLE_AUTO[key] == null ? 2 : ROLE_AUTO[key];
   }
 
+  function normalizePercentDigits(value) {
+    if (value === undefined || value === null || value === '') return null;
+    var n = typeof value === 'number' ? value : parseInt(String(value).trim(), 10);
+    if (!Number.isFinite(n) || n < 0 || n > 6 || Math.floor(n) !== n) return null;
+    return n;
+  }
+
+  function readStoredPercentDigits() {
+    if (memoryPercentDigits !== undefined) return memoryPercentDigits;
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      return normalizePercentDigits(localStorage.getItem(PERCENT_STORAGE_KEY));
+    } catch (_e) {
+      percentStorageFailed = true;
+      return null;
+    }
+  }
+
+  function getPercentDigits() {
+    return readStoredPercentDigits();
+  }
+
+  function setPercentDigits(value) {
+    if (value === undefined || value === null || value === '') {
+      memoryPercentDigits = null;
+      percentStorageFailed = false;
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(PERCENT_STORAGE_KEY);
+      } catch (_e) {
+        percentStorageFailed = true;
+      }
+      return { value: null, persisted: !percentStorageFailed, storageFailed: percentStorageFailed };
+    }
+    var normalized = normalizePercentDigits(value);
+    if (normalized == null && value !== 0 && value !== '0') {
+      return setPercentDigits(null);
+    }
+    memoryPercentDigits = normalized;
+    percentStorageFailed = false;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(PERCENT_STORAGE_KEY, String(normalized));
+    } catch (_e) {
+      percentStorageFailed = true;
+    }
+    return { value: normalized, persisted: !percentStorageFailed, storageFailed: percentStorageFailed };
+  }
+
+  function resolvePercentDigits(explicit) {
+    if (explicit === 0 || explicit === '0') return 0;
+    var named = normalizePercentDigits(explicit);
+    if (named != null) return named;
+    var stored = getPercentDigits();
+    if (stored === 0 || stored) return stored;
+    return DEFAULT_PERCENT_DIGITS;
+  }
+
   function resolveDecimals(role, preference) {
+    if (role === 'percent') return resolvePercentDigits();
     var pref = normalizePreference(preference == null ? getPreference() : preference);
     if (role === 'count' || role === 'identifier' || role === 'category') return 0;
     if (pref === 'auto') return autoDecimals(role);
@@ -181,12 +246,93 @@
     return applyLocale(String(n), locale);
   }
 
+  function percentOptions(preference, locale) {
+    var opts = { unit: 'percent', locale: locale };
+    if (preference && typeof preference === 'object' && !Array.isArray(preference)) {
+      if (preference.unit) opts.unit = preference.unit;
+      if (preference.locale) opts.locale = preference.locale;
+      if (preference.digits === 0 || preference.digits === '0' || preference.digits != null) opts.digits = preference.digits;
+      if (preference.reason) opts.reason = preference.reason;
+    } else if (typeof preference === 'string' && preference.indexOf('/') !== -1) {
+      opts.locale = preference;
+    }
+    return opts;
+  }
+
+  function declaredPercentPoints(value, unit) {
+    var n = Number(value);
+    if (unit === 'fraction') return n * 100;
+    return n;
+  }
+
+  function formatPercentBody(value, preference, locale) {
+    var opts = percentOptions(preference, locale);
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.prototype.hasOwnProperty.call(value, 'value')) {
+      opts = percentOptions(value, value.locale || locale);
+      value = value.value;
+    }
+    if (isMissingValue(value) || !isFiniteNumber(value)) return { missing: true, reason: opts.reason, locale: opts.locale };
+    var digits = resolvePercentDigits(opts.digits);
+    var points = declaredPercentPoints(value, opts.unit === 'fraction' ? 'fraction' : 'percent');
+    var text = stripNegativeZero(formatFixedAscii(points, digits));
+    return {
+      missing: false,
+      text: applyLocale(text, opts.locale),
+      digits: digits,
+      locale: opts.locale,
+      unit: opts.unit === 'fraction' ? 'fraction' : 'percent'
+    };
+  }
+
   function formatPercent(value, preference, locale) {
-    if (!isFiniteNumber(value)) return unavailable();
-    var digits = resolveDecimals('percent', preference);
-    var pct = Number(value);
-    var text = formatFixedAscii(pct, digitsToReveal(pct, digits, 6));
-    return applyLocale(stripNegativeZero(text), locale) + '%';
+    var body = formatPercentBody(value, preference, locale);
+    if (body.missing) return unavailable(body.reason);
+    return body.text + '%';
+  }
+
+  function formatPercentagePoints(value, preference, locale) {
+    var body = formatPercentBody(value, preference, locale);
+    if (body.missing) return unavailable(body.reason);
+    return body.text + ' pp';
+  }
+
+  function excelDigitMask(digits) {
+    var d = Math.max(0, digits | 0);
+    return d > 0 ? '0.' + new Array(d + 1).join('0') : '0';
+  }
+
+  function excelPercentFormat(options) {
+    var opts = options && typeof options === 'object' ? options : {};
+    var digits = resolvePercentDigits(opts.digits);
+    var mask = excelDigitMask(digits);
+    return opts.unit === 'percent' ? mask + '"%"' : mask + '%';
+  }
+
+  function excelPercentagePointsFormat(options) {
+    var opts = options && typeof options === 'object' ? options : {};
+    return excelDigitMask(resolvePercentDigits(opts.digits)) + '" pp"';
+  }
+
+  function excelPercentCell(value, options) {
+    var opts = options && typeof options === 'object' ? options : {};
+    if (isMissingValue(value) || !isFiniteNumber(value)) {
+      return { value: null, numberFormat: '@', text: unavailable(opts.reason) };
+    }
+    var unit = opts.unit === 'fraction' ? 'fraction' : 'percent';
+    var numeric = Number(value);
+    if (opts.asPercentagePoints) {
+      var points = declaredPercentPoints(numeric, unit);
+      return {
+        value: points,
+        numberFormat: excelPercentagePointsFormat(opts),
+        text: formatPercentagePoints(numeric, opts)
+      };
+    }
+    return {
+      value: unit === 'fraction' ? numeric : numeric / 100,
+      numberFormat: excelPercentFormat({ digits: opts.digits, unit: 'fraction' }),
+      text: formatPercent(numeric, opts)
+    };
   }
 
   function formatPValue(value, options) {
@@ -218,7 +364,7 @@
     if (opts.value === null || opts.value === undefined || opts.value === '') return unavailable(opts.reason);
     if (role === 'identifier' || role === 'category') return String(opts.value);
     if (role === 'count') return formatCount(opts.value, locale);
-    if (role === 'percent') return formatPercent(opts.value, opts.preference, locale);
+    if (role === 'percent') return formatPercent(opts);
     if (role === 'pvalue') return formatPValue(opts.value, opts);
     if (!isFiniteNumber(opts.value)) return unavailable(opts.reason);
     var n = Number(opts.value);
@@ -356,15 +502,24 @@
 
   return {
     STORAGE_KEY: STORAGE_KEY,
+    PERCENT_STORAGE_KEY: PERCENT_STORAGE_KEY,
     DEFAULT_PREFERENCE: DEFAULT_PREFERENCE,
+    DEFAULT_PERCENT_DIGITS: DEFAULT_PERCENT_DIGITS,
     normalizePreference: normalizePreference,
     getPreference: getPreference,
     setPreference: setPreference,
+    getPercentDigits: getPercentDigits,
+    setPercentDigits: setPercentDigits,
     storageStatus: storageStatus,
     resolveDecimals: resolveDecimals,
+    resolvePercentDigits: resolvePercentDigits,
     formatNumber: formatNumber,
     formatCount: formatCount,
     formatPercent: formatPercent,
+    formatPercentagePoints: formatPercentagePoints,
+    excelPercentFormat: excelPercentFormat,
+    excelPercentagePointsFormat: excelPercentagePointsFormat,
+    excelPercentCell: excelPercentCell,
     formatPValue: formatPValue,
     formatFixedAscii: formatFixedAscii,
     niceTicks: niceTicks,

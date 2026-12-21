@@ -275,8 +275,8 @@
 
   function fmtPercent(share) {
     if (!Number.isFinite(share)) return '—';
-    if (rootFmt() && rootFmt().formatPercent) return rootFmt().formatPercent(share * 100);
-    return (share * 100).toFixed(2) + '%';
+    if (rootFmt() && rootFmt().formatPercent) return rootFmt().formatPercent(share, { unit: 'fraction' });
+    return (share * 100).toFixed(1) + '%';
   }
 
   function rootFmt() {

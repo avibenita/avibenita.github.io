@@ -11,7 +11,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
   var script = document.currentScript;
   if (!script || !script.src || typeof document.write !== 'function') return;
-  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261220dec3');
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261221pct1');
   if (src === script.src) return;
   document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
 })();
@@ -538,7 +538,7 @@ const StatisticoHeader = {
           <div class="header-decimals-options" role="listbox" aria-label="Result decimals">${options}</div>
           <div class="header-decimals-example">Example <strong id="headerDecimalExample">${example}</strong></div>
           <button type="button" class="header-decimals-restore" onclick="StatisticoHeader.selectDecimalOption('auto')">Restore Auto</button>
-          <p class="header-decimals-note">Counts and p-values follow reporting rules.</p>
+          <p class="header-decimals-note">Counts, p-values, and percentages follow reporting rules.</p>
           <p class="header-decimals-override" id="headerDecimalOverride" hidden></p>
           <p class="header-decimals-storage" id="headerDecimalStorage" hidden>This choice lasts for this session and resets when storage is unavailable.</p>
         </div>

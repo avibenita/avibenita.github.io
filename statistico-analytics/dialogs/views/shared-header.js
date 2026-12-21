@@ -3099,7 +3099,7 @@ const StatisticoHeader = {
     }
   },
 
-  _TAB_ASSET_VER: '20261221histv3',
+  _TAB_ASSET_VER: '20261221nosplit',
   _SIM_PROFILE_SEEN_KEY: 'statistico.bygroup.similarityProfile.seen',
   _lastViewSwitcherGlowKey: null,
 
@@ -5667,7 +5667,7 @@ const StatisticoHeader = {
         </div>`
       : '';
 
-    const splitHtml = this.module === 'univariate' && this.currentView !== 'by-group'
+    const splitHtml = this.module === 'univariate' && this.currentView !== 'by-group' && this.currentView !== 'histogram'
       ? `<label class="header-uni-split" for="uniSplitBy">Split by
           <select id="uniSplitBy" aria-label="Split by categorical column" onchange="StatisticoHeader.onUniSplitChange(this.value)">
             <option value="">None</option>

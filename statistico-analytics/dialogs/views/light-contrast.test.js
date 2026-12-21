@@ -26,7 +26,9 @@ describe('light-mode contrast', () => {
   });
 
   test('cache-busts theme CSS after contrast changes', () => {
-    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261221histv3'/);
+    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261221nosplit'/);
+    expect(headerJs).toMatch(/this\.currentView !== 'histogram'/);
+    expect(histogram).toMatch(/shared-header\.js\?v=20261221nosplit/);
   });
 
   test('light close buttons and range sliders stay readable', () => {

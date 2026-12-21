@@ -28,7 +28,7 @@
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
   <link rel="stylesheet" href="../shared/outlier-worksheet.css?v=20261221ow1">
-  <script src="../shared/outlier-worksheet.js?v=20261221ow2"></script>
+  <script src="../shared/outlier-worksheet.js?v=20261221ow3"></script>
   
   <style>
     :root {
@@ -468,14 +468,14 @@
 
     .no-outliers {
       text-align: center;
-      padding: 40px;
+      padding: 12px 10px;
       color: var(--text-muted);
     }
 
     .no-outliers i {
-      font-size: 48px;
+      font-size: 18px;
       color: var(--accent-2);
-      margin-bottom: 12px;
+      margin-bottom: 6px;
     }
 
     /* Chart Container — fills the chart panel; Highcharts is sized to this box. */
@@ -586,16 +586,15 @@
               <button class="order-btn" onclick="toggleOrder('value')" id="order-value">By Value</button>
             </div>
             <button class="show-table-btn" onclick="toggleOutliersTable()" id="toggleTableBtn">
-              <i class="fa-solid fa-eye"></i>
-              <span id="toggleTableText">Show Details</span>
+              <i class="fa-solid fa-eye-slash"></i>
+              <span id="toggleTableText">Hide Details</span>
             </button>
           </div>
         </div>
         <div id="outliersChart" class="chart-container"></div>
       </div>
 
-      <!-- Detected Outliers Table - Hidden by default, controlled by Show Details button -->
-      <div id="outliersTableContainer">
+      <div id="outliersTableContainer" class="visible">
         <div class="results-panel-header">
           <div class="panel-title">
             <i class="fa-solid fa-table"></i>
@@ -603,7 +602,23 @@
           </div>
           <div id="outlierSheetSlotDetails" class="outlier-sheet-slot"></div>
         </div>
-        <div id="outliersTableContent"></div>
+        <div id="outliersTableContent">
+          <div class="outliers-table-container">
+            <table class="outliers-table">
+              <thead>
+                <tr>
+                  <th>Index</th>
+                  <th>Value</th>
+                  <th>Type</th>
+                  <th>Excel</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="4">No observations were flagged.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -975,9 +990,20 @@
         `;
       } else {
         document.getElementById('outliersTableContent').innerHTML = `
-          <div class="no-outliers">
-            <i class="fa-solid fa-circle-check"></i>
-            <div>No observations were flagged by the selected ${outlierResults && outlierResults.method ? outlierResults.method : 'rule'} (${outlierCount} of ${totalData}). This does not certify data quality.</div>
+          <div class="outliers-table-container">
+            <table class="outliers-table">
+              <thead>
+                <tr>
+                  <th>Index</th>
+                  <th>Value</th>
+                  <th>Type</th>
+                  <th>Excel</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="4">No observations were flagged (${outlierCount} of ${totalData}).</td></tr>
+              </tbody>
+            </table>
           </div>
         `;
       }

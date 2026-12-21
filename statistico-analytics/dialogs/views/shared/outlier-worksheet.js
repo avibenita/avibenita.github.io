@@ -481,9 +481,59 @@
     });
   }
 
+  function installHostRelay(target) {
+    var win = target || (typeof window !== 'undefined' ? window : null);
+    if (!win || win.__statisticoOutlierHostRelay) return;
+    if (typeof win.addEventListener !== 'function') return;
+    win.__statisticoOutlierHostRelay = true;
+    win.addEventListener('message', function (event) {
+      var data = event && event.data;
+      if (!data || data.action !== 'outlierWorksheetHostRelay' || !data.message) return;
+      try {
+        if (win.Office && win.Office.context && win.Office.context.ui && typeof win.Office.context.ui.messageParent === 'function') {
+          win.Office.context.ui.messageParent(JSON.stringify(data.message));
+          return;
+        }
+      } catch (_e) {}
+      try {
+        if (win.parent && win.parent !== win && typeof win.parent.postMessage === 'function') {
+          win.parent.postMessage(data, '*');
+        }
+      } catch (_e2) {}
+    });
+  }
+
+  function sendToHost(win, message) {
+    var current = win;
+    var guard = 0;
+    while (current && guard < 6) {
+      try {
+        if (current.Office && current.Office.context && current.Office.context.ui && typeof current.Office.context.ui.messageParent === 'function') {
+          if (current === win) {
+            current.Office.context.ui.messageParent(JSON.stringify(message));
+            return 'direct';
+          }
+          break;
+        }
+      } catch (_e) {}
+      try {
+        if (!current.parent || current.parent === current) break;
+        current = current.parent;
+      } catch (_e2) { break; }
+      guard += 1;
+    }
+    if (win && win.parent && win.parent !== win && typeof win.parent.postMessage === 'function') {
+      win.parent.postMessage({ action: 'outlierWorksheetHostRelay', message: message }, '*');
+      return 'relay';
+    }
+    throw new Error('Excel source is unavailable.');
+  }
+
   function hostRequest(office, payload) {
     return new Promise(function (resolve, reject) {
-      var dialogWin = findDialogWindow(typeof window !== 'undefined' ? window : null);
+      var here = typeof window !== 'undefined' ? window : null;
+      installHostRelay(here);
+      var dialogWin = findDialogWindow(here);
       var hostOffice = (dialogWin && dialogWin.Office) || office;
       var requestId = 'ow-' + Date.now() + '-' + Math.random().toString(16).slice(2);
       var timer = setTimeout(function () {
@@ -516,12 +566,17 @@
       if (dialogWin && dialogWin !== window) {
         try { dialogWin.addEventListener('message', onWindow); } catch (_e3) {}
       }
-      hostOffice.context.ui.messageParent(JSON.stringify({
-        action: payload && payload.activateName ? 'activateWorksheet' : 'createOutlierWorksheet',
-        requestId: requestId,
-        name: payload && payload.activateName,
-        payload: payload
-      }));
+      try {
+        sendToHost(here, {
+          action: payload && payload.activateName ? 'activateWorksheet' : 'createOutlierWorksheet',
+          requestId: requestId,
+          name: payload && payload.activateName,
+          payload: payload
+        });
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
   }
 
@@ -798,6 +853,12 @@
     writeFromHost: writeFromHost,
     writePlan: writePlan,
     activateSheet: activateSheet,
-    bindAction: bindAction
+    bindAction: bindAction,
+    installHostRelay: installHostRelay,
+    sendToHost: sendToHost
   };
 });
+
+if (typeof window !== 'undefined') {
+  try { window.StatisticoOutlierWorksheet.installHostRelay(window); } catch (_relay) {}
+}

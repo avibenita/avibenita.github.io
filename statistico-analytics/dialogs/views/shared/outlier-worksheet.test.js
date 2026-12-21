@@ -194,6 +194,49 @@ describe('Create outlier worksheet planning', () => {
     delete global.Excel;
   });
 
+  test('nested frames relay the worksheet request to the dialog page', () => {
+    const relayed = [];
+    const dialog = {
+      Office: {
+        context: {
+          ui: {
+            messageParent() { throw new Error('A nested frame must not call messageParent.'); }
+          }
+        }
+      },
+      postMessage(data) { relayed.push(data); }
+    };
+    dialog.parent = dialog;
+    const child = {
+      parent: dialog,
+      Office: {},
+      Excel: { run() { throw new Error('Dialog Excel.run must not write the worksheet.'); } }
+    };
+    expect(Worksheet.sendToHost(child, { action: 'createOutlierWorksheet', requestId: 'ow-1' })).toBe('relay');
+    expect(relayed).toHaveLength(1);
+    expect(relayed[0].action).toBe('outlierWorksheetHostRelay');
+    expect(relayed[0].message.action).toBe('createOutlierWorksheet');
+    const forwarded = [];
+    Worksheet.installHostRelay({
+      Office: {
+        context: { ui: { messageParent(text) { forwarded.push(JSON.parse(text)); } } }
+      },
+      addEventListener(_type, fn) {
+        fn({ data: relayed[0] });
+      }
+    });
+    expect(forwarded[0].action).toBe('createOutlierWorksheet');
+  });
+
+  test('Detected Outliers table is visible before any flags are found', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(path.join(__dirname, '../univariate/outliers-standalone.html'), 'utf8');
+    expect(html).toMatch(/id="outliersTableContainer" class="visible"/);
+    expect(html).toMatch(/Hide Details/);
+    expect(html).toMatch(/No observations were flagged/);
+  });
+
   test('writer creates a unique sheet, verifies 32 records, and deletes only that sheet on failure', async () => {
     const payload = norm4Fixture();
     const flags = detectIqr(payload.values);

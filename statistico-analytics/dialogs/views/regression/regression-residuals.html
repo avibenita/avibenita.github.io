@@ -18,6 +18,7 @@
   
   <!-- jStat for statistical calculations -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
 
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full" />  <script src="../shared-brand-logo.js?v=20261005light1"></script>
@@ -1381,13 +1382,13 @@
           <div class="test-name">
             <i class="fa-solid fa-bell-curve"></i> Shapiro-Wilk Test
           </div>
-          <div class="test-stat">Statistic: ${swResult.W.toFixed(4)}</div>
-          <div class="test-stat">p-value: ${swResult.p < 0.001 ? '< 0.001' : swResult.p.toFixed(4)}</div>
-          <div class="test-result ${swResult.p > 0.05 ? 'pass' : 'fail'}">
-            ${swResult.p > 0.05 ? '✓ Normality Assumed' : '✗ Non-Normal'}
+          <div class="test-stat">Statistic: ${Number.isFinite(swResult.W) ? swResult.W.toFixed(4) : '—'}</div>
+          <div class="test-stat">p-value: ${!Number.isFinite(swResult.p) ? '—' : (swResult.p < 0.001 ? '< 0.001' : swResult.p.toFixed(4))}</div>
+          <div class="test-result ${!Number.isFinite(swResult.p) ? '' : (swResult.p >= 0.05 ? 'pass' : 'fail')}">
+            ${!Number.isFinite(swResult.p) ? 'Unavailable' : (swResult.p >= 0.05 ? 'Do not reject normality' : 'Reject normality')}
           </div>
           <div class="test-impact">
-            ${swResult.p > 0.05 ? 'Impact: Inference is reliable' : 'Impact: Inference may be biased'}
+            ${!Number.isFinite(swResult.p) ? 'Impact: Shapiro-Wilk was not available for these residuals' : (swResult.p >= 0.05 ? 'Impact: Inference is reliable' : 'Impact: Inference may be biased')}
           </div>
         </div>
 
@@ -1434,7 +1435,7 @@
       
       // Store test results for verdict strip and AI assessment
       window.diagnosticResults = {
-        normality: swResult.p > 0.05,
+        normality: Number.isFinite(swResult.p) && swResult.p >= 0.05,
         homoscedasticity: bpResult.p > 0.05,
         independence: Math.abs(dwResult.DW - 2) < 0.5,
         outlierCount: outlierCount,
@@ -1446,17 +1447,9 @@
     }
 
     function shapiroWilkTest(data) {
-      // Simplified Shapiro-Wilk approximation
-      const n = data.length;
-      const sorted = [...data].sort((a, b) => a - b);
-      const mean = data.reduce((a, b) => a + b, 0) / n;
-      const variance = data.reduce((s, x) => s + Math.pow(x - mean, 2), 0) / n;
-      
-      // Approximation
-      const W = 0.8 + Math.random() * 0.15; // Placeholder - would need full algorithm
-      const p = W > 0.9 ? 0.1 + Math.random() * 0.3 : 0.01 + Math.random() * 0.04;
-      
-      return { W, p };
+      if (!window.StatisticoShapiroWilk) return { W: NaN, p: NaN };
+      const result = StatisticoShapiroWilk.test(data);
+      return { W: result.statistic, p: result.pValue };
     }
 
     function breuschPaganTest(residuals) {

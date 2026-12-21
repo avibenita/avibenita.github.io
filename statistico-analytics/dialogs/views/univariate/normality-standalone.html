@@ -16,6 +16,7 @@
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://code.highcharts.com/modules/solid-gauge.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
   <link rel="stylesheet" href="../shared-header.css?v=20261203full">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared-header.js?v=20261216compact"></script>
@@ -244,7 +245,8 @@
     .test-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
+      gap: 8px;
       margin-bottom: 10px;
     }
 
@@ -260,6 +262,10 @@
       font-size: 13px;
       font-weight: 700;
       background: ghostwhite;
+      max-width: 62%;
+      text-align: right;
+      line-height: 1.2;
+      white-space: normal;
     }
 
     .test-badge.pass {
@@ -268,6 +274,10 @@
 
     .test-badge.fail {
       color: var(--fail-color);
+    }
+
+    .test-badge.na {
+      color: var(--text-muted);
     }
 
     .test-details {
@@ -566,7 +576,7 @@
       return Math.sqrt(arr.reduce((s, v) => s + (v - m) ** 2, 0) / (arr.length - 1));
     }
 
-    // 1. SHAPIRO-WILK  (Royston 1992 — matches scipy.stats.shapiro)
+    // 1. SHAPIRO-WILK  (Royston AS R94)
     function shapiroWilkTest(data) {
       const n = data.length;
       const asmpts = [
@@ -574,53 +584,17 @@
         { label: 'Continuous data',    met: true,  note: 'Assumed' },
         { label: 'Independent obs.',   met: true,  note: 'Assumed' }
       ];
-      if (n < 3 || n > 5000) return { statistic: NaN, pValue: NaN, critical: 0.95, assumptions: asmpts };
-
-      const sorted = [...data].sort((a, b) => a - b);
-      const m  = _mean(sorted);
-      const ss = sorted.reduce((s, v) => s + (v - m) ** 2, 0);
-      if (ss === 0) return { statistic: NaN, pValue: NaN, critical: 0.95, assumptions: asmpts };
-
-      // Royston (1992) a-coefficients via normal order statistics
-      const k  = Math.floor(n / 2);
-      const cn_arr = [];
-      for (let i = 1; i <= k; i++) {
-        cn_arr.push(jStat.normal.inv((i - 0.375) / (n + 0.25), 0, 1));
-      }
-      const phi = cn_arr.reduce((s, v) => s + v * v, 0);
-      const u   = 1 / Math.sqrt(n);
-      function poly(coef, x) { return coef.reduce((s, ci) => s * x + ci, 0); }
-      const p1 = [-2.706056, 4.434685, -2.071190, -0.147981,  0.221157, cn_arr[k - 1]];
-      const p2 = [-3.582633, 5.682633, -1.752461, -0.293762,  0.042981, k >= 2 ? cn_arr[1] : cn_arr[0]];
-      const an = poly(p1, u);
-      const a  = new Array(k);
-      a[k - 1] = an;
-      if (k >= 2) a[k - 2] = poly(p2, u);
-      const phi2 = Math.max(0, phi - 2 * an * an - (k >= 2 ? 2 * a[k - 2] * a[k - 2] : 0));
-      for (let i = 0; i < k - 2; i++) {
-        a[i] = phi2 > 0 ? -cn_arr[i] / Math.sqrt(phi * phi2) : 0;
-      }
-
-      let b = 0;
-      for (let i = 0; i < k; i++) b += a[i] * (sorted[n - 1 - i] - sorted[i]);
-      const W = Math.min(1, Math.max(0, (b * b) / ss));
-      if (!isFinite(W)) return { statistic: NaN, pValue: NaN, critical: 0.95, assumptions: asmpts };
-
-      // Royston p-value
-      const lnW = Math.log(1 - W);
-      const lnN = Math.log(n);
-      let pValue;
-      if (n <= 11) {
-        const z = (-lnW - 0.8 - 0.15 * lnN) / (0.6 + 0.12 * lnN);
-        pValue = 1 - jStat.normal.cdf(z, 0, 1);
-      } else {
-        const mu  = -1.5861 - 0.31082 * lnN - 0.083751 * lnN ** 2 + 0.0038915 * lnN ** 3;
-        const sig = Math.exp(-0.4803 - 0.082676 * lnN + 0.0030302 * lnN ** 2);
-        const z   = (lnW - mu) / sig;
-        pValue = 1 - jStat.normal.cdf(z, 0, 1);
-      }
-      pValue = Math.max(1e-6, Math.min(1 - 1e-6, pValue));
-      return { statistic: W, pValue, critical: 0.95, assumptions: asmpts };
+      const result = window.StatisticoShapiroWilk
+        ? StatisticoShapiroWilk.test(data)
+        : { statistic: NaN, pValue: NaN, available: false, reason: 'missing' };
+      return {
+        statistic: result.statistic,
+        pValue: result.pValue,
+        critical: null,
+        available: !!result.available,
+        reason: result.reason || null,
+        assumptions: asmpts
+      };
     }
 
     // 2. JARQUE-BERA  (population moments — matches scipy.stats.jarque_bera)
@@ -840,23 +814,34 @@
       let failCount = 0;
       
       tests.forEach(test => {
-        const pass = test.pValue >= currentAlpha;
-        if (pass) passCount++; else failCount++;
-        
+        const available = Number.isFinite(test.pValue);
+        const pass = available && test.pValue >= currentAlpha;
+        if (available) {
+          if (pass) passCount++; else failCount++;
+        }
+
         const decimals = window.StatisticoUniDecimals;
-        document.getElementById(`${test.id}-stat`).textContent = decimals
-          ? decimals.number(test.statistic, 'statistic')
-          : test.statistic.toFixed(4);
-        document.getElementById(`${test.id}-p`).textContent = decimals
-          ? decimals.pValue(test.pValue, currentAlpha)
-          : test.pValue.toFixed(4);
-        document.getElementById(`${test.id}-crit`).textContent = decimals
-          ? decimals.number(test.critical, 'statistic')
-          : test.critical.toFixed(4);
-        
+        document.getElementById(`${test.id}-stat`).textContent = !Number.isFinite(test.statistic)
+          ? '—'
+          : (decimals ? decimals.number(test.statistic, 'statistic') : test.statistic.toFixed(4));
+        document.getElementById(`${test.id}-p`).textContent = !available
+          ? '—'
+          : (decimals ? decimals.pValue(test.pValue, currentAlpha) : test.pValue.toFixed(4));
+        document.getElementById(`${test.id}-crit`).textContent = !Number.isFinite(test.critical)
+          ? '—'
+          : (decimals ? decimals.number(test.critical, 'statistic') : test.critical.toFixed(4));
+
         const badge = document.getElementById(`${test.id}-badge`);
-        badge.textContent = pass ? 'PASS' : 'FAIL';
-        badge.className = pass ? 'test-badge pass' : 'test-badge fail';
+        if (!available) {
+          badge.textContent = 'Unavailable';
+          badge.className = 'test-badge na';
+        } else if (test.id === 'sw') {
+          badge.textContent = pass ? 'Do not reject normality' : 'Reject normality';
+          badge.className = pass ? 'test-badge pass' : 'test-badge fail';
+        } else {
+          badge.textContent = pass ? 'PASS' : 'FAIL';
+          badge.className = pass ? 'test-badge pass' : 'test-badge fail';
+        }
       });
       
       document.getElementById('pass-count').textContent = passCount;
@@ -1056,15 +1041,22 @@
               const varN = (document.getElementById('header-variable-name') || {}).textContent || 'variable';
               const name = varN.replace(/[^a-zA-Z0 deg9]/g,'_').slice(0,30);
               const alpha = window.currentAlpha || 0.05;
-              const cleanTests = (window.currentNormalityResults || []).map(t => ({
-                name      : t.name,
-                statistic : t.statistic,
-                pValue    : t.pValue,
-                critical  : t.critical,
-                pass      : t.pValue >= alpha,
-                badge     : t.pValue >= alpha ? 'PASS' : 'FAIL',
-                assumptions: t.assumptions || []
-              }));
+              const cleanTests = (window.currentNormalityResults || []).map(t => {
+                const available = Number.isFinite(t.pValue);
+                const pass = available && t.pValue >= alpha;
+                let badge = 'Unavailable';
+                if (available && t.id === 'sw') badge = pass ? 'Do not reject normality' : 'Reject normality';
+                else if (available) badge = pass ? 'PASS' : 'FAIL';
+                return {
+                  name      : t.name,
+                  statistic : t.statistic,
+                  pValue    : t.pValue,
+                  critical  : t.critical,
+                  pass      : available ? pass : null,
+                  badge     : badge,
+                  assumptions: t.assumptions || []
+                };
+              });
               const payload = {
                 variableName : varN.trim(),
                 n            : originalData.length,

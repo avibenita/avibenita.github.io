@@ -20,43 +20,11 @@
  * Shapiro-Wilk Test
  */
 function shapiroWilkTest(data) {
-  const n = data.length;
-  const sorted = [...data].sort((a, b) => a - b);
-  const mean = sorted.reduce((a, b) => a + b, 0) / n;
-  
-  let a = [];
-  for (let i = 0; i < Math.floor(n / 2); i++) {
-    const p = (i + 1 - 0.375) / (n + 0.25);
-    const invNorm = jStat.normal.inv(p, 0, 1);
-    a.push(invNorm);
+  if (typeof StatisticoShapiroWilk === 'undefined' || typeof StatisticoShapiroWilk.test !== 'function') {
+    return { statistic: NaN, pValue: NaN };
   }
-  
-  const sumA2 = a.reduce((acc, val) => acc + val * val, 0);
-  const normFactor = 1 / Math.sqrt(sumA2);
-  a = a.map(val => val * normFactor);
-  
-  let b = 0;
-  for (let i = 0; i < a.length; i++) {
-    b += a[i] * (sorted[n - 1 - i] - sorted[i]);
-  }
-  
-  const variance = sorted.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0);
-  const W = (b * b) / variance;
-  
-  let pValue;
-  if (n < 50) {
-    const logW = Math.log(1 - W);
-    const logN = Math.log(n);
-    const z = -logW - 2.27 + 0.8 * logN;
-    pValue = 1 - jStat.normal.cdf(z, 0, 1);
-  } else {
-    const mu = 0.0038915 * Math.pow(Math.log(n) - 3, 3) + 0.37872 * Math.pow(Math.log(n) - 3, 2) - 0.08928 * (Math.log(n) - 3);
-    const sigma = Math.exp(-0.0015395 * Math.pow(Math.log(n) - 3, 3) + 0.13186 * Math.pow(Math.log(n) - 3, 2) - 0.27791 * (Math.log(n) - 3) - 1.0063);
-    const z = (Math.log(1 - W) - mu) / sigma;
-    pValue = 1 - jStat.normal.cdf(z, 0, 1);
-  }
-  
-  return { statistic: W, pValue };
+  const result = StatisticoShapiroWilk.test(data);
+  return { statistic: result.statistic, pValue: result.pValue };
 }
 
 /**
@@ -158,15 +126,20 @@ function andersonDarlingTest(data) {
  * Calculate normality score (0-100)
  */
 function calculateNormalityScore(sw, jb, ks, ad) {
-  const weights = { sw: 0.35, jb: 0.25, ks: 0.20, ad: 0.20 };
-  
-  const score = 
-    weights.sw * (sw.pValue * 100) +
-    weights.jb * (jb.pValue * 100) +
-    weights.ks * (ks.pValue * 100) +
-    weights.ad * (ad.pValue * 100);
-  
-  return Math.round(score);
+  const parts = [
+    { weight: 0.35, p: sw && sw.pValue },
+    { weight: 0.25, p: jb && jb.pValue },
+    { weight: 0.20, p: ks && ks.pValue },
+    { weight: 0.20, p: ad && ad.pValue }
+  ];
+  let totalWeight = 0;
+  let score = 0;
+  parts.forEach((part) => {
+    if (!Number.isFinite(part.p)) return;
+    score += part.weight * (part.p * 100);
+    totalWeight += part.weight;
+  });
+  return totalWeight > 0 ? Math.round(score / totalWeight) : 0;
 }
 
 /**
@@ -185,9 +158,14 @@ function displayNormalityView() {
   
   const normalityScore = calculateNormalityScore(sw, jb, ks, ad);
   
-  const getResultClass = (pValue) => pValue >= 0.05 ? 'pass' : 'fail';
-  const getResultText = (pValue) => pValue >= 0.05 ? 'Pass' : 'Fail';
-  const getResultIcon = (pValue) => pValue >= 0.05 ? 'fa-circle-check' : 'fa-circle-xmark';
+  const getResultClass = (pValue) => !Number.isFinite(pValue) ? '' : (pValue >= 0.05 ? 'pass' : 'fail');
+  const getResultText = (pValue) => !Number.isFinite(pValue) ? 'Unavailable' : (pValue >= 0.05 ? 'Pass' : 'Fail');
+  const getResultIcon = (pValue) => !Number.isFinite(pValue) ? 'fa-minus' : (pValue >= 0.05 ? 'fa-circle-check' : 'fa-circle-xmark');
+  const swDecision = !Number.isFinite(sw.pValue)
+    ? 'Unavailable'
+    : (sw.pValue >= 0.05 ? 'Do not reject normality' : 'Reject normality');
+  const swStat = Number.isFinite(sw.statistic) ? sw.statistic.toFixed(4) : '—';
+  const swP = Number.isFinite(sw.pValue) ? sw.pValue.toFixed(4) : '—';
   
   document.getElementById('resultsContent').innerHTML = `
     <link rel="stylesheet" href="./shared/views/universal-popup-styles.css">
@@ -242,15 +220,15 @@ function displayNormalityView() {
           <div class="test-body">
             <div class="test-stat">
               <span>W Statistic</span>
-              <strong>${sw.statistic.toFixed(4)}</strong>
+              <strong>${swStat}</strong>
             </div>
             <div class="test-stat">
               <span>p-value</span>
-              <strong>${sw.pValue.toFixed(4)}</strong>
+              <strong>${swP}</strong>
             </div>
             <div class="test-result ${getResultClass(sw.pValue)}">
               <i class="fa-solid ${getResultIcon(sw.pValue)}"></i>
-              ${getResultText(sw.pValue)} (α=0.05)
+              ${swDecision} (α=0.05)
             </div>
           </div>
           <div class="test-info">Most powerful test for small to medium samples (n &lt; 50)</div>

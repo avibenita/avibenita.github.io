@@ -5,10 +5,12 @@ var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
 
+var swCode = fs.readFileSync(path.join(__dirname, '..', '..', 'shared', 'shapiro-wilk.js'), 'utf8');
 var code = fs.readFileSync(path.join(__dirname, 'uni-live-math.js'), 'utf8');
 var sandbox = { globalThis: {} };
 sandbox.window = sandbox.globalThis;
 vm.createContext(sandbox);
+vm.runInContext(swCode, sandbox);
 vm.runInContext(code, sandbox);
 var M = sandbox.globalThis.UniLiveMath;
 

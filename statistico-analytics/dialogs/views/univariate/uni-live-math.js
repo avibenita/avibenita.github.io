@@ -259,39 +259,16 @@
   }
 
   function shapiroWilk(data) {
-    var n = data.length;
-    if (n < 3 || n > 5000) return { statistic: NaN, pValue: NaN };
-    var sorted = data.slice().sort(function (a, b) { return a - b; });
-    var xm = mean(sorted);
-    var scores = [];
-    for (var i = 0; i < n; i++) scores.push(normalInv((i + 1 - 0.375) / (n + 0.25)));
-    var sm = mean(scores);
-    var num = 0;
-    var dx = 0;
-    var ds = 0;
-    for (var j = 0; j < n; j++) {
-      var xv = sorted[j] - xm;
-      var sv = scores[j] - sm;
-      num += xv * sv;
-      dx += xv * xv;
-      ds += sv * sv;
+    if (!global.StatisticoShapiroWilk || typeof global.StatisticoShapiroWilk.test !== 'function') {
+      return { statistic: NaN, pValue: NaN, available: false, reason: 'missing' };
     }
-    if (!(dx > 0) || !(ds > 0)) return { statistic: NaN, pValue: NaN };
-    var W = (num * num) / (dx * ds);
-    W = Math.min(1 - 1e-12, Math.max(0, W));
-    var u = Math.log(n);
-    var v = Math.log(u);
-    var mu = -1.2725 + 1.0521 * (v - u);
-    var sig = 1.0308 - 0.26758 * (v + 2 / u);
-    var z = (Math.log(1 - W) - mu) / sig;
-    var pValue = 1 - normalCdf(z);
-    if (n <= 11) {
-      var lnW = Math.log(1 - W);
-      var lnN = Math.log(n);
-      z = (-lnW - 0.8 - 0.15 * lnN) / (0.6 + 0.12 * lnN);
-      pValue = 1 - normalCdf(z);
-    }
-    return { statistic: W, pValue: Math.max(1e-12, Math.min(1 - 1e-12, pValue)) };
+    var result = global.StatisticoShapiroWilk.test(data);
+    return {
+      statistic: result.statistic,
+      pValue: result.pValue,
+      available: !!result.available,
+      reason: result.reason || null
+    };
   }
 
   function normality(xs) {

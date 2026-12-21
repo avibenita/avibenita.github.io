@@ -20,6 +20,7 @@
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://code.highcharts.com/modules/exporting.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
 
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261203full"/>  <script src="../shared-brand-logo.js?v=20261005light1"></script>
@@ -5734,7 +5735,7 @@ ${sectionsHtml}
           : m4;  // raw kurtosis for very small n
       }
 
-      // Shapiro-Wilk (Royston 1992 approximation, n ≤ 5000)
+      // Shapiro-Wilk (Royston AS R94, n ≤ 5000)
       if (res.swW == null && n >= 3 && n <= 5000) {
         const sw = _shapiroWilkApprox(vec);
         res.swW = sw.W;
@@ -5815,11 +5816,12 @@ ${sectionsHtml}
     conclusions.push({ cls: meanOk, text: Math.abs(res.mean ?? 0) < 1e-6
       ? 'Residuals are centered at zero — no systematic bias detected.'
       : `Mean residual = ${fmt(res.mean)}. A non-zero mean may suggest a missing fixed effect.` });
-    if (res.swP != null) conclusions.push({ cls: normOk, text: res.swP > .05
-      ? `Shapiro-Wilk not significant (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}) — normality assumption met.`
+    if (res.swP != null && Number.isFinite(res.swP)) conclusions.push({ cls: normOk, text: res.swP >= .05
+      ? `Shapiro-Wilk: Do not reject normality (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}).`
       : res.swP > .01
-      ? `Shapiro-Wilk borderline (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}) — mild deviation from normality.`
-      : `Shapiro-Wilk significant (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}) — residuals deviate from normality.` });
+      ? `Shapiro-Wilk: Reject normality (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}) — mild deviation from normality.`
+      : `Shapiro-Wilk: Reject normality (W = ${fmt(res.swW)}, p = ${fmtP(res.swP)}) — residuals deviate from normality.` });
+    else if (res.swW != null || res.swP != null) conclusions.push({ cls: 'na', text: 'Shapiro-Wilk was unavailable for these residuals.' });
     if (res.leveneP != null || res.bartlettP != null) {
       const hp = res.leveneP ?? res.bartlettP;
       conclusions.push({ cls: homoOk, text: hp > .05
@@ -5941,13 +5943,13 @@ ${sectionsHtml}
 
     // ── Normality tab ─────────────────────────────────────────────
     if (window.StatisticoViewReadings && res) {
-      var swLine = res.swP == null
-        ? 'Shapiro-Wilk was not computed.'
-        : res.swP > .05
-          ? ('Residuals are consistent with a normal distribution (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + ').')
+      var swLine = res.swP == null || !Number.isFinite(res.swP)
+        ? 'Shapiro-Wilk was unavailable.'
+        : res.swP >= .05
+          ? ('Shapiro-Wilk: Do not reject normality (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + ').')
           : res.swP > .01
-            ? ('Residuals exhibit mild deviation from normality (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + '). Proceed with caution.')
-            : ('Residuals exhibit statistically significant deviation from normality (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + '). Consider robust methods.');
+            ? ('Shapiro-Wilk: Reject normality (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + '). Proceed with caution.')
+            : ('Shapiro-Wilk: Reject normality (W = ' + fmt(res.swW) + ', p = ' + fmtP(res.swP) + '). Consider robust methods.');
       window.StatisticoViewReadings.add('mixed-model-diagnostics', [swLine]);
     }
     const normalityEl = document.getElementById('diagNormalityContent');
@@ -5986,40 +5988,14 @@ ${sectionsHtml}
   }
 
   /* ─────────────────────────────────────────────────────────────
-     SHAPIRO-WILK APPROXIMATION (Royston 1992)
+     SHAPIRO-WILK (Royston AS R94)
      Works for 3 ≤ n ≤ 5000.
      Returns { W, p }
   ───────────────────────────────────────────────────────────── */
   function _shapiroWilkApprox(x) {
-    const n = x.length;
-    const sorted = [...x].sort((a, b) => a - b);
-
-    // Mean and variance
-    const mean = sorted.reduce((s, v) => s + v, 0) / n;
-    const ss   = sorted.reduce((s, v) => s + (v - mean) ** 2, 0);
-    if (ss === 0) return { W: 1, p: 1 };
-
-    // Approximate a-coefficients via normal order statistics (Royston 1992)
-    const half = Math.floor(n / 2);
-    const m  = sorted.map((_, i) => _normalQuantile((i + 1 - 3/8) / (n + 1/4)));
-    const mSS = m.reduce((s, v) => s + v * v, 0);
-
-    // Last coefficient an
-    const u = 1 / Math.sqrt(n);
-    const c3 = [-2.706056, 4.434685, -2.071190, -0.147981,  0.221157, _normalQuantile(0.5 * (1 - (0.5 / n) ** (1 / n))) ];
-    const cn = c3[0] * u**5 + c3[1] * u**4 + c3[2] * u**3 + c3[3] * u**2 + c3[4] * u + c3[5] / Math.sqrt(mSS);
-
-    // W statistic (simple approximation)
-    let sumA = 0;
-    for (let i = 0; i < half; i++) {
-      const ai = (i === 0) ? cn : m[n - 1 - i] / Math.sqrt(mSS);
-      sumA += ai * (sorted[n - 1 - i] - sorted[i]);
-    }
-    const W = Math.min(1, (sumA * sumA) / ss);
-
-    // p-value via Royston's log-transform (Table 4 approximation)
-    const p = _swPvalue(W, n);
-    return { W: parseFloat(W.toFixed(6)), p: parseFloat(p.toFixed(6)) };
+    if (!window.StatisticoShapiroWilk) return { W: NaN, p: NaN };
+    const result = StatisticoShapiroWilk.test(x);
+    return { W: result.statistic, p: result.pValue };
   }
 
   function _normalQuantile(p) {

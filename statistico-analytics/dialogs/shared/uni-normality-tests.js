@@ -43,54 +43,19 @@
 
   function shapiroWilkTest(data, opts) {
     const options = opts || {};
-    const n = data.length;
-    if (n < 3 || n > 5000 || typeof global.jStat === 'undefined') {
-      return { statistic: NaN, pValue: NaN, unreliable: false };
+    if (!global.StatisticoShapiroWilk || typeof global.StatisticoShapiroWilk.test !== 'function') {
+      return { statistic: NaN, pValue: NaN, unreliable: false, available: false, reason: 'missing' };
     }
-
-    const sorted = [...data].sort((a, b) => a - b);
-    const m = mean(sorted);
-    const ss = sorted.reduce((s, v) => s + (v - m) ** 2, 0);
-    if (ss === 0) return { statistic: NaN, pValue: NaN, unreliable: false };
-
-    const k = Math.floor(n / 2);
-    const cn = [];
-    for (let i = 1; i <= k; i++) {
-      cn.push(global.jStat.normal.inv((i - 0.375) / (n + 0.25), 0, 1));
-    }
-    const phi = cn.reduce((s, v) => s + v * v, 0);
-    const u = 1 / Math.sqrt(n);
-    const poly = (coef, x) => coef.reduce((s, ci) => s * x + ci, 0);
-    const an = poly([-2.706056, 4.434685, -2.071190, -0.147981, 0.221157, cn[k - 1]], u);
-    const a = new Array(k);
-    a[k - 1] = an;
-    if (k >= 2) a[k - 2] = poly([-3.582633, 5.682633, -1.752461, -0.293762, 0.042981, k >= 2 ? cn[1] : cn[0]], u);
-    const phi2 = Math.max(0, phi - 2 * an * an - (k >= 2 ? 2 * a[k - 2] * a[k - 2] : 0));
-    for (let i = 0; i < k - 2; i++) {
-      a[i] = phi2 > 0 ? -cn[i] / Math.sqrt(phi * phi2) : 0;
-    }
-
-    let b = 0;
-    for (let i = 0; i < k; i++) b += a[i] * (sorted[n - 1 - i] - sorted[i]);
-    const W = Math.min(1, Math.max(0, (b * b) / ss));
-    if (!isFinite(W)) return { statistic: NaN, pValue: NaN, unreliable: false };
-
-    const lnW = Math.log(1 - W);
-    const lnN = Math.log(n);
-    let pValue;
-    if (n <= 11) {
-      const z = (-lnW - 0.8 - 0.15 * lnN) / (0.6 + 0.12 * lnN);
-      pValue = 1 - global.jStat.normal.cdf(z, 0, 1);
-    } else {
-      const mu = -1.5861 - 0.31082 * lnN - 0.083751 * lnN ** 2 + 0.0038915 * lnN ** 3;
-      const sig = Math.exp(-0.4803 - 0.082676 * lnN + 0.0030302 * lnN ** 2);
-      pValue = 1 - global.jStat.normal.cdf((lnW - mu) / sig, 0, 1);
-    }
-    pValue = Math.max(1e-12, Math.min(1 - 1e-12, pValue));
-
-    const tied = hasTies(data);
-    const unreliable = tied && !options.allowTies;
-    return { statistic: W, pValue, unreliable, tied, uniqueN: countUnique(data) };
+    const result = global.StatisticoShapiroWilk.test(data, options);
+    return {
+      statistic: result.statistic,
+      pValue: result.pValue,
+      unreliable: !!result.unreliable,
+      tied: !!result.tied,
+      uniqueN: countUnique(data),
+      available: !!result.available,
+      reason: result.reason || null
+    };
   }
 
   function jarqueBeraTest(data) {
@@ -263,7 +228,7 @@
     const a = typeof alpha === 'number' ? alpha : 0.05;
     switch (testId) {
       case 'sw':
-        return 0.95;
+        return null;
       case 'ad':
         return andersonDarlingCritical(a);
       case 'ks':

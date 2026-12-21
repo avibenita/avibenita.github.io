@@ -34,6 +34,10 @@
     return value.toFixed(3);
   }
 
+  function isUnavailable(testResult) {
+    return !testResult || testResult.pval === null || !Number.isFinite(testResult.pval);
+  }
+
   function updateSummaryStats(tests, alpha, sampleSize) {
     const cutoff = typeof alpha === 'number' ? alpha : modalAlpha;
     const { pass, fail } = NT.countPassFail(tests, cutoff);
@@ -74,19 +78,20 @@
       badge.style.backgroundColor = '';
       badge.style.color = '';
       if (testResult.pval !== null && Number.isFinite(testResult.pval)) {
+        const isSw = normalizeTestName(testResult.name) === 'shapirowilk';
         if (testResult.pval >= cutoff) {
-          badge.textContent = 'PASS';
+          badge.textContent = isSw ? 'Do not reject normality' : 'PASS';
           badge.classList.remove('fail');
           badge.classList.add('pass');
           pass += 1;
         } else {
-          badge.textContent = 'FAIL';
+          badge.textContent = isSw ? 'Reject normality' : 'FAIL';
           badge.classList.remove('pass');
           badge.classList.add('fail');
           fail += 1;
         }
       } else {
-        badge.textContent = '—';
+        badge.textContent = isUnavailable(testResult) ? 'Unavailable' : '—';
         badge.classList.remove('pass', 'fail');
       }
     });

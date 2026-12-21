@@ -21,6 +21,7 @@
   <script src="../shared/group-descriptives.js?v=20261220share"></script>
   <script src="independent-descriptives.js?v=20261220share"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
+  <script src="../../shared/shapiro-wilk.js?v=20261221sw1"></script>
   <script defer src="independent-whatif.js?v=20261202a"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script defer src="../shared-power-template.js?v=20261105a"></script>
@@ -5031,37 +5032,9 @@
       return Math.sqrt(arr.reduce(function(s, v){ return s + (v - m) * (v - m); }, 0) / (arr.length - 1));
     }
     function shapiroWilkTest(data) {
-      var n = data.length;
-      if (typeof jStat === "undefined" || n < 3 || n > 5000) return { statistic: NaN, pValue: NaN };
-      var sorted = data.slice().sort(function(a, b){ return a - b; });
-      var m = normMean(sorted);
-      var ss = sorted.reduce(function(s, v){ return s + (v - m) * (v - m); }, 0);
-      if (!(ss > 0)) return { statistic: NaN, pValue: NaN };
-      var k = Math.floor(n / 2);
-      var cn = [];
-      for (var i = 1; i <= k; i++) cn.push(jStat.normal.inv((i - 0.375) / (n + 0.25), 0, 1));
-      var phi = cn.reduce(function(s, v){ return s + v * v; }, 0);
-      var u = 1 / Math.sqrt(n);
-      function poly(coef, x) { return coef.reduce(function(s, ci){ return s * x + ci; }, 0); }
-      var an = poly([-2.706056, 4.434685, -2.071190, -0.147981, 0.221157, cn[k - 1]], u);
-      var a2 = poly([-3.582633, 5.682633, -1.752461, -0.293762, 0.042981, k >= 2 ? cn[1] : cn[0]], u);
-      var a = new Array(k);
-      a[k - 1] = an;
-      if (k >= 2) a[k - 2] = a2;
-      var phi2 = Math.max(0, phi - 2 * an * an - (k >= 2 ? 2 * a[k - 2] * a[k - 2] : 0));
-      for (var j = 0; j < k - 2; j++) a[j] = phi2 > 0 ? -cn[j] / Math.sqrt(phi * phi2) : 0;
-      var b = 0;
-      for (var t = 0; t < k; t++) b += a[t] * (sorted[n - 1 - t] - sorted[t]);
-      var W = Math.min(1, Math.max(0, (b * b) / ss));
-      if (!isFinite(W)) return { statistic: NaN, pValue: NaN };
-      var lnW = Math.log(1 - W), lnN = Math.log(n), pValue;
-      if (n <= 11) pValue = 1 - jStat.normal.cdf((-lnW - 0.8 - 0.15 * lnN) / (0.6 + 0.12 * lnN), 0, 1);
-      else {
-        var mu = -1.5861 - 0.31082 * lnN - 0.083751 * lnN * lnN + 0.0038915 * lnN * lnN * lnN;
-        var sig = Math.exp(-0.4803 - 0.082676 * lnN + 0.0030302 * lnN * lnN);
-        pValue = 1 - jStat.normal.cdf((lnW - mu) / sig, 0, 1);
-      }
-      return { statistic: W, pValue: Math.max(1e-6, Math.min(1 - 1e-6, pValue)) };
+      if (!window.StatisticoShapiroWilk) return { statistic: NaN, pValue: NaN };
+      var result = StatisticoShapiroWilk.test(data);
+      return { statistic: result.statistic, pValue: result.pValue };
     }
     function jarqueBeraTest(data) {
       var n = data.length, m = normMean(data);
@@ -5164,9 +5137,10 @@
       if (statEl) statEl.textContent = isFinite(result.statistic) ? fmt(result.statistic) : "—";
       if (pEl) pEl.textContent = isFinite(result.pValue) ? fmtP(result.pValue) : "—";
       if (!badge) return false;
-      if (!isFinite(result.pValue)) { badge.textContent = "—"; badge.className = "test-badge"; return false; }
+      if (!isFinite(result.pValue)) { badge.textContent = "Unavailable"; badge.className = "test-badge"; return false; }
       var meets = result.pValue >= alpha;
-      badge.textContent = meets ? "Meets α" : "Below α";
+      if (id === "sw") badge.textContent = meets ? "Do not reject normality" : "Reject normality";
+      else badge.textContent = meets ? "Meets α" : "Below α";
       badge.className = meets ? "test-badge pass" : "test-badge fail";
       return meets;
     }

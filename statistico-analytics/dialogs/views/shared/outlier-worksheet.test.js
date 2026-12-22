@@ -251,6 +251,17 @@ describe('Create outlier worksheet planning', () => {
     expect(overlay.querySelector('#outlierRecordsTitle').textContent).toBe('Outlier records (32)');
     expect(overlay.querySelectorAll('tbody tr')).toHaveLength(32);
     expect(overlay.querySelector('tbody tr td.is-flagged').textContent).toBe('-10');
+    expect(overlay.querySelector('.outlier-records-decimal-select').value).toBe('2');
+    expect(overlay.querySelector('.outlier-records-copy').textContent).toBe('Copy');
+    expect(overlay.querySelector('thead th.is-numeric')).toBeTruthy();
+    expect(Worksheet.formatRecordValue(-2.7896727879111, 2)).toBe('-2.79');
+    expect(Worksheet.formatRecordValue(32, 2)).toBe('32');
+    expect(Worksheet.displayMatrix(plan, 2)[1][2]).toBe('-10');
+    const select = overlay.querySelector('.outlier-records-decimal-select');
+    select.value = '4';
+    select.dispatchEvent(new Event('change'));
+    expect(Worksheet.formatRecordValue(-2.7896727879111, 4)).toBe('-2.7897');
+    expect(Worksheet.recordsTsv(plan, 2).split('\n')[0]).toContain('Norm4');
     overlay.querySelector('.outlier-records-close').click();
     expect(overlay.classList.contains('is-open')).toBe(false);
     action.refresh();

@@ -693,6 +693,60 @@
     return [headers].concat(rows);
   }
 
+  function formatRecordValue(value, decimals) {
+    var text = cellText(value);
+    var number = numericOf(value);
+    if (number === null) return text;
+    if (Number.isInteger(number) && String(value).indexOf('.') < 0 && String(value).indexOf('e') < 0 && String(value).indexOf('E') < 0) {
+      return text;
+    }
+    var places = Number(decimals);
+    if (!Number.isFinite(places) || places < 0) places = 2;
+    if (places > 6) places = 6;
+    var fixed = Number.prototype.__statisticoToFixedOriginal || Number.prototype.toFixed;
+    return fixed.call(number, places);
+  }
+
+  function displayMatrix(plan, decimals) {
+    return recordsMatrix(plan).map(function (row, rowIndex) {
+      if (rowIndex === 0) return row;
+      return row.map(function (value) { return formatRecordValue(value, decimals); });
+    });
+  }
+
+  function recordsTsv(plan, decimals) {
+    return displayMatrix(plan, decimals).map(function (row) {
+      return row.map(function (value) {
+        var text = String(value == null ? '' : value);
+        return /[\t\n"]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      }).join('\t');
+    }).join('\n');
+  }
+
+  function copyWithExec(text) {
+    if (typeof document === 'undefined') return false;
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (_e) { ok = false; }
+    document.body.removeChild(area);
+    return !!ok;
+  }
+
+  function copyRecords(text) {
+    if (copyWithExec(text)) return Promise.resolve();
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return Promise.reject(new Error('Copy failed.'));
+  }
+
   function closeRecordsPopup(doc) {
     var overlay = doc.getElementById('outlierRecordsOverlay');
     if (!overlay) return;
@@ -706,7 +760,7 @@
       overlay = doc.createElement('div');
       overlay.id = 'outlierRecordsOverlay';
       overlay.className = 'outlier-records-overlay';
-      overlay.innerHTML = '<div class="outlier-records-dialog" role="dialog" aria-modal="true" aria-labelledby="outlierRecordsTitle"><div class="outlier-records-header"><div class="outlier-records-title" id="outlierRecordsTitle"></div><button type="button" class="outlier-records-close">Close</button></div><div class="outlier-records-body"><table class="outlier-records-table"><thead></thead><tbody></tbody></table></div></div>';
+      overlay.innerHTML = '<div class="outlier-records-dialog" role="dialog" aria-modal="true" aria-labelledby="outlierRecordsTitle"><div class="outlier-records-header"><div class="outlier-records-title" id="outlierRecordsTitle"></div><div class="outlier-records-actions"><label class="outlier-records-decimals">Decimals <select class="outlier-records-decimal-select" aria-label="Decimals"><option value="0">0</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label><button type="button" class="outlier-records-copy">Copy</button><button type="button" class="outlier-records-close">Close</button></div></div><div class="outlier-records-body"><table class="outlier-records-table"><thead></thead><tbody></tbody></table></div></div>';
       doc.body.appendChild(overlay);
       overlay.addEventListener('click', function (event) {
         if (event.target === overlay) closeRecordsPopup(doc);
@@ -714,11 +768,38 @@
       overlay.querySelector('.outlier-records-close').addEventListener('click', function () {
         closeRecordsPopup(doc);
       });
+      overlay.querySelector('.outlier-records-decimal-select').addEventListener('change', function () {
+        renderRecordsPopup(doc, overlay._recordsPlan, Number(this.value));
+      });
+      overlay.querySelector('.outlier-records-copy').addEventListener('click', function () {
+        var button = this;
+        var decimals = Number(overlay.querySelector('.outlier-records-decimal-select').value);
+        copyRecords(recordsTsv(overlay._recordsPlan, decimals)).then(function () {
+          button.textContent = 'Copied';
+          setTimeout(function () { button.textContent = 'Copy'; }, 1400);
+        }).catch(function () {
+          button.textContent = 'Copy failed';
+          setTimeout(function () { button.textContent = 'Copy'; }, 1400);
+        });
+      });
       doc.addEventListener('keydown', function (event) {
         if (event.key === 'Escape' && overlay.classList.contains('is-open')) closeRecordsPopup(doc);
       });
     }
-    var matrix = recordsMatrix(plan);
+    overlay._recordsPlan = plan;
+    var select = overlay.querySelector('.outlier-records-decimal-select');
+    select.value = '2';
+    renderRecordsPopup(doc, plan, 2);
+    overlay.hidden = false;
+    overlay.classList.add('is-open');
+    var closeBtn = overlay.querySelector('.outlier-records-close');
+    if (closeBtn && closeBtn.focus) closeBtn.focus();
+  }
+
+  function renderRecordsPopup(doc, plan, decimals) {
+    var overlay = doc.getElementById('outlierRecordsOverlay');
+    if (!overlay) return;
+    var matrix = displayMatrix(plan, decimals);
     var title = overlay.querySelector('#outlierRecordsTitle');
     var thead = overlay.querySelector('thead');
     var tbody = overlay.querySelector('tbody');
@@ -727,9 +808,14 @@
     thead.innerHTML = '';
     tbody.innerHTML = '';
     var headRow = doc.createElement('tr');
-    (matrix[0] || []).forEach(function (header) {
+    (matrix[0] || []).forEach(function (header, index) {
       var th = doc.createElement('th');
       th.textContent = header;
+      var numericColumn = matrix.slice(1).some(function (row) {
+        return numericOf(row[index]) !== null;
+      });
+      if (numericColumn) th.classList.add('is-numeric');
+      if (index === flagIndex) th.classList.add('is-flagged');
       headRow.appendChild(th);
     });
     thead.appendChild(headRow);
@@ -738,15 +824,12 @@
       row.forEach(function (value, index) {
         var td = doc.createElement('td');
         td.textContent = value;
-        if (index === flagIndex) td.className = 'is-flagged';
+        if (numericOf(value) !== null) td.classList.add('is-numeric');
+        if (index === flagIndex) td.classList.add('is-flagged');
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
     });
-    overlay.hidden = false;
-    overlay.classList.add('is-open');
-    var closeBtn = overlay.querySelector('.outlier-records-close');
-    if (closeBtn && closeBtn.focus) closeBtn.focus();
   }
 
   function bindAction(options) {
@@ -871,6 +954,9 @@
     inertValue: inertValue,
     planExport: planExport,
     recordsMatrix: recordsMatrix,
+    formatRecordValue: formatRecordValue,
+    displayMatrix: displayMatrix,
+    recordsTsv: recordsTsv,
     showRecordsPopup: showRecordsPopup,
     closeRecordsPopup: closeRecordsPopup,
     findExcel: findExcel,

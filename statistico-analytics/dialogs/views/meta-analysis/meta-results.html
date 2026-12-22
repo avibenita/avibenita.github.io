@@ -18,10 +18,10 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261222center"/>
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261222center"></script>
-  <script src="meta-engine.js?v=20261222phase1"></script>
+  <script src="meta-engine.js?v=20261222phase1d"></script>
   <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
-  <script src="meta-descriptives.js?v=20261222phase1"></script>
-  <script src="meta-results-ui.js?v=20261222phase1b"></script>
+  <script src="meta-descriptives.js?v=20261222phase1d"></script>
+  <script src="meta-results-ui.js?v=20261222phase1e"></script>
   <style>
     :root {
       /* Deeper page vs lighter panels for clearer separation */
@@ -818,17 +818,28 @@
       border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
       font-size: 13px;
     }
-    .exclusion-preview-scroll { max-height: 132px; overflow: auto; }
-    .exclusion-preview .loo-preview-table { table-layout: fixed; width: 100%; }
-    .exclusion-preview .loo-preview-table th:first-child,
-    .exclusion-preview .loo-preview-table td:first-child { width: 34%; }
+    .exclusion-preview { padding: 6px 8px; margin: 0; }
+    .exclusion-preview .loo-preview-table { table-layout: auto; width: 100%; }
+    .exclusion-preview .loo-preview-table th,
+    .exclusion-preview .loo-preview-table td { padding: 2px 8px; }
+    .exclusion-preview-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px;
+    }
+    .exclusion-preview-bar .exclusion-preview-actions { margin: 0 0 0 auto; }
+    .exclusion-pending-flag {
+      font-size: 12px; font-weight: 800; color: var(--accent-1);
+      border: 1px dashed var(--accent-1); border-radius: 999px; padding: 1px 8px;
+    }
+    .exclusion-compact-table th, .exclusion-compact-table td { white-space: nowrap; }
+    tr.is-pending-exclude { outline: 1px dashed var(--accent-1); outline-offset: -2px; }
     .studies-table-wrap { min-height: 140px; }
     .exclusion-preview[hidden], .baseline-ref[hidden] { display: none !important; }
-    .exclusion-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .exclusion-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0; }
     .exclusion-preview-actions button, [data-pin-baseline], #inclusionUndoBtn {
       border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary);
       border-radius: 6px; padding: 4px 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
+    #inclusionUndoBtn { margin: 0 0 8px; }
     [data-pin-baseline].is-on, [data-pin-baseline][aria-pressed="true"] {
       border-color: var(--accent-1); color: var(--accent-1);
     }
@@ -837,9 +848,10 @@
       min-width: 120px; max-width: 200px; background: var(--surface-2); border: 1px solid var(--border);
       border-radius: 6px; color: var(--text-primary); padding: 4px 8px; font-size: 12.5px;
     }
-    html.meta-compact .exclusion-preview, html.meta-compact .baseline-ref { padding: 6px 8px; font-size: 12.5px; }
+    html.meta-compact .exclusion-preview, html.meta-compact .baseline-ref { padding: 4px 8px; font-size: 12.5px; }
+    html.meta-compact .baseline-ref { margin-bottom: 4px; }
+    html.meta-compact .forest-pin-bar, html.meta-compact .forest-toolbar { margin-bottom: 4px; }
     html.meta-compact .loo-preview-table { font-size: 12px; }
-    html.meta-compact .exclusion-preview-scroll { max-height: 108px; }
     html.meta-compact #tab-summary .forest-pin-bar { margin-bottom: 4px; }
     @media (max-width: 1249px), (max-height: 719px) {
       .sb-nav { --sb-w: 176px; }
@@ -1328,11 +1340,6 @@
           <div class="studies-pin-bar">
             <span id="studiesViewCount">0 studies</span>
             <button type="button" id="studiesFindSelected">Find selected</button>
-            <button type="button" id="inclusionUndoBtn">Undo</button>
-          </div>
-          <div id="sensitivityBanner" class="sensitivity-banner" role="status">
-            <span id="sensitivityBannerText">Sensitivity analysis</span>
-            <button type="button" id="sensitivityResetBtn">Restore full analysis</button>
           </div>
           <div class="studies-toolbar">
             <input type="search" class="studies-search" id="studiesSearch" placeholder="Search studies…" autocomplete="off"/>
@@ -1363,7 +1370,12 @@
           </details>
         </div>
       </div>
+      <div id="sensitivityBanner" class="sensitivity-banner" role="status">
+        <span id="sensitivityBannerText">Applied exclusion</span>
+        <button type="button" id="sensitivityResetBtn">Restore full analysis</button>
+      </div>
       <div class="exclusion-preview" id="exclusionPreview" hidden></div>
+      <button type="button" id="inclusionUndoBtn" hidden>Undo</button>
       <div class="meta-study-footer" id="metaStudyFooter" hidden></div>
     </div><!-- /.results-container -->
   </div><!-- /.right-col -->
@@ -1424,9 +1436,17 @@
       if (n == null || !isFinite(n)) return '—';
       return Number(n).toFixed(d == null ? 3 : d);
     }
+    function fmtPct(n) {
+      if (n == null || !isFinite(n)) return '—';
+      if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatPercent === 'function') {
+        return StatisticoNumberFormat.formatPercent(n);
+      }
+      var raw = Number.prototype.__statisticoToFixedOriginal || Number.prototype.toFixed;
+      return raw.call(Number(n), 1) + '%';
+    }
     function fmtP(p) {
       if (p == null || !isFinite(p)) return '—';
-      return p < 0.001 ? '< 0.001' : p.toFixed(3);
+      return p < 0.001 ? '< .001' : p.toFixed(3);
     }
     /** Prose p-values: p=.897 (leading zero omitted when 0 < p < 1). */
     function fmtPProse(p) {
@@ -1434,6 +1454,11 @@
       if (p < 0.001) return '<.001';
       var s = p.toFixed(3);
       return (p > 0 && p < 1 && s.charAt(0) === '0') ? s.slice(1) : s;
+    }
+    function fmtPPhrase(p) {
+      if (p == null || !isFinite(p)) return 'p = —';
+      if (p < 0.001) return 'p < .001';
+      return 'p = ' + fmtPProse(p);
     }
 
     /** Upper-tail χ² p-value (Wilson–Hilferty). Corrects stale bundles with the old step-table pQ. */
@@ -1487,7 +1512,7 @@
       var df = (bias.df != null) ? bias.df : (k != null ? k - 2 : null);
       var pVal = eggerP(bias);
       var tPart = 't' + (df != null ? '(' + df + ')' : '') + ' = ' + fmt(bias.t) +
-        ', p = ' + fmtPProse(pVal);
+        ', ' + fmtPPhrase(pVal);
       var kWord = numberWord(k);
       var lowK = k != null && k < 10;
       if (pVal < 0.05) {
@@ -1513,8 +1538,8 @@
       var kWord = numberWord(k);
       var h2 = (q != null && df > 0) ? (q / df) : h.H2;
       var stats =
-        'I² = ' + fmt(i2, 1) + '%, τ² = ' + fmt(tau2) +
-        ', Q(' + df + ') = ' + fmt(q, 2) + ', p = ' + fmtPProse(pQ);
+        'I² = ' + fmtPct(i2) + ', τ² = ' + fmt(tau2) +
+        ', Q(' + df + ') = ' + fmt(q, 2) + ', ' + fmtPPhrase(pQ);
       var kLead = (k != null && k < 20)
         ? ('With only ' + kWord + ' studies, heterogeneity is estimated imprecisely; ')
         : ('With ' + kWord + ' studies, ');
@@ -1564,9 +1589,9 @@
       var reading =
         '<strong>' + title + '</strong><br>' +
         'The estimated between-study variance is τ² = ' + fmt(tau2) +
-        ', and I² = ' + fmt(i2, 1) + '%. Cochran’s test ' +
+        ', and I² = ' + fmtPct(i2) + '. Cochran’s test ' +
         (pQ < 0.05 ? 'detected excess dispersion' : 'did not detect excess dispersion') +
-        ', Q(' + df + ') = ' + fmt(q, 2) + ', p = ' + fmtP(pQ) +
+        ', Q(' + df + ') = ' + fmt(q, 2) + ', ' + fmtPPhrase(pQ) +
         '. Because only ' + k + ' studies are available, ' +
         (low
           ? 'the absence of detected heterogeneity should be interpreted cautiously.'
@@ -1913,9 +1938,9 @@
       if (i2 < 25) {
         consLine = 'no heterogeneity detected; only ' + k + ' studies';
       } else if (i2 < 50) {
-        consLine = 'moderate between-study variation (I² = ' + fmt(i2, 1) + '%); k = ' + k;
+        consLine = 'moderate between-study variation (I² = ' + fmtPct(i2) + '); k = ' + k;
       } else {
-        consLine = 'substantial between-study variation (I² = ' + fmt(i2, 1) + '%); interpret the average cautiously';
+        consLine = 'substantial between-study variation (I² = ' + fmtPct(i2) + '); interpret the average cautiously';
       }
 
       var narrative;
@@ -1923,16 +1948,14 @@
         narrative = 'Across ' + k + ' studies, the pooled Pearson correlation was r = ' + g +
           ' (95% CI ' + lo + ' to ' + hi + '). Studies were pooled on the Fisher-z scale and back-transformed with r = tanh(z). ';
         narrative += excludesNull
-          ? 'The confidence interval excludes 0 (<strong>p' +
-            (bundle.pooled.p < 0.001 ? ' &lt; .001' : (' = ' + fmtPProse(bundle.pooled.p))) + '</strong>). '
-          : 'The confidence interval includes 0 (<strong>p = ' + fmt(bundle.pooled.p) + '</strong>). ';
+          ? 'The confidence interval excludes 0 (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). '
+          : 'The confidence interval includes 0 (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). ';
       } else if (ratioInterp) {
         narrative = 'Across ' + k + ' studies, ' + ratioInterp.lead + '. ';
         narrative += excludesNull
-          ? 'The confidence interval excludes ' + nullLabel + ' (<strong>p' +
-            (bundle.pooled.p < 0.001 ? ' &lt; .001' : (' = ' + fmtPProse(bundle.pooled.p))) + '</strong>). '
+          ? 'The confidence interval excludes ' + nullLabel + ' (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). '
           : 'The confidence interval includes ' + nullLabel +
-            ' (<strong>p = ' + fmt(bundle.pooled.p) + '</strong>). ';
+            ' (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). ';
       } else if (arm) {
         var betterPhrase = outcomeBetter === 'lower'
           ? 'lower values are better'
@@ -1944,25 +1967,25 @@
           ', the pooled effect favored <strong>' + arm + '</strong>' +
           (mag.key === 'effect' ? '' : ', a ' + mag.label) + '. ';
         narrative += excludesNull
-          ? 'The evidence indicates a non-zero average effect (<strong>p ' + fmtP(bundle.pooled.p) + '</strong>). '
-          : 'The average effect is compatible with no difference (<strong>p = ' + fmt(bundle.pooled.p) + '</strong>). ';
+          ? 'The evidence indicates a non-zero average effect (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). '
+          : 'The average effect is compatible with no difference (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). ';
       } else {
         narrative = 'Across ' + k + ' studies, the pooled effect was ' + g +
           ' (95% CI ' + lo + ' to ' + hi + '). ';
         narrative += excludesNull
-          ? 'The evidence indicates a non-zero average effect (<strong>p ' + fmtP(bundle.pooled.p) + '</strong>). '
-          : 'The average effect is compatible with no difference (<strong>p = ' + fmt(bundle.pooled.p) + '</strong>). ';
+          ? 'The evidence indicates a non-zero average effect (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). '
+          : 'The average effect is compatible with no difference (<strong>' + fmtPPhrase(bundle.pooled.p) + '</strong>). ';
       }
       if (i2 < 25) {
-        narrative += 'No between-study heterogeneity was detected (I² = ' + fmt(i2, 1) +
-          '%, τ² = ' + fmt(tau2) + '), although heterogeneity is estimated imprecisely with only ' +
+        narrative += 'No between-study heterogeneity was detected (I² = ' + fmtPct(i2) +
+          ', τ² = ' + fmt(tau2) + '), although heterogeneity is estimated imprecisely with only ' +
           numberWord(k) + ' studies.';
       } else if (i2 < 50) {
-        narrative += 'Between-study variation was moderate (I² = ' + fmt(i2, 1) +
-          '%); the random-effects average should be read with that dispersion in mind.';
+        narrative += 'Between-study variation was moderate (I² = ' + fmtPct(i2) +
+          '); the random-effects average should be read with that dispersion in mind.';
       } else {
-        narrative += 'Between-study variation was substantial (I² = ' + fmt(i2, 1) +
-          '%); the pooled average may not describe every study well.';
+        narrative += 'Between-study variation was substantial (I² = ' + fmtPct(i2) +
+          '); the pooled average may not describe every study well.';
       }
 
       return { narrative: narrative, mag: magLine, cert: certLine, cons: consLine };
@@ -1982,7 +2005,12 @@
       if (activeTabName === 'forest' && metaBundle) setTimeout(function () { renderForestPlot(metaBundle); }, 40);
       if (activeTabName === 'bias' && metaBundle) setTimeout(function () { renderFunnelPlot(metaBundle); }, 40);
       if (activeTabName === 'studies') renderStudiesTable();
-      if (activeTabName === 'heterogeneity' && window.MetaResultsUi) MetaResultsUi.renderLoo();
+      if (activeTabName === 'heterogeneity' && window.MetaResultsUi) {
+        MetaResultsUi.renderLoo();
+        setTimeout(function () {
+          if (MetaResultsUi.scrollHighlightedLoo) MetaResultsUi.scrollHighlightedLoo();
+        }, 40);
+      }
       if (activeTabName === 'descriptives') {
         try { renderMetaDescriptives(); } catch (_eDesc) {}
       }
@@ -2737,7 +2765,7 @@
         ' [' + fmtDisplay(toDisplayEffect(bundle.pooled.ciLower, spec), spec) + ', ' +
         fmtDisplay(toDisplayEffect(bundle.pooled.ciUpper, spec), spec) + ']' +
         pi +
-        ' · I² ' + fmt(bundle.heterogeneity && bundle.heterogeneity.I2, 1) + '%' +
+        ' · I² ' + fmtPct(bundle.heterogeneity && bundle.heterogeneity.I2) +
         ' · τ² ' + fmt(bundle.heterogeneity && bundle.heterogeneity.tau2) +
         (df != null ? (' · df ' + df) : '');
     }
@@ -2778,10 +2806,21 @@
       }
     }
 
+    function syncUndoButton() {
+      var btn = document.getElementById('inclusionUndoBtn');
+      if (btn) btn.hidden = !inclusionUndo.length;
+    }
+
+    function syncAppliedExclusionChrome() {
+      syncSensitivityBanner();
+      syncUndoButton();
+    }
+
     function renderExclusionPreviewPanel() {
       if (window.MetaResultsUi && MetaResultsUi.renderExclusionPreview) {
         MetaResultsUi.renderExclusionPreview(exclusionPreviewState);
       }
+      syncUndoButton();
     }
 
     function openExclusionPreview(nextExcluded, title) {
@@ -2793,8 +2832,15 @@
       }
       var excludedRows = excludedRowIndexesFrom(nextExcluded);
       var preview = MetaEngine.previewExclusion(source.headers, source.rows, primary.spec, excludedRows);
+      var changed = excludedIdsFrom(nextExcluded).filter(function (id) { return !studiesExcluded[id]; });
+      var studyName = '';
+      if (changed.length === 1) {
+        var hit = ((primary.studies) || []).filter(function (s, idx) { return studyIdOf(s, idx) === changed[0]; })[0];
+        studyName = (hit && hit.name) || changed[0];
+      }
       exclusionPreviewState = {
-        title: title || 'Preview exclusion',
+        title: title || (studyName ? ('Preview without ' + studyName) : 'Preview exclusion'),
+        studyName: studyName,
         nextExcluded: cloneExcluded(nextExcluded),
         current: snapshotCurrentModel(),
         prospective: preview.prospective,
@@ -2804,6 +2850,7 @@
       };
       renderExclusionPreviewPanel();
       renderStudiesTable();
+      syncVisibleViews();
       return !preview.error;
     }
 
@@ -2881,7 +2928,7 @@
         ? ('t(' + testDf + ') / p')
         : 'z / p';
       document.getElementById('tileZP').textContent = fmt(bundle.pooled.z) + ' / ' + fmtP(bundle.pooled.p);
-      document.getElementById('tileI2').textContent = fmt(bundle.heterogeneity.I2, 1) + '%';
+      document.getElementById('tileI2').textContent = fmtPct(bundle.heterogeneity.I2);
       document.getElementById('tileTau2').textContent = fmt(bundle.heterogeneity.tau2);
       document.getElementById('tileK').textContent = String(bundle.k);
 
@@ -2892,7 +2939,7 @@
       document.getElementById('qStat').textContent = fmt(bundle.heterogeneity.Q, 2);
       document.getElementById('qDf').textContent = String(bundle.heterogeneity.df);
       document.getElementById('qP').textContent = fmtP(heteroPQ(bundle.heterogeneity));
-      document.getElementById('i2').textContent = fmt(bundle.heterogeneity.I2, 1) + '%';
+      document.getElementById('i2').textContent = fmtPct(bundle.heterogeneity.I2);
       var hetKEl = document.getElementById('hetK');
       if (hetKEl) hetKEl.textContent = String(bundle.k);
       document.getElementById('tauPair').innerHTML =
@@ -2937,7 +2984,7 @@
 
       renderStudiesTable();
       try { renderMetaDescriptives(); } catch (_eDesc) {}
-      syncSensitivityBanner();
+      syncAppliedExclusionChrome();
       syncHeaderMeta(bundle);
       renderBaselineRefs();
       renderExclusionPreviewPanel();
@@ -3041,7 +3088,7 @@
         })[0];
         return (hit && hit.name) || id;
       });
-      text.textContent = 'Sensitivity analysis — using ' + usedK + ' of ' + primaryK +
+      text.textContent = 'Applied exclusion — using ' + usedK + ' of ' + primaryK +
         ' studies (excluded: ' + names.join(', ') + ').';
     }
 
@@ -3083,7 +3130,7 @@
       if (metaPrimaryBundle) {
         populateResults(metaPrimaryBundle, { keepTab: activeTabName || 'studies', keepSensitivity: true });
       } else {
-        syncSensitivityBanner();
+        syncAppliedExclusionChrome();
         renderStudiesTable();
       }
     }
@@ -3091,7 +3138,7 @@
     function applyExclusionPreview() {
       if (!exclusionPreviewState) return;
       if (exclusionPreviewState.error || !exclusionPreviewState.bundle) {
-        setContextWarn(exclusionPreviewState.error || 'Prospective model could not be fitted.');
+        setContextWarn(exclusionPreviewState.error || 'Preview model could not be fitted.');
         return;
       }
       inclusionUndo.push(cloneExcluded(studiesExcluded));
@@ -3105,6 +3152,9 @@
       renderExclusionPreviewPanel();
       if (window.MetaResultsUi && MetaResultsUi.closeLooPreview) MetaResultsUi.closeLooPreview();
       renderStudiesTable();
+      syncVisibleViews();
+      if (activeTabName === 'forest' && metaBundle) renderForestPlot(metaBundle);
+      if (activeTabName === 'bias' && metaBundle) renderFunnelPlot(metaBundle);
     }
 
     function undoInclusion() {
@@ -3254,6 +3304,7 @@
         if (studiesView.highlight && studiesView.highlight === s.name) cls.push('is-highlight');
         if (window.MetaResultsUi && MetaResultsUi.getPinned() === sid) cls.push('is-study-pinned');
         if (excluded) cls.push('is-study-excluded');
+        if (pendingExclude && !excluded) cls.push('is-pending-exclude');
         var cells = [];
         var checked = pendingExclude ? false : !excluded;
         cells.push('<td><input type="checkbox" class="studies-include" data-study="' +
@@ -3281,7 +3332,7 @@
           cells.push('<td>' + (excluded || w.weight == null ? '—' : fmt(w.weight, 4)) + '</td>');
           if (showBinary) cells.push('<td>' + (s.continuityCorrected ? 'Yes (+0.5)' : 'No') + '</td>');
         }
-        cells.push('<td>' + (excluded || w.weightPct == null ? '—' : (fmt(w.weightPct, 1) + '%')) + '</td>');
+        cells.push('<td>' + (excluded || w.weightPct == null ? '—' : fmtPct(w.weightPct)) + '</td>');
         return '<tr class="' + cls.join(' ') + '" data-study="' + escapeHtml(s.name) +
           '" data-study-id="' + escapeHtml(sid) + '" tabindex="0">' +
           cells.join('') + '</tr>';
@@ -3467,7 +3518,9 @@
         var current = weightLookup(s.name, s);
         return Object.assign({}, s, current.weightPct != null ? { weightPct: current.weightPct, weight: current.weight } : {}, {
           _inputIndex: s.rowIndex != null ? s.rowIndex : idx,
-          excluded: !isStudyIncluded(s, idx)
+          excluded: !isStudyIncluded(s, idx),
+          pending: !!(exclusionPreviewState && exclusionPreviewState.nextExcluded &&
+            exclusionPreviewState.nextExcluded[studyIdOf(s, idx)] && isStudyIncluded(s, idx))
         });
       });
       var dir = forestSort.dir === 'desc' ? -1 : 1;
@@ -3610,7 +3663,8 @@
           hi: toDisplayEffect(ci.hi, spec),
           yiLog: s.yi,
           weightPct: s.weightPct != null ? s.weightPct : 0,
-          excluded: !!s.excluded
+          excluded: !!s.excluded,
+          pending: !!s.pending
         };
       });
       var maxW = rows.reduce(function (m, r) { return Math.max(m, r.weightPct); }, 0);
@@ -3650,8 +3704,8 @@
             symbol: 'square',
             radius: weightMarkerRadius(r.weightPct, maxW),
             fillColor: r.excluded ? t.muted : t.accent,
-            lineColor: pinned ? '#ffb882' : (r.excluded ? t.muted : t.accent),
-            lineWidth: pinned ? 3 : 1
+            lineColor: pinned ? '#ffb882' : (r.pending ? t.orange : (r.excluded ? t.muted : t.accent)),
+            lineWidth: pinned || r.pending ? 3 : 1
           }
         };
       });
@@ -3674,6 +3728,7 @@
         xType: ratio ? 'logarithmic' : 'linear',
         nullValue: nullV,
         ratio: ratio,
+        marginTop: (window.MetaResultsUi && MetaResultsUi.isBaselinePinned && MetaResultsUi.isBaselinePinned()) ? 48 : 12,
         xDecimals: ratio ? 2 : forestXLabelDecimals(xMin, xMax),
         scatterData: scatterData,
         pooledPoint: [{
@@ -3775,7 +3830,7 @@
         chart.renderer.text(effectTxt, effectX, y)
           .css({ color: ctx.labelBright, fontSize: '12.5px', fontWeight: '700' })
           .attr({ zIndex: 8 }).add(g);
-        chart.renderer.text(r.excluded ? '—' : (fmt(r.weightPct, 1) + '%'), weightX, y)
+        chart.renderer.text(r.excluded ? '—' : fmtPct(r.weightPct), weightX, y)
           .css({ color: r.excluded ? ctx.labelMuted : ctx.labelBright, fontSize: '12.5px', fontWeight: '700' })
           .attr({ zIndex: 8 }).add(g);
       });
@@ -3826,6 +3881,9 @@
             rotation: 0,
             y: 14,
             x: 0,
+            overflow: 'allow',
+            crop: false,
+            allowOverlap: true,
             style: {
               color: nullLabel,
               fontSize: '13px',
@@ -3846,12 +3904,15 @@
               ? ('Pooled ' + effectMeasureShort(bundle.spec))
               : isFisherCorrelation(bundle.spec)
                 ? 'Pooled r'
-                : 'Pooled'),
+                : 'Pooled') + ' ' + fmtDisplay(pooledX, bundle.spec),
             align: 'center',
             verticalAlign: 'top',
             rotation: 0,
             y: 14,
             x: 0,
+            overflow: 'allow',
+            crop: false,
+            allowOverlap: true,
             style: {
               color: t.orange,
               fontSize: '13px',
@@ -3871,11 +3932,15 @@
           dashStyle: 'Dash',
           zIndex: 4,
           label: {
-            text: 'Baseline',
+            text: 'Baseline ' + fmtDisplay(toDisplayEffect(baselineBundle.pooled.effect, bundle.spec), bundle.spec),
             align: 'center',
-            verticalAlign: 'bottom',
+            verticalAlign: 'top',
             rotation: 0,
-            y: -8,
+            y: 30,
+            x: 0,
+            overflow: 'allow',
+            crop: false,
+            allowOverlap: true,
             style: {
               color: t.accent,
               fontSize: '12.5px',
@@ -3910,13 +3975,14 @@
         try {
           forestChart.xAxis[0].removePlotLine('null-effect');
           forestChart.xAxis[0].removePlotLine('pooled-ref');
+          forestChart.xAxis[0].removePlotLine('baseline-ref');
         } catch (_e) {}
 
         forestChart.update({
           chart: {
             height: vm.height,
             backgroundColor: vm.t.bg,
-            marginTop: 12,
+            marginTop: vm.marginTop || 12,
             marginRight: vm.marginRight,
             animation: anim
           },
@@ -3957,6 +4023,10 @@
         forestChart.series[0].update({ color: vm.t.accent }, false);
         forestChart.series[0].setData(vm.scatterData, false, anim, true);
         forestChart.series[1].setData(vm.pooledPoint, false, anim, true);
+        forestPlotLines(vm).forEach(function (line) {
+          forestChart.xAxis[0].removePlotLine(line.id);
+          forestChart.xAxis[0].addPlotLine(line);
+        });
         forestChart.redraw();
         return;
       }
@@ -3972,7 +4042,7 @@
           height: vm.height,
           backgroundColor: vm.t.bg,
           style: { fontFamily: 'Segoe UI, system-ui, sans-serif' },
-          marginTop: 12,
+          marginTop: vm.marginTop || 12,
           marginRight: vm.marginRight,
           marginBottom: 68,
           marginLeft: 136,
@@ -4049,7 +4119,7 @@
               mShort + '=' + fmtDisplay(r.yi, spec, ctx.xDecimals) +
               '<br/>95% CI: [' + fmtDisplay(r.lo, spec, ctx.xDecimals) + ', ' +
               fmtDisplay(r.hi, spec, ctx.xDecimals) + ']' +
-              '<br/>Weight: ' + fmt(r.weightPct, 1) + '%';
+              '<br/>Weight: ' + fmtPct(r.weightPct);
           }
         },
         plotOptions: {
@@ -4136,12 +4206,14 @@
         var sid = studyIdOf(s, idx);
         var pinned = window.MetaResultsUi && MetaResultsUi.getPinned() === sid;
         var excluded = !isStudyIncluded(s, idx);
+        var pending = !!(exclusionPreviewState && exclusionPreviewState.nextExcluded &&
+          exclusionPreviewState.nextExcluded[sid] && !excluded);
         return {
           x: s.yi, y: se, name: s.name || 'Study', sourceId: sid,
           marker: {
             radius: pinned ? 7 : 5,
-            lineWidth: pinned ? 2 : 0,
-            lineColor: '#ffb882',
+            lineWidth: pinned || pending ? 2 : 0,
+            lineColor: pending ? t.orange : '#ffb882',
             fillColor: excluded ? t.muted : t.accent
           }
         };
@@ -4566,6 +4638,8 @@
       undoInclusion: undoInclusion,
       studyCi: function (s) { return studyCi(s); },
       fmt: fmt,
+      fmtPct: fmtPct,
+      getExclusionPreview: function () { return exclusionPreviewState; },
       redrawFunnel: function () { if (metaBundle) renderFunnelPlot(metaBundle); },
       scrollForestTo: function (id) {
         var sc = document.getElementById('forestChartScroll');

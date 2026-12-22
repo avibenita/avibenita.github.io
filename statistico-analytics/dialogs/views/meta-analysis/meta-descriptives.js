@@ -123,6 +123,16 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function fmt(v) { return isFinite(v) ? Number(v).toFixed(3) : '—'; }
+    function fmtPct(v) {
+      if (!isFinite(v)) return '—';
+      var nf = (typeof window !== 'undefined' && window.StatisticoNumberFormat) ||
+        (typeof self !== 'undefined' && self.StatisticoNumberFormat);
+      if (nf && typeof nf.formatPercent === 'function') {
+        return nf.formatPercent(v);
+      }
+      var raw = Number.prototype.__statisticoToFixedOriginal || Number.prototype.toFixed;
+      return raw.call(Number(v), 1) + '%';
+    }
 
     function inRange(study, mode) {
       var x = mode === 'n' ? studyN(study) : studySe(study);
@@ -360,7 +370,7 @@
       var ci = studyCi(study);
       html += '<tr><td>95% CI</td><td>' + (isFinite(ci.lo) && isFinite(ci.hi) ? (fmt(ci.lo) + ' to ' + fmt(ci.hi)) : 'Unavailable') + '</td></tr>';
       html += '<tr><td>SE</td><td>' + fmt(studySe(study)) + '</td></tr>';
-      html += '<tr><td>Model weight</td><td>' + (isFinite(study.weightPct) ? (Number(study.weightPct).toFixed(1) + '%') : 'Unavailable') + '</td></tr>';
+      html += '<tr><td>Model weight</td><td>' + (isFinite(study.weightPct) ? fmtPct(study.weightPct) : 'Unavailable') + '</td></tr>';
       html += '<tr><td>Participants</td><td>' + (isFinite(studyN(study)) ? String(Math.round(studyN(study))) : 'Unavailable') + '</td></tr>';
       html += '</tbody></table>';
       html += '<div class="gd-desc-note">Overlapping cohorts are not summed. The pooled model result stays on Summary and Forest Plot.</div>';

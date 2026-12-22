@@ -353,6 +353,59 @@ describe('leave-one-out refits the same model', () => {
     expect(bundle.bias.available).toBe(false);
     expect(bundle.bias.reason).toMatch(/standardized mean differences/);
   });
+
+  test('18-study MD preview without S05 matches the independent rebuild', () => {
+    const demoHeaders = ['study_id', 'study_setting', 'intervention_n', 'intervention_mean', 'intervention_sd', 'control_n', 'control_mean', 'control_sd'];
+    const demoRows = [
+      ['S01', 'Community', 234, 54.875, 12.2, 110, 48.601, 8.58],
+      ['S02', 'Specialist clinic', 153, 63.008, 8.042, 87, 56.15, 8.792],
+      ['S03', 'Community', 88, 53.825, 11.805, 181, 45.036, 12.45],
+      ['S04', 'Specialist clinic', 171, 49.623, 7.975, 71, 49.578, 8.037],
+      ['S05', 'Community', 113, 56.963, 8.288, 158, 51.646, 8.266],
+      ['S06', 'Specialist clinic', 123, 48.514, 10.685, 178, 45.764, 9.667],
+      ['S07', 'Community', 220, 51.357, 10.706, 200, 48.34, 8.769],
+      ['S08', 'Specialist clinic', 97, 49.492, 8.782, 156, 42.078, 11.116],
+      ['S09', 'Community', 229, 56.46, 7.909, 80, 48.74, 9.182],
+      ['S10', 'Specialist clinic', 202, 46.624, 10.935, 189, 42.58, 11.349],
+      ['S11', 'Community', 226, 46.726, 8.799, 137, 47.791, 10.68],
+      ['S12', 'Specialist clinic', 162, 50.893, 9.835, 73, 47.129, 9.825],
+      ['S13', 'Community', 147, 46.885, 7.63, 112, 44.881, 7.905],
+      ['S14', 'Specialist clinic', 173, 54.52, 8.525, 219, 48.465, 8.977],
+      ['S15', 'Community', 97, 51.456, 8.255, 165, 51.447, 11.985],
+      ['S16', 'Specialist clinic', 93, 63.432, 9.103, 148, 54.944, 10.028],
+      ['S17', 'Community', 61, 58.21, 10.537, 176, 55.602, 8.622],
+      ['S18', 'Specialist clinic', 102, 44.815, 10.777, 217, 43.365, 10.453]
+    ];
+    const spec = {
+      effectType: 'continuous',
+      effectMeasure: 'md',
+      model: 'random',
+      tauEstimator: 'reml',
+      hartungKnapp: true,
+      outcomeBetter: 'lower',
+      studyCol: 0,
+      n1Col: 2,
+      mean1Col: 3,
+      sd1Col: 4,
+      n2Col: 5,
+      mean2Col: 6,
+      sd2Col: 7
+    };
+    const current = Meta.buildMetaBundle(demoHeaders, demoRows, spec);
+    const preview = Meta.previewExclusion(demoHeaders, demoRows, spec, [4]);
+    const fresh = Meta.buildMetaBundle(demoHeaders, demoRows.filter((_, idx) => idx !== 4), spec);
+    expect(current.k).toBe(18);
+    expect(current.pooled.effect).toBeCloseTo(4.17398093246888, 10);
+    expect(current.pooled.ciLower).toBeCloseTo(2.6585, 3);
+    expect(current.pooled.ciUpper).toBeCloseTo(5.6894, 3);
+    expect(current.heterogeneity.I2).toBeCloseTo(84.87757311186513, 8);
+    expect(preview.prospective.k).toBe(17);
+    expect(preview.prospective.effect).toBeCloseTo(4.105057151394965, 10);
+    expect(preview.prospective.effect).toBeCloseTo(fresh.pooled.effect, 12);
+    expect(preview.prospective.ciLower).toBeCloseTo(fresh.pooled.ciLower, 12);
+    expect(preview.prospective.ciUpper).toBeCloseTo(fresh.pooled.ciUpper, 12);
+    expect(fresh.pooled.effect - current.pooled.effect).toBeCloseTo(-0.068923781073915, 10);
+  });
 });
 
 describe('exclusion preview and asymmetry eligibility', () => {

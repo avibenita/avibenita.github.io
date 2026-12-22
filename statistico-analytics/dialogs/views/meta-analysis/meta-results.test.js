@@ -22,7 +22,7 @@ describe('Meta-Analysis Lenovo results shell', () => {
   });
 
   test('loads leave-one-out and linked selection helpers', () => {
-    expect(html).toMatch(/meta-results-ui\.js\?v=20261222phase1b/);
+    expect(html).toMatch(/meta-results-ui\.js\?v=20261222phase1e/);
     expect(html).toMatch(/id="looPanel"/);
     expect(html).toMatch(/id="forestFindSelected"/);
     expect(html).toMatch(/id="funnelLimitsToggle"/);
@@ -47,5 +47,23 @@ describe('Meta-Analysis Lenovo results shell', () => {
     expect(ui).toMatch(/exclusionApply/);
     expect(ui).toMatch(/Prediction interval/);
     expect(html).not.toMatch(/switchTab\('selection'\)/);
+  });
+
+  test('keeps a compact exclusion preview and one Undo control', () => {
+    const ui = fs.readFileSync(path.join(__dirname, 'meta-results-ui.js'), 'utf8');
+    expect(ui).toMatch(/Without /);
+    expect(ui).toMatch(/More details/);
+    expect(ui).toMatch(/Apply exclusion/);
+    expect(ui).toMatch(/Pending exclusion/);
+    expect(ui).not.toMatch(/Prospective/);
+    expect(ui).not.toMatch(/exclusionUndo/);
+    expect(html).toMatch(/Applied exclusion/);
+    expect(html).toMatch(/Pending exclusion|exclusion-pending-flag/);
+    expect((html.match(/id="inclusionUndoBtn"/g) || []).length).toBe(1);
+    expect(html).toMatch(/scrollHighlightedLoo/);
+    expect(html).toMatch(/removePlotLine\('baseline-ref'\)/);
+    expect(html).toMatch(/function fmtPct/);
+    expect(html).toMatch(/p < \.001/);
+    expect(html).not.toMatch(/p = </);
   });
 });

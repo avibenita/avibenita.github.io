@@ -1,6 +1,6 @@
 /**
- * Shared Create outlier worksheet action.
- * Exports the current detector flags as unique source rows.
+ * Shared outlier records action.
+ * Shows the current detector flags as unique source rows.
  * Observation index is not an Excel row number.
  */
 (function (root, factory) {
@@ -13,7 +13,7 @@
   var META_FIELDS = ['Source sheet', 'Excel row', 'Flagged variable', 'Method', 'Tail'];
   var HIGHLIGHT = '#FFE0AC';
   var BATCH = 200;
-  var TOOLTIP = 'Copies every column of the source dataset for each flagged row.';
+  var TOOLTIP = 'Shows every column of the source dataset for each flagged row.';
 
   function numericOf(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -684,6 +684,71 @@
     });
   }
 
+  function recordsMatrix(plan) {
+    plan = plan || {};
+    var headers = Array.isArray(plan.headers) ? plan.headers.slice() : [];
+    var rows = (plan.records || []).map(function (record) {
+      return (record.values || []).map(cellText).concat((record.meta || []).map(cellText));
+    });
+    return [headers].concat(rows);
+  }
+
+  function closeRecordsPopup(doc) {
+    var overlay = doc.getElementById('outlierRecordsOverlay');
+    if (!overlay) return;
+    overlay.hidden = true;
+    overlay.classList.remove('is-open');
+  }
+
+  function showRecordsPopup(doc, plan) {
+    var overlay = doc.getElementById('outlierRecordsOverlay');
+    if (!overlay) {
+      overlay = doc.createElement('div');
+      overlay.id = 'outlierRecordsOverlay';
+      overlay.className = 'outlier-records-overlay';
+      overlay.innerHTML = '<div class="outlier-records-dialog" role="dialog" aria-modal="true" aria-labelledby="outlierRecordsTitle"><div class="outlier-records-header"><div class="outlier-records-title" id="outlierRecordsTitle"></div><button type="button" class="outlier-records-close">Close</button></div><div class="outlier-records-body"><table class="outlier-records-table"><thead></thead><tbody></tbody></table></div></div>';
+      doc.body.appendChild(overlay);
+      overlay.addEventListener('click', function (event) {
+        if (event.target === overlay) closeRecordsPopup(doc);
+      });
+      overlay.querySelector('.outlier-records-close').addEventListener('click', function () {
+        closeRecordsPopup(doc);
+      });
+      doc.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && overlay.classList.contains('is-open')) closeRecordsPopup(doc);
+      });
+    }
+    var matrix = recordsMatrix(plan);
+    var title = overlay.querySelector('#outlierRecordsTitle');
+    var thead = overlay.querySelector('thead');
+    var tbody = overlay.querySelector('tbody');
+    var flagIndex = plan && plan.columnIndex != null ? Number(plan.columnIndex) : -1;
+    title.textContent = 'Outlier records (' + ((plan && plan.records && plan.records.length) || 0) + ')';
+    thead.innerHTML = '';
+    tbody.innerHTML = '';
+    var headRow = doc.createElement('tr');
+    (matrix[0] || []).forEach(function (header) {
+      var th = doc.createElement('th');
+      th.textContent = header;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    matrix.slice(1).forEach(function (row) {
+      var tr = doc.createElement('tr');
+      row.forEach(function (value, index) {
+        var td = doc.createElement('td');
+        td.textContent = value;
+        if (index === flagIndex) td.className = 'is-flagged';
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    overlay.hidden = false;
+    overlay.classList.add('is-open');
+    var closeBtn = overlay.querySelector('.outlier-records-close');
+    if (closeBtn && closeBtn.focus) closeBtn.focus();
+  }
+
   function bindAction(options) {
     options = options || {};
     var doc = options.document || document;
@@ -718,9 +783,6 @@
       rangeBox.hidden = true;
       rangeBox.innerHTML = '<input type="text" id="outlierSheetRangeInput" placeholder="Sheet1!A1:D5001" aria-label="Source table or range"><button type="button" class="outlier-sheet-open" id="outlierSheetRangeGo">Use range</button>';
     }
-    var writing = false;
-    var lastSheet = '';
-
     function slots() {
       return {
         details: doc.getElementById(options.detailsSlotId || 'outlierSheetSlotDetails'),
@@ -735,9 +797,7 @@
       if (!target) target = where.details || where.summary;
       if (!target) return;
       target.appendChild(button);
-      target.appendChild(openBtn);
       target.appendChild(status);
-      target.appendChild(rangeBox);
     }
 
     function current() {
@@ -749,21 +809,18 @@
       var payload = state.payload || {};
       var flags = state.flags || [];
       var count = uniqueRowCount(payload, flags);
-      var ready = excelReady(typeof window !== 'undefined' ? window : null);
-      var source = sourceStatus(payload, ready);
-      button.textContent = 'Create outlier worksheet (' + count + ')';
+      button.textContent = 'Show outlier records (' + count + ')';
       button.title = TOOLTIP;
       var disableReason = '';
-      if (writing) disableReason = 'Writing the outlier worksheet.';
-      else if (!count) disableReason = 'No flagged rows to export.';
-      else if (!source.enabled) disableReason = source.reason;
+      if (!count) disableReason = 'No flagged rows to show.';
       button.disabled = !!disableReason;
       button.title = disableReason ? (TOOLTIP + ' ' + disableReason) : TOOLTIP;
-      if (!writing && (status.textContent === 'No flagged rows to export.' || /unavailable/i.test(status.textContent || '') || status.textContent === disableReason)) {
+      if (status.textContent === 'No flagged rows to show.' || status.textContent === disableReason) {
         status.textContent = '';
       }
       status.hidden = !status.textContent;
-      rangeBox.hidden = !(source.requestSource && count && ready);
+      openBtn.hidden = true;
+      rangeBox.hidden = true;
       place();
     }
 
@@ -772,60 +829,26 @@
       status.hidden = !status.textContent;
     }
 
-    function runWrite(requestedRange) {
-      if (writing) return;
+    button.addEventListener('click', function () {
+      if (button.disabled) return;
       var state = current();
-      var payload = Object.assign({}, state.payload || {});
-      if (requestedRange) payload.dataSource = requestedRange;
-      writing = true;
-      openBtn.hidden = true;
-      refresh();
-      setStatus('Writing outlier worksheet…');
-      createWorksheet({
-        payload: payload,
+      var plan = planExport({
+        payload: state.payload || {},
         flags: state.flags || [],
         method: state.method,
-        results: state.results,
-        requestedRange: requestedRange || ''
-      }).then(function (name) {
-        lastSheet = name;
-        writing = false;
-        openBtn.hidden = false;
-        refresh();
-        setStatus('Created sheet “' + name + '”.');
-      }).catch(function (error) {
-        writing = false;
-        refresh();
-        setStatus((error && error.message) || 'The outlier worksheet could not be created.');
+        results: state.results
       });
-    }
-
-    button.addEventListener('click', function () {
-      if (button.disabled || writing) return;
-      var state = current();
-      var source = sourceStatus(state.payload || {}, excelReady(window));
-      if (source.requestSource) {
-        rangeBox.hidden = false;
-        setStatus('Enter the source table or range, then confirm.');
+      if (plan.uncertain) {
+        setStatus('Flagged rows could not be matched to the source dataset. Refresh the analysis.');
         return;
       }
-      runWrite('');
+      if (!plan.records.length) {
+        setStatus('No flagged rows to show.');
+        return;
+      }
+      setStatus('');
+      showRecordsPopup(doc, plan);
     });
-    openBtn.addEventListener('click', function () {
-      if (lastSheet) activateSheet(lastSheet);
-    });
-    var go = rangeBox.querySelector('#outlierSheetRangeGo');
-    if (go) {
-      go.addEventListener('click', function () {
-        var input = rangeBox.querySelector('#outlierSheetRangeInput');
-        var value = input && input.value ? input.value.trim() : '';
-        if (!value) {
-          setStatus('Enter the source table or range.');
-          return;
-        }
-        runWrite(value);
-      });
-    }
 
     refresh();
     return { refresh: refresh, place: place };
@@ -847,6 +870,9 @@
     sameSnapshot: sameSnapshot,
     inertValue: inertValue,
     planExport: planExport,
+    recordsMatrix: recordsMatrix,
+    showRecordsPopup: showRecordsPopup,
+    closeRecordsPopup: closeRecordsPopup,
     findExcel: findExcel,
     excelReady: excelReady,
     createWorksheet: createWorksheet,

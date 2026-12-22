@@ -228,6 +228,34 @@ describe('Create outlier worksheet planning', () => {
     expect(forwarded[0].action).toBe('createOutlierWorksheet');
   });
 
+  test('outlier records popup lists every flagged source row', () => {
+    const payload = norm4Fixture();
+    const flags = detectIqr(payload.values);
+    const plan = Worksheet.planExport({ payload, flags, method: 'iqr' });
+    const matrix = Worksheet.recordsMatrix(plan);
+    expect(matrix).toHaveLength(33);
+    expect(matrix[0].slice(0, 4)).toEqual(['ID', 'Site', 'Norm4', 'Batch']);
+    expect(matrix[1].slice(0, 4)).toEqual(['0001', 'South', '-10', 'formula-batch']);
+    document.body.innerHTML = '<div id="outlierSheetSlotDetails"></div>';
+    const action = Worksheet.bindAction({
+      document,
+      detailsVisible: () => true,
+      getState: () => ({ payload, flags, method: 'iqr', results: { method: 'iqr' } })
+    });
+    const button = document.getElementById('outlierSheetBtn');
+    expect(button.textContent).toBe('Show outlier records (32)');
+    expect(button.disabled).toBe(false);
+    button.click();
+    const overlay = document.getElementById('outlierRecordsOverlay');
+    expect(overlay.classList.contains('is-open')).toBe(true);
+    expect(overlay.querySelector('#outlierRecordsTitle').textContent).toBe('Outlier records (32)');
+    expect(overlay.querySelectorAll('tbody tr')).toHaveLength(32);
+    expect(overlay.querySelector('tbody tr td.is-flagged').textContent).toBe('-10');
+    overlay.querySelector('.outlier-records-close').click();
+    expect(overlay.classList.contains('is-open')).toBe(false);
+    action.refresh();
+  });
+
   test('Detected Outliers table is visible before any flags are found', () => {
     const fs = require('fs');
     const path = require('path');

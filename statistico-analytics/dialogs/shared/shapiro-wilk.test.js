@@ -31,6 +31,7 @@ function loadRuntime(options) {
   }
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'shapiro-wilk.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'lilliefors.js'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'cramer-von-mises.js'), 'utf8'), sandbox);
   if (opts.liveMath) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'views', 'univariate', 'uni-live-math.js'), 'utf8'), sandbox);
   }
@@ -242,6 +243,8 @@ describe('Normality dashboard calibration', () => {
     expect(Math.abs(cut01 - 9.210340371976184)).toBeLessThan(1e-9);
     expect(cut01.toFixed(2)).toBe('9.21');
     expect(runtime.UniNormalityTests.getCritical('ks', 0.05, 5000)).toBeNull();
+    expect(runtime.UniNormalityTests.getCritical('cvm', 0.05, 5000)).toBeNull();
+    expect(runtime.UniNormalityTests.getCritical('ad', 0.07, 5000)).toBeNull();
   });
 
   test('rounded Speed Lilliefors p matches the verified R value', () => {
@@ -273,5 +276,62 @@ describe('Normality dashboard calibration', () => {
     const ks = tests.find((t) => t.id === 'ks');
     expect(Number.isFinite(ks.statistic)).toBe(true);
     expect(Number.isFinite(ks.pValue)).toBe(false);
+  });
+
+  test('rounded Speed Cramer-von Mises matches nortest raw W and p', () => {
+    const full = readSpeed();
+    if (!full) throw new Error('Speed CSV is missing');
+    const rounded = full.map((v) => Math.round(v * 100) / 100);
+    const tests = runtime.UniNormalityTests.runAll(rounded, 0.05);
+    const cvm = tests.find((t) => t.id === 'cvm');
+    const cards = runtime.UniNormalityTests.toCardResults(tests, 0.05);
+    const card = cards.find((t) => t.name === 'Cramer-von Mises');
+    expect(Math.abs(cvm.statistic - 0.131509379474)).toBeLessThan(1e-9);
+    expect(Math.abs(cvm.pValue - 0.041977383583)).toBeLessThan(1e-9);
+    expect(cvm.pValue).toBeLessThan(0.05);
+    expect(card.stat).toBe(cvm.statistic);
+    expect(card.crit).toBeNull();
+  });
+
+  test('extreme Cramer-von Mises tail uses the nortest upper bound', () => {
+    const x = [];
+    for (let i = 1; i <= 99; i++) x.push((i - 50) * 0.001);
+    x.push(5);
+    const shared = runtime.UniNormalityTests.runAll(x, 0.05).find((t) => t.id === 'cvm');
+    const core = runtime.StatisticoCramerVonMises.test(x);
+    expect(Math.abs(shared.statistic - 6.975315371364)).toBeLessThan(1e-9);
+    expect(shared.pValue).toBe(7.37e-10);
+    expect(shared.pBound).toBe(true);
+    expect(core.statistic).toBe(shared.statistic);
+    expect(core.pBound).toBe(true);
+    expect(shared.pValue).toBeLessThan(0.05);
+  });
+
+  test('Cramer-von Mises is unavailable for constant data and n = 7, and available at n = 8', () => {
+    const constant = runtime.StatisticoCramerVonMises.test([3, 3, 3, 3, 3, 3, 3, 3]);
+    const seven = runtime.StatisticoCramerVonMises.test([1, 2, 3, 4, 5, 6, 7]);
+    const eight = runtime.StatisticoCramerVonMises.test([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(constant.available).toBe(false);
+    expect(seven.available).toBe(false);
+    expect(seven.reason).toBe('n');
+    expect(eight.available).toBe(true);
+    const tests = runtime.UniNormalityTests.runAll([3, 3, 3, 3, 3, 3, 3, 3], 0.05);
+    const cvm = tests.find((t) => t.id === 'cvm');
+    expect(Number.isFinite(cvm.pValue)).toBe(false);
+    const counts = runtime.UniNormalityTests.countPassFail(tests, 0.05);
+    expect(counts.pass + counts.fail).toBe(tests.filter((t) => Number.isFinite(t.pValue)).length);
+  });
+
+  test('Anderson-Darling badge follows the unrounded p when alpha changes', () => {
+    const jStat = runtime.jStat;
+    const x = [];
+    for (let i = 1; i <= 29; i++) x.push(jStat.normal.inv((i - 0.5) / 29, 0, 1));
+    x.push(5.3);
+    const ad = runtime.UniNormalityTests.runAll(x, 0.05).find((t) => t.id === 'ad');
+    expect(Math.abs(ad.statistic - 0.70805838)).toBeLessThan(5e-6);
+    expect(Math.abs(ad.pValue - 0.06461684)).toBeLessThan(5e-6);
+    expect(ad.pValue).toBeGreaterThan(0.05);
+    expect(ad.pValue).toBeLessThan(0.07);
+    expect(runtime.UniNormalityTests.getCritical('ad', 0.07, x.length)).toBeNull();
   });
 });

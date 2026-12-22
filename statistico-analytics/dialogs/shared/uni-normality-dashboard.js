@@ -23,8 +23,9 @@
     return value.toFixed(3);
   }
 
-  function formatP(value) {
+  function formatP(value, bound) {
     if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+    if (bound) return '< 7.37e-10';
     if (value < 0.001) return '0.000';
     return value.toFixed(3);
   }
@@ -68,7 +69,7 @@
       const detailRows = card.querySelectorAll('.detail-value');
       if (detailRows.length >= 3) {
         detailRows[0].textContent = formatStat(testResult.stat);
-        detailRows[1].textContent = formatP(testResult.pval);
+        detailRows[1].textContent = formatP(testResult.pval, testResult.pBound);
         detailRows[2].textContent = formatCrit(testResult.crit);
       }
 

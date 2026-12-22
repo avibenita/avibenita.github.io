@@ -25,22 +25,6 @@
     return countUnique(values) < values.length;
   }
 
-  function andersonDarlingCritical(alpha) {
-    const table = [[0.10, 0.631], [0.05, 0.752], [0.025, 0.873], [0.01, 1.035]];
-    for (let i = 0; i < table.length; i++) {
-      if (alpha >= table[i][0]) return table[i][1];
-    }
-    return 1.035;
-  }
-
-  function cramerVonMisesCritical(alpha) {
-    const table = [[0.10, 0.347], [0.05, 0.461], [0.025, 0.743], [0.01, 1.167]];
-    for (let i = 0; i < table.length; i++) {
-      if (alpha >= table[i][0]) return table[i][1];
-    }
-    return 1.167;
-  }
-
   function shapiroWilkTest(data, opts) {
     const options = opts || {};
     if (!global.StatisticoShapiroWilk || typeof global.StatisticoShapiroWilk.test !== 'function') {
@@ -87,6 +71,8 @@
     return { statistic: maxD, pValue: pValue };
   }
 
+  // Displayed Anderson-Darling statistic is the adjusted A²* used by the p-value.
+  // R nortest::ad.test returns the raw A; A²* = A * (1 + 0.75/n + 2.25/n²).
   function andersonDarlingTest(data) {
     const n = data.length;
     const sorted = [...data].sort((a, b) => a - b);
@@ -109,22 +95,17 @@
   }
 
   function cramerVonMisesTest(data) {
-    const n = data.length;
-    const sorted = [...data].sort((a, b) => a - b);
-    const m = mean(data);
-    const sd = sampleStd(data);
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      const Fi = global.jStat.normal.cdf((sorted[i] - m) / sd, 0, 1);
-      sum += (Fi - (2 * i + 1) / (2 * n)) ** 2;
+    if (!global.StatisticoCramerVonMises || typeof global.StatisticoCramerVonMises.test !== 'function') {
+      return { statistic: NaN, pValue: NaN, pBound: false, available: false };
     }
-    const W2s = (sum + 1 / (12 * n)) * (1 + 0.5 / n);
-    let pValue;
-    if (W2s <= 0.0275) pValue = 1 - Math.exp(-13.953 + 775.5 * W2s - 12542.6 * W2s ** 2);
-    else if (W2s <= 0.0516) pValue = 1 - Math.exp(-5.903 + 179.546 * W2s - 1515.29 * W2s ** 2);
-    else if (W2s <= 0.1954) pValue = Math.exp(0.886 - 31.62 * W2s + 10.897 * W2s ** 2);
-    else pValue = Math.exp(1.111 - 34.242 * W2s + 12.832 * W2s ** 2);
-    return { statistic: W2s, pValue: Math.max(0, Math.min(1, pValue)) };
+    const result = global.StatisticoCramerVonMises.test(data);
+    return {
+      statistic: result.statistic,
+      pValue: result.pValue,
+      pBound: !!result.pBound,
+      available: !!result.available,
+      reason: result.reason || null
+    };
   }
 
   function dagostinoPearsonTest(data) {
@@ -225,11 +206,11 @@
       case 'sw':
         return null;
       case 'ad':
-        return andersonDarlingCritical(a);
+        return null;
       case 'ks':
         return null;
       case 'cvm':
-        return cramerVonMisesCritical(a);
+        return null;
       case 'dp':
         return typeof global.jStat !== 'undefined'
           ? global.jStat.chisquare.inv(1 - a, 2)
@@ -253,6 +234,7 @@
         name: t.name,
         stat: Number.isFinite(t.statistic) ? t.statistic : null,
         pval: Number.isFinite(t.pValue) ? t.pValue : null,
+        pBound: !!t.pBound,
         crit: getCritical(t.id, a, n)
       }));
   }

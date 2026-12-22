@@ -147,7 +147,7 @@
         return;
       }
       var studies = b.studies;
-      var k = studies.length;
+      var k = b.modelK != null ? b.modelK : studies.length;
       var estimateCount = studies.filter(function (s) { return isFinite(s.yi); }).length;
       var participants = participantTotal(studies);
       var missingN = studies.filter(function (s) { return !isFinite(studyN(s)); }).length;

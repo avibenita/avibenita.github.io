@@ -628,7 +628,7 @@ function buildMetaBundle(headers, rows, spec) {
       s.ciUpper = s.yi + 1.96 * s.se;
     });
 
-    const bias = computeEggersTest(studies);
+    const bias = computeEggersTest(studies, spec);
 
     return {
       spec: spec,
@@ -765,6 +765,10 @@ function leaveOneOut(headers, rows, spec, opts) {
     row.ciUpper = fit.pooled.ciUpper;
     row.I2 = fit.heterogeneity && isFinite(fit.heterogeneity.I2) ? fit.heterogeneity.I2 : null;
     row.tau2 = fit.heterogeneity && isFinite(fit.heterogeneity.tau2) ? fit.heterogeneity.tau2 : null;
+    row.piLower = fit.pooled && isFinite(fit.pooled.piLower) ? fit.pooled.piLower : null;
+    row.piUpper = fit.pooled && isFinite(fit.pooled.piUpper) ? fit.pooled.piUpper : null;
+    row.df = fit.pooled && fit.pooled.df != null ? fit.pooled.df
+      : (fit.heterogeneity && fit.heterogeneity.df != null ? fit.heterogeneity.df : null);
     row.delta = fit.pooled.effect - baseline.pooled.effect;
     out.push(row);
   });
@@ -865,8 +869,105 @@ function studentTTwoSidedP(t, df) {
   return Math.min(1, Math.max(0, p));
 }
 
-function computeEggersTest(studies) {
+function isSmdMeasure(spec) {
+  const measure = (spec && (spec.effectMeasure || spec.measure)) || "";
+  return measure === "smd" || measure === "cohend" || measure === "hedges";
+}
+
+function asymmetryEligibility(spec, k) {
+  if (isSmdMeasure(spec)) {
+    return {
+      eligible: false,
+      limited: false,
+      reason: "Egger's test is not appropriate for standardized mean differences, because the effect and its standard error are correlated."
+    };
+  }
+  if (!(k >= 3)) {
+    return { eligible: false, limited: false, reason: "Need at least 3 studies for Egger's test" };
+  }
+  return {
+    eligible: true,
+    limited: k < 10,
+    reason: k < 10 ? "Limited reliability: fewer than 10 studies" : null
+  };
+}
+
+function remapStudySourceIds(bundle, originalIndexes) {
+  if (!bundle || !bundle.studies || !originalIndexes) return bundle;
+  bundle.studies.forEach(function (study) {
+    const original = originalIndexes[study.rowIndex];
+    if (original == null || !isFinite(original)) return;
+    study.rowIndex = original;
+    study.sourceId = "r" + original;
+  });
+  return bundle;
+}
+
+function snapshotModel(bundle) {
+  if (!bundle || bundle.error || !bundle.pooled) {
+    return { error: (bundle && bundle.error) || "Model unavailable" };
+  }
+  const het = bundle.heterogeneity || {};
+  const pooled = bundle.pooled;
+  return {
+    k: bundle.k,
+    effect: pooled.effect,
+    ciLower: pooled.ciLower,
+    ciUpper: pooled.ciUpper,
+    piLower: pooled.piLower != null && isFinite(pooled.piLower) ? pooled.piLower : null,
+    piUpper: pooled.piUpper != null && isFinite(pooled.piUpper) ? pooled.piUpper : null,
+    I2: isFinite(het.I2) ? het.I2 : null,
+    tau2: isFinite(het.tau2) ? het.tau2 : null,
+    df: pooled.df != null ? pooled.df : (het.df != null ? het.df : null),
+    qDf: het.df != null ? het.df : null,
+    bias: bundle.bias || null,
+    eligibility: modelEligibility(bundle)
+  };
+}
+
+function modelEligibility(bundle) {
+  const spec = (bundle && bundle.spec) || {};
+  const k = bundle && bundle.k;
+  const het = (bundle && bundle.heterogeneity) || {};
+  const pooled = (bundle && bundle.pooled) || {};
+  const df = pooled.df != null ? pooled.df : (het.df != null ? het.df : null);
+  const piAvailable = pooled.piLower != null && pooled.piUpper != null &&
+    isFinite(pooled.piLower) && isFinite(pooled.piUpper);
+  return {
+    canPool: k >= 2,
+    piAvailable: piAvailable,
+    df: df,
+    qDf: het.df != null ? het.df : null,
+    asymmetry: asymmetryEligibility(spec, k)
+  };
+}
+
+function previewExclusion(headers, rows, spec, excludedRowIndexes) {
+  spec = spec || {};
+  const sourceRows = Array.isArray(rows) ? rows : [];
+  const excluded = {};
+  (excludedRowIndexes || []).forEach(function (idx) { excluded[Number(idx)] = true; });
+  const included = [];
+  sourceRows.forEach(function (_row, idx) {
+    if (!excluded[idx]) included.push(idx);
+  });
+  const prospectiveRows = included.map(function (idx) { return sourceRows[idx]; });
+  const prospective = buildMetaBundle(headers, prospectiveRows, spec);
+  if (prospective && !prospective.error) remapStudySourceIds(prospective, included);
+  return {
+    prospective: snapshotModel(prospective),
+    bundle: prospective && !prospective.error ? prospective : null,
+    error: prospective && prospective.error ? prospective.error : null,
+    eligibility: prospective && !prospective.error ? modelEligibility(prospective) : null
+  };
+}
+
+function computeEggersTest(studies, spec) {
   // Regress SND = yi/se on precision = 1/se; Egger's intercept tests asymmetry.
+  const eligibility = asymmetryEligibility(spec, studies && studies.length);
+  if (!eligibility.eligible) {
+    return { available: false, eligible: false, reason: eligibility.reason };
+  }
   if (!studies || studies.length < 3) {
     return { available: false, reason: "Need at least 3 studies for Egger's test" };
   }
@@ -927,6 +1028,12 @@ global.MetaEngine = {
   studySourceId: studySourceId,
   leaveOneOut: leaveOneOut,
   hasDependentEstimates: hasDependentEstimates,
+  isSmdMeasure: isSmdMeasure,
+  asymmetryEligibility: asymmetryEligibility,
+  snapshotModel: snapshotModel,
+  previewExclusion: previewExclusion,
+  remapStudySourceIds: remapStudySourceIds,
+  modelEligibility: modelEligibility,
   studentTTwoSidedP: studentTTwoSidedP,
   isLogRatio: isLogRatioSpec,
   isOddsRatio: isOddsRatioSpec,

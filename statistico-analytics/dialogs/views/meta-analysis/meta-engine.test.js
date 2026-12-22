@@ -279,6 +279,9 @@ describe('leave-one-out refits the same model', () => {
       expect(row.ciUpper).toBeCloseTo(fresh.pooled.ciUpper, 12);
       expect(row.I2).toBeCloseTo(fresh.heterogeneity.I2, 12);
       expect(row.tau2).toBeCloseTo(fresh.heterogeneity.tau2, 12);
+      expect(row.piLower).toBeCloseTo(fresh.pooled.piLower, 12);
+      expect(row.piUpper).toBeCloseTo(fresh.pooled.piUpper, 12);
+      expect(row.df).toBe(fresh.pooled.df != null ? fresh.pooled.df : fresh.heterogeneity.df);
       expect(row.delta).toBeCloseTo(fresh.pooled.effect - full.pooled.effect, 12);
     });
   });
@@ -347,5 +350,81 @@ describe('leave-one-out refits the same model', () => {
     expect(bundle.heterogeneity.I2).toBeCloseTo(84.51232482592808, 8);
     expect(Meta.favoredGroup(bundle.pooled.effect, demoSpec)).toBe('Control');
     expect(bundle.studies[10].sourceId).toBe('r10');
+    expect(bundle.bias.available).toBe(false);
+    expect(bundle.bias.reason).toMatch(/standardized mean differences/);
+  });
+});
+
+describe('exclusion preview and asymmetry eligibility', () => {
+  const headers = ['Study', 'yi', 'se'];
+  const rows = [
+    ['S01', 0.10, 0.20],
+    ['S02', 0.20, 0.20],
+    ['S03', 0.30, 0.20],
+    ['S04', 0.40, 0.20],
+    ['S05', 0.50, 0.20],
+    ['S06', 0.90, 0.20]
+  ];
+  const spec = {
+    effectType: 'direct',
+    effectMeasure: 'generic',
+    studyCol: 0,
+    effectCol: 1,
+    seCol: 2,
+    uncertaintyType: 'se',
+    model: 'random',
+    tauEstimator: 'reml',
+    hartungKnapp: true
+  };
+
+  test('preview exclusion matches an independent rebuild and keeps original source IDs', () => {
+    const current = Meta.buildMetaBundle(headers, rows, spec);
+    const preview = Meta.previewExclusion(headers, rows, spec, [5]);
+    const fresh = Meta.buildMetaBundle(headers, rows.filter((_, idx) => idx !== 5), spec);
+    expect(preview.error).toBeFalsy();
+    expect(preview.prospective.k).toBe(fresh.k);
+    expect(preview.prospective.effect).toBeCloseTo(fresh.pooled.effect, 12);
+    expect(preview.prospective.ciLower).toBeCloseTo(fresh.pooled.ciLower, 12);
+    expect(preview.prospective.ciUpper).toBeCloseTo(fresh.pooled.ciUpper, 12);
+    expect(preview.prospective.piLower).toBeCloseTo(fresh.pooled.piLower, 12);
+    expect(preview.prospective.piUpper).toBeCloseTo(fresh.pooled.piUpper, 12);
+    expect(preview.prospective.I2).toBeCloseTo(fresh.heterogeneity.I2, 12);
+    expect(preview.prospective.tau2).toBeCloseTo(fresh.heterogeneity.tau2, 12);
+    expect(preview.prospective.df).toBe(fresh.pooled.df);
+    expect(preview.bundle.studies.map((s) => s.sourceId)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
+    expect(current.k).toBe(6);
+    expect(preview.prospective.k).toBe(5);
+  });
+
+  test('Egger remains available for a generic continuous measure with k ≥ 3', () => {
+    const varied = [
+      ['S01', 0.10, 0.18],
+      ['S02', 0.20, 0.22],
+      ['S03', 0.30, 0.16],
+      ['S04', 0.40, 0.25],
+      ['S05', 0.50, 0.19],
+      ['S06', 0.90, 0.28]
+    ];
+    const bundle = Meta.buildMetaBundle(headers, varied, spec);
+    expect(bundle.bias.available).toBe(true);
+    expect(bundle.bias.df).toBe(4);
+  });
+
+  test('SMD, Cohen d, and Hedges g suppress Egger', () => {
+    ['smd', 'cohend', 'hedges'].forEach((measure) => {
+      const elig = Meta.asymmetryEligibility({ effectMeasure: measure }, 18);
+      expect(elig.eligible).toBe(false);
+      expect(elig.reason).toMatch(/standardized mean differences/);
+    });
+  });
+
+  test('after excluding down to two studies, pooling remains eligible and Egger does not', () => {
+    const preview = Meta.previewExclusion(headers, rows, spec, [2, 3, 4, 5]);
+    expect(preview.error).toBeFalsy();
+    expect(preview.prospective.k).toBe(2);
+    expect(preview.eligibility.canPool).toBe(true);
+    expect(preview.eligibility.asymmetry.eligible).toBe(false);
+    expect(preview.bundle.bias.available).toBe(false);
+    expect(preview.prospective.df).toBe(1);
   });
 });

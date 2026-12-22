@@ -1,6 +1,7 @@
 /**
- * Meta-Analysis results interactions: linked study selection, compact layout,
- * leave-one-out preview. Does not change estimates, exports, or Excel data.
+ * Meta-Analysis results interactions.
+ * Included, Visible, and Highlighted are independent study states.
+ * Highlighting never refits the model. Exclusion is previewed before Apply.
  */
 (function (root) {
   'use strict';
@@ -10,6 +11,7 @@
   var looCache = { key: '', result: null, token: 0 };
   var previewId = null;
   var funnelLimitsOn = true;
+  var baselinePinned = false;
 
   function host() { return root.MetaResultsHost || {}; }
 
@@ -53,6 +55,11 @@
     return n == null || !isFinite(n) ? '—' : Number(n).toFixed(d == null ? 3 : d);
   }
 
+  function fmtInterval(lo, hi) {
+    if (lo == null || hi == null || !isFinite(lo) || !isFinite(hi)) return '—';
+    return '[' + fmt(lo) + ', ' + fmt(hi) + ']';
+  }
+
   function studyN(s) {
     if (!s) return NaN;
     if (isFinite(s.totalN)) return s.totalN;
@@ -68,12 +75,26 @@
     return { lo: lo, hi: hi };
   }
 
+  function isIncluded(id) {
+    if (host().isIncluded) return host().isIncluded(id);
+    return true;
+  }
+
+  function isVisible(id) {
+    if (host().isVisible) return host().isVisible(id);
+    return true;
+  }
+
   function syncCompact() {
     var w = window.innerWidth || document.documentElement.clientWidth;
     var h = window.innerHeight || document.documentElement.clientHeight;
     var compact = w < 1250 || h < 720;
     document.documentElement.classList.toggle('meta-compact', compact);
     document.documentElement.setAttribute('data-meta-compact', compact ? '1' : '0');
+  }
+
+  function stateChip(label, on) {
+    return '<span class="study-state-chip' + (on ? ' is-on' : '') + '">' + label + '</span>';
   }
 
   function renderFooter() {
@@ -100,6 +121,9 @@
       ' · 95% CI [' + fmt(ci.lo) + ', ' + fmt(ci.hi) + ']' +
       ' · SE ' + fmt(se) +
       ' · weight ' + (isFinite(study.weightPct) ? fmt(study.weightPct, 1) + '%' : '—') +
+      ' ' + stateChip('Included', isIncluded(id)) +
+      ' ' + stateChip('Visible', isVisible(id)) +
+      ' ' + stateChip('Highlighted', true) +
       ' <button type="button" class="meta-study-clear" id="metaStudyClear">Clear</button>';
     var btn = document.getElementById('metaStudyClear');
     if (btn) btn.onclick = function () { clearSelection(); };
@@ -110,6 +134,8 @@
       var id = node.getAttribute('data-study-id');
       node.classList.toggle('is-study-pinned', !!pinnedId && id === pinnedId);
       node.classList.toggle('is-study-hover', !!hoverId && id === hoverId && id !== pinnedId);
+      node.classList.toggle('is-study-included', isIncluded(id));
+      node.classList.toggle('is-study-excluded', !isIncluded(id));
     });
     renderFooter();
     if (host().onSelectionChanged) host().onSelectionChanged(pinnedId, hoverId);
@@ -144,7 +170,7 @@
     var b = host().getPrimaryBundle && host().getPrimaryBundle();
     var src = host().getSource && host().getSource();
     var spec = (b && b.spec) || {};
-    var excluded = host().getExcludedNames ? host().getExcludedNames() : [];
+    var excluded = host().getExcludedIds ? host().getExcludedIds() : (host().getExcludedNames ? host().getExcludedNames() : []);
     return JSON.stringify({
       rows: src && src.rows ? src.rows.length : 0,
       k: b && b.k,
@@ -157,6 +183,7 @@
   }
 
   function includedIndexes() {
+    if (host().includedRowIndexes) return host().includedRowIndexes();
     var src = host().getSource && host().getSource();
     var b = host().getPrimaryBundle && host().getPrimaryBundle();
     if (!src || !src.rows || !b || !b.spec) return null;
@@ -191,7 +218,7 @@
       if (status) status.textContent = 'Fitting leave-one-out previews…';
       setTimeout(function () {
         if (token !== looCache.token) return;
-        var b = host().getPrimaryBundle && host().getPrimaryBundle();
+        var b = host().getBundle && host().getBundle();
         var result = engine.leaveOneOut(src.headers, src.rows, (b && b.spec) || {}, {
           includedRowIndexes: includedIndexes(),
           studies: (b && b.studies) || []
@@ -210,12 +237,12 @@
     var list = document.getElementById('looList');
     var note = document.getElementById('looNote');
     if (note) {
-      note.textContent = 'Influence alone is no reason to exclude a study. Preview leaves inclusion, outputs, and the workbook unchanged.';
+      note.textContent = 'Preview compares the current model with the model after omitting one study. Apply is required before inclusion changes.';
     }
     if (!result || result.disabled || result.error) {
       if (status) status.textContent = (result && (result.reason || result.error)) || 'Leave-one-out unavailable.';
       if (list) list.innerHTML = '';
-      closePreview();
+      closeLooPreview();
       return;
     }
     if (status) status.textContent = result.rows.length + ' included studies, ranked by absolute change in the pooled estimate.';
@@ -245,13 +272,70 @@
     }).join('');
     list.querySelectorAll('[data-loo-id]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        openPreview(btn.getAttribute('data-loo-id'));
+        openLooPreview(btn.getAttribute('data-loo-id'));
       });
     });
-    if (previewId) openPreview(previewId);
+    if (previewId) openLooPreview(previewId);
   }
 
-  function openPreview(id) {
+  function comparisonRows(current, prospective) {
+    current = current || {};
+    prospective = prospective || {};
+    return '' +
+      '<tr><td>Studies (k)</td><td>' + (current.k == null ? '—' : current.k) + '</td><td>' + (prospective.k == null ? '—' : prospective.k) + '</td></tr>' +
+      '<tr><td>Pooled effect</td><td>' + fmt(current.effect) + '</td><td>' + fmt(prospective.effect) + '</td></tr>' +
+      '<tr><td>95% CI</td><td>' + fmtInterval(current.ciLower, current.ciUpper) + '</td><td>' + fmtInterval(prospective.ciLower, prospective.ciUpper) + '</td></tr>' +
+      '<tr><td>Prediction interval</td><td>' + fmtInterval(current.piLower, current.piUpper) + '</td><td>' + fmtInterval(prospective.piLower, prospective.piUpper) + '</td></tr>' +
+      '<tr><td>I²</td><td>' + (current.I2 == null ? '—' : fmt(current.I2, 1) + '%') + '</td><td>' + (prospective.I2 == null ? '—' : fmt(prospective.I2, 1) + '%') + '</td></tr>' +
+      '<tr><td>τ²</td><td>' + fmt(current.tau2) + '</td><td>' + fmt(prospective.tau2) + '</td></tr>' +
+      '<tr><td>df</td><td>' + (current.df == null ? '—' : current.df) + '</td><td>' + (prospective.df == null ? '—' : prospective.df) + '</td></tr>';
+  }
+
+  function previewActionsHtml() {
+    return '<div class="exclusion-preview-actions">' +
+      '<button type="button" id="exclusionApply">Apply</button>' +
+      '<button type="button" id="exclusionCancel">Cancel</button>' +
+      '<button type="button" id="exclusionUndo">Undo</button>' +
+      '</div>';
+  }
+
+  function bindPreviewActions() {
+    var apply = document.getElementById('exclusionApply');
+    var cancel = document.getElementById('exclusionCancel');
+    var undo = document.getElementById('exclusionUndo');
+    if (apply) apply.onclick = function () { if (host().applyExclusionPreview) host().applyExclusionPreview(); };
+    if (cancel) cancel.onclick = function () { if (host().cancelExclusionPreview) host().cancelExclusionPreview(); };
+    if (undo) undo.onclick = function () { if (host().undoInclusion) host().undoInclusion(); };
+  }
+
+  function renderExclusionPreview(preview) {
+    var box = document.getElementById('exclusionPreview');
+    if (!box) return;
+    if (!preview) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    var title = preview.title || 'Preview exclusion';
+    var fail = preview.error ? '<p class="loo-fail">' + preview.error + '</p>' : '';
+    var elig = '';
+    if (preview.eligibility && preview.eligibility.asymmetry && !preview.eligibility.asymmetry.eligible) {
+      elig = '<p class="exclusion-eligibility">' + preview.eligibility.asymmetry.reason + '</p>';
+    } else if (preview.eligibility && !preview.eligibility.piAvailable) {
+      elig = '<p class="exclusion-eligibility">Prediction interval is unavailable for the prospective model.</p>';
+    }
+    box.innerHTML =
+      '<div class="loo-preview-head"><strong>' + title + '</strong></div>' +
+      previewActionsHtml() +
+      fail + elig +
+      '<div class="exclusion-preview-scroll"><table class="loo-preview-table"><thead><tr><th></th><th>Current</th><th>Prospective</th></tr></thead><tbody>' +
+      comparisonRows(preview.current, preview.prospective) +
+      '</tbody></table></div>';
+    bindPreviewActions();
+  }
+
+  function openLooPreview(id) {
     previewId = id;
     pin(id);
     var box = document.getElementById('looPreview');
@@ -263,25 +347,46 @@
       box.hidden = true;
       return;
     }
+    var current = root.MetaEngine && MetaEngine.snapshotModel ? MetaEngine.snapshotModel(base) : {
+      k: base.k,
+      effect: base.pooled.effect,
+      ciLower: base.pooled.ciLower,
+      ciUpper: base.pooled.ciUpper,
+      piLower: base.pooled.piLower,
+      piUpper: base.pooled.piUpper,
+      I2: base.heterogeneity && base.heterogeneity.I2,
+      tau2: base.heterogeneity && base.heterogeneity.tau2,
+      df: base.pooled && base.pooled.df != null ? base.pooled.df : (base.heterogeneity && base.heterogeneity.df)
+    };
+    var prospective = {
+      k: row.k,
+      effect: row.effect,
+      ciLower: row.ciLower,
+      ciUpper: row.ciUpper,
+      piLower: row.piLower,
+      piUpper: row.piUpper,
+      I2: row.I2,
+      tau2: row.tau2,
+      df: row.df
+    };
     box.hidden = false;
     var fail = row.error ? '<p class="loo-fail">' + row.error + '</p>' : '';
     box.innerHTML =
-      '<div class="loo-preview-head"><strong>Preview without ' + (row.name || id) + '</strong>' +
-      '<button type="button" id="looPreviewClose">Close</button></div>' +
+      '<div class="loo-preview-head"><strong>Preview without ' + (row.name || id) + '</strong></div>' +
       fail +
-      '<table class="loo-preview-table"><thead><tr><th></th><th>Current</th><th>Preview</th></tr></thead><tbody>' +
-      '<tr><td>k</td><td>' + base.k + '</td><td>' + (row.k == null ? '—' : row.k) + '</td></tr>' +
-      '<tr><td>Estimate</td><td>' + fmt(base.pooled.effect) + '</td><td>' + fmt(row.effect) + '</td></tr>' +
-      '<tr><td>95% CI</td><td>[' + fmt(base.pooled.ciLower) + ', ' + fmt(base.pooled.ciUpper) + ']</td><td>' +
-      (row.ciLower == null ? '—' : ('[' + fmt(row.ciLower) + ', ' + fmt(row.ciUpper) + ']')) + '</td></tr>' +
-      '<tr><td>I²</td><td>' + fmt(base.heterogeneity.I2, 1) + '%</td><td>' + (row.I2 == null ? '—' : fmt(row.I2, 1) + '%') + '</td></tr>' +
-      '<tr><td>τ²</td><td>' + fmt(base.heterogeneity.tau2) + '</td><td>' + fmt(row.tau2) + '</td></tr>' +
-      '</tbody></table>';
-    var close = document.getElementById('looPreviewClose');
-    if (close) close.onclick = closePreview;
+      '<div class="exclusion-preview-scroll"><table class="loo-preview-table"><thead><tr><th></th><th>Current</th><th>Prospective</th></tr></thead><tbody>' +
+      comparisonRows(current, prospective) +
+      '</tbody></table></div>';
+    if (host().previewExcludeId) host().previewExcludeId(id, { silent: true, title: 'Preview without ' + (row.name || id) });
+    var list = document.getElementById('looList');
+    if (list) {
+      list.querySelectorAll('.loo-row').forEach(function (n) {
+        n.classList.toggle('is-preview', n.getAttribute('data-loo-id') === id);
+      });
+    }
   }
 
-  function closePreview() {
+  function closeLooPreview() {
     previewId = null;
     var box = document.getElementById('looPreview');
     if (box) {
@@ -292,9 +397,14 @@
     if (list) list.querySelectorAll('.loo-row').forEach(function (n) { n.classList.remove('is-preview'); });
   }
 
+  function closePreview() {
+    closeLooPreview();
+    renderExclusionPreview(null);
+  }
+
   function invalidateLoo() {
     looCache = { key: '', result: null, token: looCache.token + 1 };
-    closePreview();
+    closeLooPreview();
   }
 
   function funnelLimitsVisible() { return funnelLimitsOn; }
@@ -305,13 +415,35 @@
     if (host().redrawFunnel) host().redrawFunnel();
   }
 
+  function isBaselinePinned() { return baselinePinned; }
+
+  function setBaselinePinned(on) {
+    baselinePinned = !!on;
+    document.querySelectorAll('[data-pin-baseline]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', baselinePinned ? 'true' : 'false');
+      btn.classList.toggle('is-on', baselinePinned);
+      btn.textContent = baselinePinned ? 'Baseline pinned' : 'Pin baseline';
+    });
+    if (host().onBaselineChanged) host().onBaselineChanged(baselinePinned);
+  }
+
+  function bindVisibleSearch(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      if (host().setVisibleQuery) host().setVisibleQuery(el.value || '');
+    });
+  }
+
   function bind() {
     syncCompact();
     window.addEventListener('resize', syncCompact);
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape') {
-        if (previewId) closePreview();
-        else clearSelection();
+        if (previewId || (document.getElementById('exclusionPreview') && !document.getElementById('exclusionPreview').hidden)) {
+          if (host().cancelExclusionPreview) host().cancelExclusionPreview();
+          else closePreview();
+        } else clearSelection();
       }
     });
     var limits = document.getElementById('funnelLimitsToggle');
@@ -327,6 +459,13 @@
         if (host().scrollForestTo) host().scrollForestTo(pinnedId);
       });
     }
+    document.querySelectorAll('[data-pin-baseline]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setBaselinePinned(!baselinePinned); });
+    });
+    var undoBtn = document.getElementById('inclusionUndoBtn');
+    if (undoBtn) undoBtn.addEventListener('click', function () { if (host().undoInclusion) host().undoInclusion(); });
+    bindVisibleSearch('studiesSearch');
+    bindVisibleSearch('forestVisibleSearch');
   }
 
   root.MetaResultsUi = {
@@ -340,8 +479,14 @@
     renderLoo: renderLoo,
     invalidateLoo: invalidateLoo,
     closePreview: closePreview,
+    closeLooPreview: closeLooPreview,
+    renderExclusionPreview: renderExclusionPreview,
     funnelLimitsVisible: funnelLimitsVisible,
     studyId: studyId,
-    syncCompact: syncCompact
+    syncCompact: syncCompact,
+    isBaselinePinned: isBaselinePinned,
+    setBaselinePinned: setBaselinePinned,
+    isIncluded: isIncluded,
+    isVisible: isVisible
   };
 })(typeof window !== 'undefined' ? window : this);

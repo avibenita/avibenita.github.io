@@ -23,7 +23,7 @@ describe('Meta-analysis Descriptives', () => {
   test('results page exposes a Descriptives scatter workspace', () => {
     const html = fs.readFileSync(path.join(__dirname, 'meta-results.html'), 'utf8');
     expect(html).toMatch(/id="metaDescWorkspace"/);
-    expect(html).toMatch(/meta-descriptives\.js\?v=20261220lenovo/);
+    expect(html).toMatch(/meta-descriptives\.js\?v=20261222phase1/);
     expect(html).toMatch(/function renderMetaDescriptives/);
     expect(html).toMatch(/switchTab\('descriptives'\)/);
     const js = fs.readFileSync(path.join(__dirname, 'meta-descriptives.js'), 'utf8');

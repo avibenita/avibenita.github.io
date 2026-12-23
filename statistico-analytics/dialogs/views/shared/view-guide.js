@@ -278,7 +278,7 @@
         'Original, Log, Square root, and Box–Cox choose the family. Original leaves the transformed side equal to the current sample.',
         'With Box–Cox selected, λ, the value, Estimate λ, and Reset sit on that same row. Estimate λ searches from −2 to 2, in steps of 0.05, for the power with the highest Box–Cox profile log-likelihood. Reset returns λ to 1.',
         'Current shows the original histogram and its normal Q–Q plot. Under the Transformed heading, the skewness and Shapiro–Wilk comparison sits above the transformed histogram and its normal Q–Q plot.',
-        'Export as new Excel column writes the transformed values. The preview names that column. Original has nothing new to write.'
+        'Copy column, in the Transformed header, copies the transformed values to the clipboard. Original has nothing new to copy.'
       ],
       [
         'Each histogram bar is labeled with its share of the sample. The vertical axis stays a count.',
@@ -289,7 +289,7 @@
       [
         'Log, square root, and Box–Cox need every value to be positive. A zero or a negative value stops that family. No constant is added to force the transform through.',
         'The Shapiro–Wilk line is one diagnostic for this sample. It does not replace the six tests, and a large p does not prove the population is normal.',
-        'Export writes a new worksheet column when this view runs inside Excel. It does not replace the column under analysis.',
+        'Copy column places the transformed values on the clipboard, with the column name on the first line. It does not replace the column under analysis.',
         'The Q–Q plots here use a normal reference. PP / QQ is the screen that can switch the reference distribution.'
       ]
     ),

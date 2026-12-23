@@ -10,24 +10,23 @@
     }
   </script>
   <link rel="stylesheet" href="../shared-header.css?v=20261222center">
-  <link rel="stylesheet" href="uni-live.css?v=20261204export1">
+  <link rel="stylesheet" href="uni-live.css?v=20261223copy1">
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261222center"></script>
+  <script src="../shared-header.js?v=20261223copy1"></script>
   <script src="uni-decimals.js?v=20261220unidec"></script>
   <script src="../runtime-core.js?v=20260329a"></script>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
   <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
   <script src="uni-live-math.js?v=20261221sw1"></script>
-  <script src="uni-live.js?v=20261204export1"></script>
+  <script src="uni-live.js?v=20261223copy1"></script>
   <style>
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; overflow: hidden; }
     .right-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .sb-layout { display: flex; flex: 1; min-height: 0; }
     #results-container { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; min-height: 0; flex: 1; overflow: hidden; }
-    .uni-transform-page .uni-live-bar,
-    .uni-transform-page .uni-export-row { flex: none; margin: 0; }
+    .uni-transform-page .uni-live-bar { flex: none; margin: 0; }
     .uni-transform-page #familyBar { flex-wrap: nowrap; }
     .uni-transform-page #familyBar .uni-boxcox-bar {
       display: flex;
@@ -46,7 +45,33 @@
       flex-direction: column;
       overflow: hidden;
     }
-    .uni-section-head { flex: none; padding: 8px 12px 4px; }
+    .uni-section-head {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px 4px;
+    }
+    .uni-copy-column {
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 11px;
+      background: rgb(255, 165, 120);
+      color: #1b2430;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .uni-copy-column:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    html[data-theme="light"] .uni-copy-column {
+      background: #0E8A8A;
+      color: #fff;
+    }
     .uni-section-name {
       font-size: 15px;
       font-weight: 800;
@@ -108,7 +133,10 @@
           </div>
         </section>
         <section class="uni-section uni-section-transformed">
-          <header class="uni-section-head"><span class="uni-section-name">Transformed</span></header>
+          <header class="uni-section-head">
+            <span class="uni-section-name">Transformed</span>
+            <button type="button" class="uni-copy-column" id="copyTransformed" aria-label="Copy column to clipboard">Copy column</button>
+          </header>
           <div class="uni-compare" id="compareStrip"></div>
           <div class="uni-pair">
             <div class="uni-chart-card uni-card-transformed">
@@ -122,10 +150,6 @@
             <p id="transformedBlock" class="uni-transform-block" hidden></p>
           </div>
         </section>
-      </div>
-      <div class="uni-export-row">
-        <button type="button" class="uni-live-export" id="exportTransformed">Export as new Excel column</button>
-        <span class="uni-export-preview" id="exportPreview"></span>
       </div>
     </div>
   </div>
@@ -409,18 +433,10 @@
         + '<span class="uni-compare-to">' + (block ? '—' : fmtP(nextTest)) + '</span></div>'
         + phrase;
 
-      var exportBtn = document.getElementById('exportTransformed');
-      var preview = document.getElementById('exportPreview');
-      var canExport = mode !== 'original' && !block;
-      exportBtn.disabled = !canExport;
-      if (canExport) {
-        var column = UniLive.transformColumnName(columnName, mode, lambda);
-        preview.innerHTML = 'New column: <strong>' + column.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</strong>';
-      } else if (block) {
-        preview.textContent = 'Export stays off until every value can be transformed without an added offset.';
-      } else {
-        preview.textContent = 'Choose Log, Square root, or Box–Cox to name the new column.';
-      }
+      var copyBtn = document.getElementById('copyTransformed');
+      var canCopy = mode !== 'original' && !block;
+      copyBtn.disabled = !canCopy;
+      copyBtn.textContent = 'Copy column';
       window.currentTransformationState = {
         family: mode,
         lambda: mode === 'boxcox' ? lambda : null,
@@ -520,8 +536,37 @@
     document.getElementById('resetLambda').addEventListener('click', function () {
       setLambda(1);
     });
-    document.getElementById('exportTransformed').addEventListener('click', function () {
-      UniLive.writeTransformed({ mode: mode, lambda: lambda });
+    function copyText(text) {
+      function fallback() {
+        var area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.left = '-9999px';
+        document.body.appendChild(area);
+        area.focus();
+        area.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (_e) { ok = false; }
+        document.body.removeChild(area);
+        return !!ok;
+      }
+      if (fallback()) return Promise.resolve();
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+      return Promise.reject(new Error('Copy failed.'));
+    }
+
+    document.getElementById('copyTransformed').addEventListener('click', function () {
+      var button = this;
+      var packed = UniLive.transformedColumnText({ mode: mode, lambda: lambda });
+      if (!packed || !packed.ok) return;
+      copyText(packed.text).then(function () {
+        button.textContent = 'Copied';
+        setTimeout(function () { button.textContent = 'Copy column'; }, 1400);
+      }).catch(function () {
+        button.textContent = 'Copy failed';
+        setTimeout(function () { button.textContent = 'Copy column'; }, 1400);
+      });
     });
 
     var SR = window.StatisticoRuntime;

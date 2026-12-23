@@ -276,7 +276,7 @@
     return z == null || !isFinite(z) ? '' : z;
   }
 
-  function writeTransformed(spec) {
+  function transformedPlan(spec) {
     var meta = state.meta || {};
     var rows = meta.sourceRows || meta.sourceRowsAll || [];
     var col = meta.columnIndex != null ? Number(meta.columnIndex) : 0;
@@ -296,15 +296,11 @@
     if (!isFinite(lambda)) lambda = 1;
     var kind = mode || M().transformKind(finite);
     if (!mode || mode === 'original') {
-      toast('Choose Log, Square root, or Box–Cox before exporting.');
-      return false;
+      return { ok: false, reason: 'Choose Log, Square root, or Box–Cox before copying the column.' };
     }
     if (mode === 'log' || mode === 'sqrt' || mode === 'boxcox') {
       var block = M().familyBlock(finite, mode);
-      if (block) {
-        toast(block);
-        return false;
-      }
+      if (block) return { ok: false, reason: block };
     }
     var addr = parseAddress(meta.dataSource);
     var cells = [];
@@ -318,26 +314,51 @@
         cells.push({ row: point.excelRow, value: transformedCell(point.raw, mode, lambda, kind) });
       });
     }
-    if (!cells.length) {
-      toast('There are no values to export.');
+    if (!cells.length) return { ok: false, reason: 'There are no values to copy.' };
+    return {
+      ok: true,
+      mode: mode,
+      lambda: lambda,
+      cells: cells,
+      header: transformColumnName(meta.column, mode, lambda),
+      addr: addr,
+      rows: rows,
+      col: col,
+      meta: meta
+    };
+  }
+
+  function transformedColumnText(spec) {
+    var plan = transformedPlan(spec);
+    if (!plan.ok) return plan;
+    var lines = [plan.header];
+    plan.cells.forEach(function (cell) {
+      lines.push(cell.value === '' || cell.value == null ? '' : String(cell.value));
+    });
+    return { ok: true, header: plan.header, text: lines.join('\r\n'), count: plan.cells.length };
+  }
+
+  function writeTransformed(spec) {
+    var plan = transformedPlan(spec);
+    if (!plan.ok) {
+      toast(plan.reason.replace('before copying the column.', 'before exporting.').replace('There are no values to copy.', 'There are no values to export.'));
       return false;
     }
-    var headers = meta.sourceHeaders || [];
+    var headers = plan.meta.sourceHeaders || [];
     var width = headers.length;
-    if (!width && rows[0]) width = rows[0].length;
-    var targetCol = addr.startCol + (width > col ? width : col + 1);
-    var firstRow = Math.min.apply(null, cells.map(function (cell) { return cell.row; }));
-    var header = transformColumnName(meta.column, mode, lambda);
+    if (!width && plan.rows[0]) width = plan.rows[0].length;
+    var targetCol = plan.addr.startCol + (width > plan.col ? width : plan.col + 1);
+    var firstRow = Math.min.apply(null, plan.cells.map(function (cell) { return cell.row; }));
     var sent = post({
       action: 'writeTransformedColumn',
-      header: header,
+      header: plan.header,
       column: targetCol,
       headerRow: firstRow > 1 ? firstRow - 1 : 0,
-      sheet: addr.sheet,
-      cells: cells
+      sheet: plan.addr.sheet,
+      cells: plan.cells
     });
     if (!sent) toast('Export writes the next worksheet column when this view runs inside Excel.');
-    else toast('Writing ' + header + ' into the next empty column.');
+    else toast('Writing ' + plan.header + ' into the next empty column.');
     return sent;
   }
 
@@ -631,6 +652,7 @@
     setTrim: setTrim,
     setMetric: setMetric,
     writeTransformed: writeTransformed,
+    transformedColumnText: transformedColumnText,
     transformColumnName: transformColumnName,
     selectExcelRows: selectExcelRows,
     demoFrame: demoFrame,

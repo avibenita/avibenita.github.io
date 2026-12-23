@@ -8,7 +8,6 @@
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
 
-  <!-- Shared Config -->
   <link rel="stylesheet" href="../shared-config.css?v=20260817prep1" />
   <link rel="stylesheet" href="../shared/module-guide.css?v=20261119help"/>
   <script src="../shared/module-guide.js?v=20261130views" id="statistico-module-guide-js"></script>
@@ -17,23 +16,41 @@
   <script src="../shared/demo-data.js?v=20261130diag"></script>
   <script src="../../shared/large-range-scope.js?v=20261119main"></script>
   <script src="../../shared/column-type.js?v=20260910num1"></script>
+  <script src="regression-picker-state.js?v=20261223v3"></script>
 
   <style>
-    /* ── Accent palette (matches Mixed Model) ── */
     :root {
-      --reg-out:  #f97316;   /* orange — Outcome */
-      --reg-xn:   #a78bfa;   /* violet — Numeric predictors */
-      --reg-xc:   #4fc3f7;   /* sky    — Categorical predictors */
-      --reg-int:  #f472b6;   /* pink   — Interactions */
+      --reg-out: #f97316;
+      --reg-xn: #a78bfa;
+      --reg-xc: #4fc3f7;
+      --reg-int: #f472b6;
     }
     [data-theme="light"] {
       --reg-out: #c2410c;
-      --reg-xn:  #6d28d9;
-      --reg-xc:  #0369a1;
+      --reg-xn: #6d28d9;
+      --reg-xc: #0369a1;
       --reg-int: #be185d;
     }
 
-    /* ── Two-column layout ── */
+    .cfg-shell, .cfg-header, .cfg-footer, .reg-layout { font-size: 16px; }
+    .cfg-header { min-height: 44px; overflow: hidden; }
+    .cfg-theme-toggle { flex-shrink: 0; }
+    .cfg-header-title { font-size: 16px; }
+    .cfg-footer {
+      height: 56px;
+      min-height: 56px;
+      max-height: 56px;
+      flex-wrap: nowrap;
+      align-items: center;
+      padding: 0 12px;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .cfg-footer .cfg-btn { white-space: nowrap; }
+    .cfg-footer .cfg-btn.run { font-weight: 700; }
+    .cfg-footer .cfg-btn.save-config,
+    .cfg-footer .cfg-btn.load-prev { display: none; }
+
     .reg-layout {
       display: flex;
       gap: 10px;
@@ -42,381 +59,163 @@
       padding: 8px 10px;
       overflow: hidden;
     }
-
-    /* Left: variable list */
-    .reg-vars-col {
-      flex: 0 0 39%;
-      min-width: 210px;
-      max-width: 46%;
+    .reg-vars-col, .reg-model-col {
       display: flex;
       flex-direction: column;
-      gap: 6px;
       min-height: 0;
       overflow: hidden;
     }
+    .reg-vars-col { flex: 0 0 41%; min-width: 240px; max-width: 46%; gap: 8px; }
+    .reg-model-col { flex: 1 1 0; gap: 8px; overflow: auto; padding-right: 4px; }
 
-    /* Right: model zones + options */
-    .reg-model-col {
-      flex: 1 1 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-height: 0;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-
-    /* ── Variable list ── */
-    .reg-vars-header {
+    .reg-outcome-row, .reg-filter-row, .reg-model-title, .reg-menu-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 0 2px 6px;
-      border-bottom: 1px solid var(--cfg-border);
       flex-shrink: 0;
     }
-    .reg-vars-title {
-      font-size: 11px;
+    .reg-outcome-row label, .reg-vars-title, .reg-model-title > span:first-child {
+      font-size: 15px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .55px;
       color: var(--cfg-text);
       white-space: nowrap;
     }
-
-    .reg-vars-box {
-      flex: 1 1 0;
-      min-height: 0;
-      overflow-y: auto;
-      border: 1px solid var(--cfg-border);
-      border-radius: 8px;
-      background: var(--cfg-surface);
-    }
-
-    .reg-var-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 8px;
-      cursor: grab;
-      border-bottom: 1px solid var(--cfg-border);
-      transition: background .12s;
-      user-select: none;
-    }
-    .reg-var-row:last-child { border-bottom: none; }
-    .reg-var-row:hover { background: var(--cfg-tbl-hover); }
-    .reg-var-row.dragging { opacity: .4; }
-    .reg-var-row.used { opacity: .38; cursor: not-allowed; }
-    .reg-var-row.ineligible { opacity: .48; cursor: default; }
-    .reg-var-row.pickable { cursor: pointer; }
-    .reg-pick {
-      width: 14px;
-      height: 14px;
-      flex-shrink: 0;
-      accent-color: var(--cfg-check-acc);
-      cursor: pointer;
-    }
-    .reg-var-row.ineligible .reg-pick { cursor: default; }
-    .reg-var-role {
-      margin-left: auto;
-      font-size: 9.5px;
-      color: var(--cfg-text3);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .reg-search {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 6px 8px;
+    .reg-outcome-row select, .reg-search, .reg-type {
+      font: inherit;
+      font-size: 15px;
       border: 1px solid var(--cfg-border);
       border-radius: 6px;
       background: var(--cfg-input-bg);
       color: var(--cfg-input-text);
-      font: inherit;
-      font-size: 12px;
-      flex-shrink: 0;
+    }
+    .reg-outcome-row select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; }
+    .reg-search { width: 100%; box-sizing: border-box; height: 32px; padding: 0 8px; }
+    .reg-filter-row button, .reg-menu-btn, .reg-model-actions button {
+      border: 1px solid var(--cfg-border);
+      border-radius: 6px;
+      background: var(--cfg-surface);
+      color: var(--cfg-text);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+    .reg-filter-row button[aria-pressed="true"] {
+      background: var(--cfg-accent);
+      color: #fff;
+    }
+    .reg-filter-row button:disabled, .reg-search:disabled, .reg-outcome-row select:disabled {
+      opacity: .5;
+      cursor: default;
     }
     .reg-bulk {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 2px 2px 0;
-      font-size: 11px;
+      font-size: 14px;
       color: var(--cfg-text);
       flex-shrink: 0;
-      cursor: pointer;
     }
     .reg-bulk[hidden] { display: none; }
-    .reg-bulk input { accent-color: var(--cfg-check-acc); }
-    .reg-picker-empty {
-      color: var(--cfg-text3);
-      font-size: 11px;
-      text-align: center;
-      padding: 16px 8px;
-    }
-    .reg-picker-empty button {
-      display: block;
-      margin: 8px auto 0;
-      padding: 4px 8px;
-      border: 1px solid var(--cfg-border);
-      border-radius: 6px;
-      background: var(--cfg-surface);
-      color: var(--cfg-text);
-      cursor: pointer;
-      font-size: 11px;
-    }
-
-    .reg-var-icon {
-      width: 16px;
-      height: 16px;
-      border-radius: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 8px;
-      font-weight: 700;
-      flex-shrink: 0;
-    }
-    .reg-var-icon.num { background: rgba(167,139,250,.2); color: #a78bfa; }
-    .reg-var-icon.cat { background: rgba(79,195,247,.2);  color: #4fc3f7; }
-    .reg-var-icon.unk { background: rgba(148,163,184,.2); color: #94a3b8; }
-
-    .reg-var-body {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .reg-var-name {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--cfg-text);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .reg-var-stats {
-      font-size: 9.5px;
-      color: var(--cfg-text3);
-      letter-spacing: .1px;
-      line-height: 1.2;
-    }
-    .reg-var-miss { color: #f97316; font-weight: 600; }
-
-    .reg-vars-summary {
-      display: flex;
-      gap: 5px;
-      align-items: center;
-    }
-    .reg-vars-badge {
-      font-size: 9px;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 4px;
-      letter-spacing: .1px;
-      white-space: nowrap;
-    }
-    .reg-vb-num  { background: rgba(167,139,250,.12); color: #6d28d9; border: 1px solid rgba(167,139,250,.3); }
-    .reg-vb-cat  { background: rgba(79,195,247,.12);  color: #0369a1; border: 1px solid rgba(79,195,247,.3); }
-    .reg-vb-miss { background: rgba(249,115,22,.1);   color: #c2410c; border: 1px solid rgba(249,115,22,.25); }
-
-    /* ── Zone cards ── */
-    .reg-cards {
-      display: grid;
-      gap: 8px;
-      container-type: inline-size;
-      flex-shrink: 0;
-    }
-    .reg-zone-card {
+    .reg-vars-box {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
       border: 1px solid var(--cfg-border);
       border-radius: 8px;
-      overflow: hidden;
-      flex-shrink: 0;
-      min-width: 0;
+      background: var(--cfg-surface);
     }
-    .reg-cards .zone-out {
-      width: clamp(min(100%, 220px), 72%, 100%);
-      margin-bottom: 6px;
+    .reg-var-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--cfg-border);
+      cursor: pointer;
     }
-    .reg-cards .zone-xn,
-    .reg-cards .zone-xc {
-      margin-left: 24px;
+    .reg-var-row.ineligible { opacity: .48; cursor: default; }
+    .reg-var-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reg-var-type { font-size: 14px; white-space: nowrap; }
+    .reg-var-type.numeric { color: var(--reg-xn); }
+    .reg-var-type.categorical { color: var(--reg-xc); }
+    .reg-type { font-size: 14px; height: 26px; max-width: 132px; }
+    .reg-picker-empty, .reg-zone-placeholder, .int-placeholder {
+      color: var(--cfg-text3);
+      font-size: 14px;
+      padding: 12px 8px;
     }
-    .reg-zone-card.picker-active {
-      box-shadow: 0 0 0 2px rgba(249,115,22,.22);
+    .reg-flag { font-size: 14px; color: var(--reg-out); }
+
+    .reg-model-title { padding-bottom: 6px; border-bottom: 1px solid var(--cfg-border); flex-wrap: wrap; }
+    .reg-model-title .reg-model-meta { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reg-model-actions { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
+    .reg-cards { display: grid; gap: 10px; }
+    .reg-zone-card {
+      border: 1px solid var(--cfg-border);
+      border-left: 4px solid currentColor;
+      border-radius: 10px;
+      background: var(--cfg-surface);
+      min-height: 52px;
     }
-    .zone-xn.picker-active { box-shadow: 0 0 0 2px rgba(167,139,250,.28); }
-    .zone-xc.picker-active { box-shadow: 0 0 0 2px rgba(79,195,247,.28); }
-    .reg-zone-head { cursor: pointer; }
-    .zone-edit-state {
-      margin-left: auto;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .2px;
-      text-transform: none;
-      white-space: nowrap;
-    }
-    .zone-out .zone-edit-state { color: var(--reg-out); }
-    .zone-xn .zone-edit-state { color: var(--reg-xn); }
-    .zone-xc .zone-edit-state { color: var(--reg-xc); }
-    @container (max-width: 440px) {
-      .reg-cards .zone-xn,
-      .reg-cards .zone-xc { margin-left: 12px; }
-      .reg-cards .zone-out { width: 90%; margin-bottom: 4px; }
-      .reg-zone-head { flex-wrap: wrap; }
-    }
+    .reg-cards .zone-out { width: 72%; color: var(--reg-out); }
+    .reg-cards .zone-xn, .reg-cards .zone-xc { margin-left: 20px; }
+    .reg-cards .zone-xn { color: var(--reg-xn); }
+    .reg-cards .zone-xc { color: var(--reg-xc); }
     .reg-zone-head {
       display: flex;
       align-items: center;
-      gap: 7px;
-      padding: 7px 10px;
-      font-size: 11.5px;
+      gap: 8px;
+      padding: 8px 10px 0;
+      font-size: 15px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .45px;
-      border-bottom: 1px solid var(--cfg-border);
     }
-    .reg-zone-head .dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .zone-head-main {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .zone-head-main .zone-label {
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .zone-head-main .zone-hint {
-      font-size: 9.5px;
-      font-weight: 400;
-      letter-spacing: .1px;
-      text-transform: none;
-      opacity: .8;
-      line-height: 1.2;
-    }
-    .zone-req {
-      font-size: 13px;
-      font-weight: 900;
-      line-height: 1;
-      margin-left: 3px;
-      color: #dc2626;
-      vertical-align: middle;
-      opacity: .85;
-    }
-    .zone-single-badge {
-      display: inline-flex;
-      align-items: center;
-      font-size: 9px;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 4px;
-      opacity: .7;
-      background: currentColor;
-    }
-    .zone-single-badge span { color: var(--cfg-bg, #1e1e2e); mix-blend-mode: normal; }
-
-    /* Zone colour themes */
-    .zone-out .reg-zone-head { background: rgba(249,115,22,.08); color: var(--reg-out); border-bottom-color: rgba(249,115,22,.25); }
-    .zone-out .reg-zone-head .dot { background: var(--reg-out); }
-    .zone-xn  .reg-zone-head { background: rgba(167,139,250,.08); color: var(--reg-xn); border-bottom-color: rgba(167,139,250,.25); }
-    .zone-xn  .reg-zone-head .dot { background: var(--reg-xn); }
-    .zone-xc  .reg-zone-head { background: rgba(79,195,247,.08);  color: var(--reg-xc); border-bottom-color: rgba(79,195,247,.25); }
-    .zone-xc  .reg-zone-head .dot { background: var(--reg-xc); }
-
-    [data-theme="light"] .zone-out .reg-zone-head { background: rgba(194,65,12,.07);  border-bottom-color: rgba(194,65,12,.22); }
-    [data-theme="light"] .zone-xn  .reg-zone-head { background: rgba(109,40,217,.07); border-bottom-color: rgba(109,40,217,.22); }
-    [data-theme="light"] .zone-xc  .reg-zone-head { background: rgba(3,105,161,.07);  border-bottom-color: rgba(3,105,161,.22); }
-
-    /* Outcome zone special emphasis */
-    .zone-out.reg-zone-card {
-      border: 2px solid rgba(249,115,22,.45);
-      box-shadow: 0 2px 14px rgba(249,115,22,.12);
-    }
-    [data-theme="light"] .zone-out.reg-zone-card {
-      border-color: rgba(194,65,12,.38);
-      box-shadow: 0 2px 14px rgba(194,65,12,.1);
-    }
-    .zone-out .reg-zone-body { background: rgba(249,115,22,.04); }
-
-    /* Single-variable zone (Outcome) */
-    .zone-single .reg-zone-body {
-      height: 38px;
-      min-height: unset;
-      max-height: 38px;
-      padding: 4px 6px;
-      flex-wrap: nowrap;
-      align-items: center;
-      overflow: hidden;
-    }
-    .zone-single.reg-zone-card { border-style: dashed; }
-    .zone-out.zone-single.reg-zone-card { border-style: solid; }
-
-    /* Drop body */
     .reg-zone-body {
-      padding: 6px;
-      background: var(--cfg-surface);
-      min-height: 54px;
       display: flex;
       flex-wrap: wrap;
-      gap: 4px;
-      align-content: flex-start;
-      transition: background .2s;
+      gap: 6px;
+      padding: 8px 10px 10px;
+      min-height: 28px;
     }
-    .reg-zone-body.drag-over { background: rgba(255,255,255,.06); }
-    .zone-out .reg-zone-body.drag-over { background: rgba(249,115,22,.1); }
-    .zone-xn  .reg-zone-body.drag-over { background: rgba(167,139,250,.1); }
-    .zone-xc  .reg-zone-body.drag-over { background: rgba(79,195,247,.1); }
-
-    .reg-zone-placeholder {
-      width: 100%;
-      text-align: center;
-      font-size: 11px;
-      font-style: italic;
-      color: var(--cfg-text3);
-      padding: 8px 0;
-    }
-
-    /* Chips inside zones */
     .reg-chip {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 3px 6px 3px 8px;
-      border-radius: 20px;
-      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+      font-size: 14px;
       font-weight: 600;
-      border: 1px solid;
-      white-space: nowrap;
+      background: var(--cfg-bg);
     }
-    .zone-out .reg-chip { background: rgba(249,115,22,.15); border-color: rgba(249,115,22,.4); color: var(--reg-out); }
-    .zone-xn  .reg-chip { background: rgba(167,139,250,.15); border-color: rgba(167,139,250,.4); color: var(--reg-xn); }
-    .zone-xc  .reg-chip { background: rgba(79,195,247,.15);  border-color: rgba(79,195,247,.4);  color: var(--reg-xc); }
+    .reg-chip-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; }
+    .reg-equation-strip {
+      font: 15px Consolas, "Courier New", monospace;
+      color: var(--cfg-text);
+      padding: 6px 0;
+    }
+    .opt-row { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+    .reg-picker-status { flex: 1 1 auto; font-size: 14px; color: var(--cfg-text2); min-width: 0; }
+    .reg-header-menus { display: flex; gap: 6px; margin-left: auto; }
+    .reg-menu { position: relative; }
+    .reg-menu-panel {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 40;
+      min-width: 220px;
+      padding: 8px;
+      border: 1px solid var(--cfg-border);
+      border-radius: 8px;
+      background: var(--cfg-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .reg-menu-panel[hidden] { display: none; }
+    #dataMenu #statistico-demo-row { display: flex !important; flex-direction: column; position: static; }
 
-    .reg-chip-x {
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 0 1px;
-      opacity: .7;
-      font-size: 12px;
-      color: inherit;
-      line-height: 1;
-    }
-    .reg-chip-x:hover { opacity: 1; }
-
-    /* ── Interactions (collapsible) ── */
-    .adv-wrap {
-      flex-shrink: 0;
-    }
+    .adv-wrap { flex-shrink: 0; }
     .adv-toggle {
       width: 100%;
       display: flex;
@@ -425,609 +224,220 @@
       padding: 7px 10px;
       border: 1px solid var(--cfg-border);
       border-radius: 8px;
-      background: var(--cfg-surface2, var(--cfg-surface));
-      cursor: pointer;
-      font-size: 10px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .5px;
-      color: var(--cfg-text2, var(--cfg-text3));
-      transition: border-radius .2s;
-    }
-    .adv-toggle:hover { opacity: .85; }
-    .adv-toggle .adv-chevron {
-      margin-left: auto;
-      font-size: 10px;
-      transition: transform .2s;
-    }
-    .adv-wrap.open .adv-toggle {
-      border-bottom-left-radius: 0;
-      border-bottom-right-radius: 0;
-    }
-    .adv-wrap.open .adv-toggle .adv-chevron { transform: rotate(180deg); }
-    .adv-body {
-      overflow: hidden;
-      max-height: 0;
-      opacity: 0;
-      transition: max-height .28s ease, opacity .2s ease;
-      border: 1px solid var(--cfg-border);
-      border-top: none;
-      border-radius: 0 0 8px 8px;
-      padding: 0 10px;
-    }
-    .adv-wrap.open .adv-body {
-      max-height: 600px;
-      opacity: 1;
-      padding: 10px;
-    }
-
-    .int-pair-list {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .int-placeholder {
-      font-size: 11px;
-      color: var(--cfg-text3);
-      font-style: italic;
-    }
-    .int-group-label {
-      font-size: 9px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .4px;
-      color: var(--cfg-text3);
-      margin-top: 4px;
-      margin-bottom: 1px;
-    }
-    .int-pair-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 6px;
-      border-radius: 5px;
-      cursor: pointer;
-      transition: background .12s;
-    }
-    .int-pair-row:hover { background: rgba(244,114,182,.06); }
-    .int-pair-row.selected { background: rgba(244,114,182,.12); }
-    .int-pair-row input[type="checkbox"] {
-      accent-color: var(--reg-int);
-      width: 13px;
-      height: 13px;
-      cursor: pointer;
-    }
-    .int-pair-label {
-      font-size: 11px;
-      color: var(--cfg-text);
-      cursor: pointer;
-    }
-    .int-pair-type {
-      font-size: 8.5px;
-      font-weight: 600;
-      padding: 1px 4px;
-      border-radius: 3px;
-      margin-left: auto;
-      text-transform: uppercase;
-      letter-spacing: .2px;
-    }
-    .int-type-nn { background: rgba(167,139,250,.1); color: #7c3aed; }
-    .int-type-nc { background: rgba(79,195,247,.1);  color: #0369a1; }
-    .int-type-cc { background: rgba(34,197,94,.1);   color: #15803d; }
-    .int-badge {
-      font-size: 9px;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 10px;
-      background: rgba(244,114,182,.2);
-      color: var(--reg-int);
-      border: 1px solid rgba(244,114,182,.4);
-      margin-left: 5px;
-    }
-
-    /* ── Model title ── */
-    .reg-model-title {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 0 2px 6px;
-      border-bottom: 1px solid var(--cfg-border);
-      flex-shrink: 0;
-    }
-    .reg-model-title > span:first-child {
-      font-size: 13px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .6px;
-      color: var(--cfg-text);
-    }
-    .reg-model-meta {
-      font-size: 10px;
-      font-weight: 400;
-      color: var(--cfg-text3);
-      margin-left: auto;
-    }
-    .reg-model-actions {
-      display: flex;
-      gap: 6px;
-      margin-left: 8px;
-    }
-    .reg-model-actions button {
-      padding: 3px 8px;
-      border: 1px solid var(--cfg-border);
-      border-radius: 6px;
       background: var(--cfg-surface);
-      color: var(--cfg-text);
-      font-size: 11px;
-      font-weight: 600;
       cursor: pointer;
-    }
-    .reg-model-actions button:disabled {
-      opacity: .45;
-      cursor: default;
-    }
-    .cfg-footer { flex-wrap: wrap; }
-    .reg-picker-status {
-      flex: 1 1 140px;
-      margin-right: auto;
-      align-self: center;
-      font-size: 12px;
-      color: var(--cfg-text2);
-      min-width: 120px;
-    }
-
-    /* ── Equation strip ── */
-    .reg-equation-strip {
-      font-size: 11.5px;
-      color: var(--cfg-text3);
-      padding: 5px 8px;
-      background: var(--cfg-surface);
-      border: 1px dashed var(--cfg-border);
-      border-radius: 6px;
-      line-height: 1.4;
-      word-break: break-word;
-      flex-shrink: 0;
-    }
-
-    /* ── Model footer (intercept + equation) ── */
-    .reg-model-footer {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 8px 10px;
-      border: 1px solid var(--cfg-border);
-      border-radius: 8px;
-      background: var(--cfg-surface);
-      flex-shrink: 0;
-    }
-    .opt-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .opt-row input[type="checkbox"] {
-      width: 14px;
-      height: 14px;
-      accent-color: var(--reg-out);
-      cursor: pointer;
-    }
-    .opt-row label {
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 11px;
-      color: var(--cfg-text);
-    }
-    /* opt-equation class kept for backward compat but styled via reg-equation-strip now */
-
-    /* ── Observation strip ── */
-    .reg-obs-strip {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 10px;
-      font-size: 11px;
-      color: var(--cfg-text);
-      border: 1px solid var(--cfg-border);
-      border-radius: 8px;
-      background: var(--cfg-surface);
-      flex-shrink: 0;
-    }
-    .reg-obs-strip strong {
+      font-size: 14px;
       font-weight: 700;
+      color: var(--cfg-text);
     }
+    .adv-toggle .adv-chevron { margin-left: auto; }
+    .adv-body { display: none; border: 1px solid var(--cfg-border); border-top: none; border-radius: 0 0 8px 8px; padding: 8px 10px; }
+    .adv-wrap.open .adv-body { display: block; }
+    .int-pair-row { display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 3px 0; }
+    .int-badge { font-size: 14px; color: var(--reg-int); }
 
-    /* (data-strip removed — using model-title meta instead) */
-
-    /* ── Toast ── */
     .toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; max-width: 380px; }
-    .toast { background: #ffffff; border: 2px solid var(--cfg-border); border-radius: 8px; padding: 12px 16px; box-shadow: 0 8px 32px rgba(0,0,0,.3); display: flex; align-items: flex-start; gap: 10px; animation: slideIn .3s ease; min-width: 280px; }
-    @keyframes slideIn { from { transform: translateX(400px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-    .toast.toast-success { border-color: #28a745; background: #e8f5e9; }
-    .toast.toast-error   { border-color: #dc3545; background: #ffebee; }
-    .toast.toast-warning { border-color: #ffc107; background: #fff8e1; }
-    .toast.toast-info    { border-color: #17a2b8; background: #e0f7fa; }
-    .toast-icon { font-size: 18px; flex-shrink: 0; }
-    .toast-success .toast-icon { color: #28a745; }
-    .toast-error .toast-icon   { color: #dc3545; }
-    .toast-warning .toast-icon { color: #ffc107; }
-    .toast-info .toast-icon    { color: #17a2b8; }
-    .toast-content { flex: 1; }
-    .toast-title { font-weight: 700; color: #333; margin-bottom: 3px; font-size: 13px; }
-    .toast-message { color: #555; font-size: 12px; line-height: 1.4; }
-    .toast-close { background: transparent; border: none; color: #666; cursor: pointer; font-size: 16px; padding: 0; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
-    .toast-close:hover { background: rgba(0,0,0,.1); color: #333; }
+    .toast { background: #ffffff; border: 2px solid var(--cfg-border); border-radius: 8px; padding: 12px 16px; display: flex; gap: 10px; min-width: 280px; }
+    .toast-title { font-weight: 700; color: #333; font-size: 14px; }
+    .toast-message { color: #555; font-size: 14px; }
+    .toast-close { background: transparent; border: none; cursor: pointer; }
 
-    /* ── Category Modal ── */
-    .category-modal-overlay {
-      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-      background: var(--modal-overlay, rgba(0,0,0,.48));
+    .category-modal-overlay, .conflict-modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.48);
       display: flex; align-items: center; justify-content: center;
-      z-index: 10000;
-      backdrop-filter: blur(0);
-      -webkit-backdrop-filter: blur(0);
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transition: opacity 220ms ease, backdrop-filter 220ms ease, -webkit-backdrop-filter 220ms ease, visibility 0s linear 220ms;
+      z-index: 10000; opacity: 0; visibility: hidden; pointer-events: none;
     }
-    .category-modal-overlay.active {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      transition: opacity 220ms ease, backdrop-filter 220ms ease, -webkit-backdrop-filter 220ms ease, visibility 0s linear 0s;
+    .category-modal-overlay.active, .conflict-modal-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; }
+    .category-modal, .conflict-modal {
+      background: var(--cfg-bg, #1e1e2e); border: 2px solid var(--reg-xc); border-radius: 10px;
+      width: 90%; max-width: 480px; max-height: 80vh; display: flex; flex-direction: column;
     }
-    .category-modal {
-      background: var(--cfg-bg, #1e1e2e);
-      border: 2px solid var(--reg-xc);
-      border-radius: 10px;
-      width: 90%; max-width: 480px; max-height: 80vh;
-      display: flex; flex-direction: column;
-      box-shadow: 0 8px 32px rgba(0,0,0,.5);
-      transform: translateY(8px) scale(.97);
-      opacity: 0;
-      transition: transform 260ms cubic-bezier(.2,.7,.2,1), opacity 220ms ease;
-      will-change: transform, opacity;
-    }
-    .category-modal-overlay.active .category-modal {
-      transform: translateY(0) scale(1);
-      opacity: 1;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .category-modal-overlay,
-      .category-modal-overlay.active,
-      .category-modal,
-      .category-modal-overlay.active .category-modal {
-        transition: none !important;
-      }
-    }
-    .category-modal-header { background: rgba(79,195,247,.12); border-bottom: 2px solid var(--reg-xc); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
-    .category-modal-header h3 { margin: 0; color: var(--reg-xc); font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-    .category-modal-body { padding: 14px; overflow-y: auto; flex: 1; }
-    .category-info { background: var(--cfg-surface); border: 1px solid var(--cfg-border); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
-    .category-info-row { display: flex; justify-content: space-between; padding: 3px 0; color: var(--cfg-text3); font-size: 12px; }
-    .category-info-value { color: var(--reg-xc); font-weight: 700; }
-    .category-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .category-table thead { background: var(--cfg-surface); position: sticky; top: 0; }
-    .category-table th { padding: 7px; text-align: left; color: var(--cfg-text3); font-weight: 700; border-bottom: 2px solid var(--cfg-border); font-size: 11px; }
-    .category-table th:last-child { text-align: center; }
-    .category-table tbody tr { border-bottom: 1px solid var(--cfg-border); }
-    .category-table tbody tr:hover { background: var(--cfg-surface); }
-    .category-table td { padding: 7px; color: var(--cfg-text); }
-    .category-table td:last-child { text-align: center; font-weight: 700; color: var(--reg-xc); }
-    .category-modal-footer { border-top: 1px solid var(--cfg-border); padding: 10px 16px; display: flex; gap: 8px; justify-content: flex-end; }
+    .conflict-modal { border-color: var(--reg-out); padding: 16px; gap: 10px; }
+    .category-modal-header, .category-modal-footer { padding: 12px 16px; display: flex; justify-content: space-between; gap: 8px; }
+    .category-modal-body { padding: 14px; overflow: auto; }
+    .category-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .category-table th, .category-table td { padding: 6px; text-align: left; }
 
-    @media (max-width: 900px) {
-      .reg-model-title { flex-wrap: wrap; row-gap: 6px; }
-      .reg-model-title .cfg-range-anchor {
-        max-width: 100%;
-        flex: 1 1 100%;
-        margin-left: 0;
-        justify-content: flex-start;
-      }
-      .reg-model-title .cfg-range-anchor .reg-model-meta,
-      .reg-model-title .cfg-range-anchor .cfg-range-launch {
-        max-width: none;
-        white-space: normal;
-        overflow: visible;
-        text-overflow: unset;
-        font-size: 11px;
-        line-height: 1.25;
-      }
-    }
     @media (max-width: 740px) {
-      .cfg-header {
-        flex-wrap: wrap;
-        height: auto;
-        min-height: 48px;
-        padding: 6px 10px;
-        row-gap: 4px;
-      }
-      .cfg-header-title {
-        flex: 1 1 140px;
-        min-width: 120px;
-      }
-      .cfg-theme-toggle { flex-shrink: 0; }
-      .cfg-footer { flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
-      .cfg-footer .cfg-btn { padding: 6px 10px; }
-      .reg-layout { flex-direction: column; gap: 6px; padding: 6px; overflow: auto; }
-      .reg-vars-col { flex: 0 0 auto; min-width: 0; max-width: none; width: 100%; min-height: 226px; max-height: 52%; overflow: hidden; }
-      .reg-vars-box { flex: 1 1 auto; min-height: 0; }
-      .reg-var-row { padding: 2px 8px; }
-      .reg-search { height: 28px; }
-      .reg-vars-title { white-space: normal; line-height: 1.25; }
-      .reg-model-col { flex: 1 1 auto; min-height: 0; }
-      .reg-model-title { padding-bottom: 4px; }
-      .reg-model-title > span:first-child { order: 0; }
-      .reg-model-actions { order: 1; margin-left: auto; }
-      .reg-model-title .cfg-range-anchor { order: 2; }
-      .reg-var-stats, .reg-var-role { display: none; }
-      .reg-cards .zone-out { width: 88%; }
-      .reg-cards .zone-xn, .reg-cards .zone-xc { margin-left: 12px; }
-      .zone-head-main .zone-label { white-space: normal; overflow: visible; text-overflow: unset; }
-      .zone-head-main .zone-hint { display: none; }
+      .reg-layout { flex-direction: column; overflow: auto; }
+      .reg-vars-col { max-width: none; width: 100%; min-height: 220px; }
+      .reg-cards .zone-out { width: 92%; }
     }
   </style>
 </head>
 <body>
   <div class="cfg-shell">
-
-  <!-- Header -->
-  <header class="cfg-header">
-    <div class="cfg-header-icon"><i class="fa-solid fa-chart-line"></i></div>
-    <span class="cfg-header-title">Multiple Regression</span>
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-chart-line"></i></div>
+      <span class="cfg-header-title">Multiple Regression</span>
       <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="regression" aria-expanded="false" aria-controls="moduleGuideOverlay" title="What this method does, when to use it, and what it cannot show." onclick="if (window.StatisticoModuleGuide) StatisticoModuleGuide.toggle(this.getAttribute('data-module'))">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
         <span>About this module</span>
       </button>
-    <span class="cfg-meta-badge" id="metaBadge"></span>
-    <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
-      <span class="cfg-toggle-icon">&#x1F319;</span>
-      <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
-      <span class="cfg-toggle-label">Dark</span>
-    </button>
-  </header>
-
-  <!-- Spinner -->
-  <div id="loadingSpinner" class="cfg-spinner">
-    <i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;
-  </div>
-
-  <!-- Main content -->
-  <div id="mainContent" style="display:none;flex:1;min-height:0;overflow:hidden;">
-
-    <div class="reg-layout">
-
-      <!-- ═══ LEFT: Variable List ═══ -->
-      <div class="reg-vars-col">
-        <div class="reg-vars-header">
-          <span class="reg-vars-title" id="pickerHeading">Choose one outcome</span>
-          <span class="reg-vars-summary" id="varsSummary"></span>
+      <span class="cfg-meta-badge" id="metaBadge"></span>
+      <div class="reg-header-menus">
+        <div class="reg-menu">
+          <button type="button" class="reg-menu-btn" id="btnDataMenu" aria-haspopup="true" aria-expanded="false">Data</button>
+          <div class="reg-menu-panel" id="dataMenu" hidden></div>
         </div>
-        <input class="reg-search" id="varSearch" type="search" placeholder="Search variables" aria-label="Search variables" />
-        <label class="reg-bulk" id="bulkPick" hidden>
-          <input id="bulkPickAll" type="checkbox" />
-          <span id="bulkPickLabel">Select all matching</span>
-        </label>
-        <div class="reg-vars-box" id="variablesListBox">
-          <div style="color: var(--cfg-text3); font-style: italic; font-size: 11px; text-align: center; padding: 20px 10px;">
-            No data loaded yet. Select a range in the taskpane.
+        <div class="reg-menu">
+          <button type="button" class="reg-menu-btn" id="btnSaveMenu" aria-haspopup="true" aria-expanded="false">Save</button>
+          <div class="reg-menu-panel" id="saveMenu" hidden>
+            <button type="button" class="cfg-btn save-config" id="btnSaveConfig" disabled>Save this configuration</button>
+            <button type="button" class="cfg-btn load-prev" id="btnLoadPrev" disabled>Saved configurations</button>
           </div>
         </div>
       </div>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
+        <span class="cfg-toggle-icon">&#x1F319;</span>
+        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+        <span class="cfg-toggle-label">Dark</span>
+      </button>
+    </header>
 
-      <!-- ═══ RIGHT: Model ═══ -->
-      <div class="reg-model-col">
+    <div id="loadingSpinner" class="cfg-spinner">
+      <i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;
+    </div>
 
-        <!-- Model title -->
-        <div class="reg-model-title">
-          <span>Model</span>
-          <span class="reg-model-meta" id="tbRange"></span>
-          <span class="reg-model-actions">
-            <button type="button" id="btnUndoPick" disabled>Undo</button>
-            <button type="button" id="btnResetPick">Reset</button>
-          </span>
+    <div id="mainContent" style="display:none;flex:1;min-height:0;overflow:hidden;">
+      <div class="reg-layout">
+        <div class="reg-vars-col">
+          <div class="reg-outcome-row">
+            <label for="outcomeSelect"><b>Outcome (Y)</b></label>
+            <select id="outcomeSelect" aria-label="Outcome (Y)">
+              <option value="">Choose outcome</option>
+            </select>
+          </div>
+          <div class="reg-vars-title">Predictors (X)</div>
+          <div class="reg-filter-row" id="predictorFilters">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="numeric" aria-pressed="false">Numeric</button>
+            <button type="button" data-filter="categorical" aria-pressed="false">Categorical</button>
+          </div>
+          <input class="reg-search" id="varSearch" type="search" placeholder="Search predictors" aria-label="Search predictors" />
+          <label class="reg-bulk" id="bulkPick">
+            <input id="bulkPickAll" type="checkbox" />
+            <span id="bulkPickLabel">Select all matching</span>
+          </label>
+          <div class="reg-vars-box" id="variablesListBox"></div>
         </div>
 
-        <!-- Equation (between title and zones) -->
-        <div class="reg-equation-strip" id="modelEquation">Y = β₀ + …</div>
-
-        <div class="reg-cards" id="regCards">
-        <!-- OUTCOME (×1, required) -->
-        <div class="reg-zone-card zone-out zone-single picker-active" data-role="y">
-          <div class="reg-zone-head">
-            <div class="dot"></div>
-            <div class="zone-head-main">
-              <div class="zone-label">Outcome · <span id="countY">0</span></div>
-              <div class="zone-hint">The variable you want to explain</div>
+        <div class="reg-model-col">
+          <div class="reg-model-title">
+            <span>Model</span>
+            <span class="reg-model-meta" id="tbRange"></span>
+            <span class="reg-model-actions">
+              <button type="button" id="btnUndoPick" disabled>Undo</button>
+              <button type="button" id="btnResetPick">Reset</button>
+            </span>
+          </div>
+          <div class="reg-cards" id="regCards">
+            <div class="reg-zone-card zone-out drop-zone" data-zone="y" id="cardY">
+              <div class="reg-zone-head">Outcome</div>
+              <div class="reg-zone-body" id="zoneY"></div>
             </div>
-            <span class="zone-req">*</span>
-            <span class="zone-single-badge"><span>×1</span></span>
-            <span class="zone-edit-state" id="editStateY">Editing</span>
-          </div>
-          <div class="reg-zone-body drop-zone" data-zone="y" id="zoneY">
-            <div class="reg-zone-placeholder">Select the value to predict</div>
-          </div>
-        </div>
-
-        <!-- NUMERIC PREDICTORS -->
-        <div class="reg-zone-card zone-xn" data-role="xn">
-          <div class="reg-zone-head">
-            <div class="dot"></div>
-            <div class="zone-head-main">
-              <div class="zone-label">Numeric predictors · <span id="countXn">0</span></div>
-              <div class="zone-hint">Continuous variables that may predict the outcome</div>
+            <div class="reg-zone-card zone-xn drop-zone" data-zone="xn" id="cardXn">
+              <div class="reg-zone-head">Numeric predictors · <span id="countXn">0</span></div>
+              <div class="reg-zone-body" id="zoneXn"></div>
             </div>
-            <span id="badgeXn" class="int-badge" style="display:none;"></span>
-            <span class="zone-edit-state" id="editStateXn">+ Choose</span>
-          </div>
-          <div class="reg-zone-body drop-zone" data-zone="xn" id="zoneXn">
-            <div class="reg-zone-placeholder">Select one or more measurements</div>
-          </div>
-        </div>
-
-        <!-- CATEGORICAL PREDICTORS -->
-        <div class="reg-zone-card zone-xc" data-role="xc">
-          <div class="reg-zone-head">
-            <div class="dot"></div>
-            <div class="zone-head-main">
-              <div class="zone-label">Categorical predictors · <span id="countXc">0</span></div>
-              <div class="zone-hint">Groups or categories such as treatment, gender, site</div>
-            </div>
-            <span id="badgeXc" class="int-badge" style="display:none;"></span>
-            <span class="zone-edit-state" id="editStateXc">+ Choose</span>
-          </div>
-          <div class="reg-zone-body drop-zone" data-zone="xc" id="zoneXc">
-            <div class="reg-zone-placeholder">Optional groups or categories</div>
-          </div>
-        </div>
-        </div>
-
-        <!-- INTERACTIONS (collapsible) -->
-        <div class="adv-wrap" id="interactionsWrap">
-          <button class="adv-toggle" id="advToggle">
-            <i class="fa-solid fa-arrows-split-up-and-left" style="color:var(--reg-int);"></i>
-            <span>Interactions</span>
-            <span class="int-badge" id="interactionsBadge" style="display:none;"></span>
-            <i class="fa-solid fa-chevron-down adv-chevron"></i>
-          </button>
-          <div class="adv-body" id="interactionsBody">
-            <p class="cfg-analysis-scope-note">Applied to this analysis only. Your Excel data will not be changed.</p>
-            <div class="int-pair-list" id="intPairList">
-              <div class="int-placeholder" id="interactionPlaceholder">Assign at least two predictors to see possible interactions</div>
+            <div class="reg-zone-card zone-xc drop-zone" data-zone="xc" id="cardXc">
+              <div class="reg-zone-head">Categorical predictors · <span id="countXc">0</span></div>
+              <div class="reg-zone-body" id="zoneXc"></div>
             </div>
           </div>
-        </div>
-
-        <!-- Intercept option -->
-        <div class="reg-model-footer">
+          <div class="reg-equation-strip" id="modelEquation"></div>
+          <div class="adv-wrap" id="interactionsWrap">
+            <button class="adv-toggle" id="advToggle">
+              <i class="fa-solid fa-arrows-split-up-and-left" style="color:var(--reg-int);"></i>
+              <span>Interactions</span>
+              <span class="int-badge" id="interactionsBadge" style="display:none;"></span>
+              <i class="fa-solid fa-chevron-down adv-chevron"></i>
+            </button>
+            <div class="adv-body" id="interactionsBody">
+              <p class="cfg-analysis-scope-note">Applied to this analysis only. Your Excel data will not be changed.</p>
+              <div class="int-pair-list" id="intPairList"></div>
+            </div>
+          </div>
           <div class="opt-row">
             <input type="checkbox" id="chkIncludeIntercept" checked />
-            <label for="chkIncludeIntercept">Include intercept (β₀)</label>
+            <label for="chkIncludeIntercept">Include intercept</label>
+          </div>
+          <div class="reg-obs-strip" id="obsMonitor" style="display:none;">
+            <span>Usable cases: <strong id="obsCount">0</strong></span>
           </div>
         </div>
-
-        <!-- Observations (hidden until assigned) -->
-        <div class="reg-obs-strip" id="obsMonitor" style="display:none;">
-          <span>Usable cases: <strong id="obsCount">0</strong></span>
-          <span id="obsPct" style="color:var(--cfg-text3);"></span>
-        </div>
-
-      </div><!-- /reg-model-col -->
-
-    </div><!-- /reg-layout -->
-  </div><!-- /mainContent -->
-
-  <!-- Footer -->
-  <div class="cfg-footer">
-    <span class="reg-picker-status" id="pickerStatus" aria-live="polite">Choose an outcome to begin.</span>
-    <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
-    <button class="cfg-btn load-prev" id="btnLoadPrev" onclick="showSavedList()" disabled title="Load a previously saved configuration">
-      <i class="fa-solid fa-folder-open"></i> Saved configs...
-    </button>
-    <button class="cfg-btn save-config" id="btnSaveConfig" onclick="saveModelSpec()" disabled title="Save current configuration">
-      <i class="fa-solid fa-floppy-disk"></i> Save this Configuration
-    </button>
-    <button id="btnRunAnalysis" class="cfg-btn run" disabled>
-      <i class="fa-solid fa-play"></i> Run Analysis
-    </button>
-  </div>
-
-  <!-- Toast Container -->
-  <div class="toast-container" id="toastContainer"></div>
-
-  <!-- Category Modal -->
-  <div class="category-modal-overlay" id="categoryModal">
-    <div class="category-modal">
-      <div class="category-modal-header">
-        <h3><i class="fa-solid fa-tags"></i> <span id="categoryModalTitle">Category Distribution</span></h3>
       </div>
-      <div class="category-modal-body">
-        <div class="category-info">
-          <div class="category-info-row"><span>Variable:</span><span class="category-info-value" id="categoryVarName"></span></div>
-          <div class="category-info-row"><span>Total Observations:</span><span class="category-info-value" id="categoryTotalObs"></span></div>
-          <div class="category-info-row"><span>Included Observations:</span><span class="category-info-value" id="categoryIncludedObs" style="color:var(--reg-xc);"></span></div>
-          <div class="category-info-row"><span>Selected Categories:</span><span class="category-info-value" id="categorySelectedCount"></span></div>
-          <div class="category-info-row"><span>Total Categories:</span><span class="category-info-value" id="categoryUniqueCount"></span></div>
+    </div>
+
+    <div class="cfg-footer">
+      <span class="reg-picker-status" id="pickerStatus" aria-live="polite">Choose an outcome to start.</span>
+      <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
+      <button id="btnRunAnalysis" class="cfg-btn run" disabled>Run analysis</button>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <div class="category-modal-overlay" id="categoryModal">
+      <div class="category-modal">
+        <div class="category-modal-header">
+          <h3><i class="fa-solid fa-tags"></i> <span id="categoryModalTitle">Category Distribution</span></h3>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="color:var(--cfg-text3);font-size:11px;font-weight:600;">Select Categories to Include:</span>
-          <div style="display:flex;gap:6px;">
-            <button id="btnSelectAllCat" style="font-size:10px;padding:3px 7px;border:1px solid var(--cfg-border);border-radius:5px;background:var(--cfg-surface);color:var(--cfg-text3);cursor:pointer;">Select All</button>
-            <button id="btnDeselectAllCat" style="font-size:10px;padding:3px 7px;border:1px solid var(--cfg-border);border-radius:5px;background:var(--cfg-surface);color:var(--cfg-text3);cursor:pointer;">Deselect All</button>
+        <div class="category-modal-body">
+          <div class="category-info">
+            <div class="category-info-row"><span>Variable:</span><span class="category-info-value" id="categoryVarName"></span></div>
+            <div class="category-info-row"><span>Total Categories:</span><span class="category-info-value" id="categoryUniqueCount"></span></div>
           </div>
+          <table class="category-table">
+            <thead><tr><th>Include</th><th>Category</th><th>Frequency</th></tr></thead>
+            <tbody id="categoryTableBody"></tbody>
+          </table>
         </div>
-        <table class="category-table">
-          <thead><tr><th style="width:40px;text-align:center;">Include</th><th>Category</th><th style="text-align:center;">Frequency</th></tr></thead>
-          <tbody id="categoryTableBody"></tbody>
-        </table>
+        <div class="category-modal-footer">
+          <button id="btnSelectAllCat">Select All</button>
+          <button id="btnDeselectAllCat">Deselect All</button>
+          <button id="btnCategoryCancel">Cancel</button>
+          <button id="btnCategoryConfirm">Assign to Categorical</button>
+        </div>
       </div>
-      <div class="category-modal-footer">
-        <button id="btnCategoryCancel" style="padding:6px 14px;border:1px solid var(--cfg-border);border-radius:7px;background:var(--cfg-surface);color:var(--cfg-text3);cursor:pointer;font-size:11px;">Cancel</button>
-        <button id="btnCategoryConfirm" style="padding:6px 14px;border:none;border-radius:7px;background:var(--reg-xc);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">
-          <i class="fa-solid fa-check"></i> Assign to Categorical
-        </button>
+    </div>
+
+    <div class="conflict-modal-overlay" id="conflictModal">
+      <div class="conflict-modal" role="dialog" aria-labelledby="conflictTitle">
+        <strong id="conflictTitle">Move predictor to Outcome?</strong>
+        <p id="conflictMessage"></p>
+        <p id="conflictTerms" hidden></p>
+        <div class="category-modal-footer">
+          <button type="button" id="btnConflictCancel">Cancel</button>
+          <button type="button" id="btnConflictMove">Move to outcome</button>
+        </div>
       </div>
     </div>
   </div>
 
-  </div><!-- /cfg-shell -->
-
   <script>
-    // ============================================================================
-    // GLOBAL STATE
-    // ============================================================================
+    var Picker = window.RegressionPickerState;
     var STATE = {
-      variables: [],
-      data: {},
-      variableStats: {},
-      assignments: {
-        y: null,
-        xn: [],
-        xc: [],
-        interactions: []
-      }
+      headers: [],
+      rows: [],
+      address: '',
+      columns: [],
+      model: Picker.createModel(),
+      lastPayload: null
     };
+    var PICKER = { filter: 'all', query: '', lastId: null, pendingOutcome: null };
+    var pendingCategoryAssignment = null;
 
-    var PICKER = {
-      role: 'y',
-      query: '',
-      lastName: null,
-      undo: null,
-      visible: []
-    };
+    function qs(id) { return document.getElementById(id); }
 
-    // ============================================================================
-    // UTILITY FUNCTIONS
-    // ============================================================================
-    function qs(id){ return document.getElementById(id); }
-
-    function showToast(message, type, duration) {
+    function showToast(message, type) {
       type = type || 'info';
-      duration = duration || 4000;
       var container = qs('toastContainer');
       var toast = document.createElement('div');
       toast.className = 'toast toast-' + type;
-      var icon = '', title = '';
-      switch(type) {
-        case 'success': icon = 'fa-check-circle'; title = 'Success'; break;
-        case 'error':   icon = 'fa-exclamation-circle'; title = 'Error'; break;
-        case 'warning': icon = 'fa-exclamation-triangle'; title = 'Warning'; break;
-        case 'info':    icon = 'fa-info-circle'; title = 'Info'; break;
-      }
-      toast.innerHTML =
-        '<div class="toast-icon"><i class="fa-solid ' + icon + '"></i></div>' +
-        '<div class="toast-content"><div class="toast-title">' + title + '</div><div class="toast-message">' + message + '</div></div>' +
-        '<button class="toast-close"><i class="fa-solid fa-times"></i></button>';
+      toast.innerHTML = '<div class="toast-content"><div class="toast-title">' + type + '</div><div class="toast-message">' + message + '</div></div><button class="toast-close">×</button>';
       container.appendChild(toast);
-      toast.querySelector('.toast-close').addEventListener('click', function() { removeToast(toast); });
-      setTimeout(function() { removeToast(toast); }, duration);
-    }
-
-    function removeToast(toast) {
-      toast.style.animation = 'slideIn 0.3s ease reverse';
-      setTimeout(function() { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 300);
+      toast.querySelector('.toast-close').addEventListener('click', function () { toast.remove(); });
+      setTimeout(function () { if (toast.parentNode) toast.remove(); }, 4000);
     }
 
     function sendToHost(cmd, data) {
@@ -1037,130 +447,10 @@
         if (Office && Office.context && Office.context.ui) {
           Office.context.ui.messageParent(JSON.stringify(payload));
         }
-      } catch(e) { console.error('Error sending to parent:', e); }
+      } catch (e) { console.error('Error sending to parent:', e); }
     }
 
-    // ============================================================================
-    // DATA LOADING
-    // ============================================================================
-    window.populateNamedRanges = function() {};
-
-    window.populateVariableSelectionTable = function(varStats) {
-      try {
-        var headers = [];
-        for (var varName in varStats) {
-          if (varStats.hasOwnProperty(varName)) headers.push(varName);
-        }
-        STATE.variableStats = varStats;
-        STATE.variables = [];
-        for (var i = 0; i < headers.length; i++) {
-          var name = headers[i];
-          var stats = varStats[name];
-          STATE.variables.push({
-            name: name, type: 'unknown',
-            validCount: stats.count || 0,
-            numeric: stats.numeric || 0,
-            string: stats.string || 0,
-            missing: stats.missing || 0,
-            categories: stats.categories || [],
-            rangeAddress: stats.rangeAddress || ''
-          });
-        }
-        STATE.data = {};
-        STATE.assignments = { y: null, xn: [], xc: [], interactions: [] };
-        PICKER.role = 'y';
-        PICKER.query = '';
-        PICKER.lastName = null;
-        PICKER.undo = null;
-        if (qs('varSearch')) qs('varSearch').value = '';
-        renderVariables();
-        clearAssignments();
-      } catch(e) {
-        showToast('Error loading variables: ' + e.message, 'error');
-      }
-    };
-
-    window.loadRegressionData = function(jsonString) {
-      try {
-        var data = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
-        applyRegressionPayload(data);
-      } catch(e) { showToast('Error loading data: ' + e.message, 'error'); }
-    };
-
-    function applyRegressionPayload(data) {
-      if (!data || !data.headers || !data.rows) { showToast('Invalid data format', 'error'); return; }
-      var headers = data.headers;
-      var rows = data.rows;
-      if (window.StatisticoLargeRange) StatisticoLargeRange.sync(rows, headers);
-      var address = data.address || '';
-      var savedModelSpec = data.savedModelSpec || null;
-
-      if (qs('tbRange')) qs('tbRange').textContent = (address ? address + ' · ' : '') + rows.length + ' rows · ' + headers.length + ' variables';
-      var badge = qs('metaBadge');
-      if (badge) badge.textContent = rows.length + ' rows · ' + headers.length + ' vars';
-
-      var sp = qs('loadingSpinner');
-      var mc = qs('mainContent');
-      if (sp) sp.style.display = 'none';
-      if (mc) mc.style.display = 'flex';
-
-      var stats = buildVariableStats(headers, rows, address);
-      STATE.variableStats = stats;
-      STATE.variables = [];
-      STATE.data = {};
-      STATE.assignments = { y: null, xn: [], xc: [], interactions: [] };
-
-      for (var i = 0; i < headers.length; i++) {
-        var name = headers[i];
-        var s = stats[name] || {};
-        var isNumeric = (s.numeric || 0) > (s.string || 0);
-        STATE.variables.push({
-          name: name,
-          type: isNumeric ? 'numeric' : 'categorical',
-          validCount: (s.numeric || 0) + (s.string || 0),
-          numeric: s.numeric || 0,
-          string: s.string || 0,
-          missing: s.missing || 0
-        });
-        STATE.data[name] = [];
-      }
-
-      PICKER.role = 'y';
-      PICKER.query = '';
-      PICKER.lastName = null;
-      PICKER.undo = null;
-      if (qs('varSearch')) qs('varSearch').value = '';
-      renderVariables();
-
-      if (savedModelSpec && (savedModelSpec.y || savedModelSpec.xn || savedModelSpec.xc)) {
-        restoreModelConfiguration(savedModelSpec);
-      } else {
-        clearAssignments();
-      }
-    }
-
-    function buildVariableStats(headers, rows, address) {
-      var stats = {};
-      var parsed = parseRangeAddress(address);
-      for (var colIdx = 0; colIdx < headers.length; colIdx++) {
-        var name = headers[colIdx];
-        var numericCnt = 0, stringCnt = 0, missingCnt = 0, categories = {};
-        for (var rowIdx = 0; rowIdx < rows.length; rowIdx++) {
-          var value = rows[rowIdx][colIdx];
-          if (value === null || value === undefined || value === '') { missingCnt++; continue; }
-          if (StatisticoColumnType.isNumericCell(value)) { numericCnt++; } else { stringCnt++; }
-          var key = String(value);
-          categories[key] = (categories[key] || 0) + 1;
-        }
-        var catList = [];
-        for (var key in categories) { if (categories.hasOwnProperty(key)) catList.push({ value: key, freq: categories[key] }); }
-        stats[name] = {
-          numeric: numericCnt, string: stringCnt, missing: missingCnt, categories: catList,
-          rangeAddress: parsed ? parsed.sheet + parsed.col(colIdx) + parsed.startRow + ':' + parsed.sheet + parsed.col(colIdx) + parsed.endRow : ''
-        };
-      }
-      return stats;
-    }
+    window.populateNamedRanges = function () {};
 
     function parseRangeAddress(address) {
       if (!address) return null;
@@ -1173,903 +463,474 @@
       function colToNumber(col) { var num = 0; for (var i = 0; i < col.length; i++) num = num * 26 + (col.charCodeAt(i) - 64); return num; }
       function numberToCol(num) { var col = ''; while (num > 0) { var rem = (num - 1) % 26; col = String.fromCharCode(65 + rem) + col; num = Math.floor((num - 1) / 26); } return col; }
       var startColNum = colToNumber(startCol);
-      return { sheet: sheet, startRow: startRow, endRow: endRow, col: function(offset) { return numberToCol(startColNum + offset); } };
+      return { sheet: sheet, startRow: startRow, endRow: endRow, col: function (offset) { return numberToCol(startColNum + offset); } };
     }
 
-    // ============================================================================
-    // RENDER VARIABLES (picker rows + drag)
-    // ============================================================================
-    function roleTitle(role) {
-      if (role === 'xn') return 'Choose numeric predictors';
-      if (role === 'xc') return 'Choose categorical predictors';
-      return 'Choose one outcome';
+    function rememberUndo() {
+      STATE.model.undo = {
+        model: Picker.snapshot(STATE.model),
+        columns: JSON.parse(JSON.stringify(STATE.columns))
+      };
+      qs('btnUndoPick').disabled = false;
     }
 
-    function variableMatchesQuery(variable) {
-      var q = (PICKER.query || '').trim().toLowerCase();
-      return !q || String(variable.name).toLowerCase().indexOf(q) >= 0;
+    function applyUndo() {
+      if (!STATE.model.undo) return;
+      Picker.restore(STATE.model, STATE.model.undo.model);
+      STATE.columns = STATE.model.undo.columns;
+      STATE.model.undo = null;
+      qs('btnUndoPick').disabled = true;
+      renderAll();
     }
 
-    function pickerEligible(variable) {
-      var assigned = assignedRole(variable.name);
-      if (assigned && assigned !== PICKER.role) return false;
-      if (PICKER.role === 'y' || PICKER.role === 'xn') {
-        if (variable.type === 'categorical') return false;
-        if ((variable.numeric || 0) < 5) return false;
-      } else if (PICKER.role === 'xc') {
-        if (variable.type === 'numeric') return false;
-        if (((variable.numeric || 0) + (variable.string || 0)) < 5) return false;
-      }
-      return true;
+    function currentVisible() {
+      return Picker.visiblePredictors(STATE.columns, STATE.model, PICKER.filter, PICKER.query);
     }
 
-    function renderVariables() {
-      var container = qs('variablesListBox');
-      container.innerHTML = '';
-      updatePickerChrome();
+    function renderOutcomeSelect() {
+      var select = qs('outcomeSelect');
+      var current = STATE.model.y || '';
+      select.innerHTML = '';
+      var blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = 'Choose outcome';
+      select.appendChild(blank);
+      STATE.columns.forEach(function (column) {
+        if (!Picker.canBeOutcome(column) && STATE.model.y !== column.id) return;
+        var opt = document.createElement('option');
+        opt.value = column.id;
+        opt.textContent = column.displayName;
+        select.appendChild(opt);
+      });
+      select.value = current;
+      select.disabled = STATE.columns.length === 0;
+    }
 
-      if (STATE.variables.length === 0) {
-        container.innerHTML = '<div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No variables loaded</div>';
-        updateVarsSummary();
+    function renderPredictors() {
+      var box = qs('variablesListBox');
+      var enabled = !!STATE.model.y;
+      qs('varSearch').disabled = !enabled;
+      document.querySelectorAll('#predictorFilters button').forEach(function (btn) { btn.disabled = !enabled; });
+      qs('bulkPickAll').disabled = !enabled;
+      box.innerHTML = '';
+      if (!STATE.columns.length) {
+        box.innerHTML = '<div class="reg-picker-empty">No data loaded yet. Select a range in the taskpane.</div>';
         return;
       }
-
-      var shown = STATE.variables.filter(variableMatchesQuery);
-      PICKER.visible = shown.filter(pickerEligible).map(function(v) { return v.name; });
-
-      if (shown.length === 0) {
-        container.innerHTML = '<div class="reg-picker-empty">No matches<button type="button" id="clearVarSearch">Clear search</button></div>';
-        var clearBtn = qs('clearVarSearch');
-        if (clearBtn) clearBtn.addEventListener('click', function() {
-          PICKER.query = '';
-          if (qs('varSearch')) qs('varSearch').value = '';
-          renderVariables();
-        });
-        updateVarsSummary();
-        updateBulkPick();
+      if (!enabled) {
+        box.innerHTML = '<div class="reg-picker-empty">Choose an outcome to start.</div>';
+        qs('bulkPick').hidden = true;
         return;
       }
-
-      shown.forEach(function(variable) {
-        var assigned = assignedRole(variable.name);
-        var eligible = pickerEligible(variable);
-        var checked = assigned === PICKER.role;
+      var visible = currentVisible();
+      var eligible = Picker.bulkEligible(STATE.columns, STATE.model, visible);
+      qs('bulkPick').hidden = false;
+      var selectedVisible = eligible.filter(function (column) { return Picker.assignedRole(STATE.model, column.id); }).length;
+      qs('bulkPickAll').checked = eligible.length > 0 && selectedVisible === eligible.length;
+      qs('bulkPickAll').indeterminate = selectedVisible > 0 && selectedVisible < eligible.length;
+      qs('bulkPickAll').disabled = eligible.length === 0;
+      qs('bulkPickLabel').textContent = 'Select all matching (' + visible.length + ') · ' + Picker.selectedCount(STATE.model) + ' selected';
+      if (!visible.length) {
+        box.innerHTML = '<div class="reg-picker-empty">No matches</div>';
+        return;
+      }
+      visible.forEach(function (column) {
+        var eligibility = Picker.canBePredictor(column);
+        var assigned = Picker.assignedRole(STATE.model, column.id);
         var row = document.createElement('label');
-        row.className = 'reg-var-row' + (eligible ? ' pickable' : ' ineligible') + (assigned && assigned !== PICKER.role ? ' used' : '');
-        row.draggable = !assigned;
-        row.dataset.varName = variable.name;
-        row.dataset.varType = variable.type;
-
-        var isNum = variable.numeric > variable.string;
-        var iconClass = isNum ? 'num' : (variable.string > 0 ? 'cat' : 'unk');
-        var iconLetter = isNum ? 'N' : (variable.string > 0 ? 'C' : '?');
-
-        var statsText = variable.numeric + ' num';
-        if (variable.string > 0) statsText += ' · ' + variable.string + ' cat';
-        if (variable.missing > 0) statsText += ' · <span class="reg-var-miss">' + variable.missing + ' miss</span>';
-
+        row.className = 'reg-var-row' + (eligibility.ok ? '' : ' ineligible');
+        row.draggable = eligibility.ok;
+        row.dataset.colId = column.id;
+        row.tabIndex = 0;
         var pick = document.createElement('input');
-        pick.type = PICKER.role === 'y' ? 'radio' : 'checkbox';
-        pick.className = 'reg-pick';
-        pick.name = 'regPickerChoice';
-        pick.checked = checked;
-        pick.disabled = !eligible;
-        pick.setAttribute('aria-label', variable.name);
-
-        var icon = document.createElement('div');
-        icon.className = 'reg-var-icon ' + iconClass;
-        icon.textContent = iconLetter;
-
-        var body = document.createElement('div');
-        body.className = 'reg-var-body';
-        var nameEl = document.createElement('div');
-        nameEl.className = 'reg-var-name';
-        nameEl.textContent = variable.name;
-        var statsEl = document.createElement('div');
-        statsEl.className = 'reg-var-stats';
-        statsEl.innerHTML = statsText;
-        body.appendChild(nameEl);
-        body.appendChild(statsEl);
-
-        var roleEl = document.createElement('span');
-        roleEl.className = 'reg-var-role';
-        if (assigned && assigned !== PICKER.role) roleEl.textContent = zoneLabel(assigned);
-        else if (!eligible && (variable.missing || 0) > 0 && ((variable.numeric || 0) + (variable.string || 0)) === 0) roleEl.textContent = variable.missing + ' missing';
-        else roleEl.textContent = isNum ? 'Numeric' : (variable.string > 0 ? 'Category' : 'Unknown');
-
+        pick.type = 'checkbox';
+        pick.checked = assigned === 'xn' || assigned === 'xc';
+        pick.disabled = !eligibility.ok;
+        pick.setAttribute('aria-label', column.displayName);
+        var name = document.createElement('span');
+        name.className = 'reg-var-name';
+        name.textContent = column.displayName;
+        name.title = column.displayName;
+        var type = document.createElement('span');
+        var effective = Picker.effectiveType(column);
+        type.className = 'reg-var-type ' + (effective === 'numeric' ? 'numeric' : 'categorical');
+        type.textContent = effective === 'numeric' ? 'Numeric' : 'Categorical';
         row.appendChild(pick);
-        row.appendChild(icon);
-        row.appendChild(body);
-        row.appendChild(roleEl);
-
-        pick.addEventListener('click', function(e) {
-          e.stopPropagation();
-          handlePickerClick(variable.name, e);
-        });
-        if (!assigned) {
-          row.addEventListener('dragstart', handleDragStart);
-          row.addEventListener('dragend', handleDragEnd);
-        }
-        container.appendChild(row);
-      });
-
-      updateVarsSummary();
-      updateBulkPick();
-    }
-
-    function updateVarsSummary() {
-      var el = qs('varsSummary');
-      if (!el) return;
-      var numCount = 0, catCount = 0, missCount = 0;
-      STATE.variables.forEach(function(v) {
-        if (v.numeric > v.string) numCount++; else if (v.string > 0) catCount++;
-        if (v.missing > 0) missCount++;
-      });
-      var html = '';
-      if (numCount) html += '<span class="reg-vars-badge reg-vb-num">' + numCount + ' num</span>';
-      if (catCount) html += '<span class="reg-vars-badge reg-vb-cat">' + catCount + ' cat</span>';
-      if (missCount) html += '<span class="reg-vars-badge reg-vb-miss">' + missCount + ' miss</span>';
-      el.innerHTML = html;
-    }
-
-    // ============================================================================
-    // PICKER WORKFLOW
-    // ============================================================================
-    function zoneLabel(zone) {
-      if (zone === 'y') return 'Outcome';
-      if (zone === 'xn') return 'Numeric predictors';
-      if (zone === 'xc') return 'Categorical predictors';
-      return '';
-    }
-
-    function assignedRole(varName) {
-      if (STATE.assignments.y === varName) return 'y';
-      if (STATE.assignments.xn.indexOf(varName) >= 0) return 'xn';
-      if (STATE.assignments.xc.indexOf(varName) >= 0) return 'xc';
-      return null;
-    }
-
-    function snapshotPicker() {
-      PICKER.undo = {
-        assignments: JSON.parse(JSON.stringify(STATE.assignments)),
-        role: PICKER.role,
-        variables: JSON.parse(JSON.stringify(STATE.variables)),
-        variableStats: JSON.parse(JSON.stringify(STATE.variableStats))
-      };
-      updateUndoButton();
-    }
-
-    function updateUndoButton() {
-      if (qs('btnUndoPick')) qs('btnUndoPick').disabled = !PICKER.undo;
-    }
-
-    function updatePickerChrome() {
-      if (qs('pickerHeading')) qs('pickerHeading').textContent = roleTitle(PICKER.role);
-      document.querySelectorAll('.reg-zone-card[data-role]').forEach(function(card) {
-        var role = card.getAttribute('data-role');
-        card.classList.toggle('picker-active', role === PICKER.role);
-      });
-      var counts = {
-        y: STATE.assignments.y ? 1 : 0,
-        xn: STATE.assignments.xn.length,
-        xc: STATE.assignments.xc.length
-      };
-      ['y', 'xn', 'xc'].forEach(function(role) {
-        var countEl = qs(role === 'y' ? 'countY' : role === 'xn' ? 'countXn' : 'countXc');
-        var editEl = qs(role === 'y' ? 'editStateY' : role === 'xn' ? 'editStateXn' : 'editStateXc');
-        if (countEl) countEl.textContent = String(counts[role]);
-        if (editEl) editEl.textContent = role === PICKER.role ? 'Editing' : (counts[role] ? 'Edit' : '+ Choose');
-      });
-      updateUndoButton();
-    }
-
-    function updateBulkPick() {
-      var wrap = qs('bulkPick');
-      var box = qs('bulkPickAll');
-      var label = qs('bulkPickLabel');
-      if (!wrap || !box) return;
-      var show = PICKER.role !== 'y' && PICKER.visible.length > 0;
-      wrap.hidden = !show;
-      if (!show) return;
-      var selected = PICKER.visible.filter(function(name) { return assignedRole(name) === PICKER.role; }).length;
-      box.checked = selected === PICKER.visible.length;
-      box.indeterminate = selected > 0 && selected < PICKER.visible.length;
-      if (label) label.textContent = 'Select all matching (' + PICKER.visible.length + ')';
-    }
-
-    function setPickerRole(role) {
-      PICKER.role = role;
-      PICKER.lastName = null;
-      PICKER.query = '';
-      if (qs('varSearch')) qs('varSearch').value = '';
-      renderVariables();
-      if (qs('variablesListBox')) qs('variablesListBox').scrollTop = 0;
-      if (qs('varSearch')) qs('varSearch').focus();
-    }
-
-    function currentRoleNames() {
-      if (PICKER.role === 'y') return STATE.assignments.y ? [STATE.assignments.y] : [];
-      if (PICKER.role === 'xn') return STATE.assignments.xn.slice();
-      return STATE.assignments.xc.slice();
-    }
-
-    function handlePickerClick(varName, event) {
-      var names = [varName];
-      if (PICKER.role !== 'y' && event.shiftKey && PICKER.lastName) {
-        var a = PICKER.visible.indexOf(PICKER.lastName);
-        var b = PICKER.visible.indexOf(varName);
-        if (a >= 0 && b >= 0) names = PICKER.visible.slice(Math.min(a, b), Math.max(a, b) + 1);
-      }
-      var turningOn = PICKER.role === 'y' ? true : event.target.checked;
-      applyPickerSelection(names, turningOn);
-      PICKER.lastName = varName;
-    }
-
-    function applyPickerSelection(names, turningOn) {
-      if (!names || !names.length) return;
-      snapshotPicker();
-      if (PICKER.role === 'y') {
-        var chosen = names[0];
-        var previousOutcome = STATE.assignments.y;
-        if (previousOutcome && previousOutcome !== chosen) {
-          STATE.assignments.interactions = STATE.assignments.interactions.filter(function(ix) {
-            return ix.var1 !== previousOutcome && ix.var2 !== previousOutcome;
+        row.appendChild(name);
+        if (column.defaultType !== 'numeric') row.appendChild(type);
+        if (column.defaultType === 'numeric') {
+          var typeControl = document.createElement('select');
+          typeControl.className = 'reg-type';
+          typeControl.setAttribute('aria-label', 'Treat ' + column.displayName + ' as');
+          typeControl.innerHTML = '<option value="">Numeric</option><option value="categorical">Treat as factor</option>';
+          typeControl.value = column.typeOverride === 'categorical' ? 'categorical' : '';
+          typeControl.addEventListener('click', function (e) { e.stopPropagation(); });
+          typeControl.addEventListener('change', function () {
+            rememberUndo();
+            Picker.setTypeOverride(STATE.model, STATE.columns, column.id, typeControl.value || null);
+            renderAll();
           });
-          STATE.assignments.y = null;
+          row.appendChild(typeControl);
         }
-        if (!assignVariableToZone(chosen, 'y', { silentSame: true })) {
-          STATE.assignments.y = previousOutcome;
-          PICKER.undo = null;
-          updateUndoButton();
-          renderVariables();
-          renderAssignments();
-          return;
+        if (Picker.missingOnly(column)) {
+          var miss = document.createElement('span');
+          miss.className = 'reg-flag';
+          miss.textContent = 'Missing only';
+          row.appendChild(miss);
+        } else if (Picker.highCardinality(column) && effective !== 'numeric') {
+          var card = document.createElement('span');
+          card.className = 'reg-flag';
+          card.textContent = column.uniqueCount + ' levels';
+          row.appendChild(card);
         }
-        setPickerRole('xn');
-        return;
-      }
-
-      if (!turningOn) {
-        names.forEach(function(name) {
-          if (assignedRole(name) === PICKER.role) removeVariableFromZone(name, PICKER.role, true);
+        pick.addEventListener('click', function (e) {
+          e.stopPropagation();
+          handlePredictorClick(column.id, e);
         });
-        renderVariables();
-        renderAssignments();
-        return;
-      }
-
-      var pendingCategorical = [];
-      names.forEach(function(name) {
-        if (assignedRole(name) === PICKER.role) return;
-        if (PICKER.role === 'xc') pendingCategorical.push(name);
-        else assignVariableToZone(name, PICKER.role, { skipRender: true });
+        row.addEventListener('keydown', function (e) {
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            if (!pick.disabled) handlePredictorClick(column.id, { shiftKey: e.shiftKey, target: { checked: !pick.checked } });
+          }
+        });
+        row.addEventListener('dragstart', function (e) {
+          e.dataTransfer.setData('text/plain', column.id);
+        });
+        box.appendChild(row);
       });
-
-      if (PICKER.role === 'xc' && pendingCategorical.length === 1) {
-        renderVariables();
-        renderAssignments();
-        assignVariableToZone(pendingCategorical[0], 'xc');
-        return;
-      }
-      if (PICKER.role === 'xc' && pendingCategorical.length > 1) {
-        pendingCategorical.forEach(function(name) {
-          assignVariableToZone(name, 'xc', { skipModal: true, skipRender: true });
-        });
-      }
-      renderVariables();
-      renderAssignments();
     }
 
-    function assignAllVisible(turningOn) {
-      applyPickerSelection(PICKER.visible.slice(), turningOn);
-    }
-
-    // ============================================================================
-    // DRAG & DROP
-    // ============================================================================
-    var draggedElement = null;
-
-    function handleDragStart(e) {
-      draggedElement = e.target.closest('.reg-var-row');
-      if (draggedElement) draggedElement.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', draggedElement ? draggedElement.dataset.varName : '');
-    }
-
-    function handleDragEnd(e) {
-      var row = e.target.closest('.reg-var-row');
-      if (row) row.classList.remove('dragging');
-    }
-
-    function handleDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; return false; }
-
-    function dropZoneFromEvent(e) {
-      var zone = e.target.closest('.drop-zone');
-      if (zone) return zone;
-      var card = e.target.closest('.reg-zone-card');
-      return card ? card.querySelector('.drop-zone') : null;
-    }
-
-    function handleDragEnter(e) {
-      var zone = dropZoneFromEvent(e);
-      if (zone) zone.classList.add('drag-over');
-    }
-
-    function handleDragLeave(e) {
-      var zone = dropZoneFromEvent(e);
-      var card = e.target.closest('.reg-zone-card');
-      if (zone && card && !card.contains(e.relatedTarget)) zone.classList.remove('drag-over');
-      else if (zone && !card && !zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
-    }
-
-    function handleDrop(e) {
-      e.stopPropagation();
-      e.preventDefault();
-      var zone = e.target.closest('.drop-zone') || e.target.closest('.reg-zone-card');
-      if (!zone) return false;
-      var zoneBody = zone.classList.contains('drop-zone') ? zone : zone.querySelector('.drop-zone');
-      if (zoneBody) zoneBody.classList.remove('drag-over');
-      var zoneType = (zoneBody && zoneBody.dataset.zone) || zone.dataset.zone || zone.getAttribute('data-role');
-      var varName = (draggedElement && draggedElement.dataset.varName) || e.dataTransfer.getData('text/plain');
-      if (!zoneType || !varName) return false;
-      snapshotPicker();
-      if (!assignVariableToZone(varName, zoneType)) {
-        if (!pendingCategoryAssignment) {
-          PICKER.undo = null;
-          updateUndoButton();
-        }
-      } else if (zoneType === 'y') {
-        setPickerRole('xn');
-      } else {
-        setPickerRole(zoneType);
-      }
-      return false;
-    }
-
-    function isVariableAssigned(varName) {
-      return assignedRole(varName) !== null;
-    }
-
-    function assignVariableToZone(varName, zoneType, options) {
-      options = options || {};
-      var variable = null;
-      for (var i = 0; i < STATE.variables.length; i++) {
-        if (STATE.variables[i].name === varName) { variable = STATE.variables[i]; break; }
-      }
-      var varType = variable ? variable.type : 'unknown';
-
-      if (isVariableAssigned(varName)) {
-        if (!(options.silentSame && assignedRole(varName) === zoneType)) {
-          showToast('Variable "' + varName + '" is already assigned.', 'warning');
-        }
-        return options.silentSame && assignedRole(varName) === zoneType;
-      }
-
-      var stats = STATE.variableStats[varName];
-      if (!stats) { showToast('Cannot find statistics for "' + varName + '".', 'error'); return false; }
-
-      var numericCount = stats.numeric || 0;
-      var stringCount = stats.string || 0;
-      var nonMissingCount = numericCount + stringCount;
-
-      if (zoneType === 'y' || zoneType === 'xn') {
-        if (numericCount < 5) {
-          showToast('"' + varName + '" has only ' + numericCount + ' numeric values. ' +
-            (zoneType === 'y' ? 'Outcome' : 'Numeric predictors') + ' require at least 5.', 'error');
-          return false;
-        }
-      } else if (zoneType === 'xc') {
-        if (nonMissingCount < 5) {
-          showToast('"' + varName + '" has only ' + nonMissingCount + ' non-missing values.', 'error');
-          return false;
-        }
-        if (!options.skipModal) {
-          showCategoryModal(varName, stats);
-          return false;
-        }
-        var categoryData = calculateCategoryFrequencies(varName);
-        if (categoryData.categories && categoryData.categories.length > 20) {
-          showToast('"' + varName + '" has ' + categoryData.categories.length + ' levels (max 20).', 'error', 6000);
-          return false;
-        }
-        var selectedCategories = (categoryData.categories || []).map(function(cat) { return cat.value; });
-        var includedObs = categoryData.totalObs || 0;
-        if (variable) {
-          variable.type = 'categorical';
-          variable.selectedCategories = selectedCategories;
-          variable.includedObs = includedObs;
-        }
-        stats.selectedCategories = selectedCategories;
-        stats.includedObs = includedObs;
-        addVariableToZone(varName, 'categorical', 'xc', options.skipRender);
-        return true;
-      }
-
-      if (varType !== 'unknown') {
-        if (zoneType === 'y') {
-          if (varType !== 'numeric') { showToast('Outcome must be numeric.', 'error'); return false; }
-          if (STATE.assignments.y !== null) { showToast('Only one Outcome variable allowed.', 'warning'); return false; }
-        } else if (zoneType === 'xn' && varType !== 'numeric') {
-          showToast('Numeric predictors must be numeric.', 'error'); return false;
-        }
-        addVariableToZone(varName, varType, zoneType, options.skipRender);
-      } else {
-        if (zoneType === 'y' && STATE.assignments.y !== null) {
-          showToast('Only one Outcome variable allowed.', 'warning'); return false;
-        }
-        var assignedType = (zoneType === 'xc') ? 'categorical' : 'numeric';
-        if (variable) variable.type = assignedType;
-        addVariableToZone(varName, assignedType, zoneType, options.skipRender);
-      }
-      return true;
-    }
-
-    function addVariableToZone(varName, varType, zoneType, skipRender) {
-      if (zoneType === 'y') STATE.assignments.y = varName;
-      else if (zoneType === 'xn') STATE.assignments.xn.push(varName);
-      else if (zoneType === 'xc') STATE.assignments.xc.push(varName);
-      if (skipRender) return;
-      setTimeout(function() { renderVariables(); renderAssignments(); validateModel(); updateModelEquation(); }, 0);
-    }
-
-    function removeVariableFromZone(varName, zoneType, skipRender) {
-      if (zoneType === 'y') STATE.assignments.y = null;
-      else if (zoneType === 'xn') { var idx = STATE.assignments.xn.indexOf(varName); if (idx >= 0) STATE.assignments.xn.splice(idx, 1); }
-      else if (zoneType === 'xc') { var idx = STATE.assignments.xc.indexOf(varName); if (idx >= 0) STATE.assignments.xc.splice(idx, 1); }
-      STATE.assignments.interactions = STATE.assignments.interactions.filter(function(ix) { return ix.var1 !== varName && ix.var2 !== varName; });
-      if (skipRender) return;
-      renderAssignments(); renderVariables(); validateModel(); updateModelEquation(); refreshInteractionUI();
-    }
-
-    // ============================================================================
-    // RENDER ASSIGNMENTS (chip style)
-    // ============================================================================
-    function renderAssignments() {
-      var zoneY = qs('zoneY');
-      zoneY.innerHTML = '';
-      if (STATE.assignments.y) {
-        zoneY.appendChild(createChip(STATE.assignments.y, 'y'));
-      } else {
-        zoneY.innerHTML = '<div class="reg-zone-placeholder">Select the value to predict</div>';
-      }
-
-      var zoneXn = qs('zoneXn');
-      zoneXn.innerHTML = '';
-      if (STATE.assignments.xn.length > 0) {
-        STATE.assignments.xn.forEach(function(v) { zoneXn.appendChild(createChip(v, 'xn')); });
-        qs('badgeXn').textContent = '×' + STATE.assignments.xn.length;
-        qs('badgeXn').style.display = 'inline';
-      } else {
-        zoneXn.innerHTML = '<div class="reg-zone-placeholder">Select one or more measurements</div>';
-        qs('badgeXn').style.display = 'none';
-      }
-
-      var zoneXc = qs('zoneXc');
-      zoneXc.innerHTML = '';
-      if (STATE.assignments.xc.length > 0) {
-        STATE.assignments.xc.forEach(function(v) { zoneXc.appendChild(createChip(v, 'xc')); });
-        qs('badgeXc').textContent = '×' + STATE.assignments.xc.length;
-        qs('badgeXc').style.display = 'inline';
-      } else {
-        zoneXc.innerHTML = '<div class="reg-zone-placeholder">Optional groups or categories</div>';
-        qs('badgeXc').style.display = 'none';
-      }
-
-      updateObservationMonitor();
-      updateModelEquation();
-      refreshInteractionUI();
-      validateModel();
-      updatePickerChrome();
-    }
-
-    function createChip(varName, zoneType) {
-      var chip = document.createElement('div');
-      chip.className = 'reg-chip';
-      chip.innerHTML = '<span>' + varName + '</span><button class="reg-chip-x" title="Remove">✕</button>';
-      chip.querySelector('.reg-chip-x').addEventListener('click', function(e) {
+    function chip(column, role) {
+      var el = document.createElement('div');
+      el.className = 'reg-chip';
+      var label = column.displayName + (role === 'xc' ? ' (factor)' : '');
+      el.innerHTML = '<span>' + label + '</span><button type="button" class="reg-chip-x" title="Remove">×</button>';
+      el.querySelector('.reg-chip-x').addEventListener('click', function (e) {
         e.stopPropagation();
-        snapshotPicker();
-        removeVariableFromZone(varName, zoneType);
+        rememberUndo();
+        if (role === 'y') STATE.model.y = null;
+        else Picker.setPredictor(STATE.model, STATE.columns, column.id, false);
+        renderAll();
       });
-      return chip;
+      return el;
     }
 
-    function updateObservationMonitor() {
-      var monitor = qs('obsMonitor');
-      if (!monitor) return;
-      var allVars = [];
-      if (STATE.assignments.y) allVars.push(STATE.assignments.y);
-      allVars = allVars.concat(STATE.assignments.xn).concat(STATE.assignments.xc);
-      if (allVars.length === 0) { monitor.style.display = 'none'; return; }
-      monitor.style.display = 'block';
-      var eligibleCount = Infinity, totalRows = 0;
-      if (STATE.assignments.y) {
-        var yStats = STATE.variableStats[STATE.assignments.y];
-        if (yStats) { eligibleCount = Math.min(eligibleCount, yStats.numeric || 0); totalRows = (yStats.numeric||0)+(yStats.string||0)+(yStats.missing||0); }
-      }
-      for (var i = 0; i < STATE.assignments.xn.length; i++) {
-        var s = STATE.variableStats[STATE.assignments.xn[i]];
-        if (s) { eligibleCount = Math.min(eligibleCount, s.numeric||0); if (!totalRows) totalRows = (s.numeric||0)+(s.string||0)+(s.missing||0); }
-      }
-      for (var j = 0; j < STATE.assignments.xc.length; j++) {
-        var s = STATE.variableStats[STATE.assignments.xc[j]];
-        if (s) { var v = s.includedObs || ((s.numeric||0)+(s.string||0)); eligibleCount = Math.min(eligibleCount, v); if (!totalRows) totalRows = (s.numeric||0)+(s.string||0)+(s.missing||0); }
-      }
-      if (eligibleCount === Infinity) eligibleCount = 0;
-      var pct = totalRows > 0 ? Math.round((eligibleCount / totalRows) * 100) : 0;
-      var countEl = qs('obsCount');
-      var pctEl = qs('obsPct');
-      if (countEl) { countEl.textContent = eligibleCount; countEl.style.color = pct >= 80 ? '#4ade80' : pct >= 50 ? '#ffa500' : '#ff4444'; }
-      if (pctEl) pctEl.textContent = pct + '% of ' + totalRows + ' total rows';
-    }
-
-    function clearAssignments() {
-      STATE.assignments = { y: null, xn: [], xc: [], interactions: [] };
-      PICKER.role = 'y';
-      PICKER.lastName = null;
-      renderVariables(); renderAssignments(); validateModel(); refreshInteractionUI();
-    }
-
-    function restoreModelConfiguration(modelSpec) {
-      if (modelSpec.y) { var yVar = STATE.variables.find(function(v){return v.name===modelSpec.y;}); if (yVar) STATE.assignments.y = modelSpec.y; }
-      if (modelSpec.xn && Array.isArray(modelSpec.xn)) { modelSpec.xn.forEach(function(n){ if (STATE.variables.find(function(v){return v.name===n;}) && STATE.assignments.xn.indexOf(n)===-1) STATE.assignments.xn.push(n); }); }
-      if (modelSpec.xc && Array.isArray(modelSpec.xc)) { modelSpec.xc.forEach(function(n){ if (STATE.variables.find(function(v){return v.name===n;}) && STATE.assignments.xc.indexOf(n)===-1) STATE.assignments.xc.push(n); }); }
-      if (typeof modelSpec.intercept !== 'undefined') { var cb = qs('chkIncludeIntercept'); if (cb) cb.checked = (modelSpec.intercept === 1); }
-      if (modelSpec.interactions && Array.isArray(modelSpec.interactions)) {
-        STATE.assignments.interactions = modelSpec.interactions.map(function(i){return {var1:i.var1||i.v1,var2:i.var2||i.v2};}).filter(function(ix){return ix.var1&&ix.var2;});
-      }
-      PICKER.role = STATE.assignments.y ? 'xn' : 'y';
-      renderVariables(); renderAssignments(); validateModel(); updateModelEquation(); refreshInteractionUI();
-    }
-
-    function updateModelEquation() {
-      var eq = qs('modelEquation');
-      if (!eq) return;
-      var y = STATE.assignments.y || 'Y';
-      var includeIntercept = qs('chkIncludeIntercept') ? qs('chkIncludeIntercept').checked : true;
-      if (!STATE.assignments.y) { eq.textContent = 'Y = (assign outcome first)'; return; }
-      var parts = [];
-      if (includeIntercept) parts.push('\u03B2\u2080');
-      STATE.assignments.xn.forEach(function(name, i) { parts.push('\u03B2\u00B7' + name); });
-      STATE.assignments.xc.forEach(function(name) { parts.push('\u03B2\u00B7' + name); });
-      if (STATE.assignments.interactions && STATE.assignments.interactions.length > 0) {
-        STATE.assignments.interactions.forEach(function(ix) { parts.push('\u03B2\u00B7(' + ix.var1 + '\u00D7' + ix.var2 + ')'); });
-      }
-      eq.textContent = y + ' = ' + (parts.length > 0 ? parts.join(' + ') : '\u2026');
-    }
-
-    // ============================================================================
-    // INTERACTIONS — all possible pairs with checkboxes
-    // ============================================================================
-    function getInteractionCandidates() {
-      var list = [];
-      STATE.assignments.xn.forEach(function(v) { list.push({ name: v, type: 'numeric' }); });
-      STATE.assignments.xc.forEach(function(v) { list.push({ name: v, type: 'categorical' }); });
-      return list;
-    }
-
-    function getAllPossiblePairs(candidates) {
-      var pairs = [];
-      for (var i = 0; i < candidates.length; i++) {
-        for (var j = i + 1; j < candidates.length; j++) {
-          var a = candidates[i], b = candidates[j];
-          var pairType;
-          if (a.type === 'numeric' && b.type === 'numeric') pairType = 'nn';
-          else if (a.type === 'categorical' && b.type === 'categorical') pairType = 'cc';
-          else pairType = 'nc';
-          pairs.push({ var1: a.name, var2: b.name, type: pairType });
-        }
-      }
-      return pairs;
-    }
-
-    function isInteractionSelected(v1, v2) {
-      return STATE.assignments.interactions.some(function(ix) {
-        return (ix.var1 === v1 && ix.var2 === v2) || (ix.var1 === v2 && ix.var2 === v1);
+    function renderSummary() {
+      var zoneY = qs('zoneY');
+      var zoneXn = qs('zoneXn');
+      var zoneXc = qs('zoneXc');
+      zoneY.innerHTML = '';
+      zoneXn.innerHTML = '';
+      zoneXc.innerHTML = '';
+      var yCol = Picker.columnById(STATE.columns, STATE.model.y);
+      if (yCol) zoneY.appendChild(chip(yCol, 'y'));
+      else zoneY.innerHTML = '<div class="reg-zone-placeholder">Choose on the left</div>';
+      STATE.model.xn.forEach(function (id) {
+        var col = Picker.columnById(STATE.columns, id);
+        if (col) zoneXn.appendChild(chip(col, 'xn'));
       });
+      STATE.model.xc.forEach(function (id) {
+        var col = Picker.columnById(STATE.columns, id);
+        if (col) zoneXc.appendChild(chip(col, 'xc'));
+      });
+      if (!STATE.model.xn.length) zoneXn.innerHTML = '<div class="reg-zone-placeholder">None selected</div>';
+      if (!STATE.model.xc.length) zoneXc.innerHTML = '<div class="reg-zone-placeholder">None selected</div>';
+      qs('countXn').textContent = String(STATE.model.xn.length);
+      qs('countXc').textContent = String(STATE.model.xc.length);
+      qs('modelEquation').textContent = Picker.specification(STATE.model, STATE.columns);
+      qs('chkIncludeIntercept').checked = !!STATE.model.intercept;
     }
 
     function refreshInteractionUI() {
-      var candidates = getInteractionCandidates();
       var container = qs('intPairList');
       var badge = qs('interactionsBadge');
-      var placeholder = qs('interactionPlaceholder');
-
-      STATE.assignments.interactions = STATE.assignments.interactions.filter(function(ix) {
-        var names = candidates.map(function(c) { return c.name; });
-        return names.indexOf(ix.var1) >= 0 && names.indexOf(ix.var2) >= 0;
+      var candidates = STATE.model.xn.concat(STATE.model.xc);
+      STATE.model.interactions = STATE.model.interactions.filter(function (ix) {
+        return candidates.indexOf(ix.var1) >= 0 && candidates.indexOf(ix.var2) >= 0;
       });
-
       if (candidates.length < 2) {
         container.innerHTML = '<div class="int-placeholder">Assign at least two predictors to see possible interactions</div>';
         badge.style.display = 'none';
-        updateModelEquation();
         return;
       }
-
-      var pairs = getAllPossiblePairs(candidates);
-      var grouped = { nn: [], nc: [], cc: [] };
-      pairs.forEach(function(p) { grouped[p.type].push(p); });
-
       var html = '';
-      var groupLabels = { nn: 'Numeric × Numeric', nc: 'Numeric × Categorical', cc: 'Categorical × Categorical' };
-      var groupOrder = ['nn', 'nc', 'cc'];
-
-      groupOrder.forEach(function(gType) {
-        var items = grouped[gType];
-        if (items.length === 0) return;
-        html += '<div class="int-group-label">' + groupLabels[gType] + '</div>';
-        items.forEach(function(p) {
-          var checked = isInteractionSelected(p.var1, p.var2) ? ' checked' : '';
-          var sel = checked ? ' selected' : '';
-          html += '<label class="int-pair-row' + sel + '">';
-          html += '<input type="checkbox" data-v1="' + p.var1 + '" data-v2="' + p.var2 + '"' + checked + '>';
-          html += '<span class="int-pair-label">' + p.var1 + ' × ' + p.var2 + '</span>';
-          html += '<span class="int-pair-type int-type-' + p.type + '">' + p.type.replace('nn','N×N').replace('nc','N×C').replace('cc','C×C') + '</span>';
-          html += '</label>';
-        });
-      });
-
-      container.innerHTML = html;
-
-      var count = STATE.assignments.interactions.length;
-      var total = pairs.length;
-      if (count > 0) {
-        badge.style.display = 'inline';
-        badge.textContent = count + ' of ' + total;
-      } else {
-        badge.style.display = 'none';
+      for (var i = 0; i < candidates.length; i++) {
+        for (var j = i + 1; j < candidates.length; j++) {
+          var a = candidates[i], b = candidates[j];
+          var checked = STATE.model.interactions.some(function (ix) { return (ix.var1 === a && ix.var2 === b) || (ix.var1 === b && ix.var2 === a); });
+          var aCol = Picker.columnById(STATE.columns, a);
+          var bCol = Picker.columnById(STATE.columns, b);
+          html += '<label class="int-pair-row"><input type="checkbox" data-v1="' + a + '" data-v2="' + b + '"' + (checked ? ' checked' : '') + '> ' +
+            aCol.displayName + ' × ' + bCol.displayName + '</label>';
+        }
       }
-
-      container.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
-        cb.addEventListener('change', function() {
-          var v1 = cb.dataset.v1, v2 = cb.dataset.v2;
-          if (cb.checked) {
-            if (!isInteractionSelected(v1, v2)) {
-              STATE.assignments.interactions.push({ var1: v1, var2: v2 });
-            }
-            cb.closest('.int-pair-row').classList.add('selected');
-          } else {
-            STATE.assignments.interactions = STATE.assignments.interactions.filter(function(ix) {
-              return !((ix.var1 === v1 && ix.var2 === v2) || (ix.var1 === v2 && ix.var2 === v1));
-            });
-            cb.closest('.int-pair-row').classList.remove('selected');
-          }
-          var cnt = STATE.assignments.interactions.length;
-          if (cnt > 0) { badge.style.display = 'inline'; badge.textContent = cnt + ' of ' + total; }
-          else { badge.style.display = 'none'; }
-          updateModelEquation();
+      container.innerHTML = html;
+      badge.style.display = STATE.model.interactions.length ? 'inline' : 'none';
+      badge.textContent = STATE.model.interactions.length + ' selected';
+      container.querySelectorAll('input[type="checkbox"]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          rememberUndo();
+          if (cb.checked) STATE.model.interactions.push({ var1: cb.dataset.v1, var2: cb.dataset.v2 });
+          else STATE.model.interactions = STATE.model.interactions.filter(function (ix) {
+            return !((ix.var1 === cb.dataset.v1 && ix.var2 === cb.dataset.v2) || (ix.var1 === cb.dataset.v2 && ix.var2 === cb.dataset.v1));
+          });
+          renderSummary();
+          validateModel();
         });
       });
-
-      updateModelEquation();
     }
 
-    // ============================================================================
-    // CATEGORY MODAL
-    // ============================================================================
-    var pendingCategoryAssignment = null;
+    function validateModel() {
+      var check = Picker.validateForRun(STATE.model, STATE.columns, STATE.rows);
+      qs('btnRunAnalysis').disabled = !check.valid;
+      qs('btnSaveConfig').disabled = !(STATE.model.y && Picker.selectedCount(STATE.model));
+      var status = qs('pickerStatus');
+      if (!STATE.model.y) status.textContent = 'Choose an outcome to start.';
+      else if (!Picker.selectedCount(STATE.model)) status.textContent = 'Check numeric or categorical predictors.';
+      else if (!check.valid) status.textContent = check.reason;
+      else status.textContent = Picker.selectedCount(STATE.model) + ' predictor' + (Picker.selectedCount(STATE.model) === 1 ? '' : 's') + ' · ' + check.n + ' complete rows';
+      var hasSaved = (typeof CfgSave !== 'undefined' && CfgSave.getSavedList('reg-config').length > 0);
+      qs('btnLoadPrev').disabled = !hasSaved;
+      qs('obsMonitor').style.display = check.n ? 'flex' : 'none';
+      if (qs('obsCount')) qs('obsCount').textContent = check.n || 0;
+      return check;
+    }
 
-    function showCategoryModal(varName, stats) {
-      var categoryData = calculateCategoryFrequencies(varName);
-      if (categoryData.categories && categoryData.categories.length > 20) {
-        showToast('"' + varName + '" has ' + categoryData.categories.length + ' levels (max 20).', 'error', 6000);
+    function renderAll() {
+      renderOutcomeSelect();
+      renderPredictors();
+      renderSummary();
+      refreshInteractionUI();
+      validateModel();
+    }
+
+    function requestOutcome(nextId) {
+      if (!nextId) {
+        rememberUndo();
+        STATE.model.y = null;
+        renderAll();
         return;
       }
-      pendingCategoryAssignment = { varName: varName, stats: stats };
-      qs('categoryModalTitle').textContent = 'Categories: ' + varName;
-      qs('categoryVarName').textContent = varName;
-      populateCategoryModal(categoryData);
-      qs('categoryModal').classList.add('active');
-    }
-
-    function calculateCategoryFrequencies(varName) {
-      var stats = STATE.variableStats[varName];
-      if (stats && stats.categories && stats.categories.length > 0) {
-        return { totalObs: (stats.numeric||0)+(stats.string||0), categories: stats.categories };
+      var conflict = Picker.outcomeConflict(STATE.model, STATE.columns, nextId);
+      if (conflict) {
+        PICKER.pendingOutcome = nextId;
+        qs('conflictMessage').textContent = conflict.message;
+        if (conflict.interactions.length) {
+          qs('conflictTerms').hidden = false;
+          qs('conflictTerms').textContent = 'This will drop: ' + conflict.interactions.join(', ');
+        } else {
+          qs('conflictTerms').hidden = true;
+        }
+        qs('conflictModal').classList.add('active');
+        qs('outcomeSelect').value = STATE.model.y || '';
+        return;
       }
-      return { totalObs: 0, categories: [] };
-    }
-
-    function hideCategoryModal() {
-      qs('categoryModal').classList.remove('active');
-      pendingCategoryAssignment = null;
-      renderVariables();
-    }
-
-    function confirmCategoryAssignment() {
-      if (!pendingCategoryAssignment) return;
-      var varName = pendingCategoryAssignment.varName;
-      var checkboxes = document.querySelectorAll('.category-checkbox');
-      var selectedCategories = [], includedObs = 0;
-      for (var i = 0; i < checkboxes.length; i++) {
-        if (checkboxes[i].checked) { selectedCategories.push(checkboxes[i].dataset.value); includedObs += parseInt(checkboxes[i].dataset.freq)||0; }
+      rememberUndo();
+      var result = Picker.setOutcome(STATE.model, STATE.columns, nextId);
+      if (!result.ok) {
+        STATE.model.undo = null;
+        qs('btnUndoPick').disabled = true;
+        showToast('That column cannot be the outcome.', 'error');
       }
-      if (selectedCategories.length === 0) { showToast('Select at least one category.', 'warning'); return; }
-      for (var i = 0; i < STATE.variables.length; i++) {
-        if (STATE.variables[i].name === varName) { STATE.variables[i].type = 'categorical'; STATE.variables[i].selectedCategories = selectedCategories; STATE.variables[i].includedObs = includedObs; break; }
-      }
-      if (STATE.variableStats[varName]) { STATE.variableStats[varName].selectedCategories = selectedCategories; STATE.variableStats[varName].includedObs = includedObs; }
-      addVariableToZone(varName, 'categorical', 'xc');
-      hideCategoryModal();
-      setPickerRole('xc');
+      renderAll();
     }
 
-    function populateCategoryModal(categoryData) {
-      var totalObs = categoryData.totalObs || 0;
-      var categories = categoryData.categories || [];
-      qs('categoryTotalObs').textContent = totalObs;
-      qs('categoryUniqueCount').textContent = categories.length;
-      qs('categorySelectedCount').textContent = categories.length;
-      qs('categoryIncludedObs').textContent = totalObs;
-      var tbody = qs('categoryTableBody');
-      tbody.innerHTML = '';
-      if (categories.length === 0) { tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--cfg-text3);">No categories</td></tr>'; return; }
-      categories.sort(function(a,b){return b.freq-a.freq;});
-      for (var i = 0; i < categories.length; i++) {
-        var cat = categories[i];
-        var tr = document.createElement('tr');
-        var cb = document.createElement('input'); cb.type='checkbox'; cb.checked=true; cb.className='category-checkbox'; cb.style.cssText='cursor:pointer;width:15px;height:15px;'; cb.dataset.value=cat.value; cb.dataset.freq=cat.freq; cb.addEventListener('change', updateCategoryStats);
-        var td1 = document.createElement('td'); td1.style.textAlign='center'; td1.appendChild(cb);
-        var td2 = document.createElement('td'); td2.textContent = cat.value === '' ? '(empty)' : cat.value;
-        var td3 = document.createElement('td'); td3.style.cssText='text-align:center;font-weight:700;color:var(--reg-xc);'; td3.textContent = cat.freq;
-        tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
-        tbody.appendChild(tr);
+    function handlePredictorClick(id, event) {
+      var visible = currentVisible().map(function (column) { return column.id; });
+      var ids = [id];
+      if (event.shiftKey && PICKER.lastId) {
+        var a = visible.indexOf(PICKER.lastId);
+        var b = visible.indexOf(id);
+        if (a >= 0 && b >= 0) ids = visible.slice(Math.min(a, b), Math.max(a, b) + 1);
       }
-    }
-
-    function updateCategoryStats() {
-      var checkboxes = document.querySelectorAll('.category-checkbox');
-      var sel = 0, inc = 0;
-      for (var i = 0; i < checkboxes.length; i++) { if (checkboxes[i].checked) { sel++; inc += parseInt(checkboxes[i].dataset.freq)||0; } }
-      qs('categorySelectedCount').textContent = sel + ' of ' + checkboxes.length;
-      qs('categoryIncludedObs').textContent = inc;
-      var btn = qs('btnCategoryConfirm');
-      if (btn) { btn.disabled = sel === 0; btn.style.opacity = sel === 0 ? '.5' : '1'; }
-    }
-
-    // ============================================================================
-    // MODEL VALIDATION
-    // ============================================================================
-    function validateModel() {
-      var isValid = STATE.assignments.y && (STATE.assignments.xn.length > 0 || STATE.assignments.xc.length > 0);
-      qs('btnRunAnalysis').disabled = !isValid;
-      if (qs('btnSaveConfig')) qs('btnSaveConfig').disabled = !isValid;
-      var status = qs('pickerStatus');
-      if (status) {
-        if (!STATE.assignments.y) status.textContent = 'Choose an outcome to begin.';
-        else if (!STATE.assignments.xn.length && !STATE.assignments.xc.length) status.textContent = 'Choose at least one predictor.';
-        else status.textContent = (STATE.assignments.xn.length + STATE.assignments.xc.length) + ' selected';
-      }
-      var hasSaved = (typeof CfgSave !== 'undefined' && CfgSave.getSavedList('reg-config').length > 0);
-      if (qs('btnLoadPrev')) qs('btnLoadPrev').disabled = !hasSaved;
-      if (typeof CfgSave !== 'undefined' && typeof CfgSave.syncConfigButtons === 'function') {
-        CfgSave.syncConfigButtons('reg-config');
-      }
-      return { valid: isValid, messages: [] };
-    }
-
-    // ============================================================================
-    // EVENT HANDLERS
-    // ============================================================================
-
-    // Intercept checkbox
-    var interceptCb = qs('chkIncludeIntercept');
-    if (interceptCb) interceptCb.addEventListener('change', updateModelEquation);
-
-    // Interactions toggle
-    qs('advToggle').addEventListener('click', function() {
-      qs('interactionsWrap').classList.toggle('open');
-    });
-
-    if (qs('varSearch')) {
-      qs('varSearch').addEventListener('input', function() {
-        PICKER.query = qs('varSearch').value;
-        renderVariables();
+      var turningOn = event.target && typeof event.target.checked === 'boolean' ? event.target.checked : Picker.assignedRole(STATE.model, id) == null;
+      rememberUndo();
+      ids.forEach(function (item) {
+        var result = Picker.setPredictor(STATE.model, STATE.columns, item, turningOn);
+        if (!result.ok && result.reason === 'high-cardinality') {
+          var col = Picker.columnById(STATE.columns, item);
+          showToast('"' + col.displayName + '" has ' + col.uniqueCount + ' levels (max 20).', 'error');
+        }
       });
+      PICKER.lastId = id;
+      renderAll();
     }
-    if (qs('bulkPickAll')) {
-      qs('bulkPickAll').addEventListener('change', function(e) {
-        assignAllVisible(e.target.checked);
-      });
-    }
-    if (qs('btnUndoPick')) {
-      qs('btnUndoPick').addEventListener('click', function() {
-        if (!PICKER.undo) return;
-        var undo = PICKER.undo;
-        STATE.assignments = undo.assignments;
-        STATE.variables = undo.variables;
-        STATE.variableStats = undo.variableStats;
-        PICKER.role = undo.role;
-        PICKER.undo = null;
-        PICKER.lastName = null;
-        renderVariables();
-        renderAssignments();
-      });
-    }
-    if (qs('btnResetPick')) {
-      qs('btnResetPick').addEventListener('click', function() {
-        snapshotPicker();
-        clearAssignments();
-      });
-    }
-    document.querySelectorAll('.reg-zone-card[data-role]').forEach(function(card) {
-      card.addEventListener('click', function(e) {
-        if (e.target.closest('.reg-chip-x')) return;
-        setPickerRole(card.getAttribute('data-role'));
-      });
-      card.addEventListener('dragover', handleDragOver);
-      card.addEventListener('dragenter', handleDragEnter);
-      card.addEventListener('dragleave', handleDragLeave);
-      card.addEventListener('drop', handleDrop);
-    });
 
-
-    // Run regression
-    qs('btnRunAnalysis').addEventListener('click', function() {
-      if (!validateModel().valid) { showToast('Assign an Outcome and at least one predictor.', 'error'); return; }
-      var modelSpec = {
-        y: STATE.assignments.y,
-        xn: STATE.assignments.xn,
-        xc: STATE.assignments.xc,
-        interactions: STATE.assignments.interactions,
-        intercept: qs('chkIncludeIntercept').checked ? 1 : 0,
-        ranges: {}
+    function applyRegressionPayload(data) {
+      if (!data || !data.headers || !data.rows) {
+        showToast('Invalid data format', 'error');
+        return;
+      }
+      var previous = {
+        columns: JSON.parse(JSON.stringify(STATE.columns)),
+        model: Picker.snapshot(STATE.model),
+        headers: STATE.headers.slice(),
+        rows: STATE.rows,
+        address: STATE.address
       };
-      if (STATE.variableStats) {
-        if (STATE.assignments.y && STATE.variableStats[STATE.assignments.y]) modelSpec.ranges[STATE.assignments.y] = STATE.variableStats[STATE.assignments.y].rangeAddress;
-        STATE.assignments.xn.forEach(function(v) { if (STATE.variableStats[v]) modelSpec.ranges[v] = STATE.variableStats[v].rangeAddress; });
-        STATE.assignments.xc.forEach(function(v) { if (STATE.variableStats[v]) modelSpec.ranges[v] = STATE.variableStats[v].rangeAddress; });
+      try {
+        var headers = data.headers;
+        var rows = data.rows;
+        if (window.StatisticoLargeRange) StatisticoLargeRange.sync(rows, headers);
+        var address = data.address || '';
+        var parsed = parseRangeAddress(address);
+        STATE.headers = headers;
+        STATE.rows = rows;
+        STATE.address = address;
+        STATE.columns = Picker.buildColumns(headers, rows, function (index) {
+          return parsed ? parsed.sheet + parsed.col(index) + parsed.startRow + ':' + parsed.sheet + parsed.col(index) + parsed.endRow : '';
+        });
+        STATE.model = Picker.createModel();
+        PICKER.filter = 'all';
+        PICKER.query = '';
+        PICKER.lastId = null;
+        if (qs('varSearch')) qs('varSearch').value = '';
+        if (qs('tbRange')) {
+          qs('tbRange').textContent = (address ? address + ' · ' : '') + rows.length + ' rows · ' + headers.length + ' variables';
+          qs('tbRange').title = qs('tbRange').textContent;
+        }
+        if (qs('metaBadge')) qs('metaBadge').textContent = rows.length + ' rows · ' + headers.length + ' vars';
+        qs('loadingSpinner').style.display = 'none';
+        qs('mainContent').style.display = 'flex';
+        if (data.savedModelSpec && (data.savedModelSpec.y || data.savedModelSpec.xn || data.savedModelSpec.xc)) {
+          Picker.restoreFromSpec(STATE.model, STATE.columns, data.savedModelSpec);
+        }
+        renderAll();
+      } catch (e) {
+        STATE.columns = previous.columns;
+        STATE.headers = previous.headers;
+        STATE.rows = previous.rows;
+        STATE.address = previous.address;
+        Picker.restore(STATE.model, previous.model);
+        showToast('Error loading data: ' + e.message, 'error');
+        renderAll();
       }
-      sendToHost('regressionModel', modelSpec);
-      showToast('Regression analysis started.', 'success', 4000);
-    });
-
-    // Category modal buttons
-    qs('btnCategoryCancel').addEventListener('click', hideCategoryModal);
-    qs('btnCategoryConfirm').addEventListener('click', confirmCategoryAssignment);
-    qs('btnSelectAllCat').addEventListener('click', function() { document.querySelectorAll('.category-checkbox').forEach(function(cb){cb.checked=true;}); updateCategoryStats(); });
-    qs('btnDeselectAllCat').addEventListener('click', function() { document.querySelectorAll('.category-checkbox').forEach(function(cb){cb.checked=false;}); updateCategoryStats(); });
-    qs('categoryModal').addEventListener('click', function(e) { if (e.target === this) hideCategoryModal(); });
-
-    // Setup drop zones
-    var dropZones = document.querySelectorAll('.drop-zone');
-    for (var i = 0; i < dropZones.length; i++) {
-      dropZones[i].addEventListener('dragover', handleDragOver);
-      dropZones[i].addEventListener('dragenter', handleDragEnter);
-      dropZones[i].addEventListener('dragleave', handleDragLeave);
-      dropZones[i].addEventListener('drop', handleDrop);
     }
+    window.applyRegressionPayload = applyRegressionPayload;
+    window.loadRegressionData = function (jsonString) {
+      try {
+        applyRegressionPayload(typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString);
+      } catch (e) {
+        showToast('Error loading data: ' + e.message, 'error');
+      }
+    };
+    window.populateVariableSelectionTable = function () {};
 
-    // ── Save / Load ──
-    var STORAGE_KEY_REG = 'reg-config';
     function saveModelSpec() {
-      var a = STATE.assignments;
-      if (!a.y) return;
-      var defaultName = a.y + ' ~ ' + a.xn.concat(a.xc).join('+');
-      CfgSave.showPrompt('Save configuration', 'Configuration name', defaultName, function(name) {
-        CfgSave.saveCfgEntry(STORAGE_KEY_REG, name, {
-          y: a.y, xn: a.xn.slice(), xc: a.xc.slice(),
-          intercept: qs('chkIncludeIntercept') && qs('chkIncludeIntercept').checked ? 1 : 0,
-          interactions: (a.interactions||[]).map(function(i){return {var1:i.var1||i.v1,var2:i.var2||i.v2};})
-        }, function() { validateModel(); });
+      if (!STATE.model.y) return;
+      var spec = Picker.payloadFromModel(STATE.model, STATE.columns);
+      var defaultName = Picker.specification(STATE.model, STATE.columns);
+      CfgSave.showPrompt('Save configuration', 'Configuration name', defaultName, function (name) {
+        CfgSave.saveCfgEntry('reg-config', name, spec, function () { validateModel(); });
       });
     }
     function showSavedList() {
-      CfgSave.showSavedList(STORAGE_KEY_REG, function(item) {
+      CfgSave.showSavedList('reg-config', function (item) {
         var s = item.spec || {};
-        return (s.y ? 'Outcome: '+s.y : '') + (s.xn&&s.xn.length ? '  Numeric: '+s.xn.join(',') : '');
-      }, function(item) {
-        // Route through the shared restore so variable names are validated
-        // against the current sheet and the intercept checkbox is applied.
-        STATE.assignments = { y: null, xn: [], xc: [], interactions: [] };
-        restoreModelConfiguration(item.spec || {});
-        PICKER.undo = null;
-        updateUndoButton();
+        return (s.y ? 'Outcome: ' + s.y : '') + (s.xn && s.xn.length ? '  Numeric: ' + s.xn.join(',') : '');
+      }, function (item) {
+        rememberUndo();
+        Picker.restoreFromSpec(STATE.model, STATE.columns, item.spec || {});
+        renderAll();
       });
     }
 
-    // ── Office.js initialization ──
+    function hideConflict(cancel) {
+      qs('conflictModal').classList.remove('active');
+      if (cancel) PICKER.pendingOutcome = null;
+    }
+
+    qs('outcomeSelect').addEventListener('change', function () { requestOutcome(qs('outcomeSelect').value); });
+    qs('varSearch').addEventListener('input', function () { PICKER.query = qs('varSearch').value; renderPredictors(); });
+    qs('bulkPickAll').addEventListener('change', function (e) {
+      rememberUndo();
+      var ids = Picker.bulkEligible(STATE.columns, STATE.model, currentVisible()).map(function (column) { return column.id; });
+      Picker.applyBulk(STATE.model, STATE.columns, ids, e.target.checked);
+      renderAll();
+    });
+    document.querySelectorAll('#predictorFilters button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        PICKER.filter = btn.getAttribute('data-filter');
+        document.querySelectorAll('#predictorFilters button').forEach(function (other) {
+          other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+        });
+        renderPredictors();
+      });
+    });
+    qs('btnUndoPick').addEventListener('click', applyUndo);
+    qs('btnResetPick').addEventListener('click', function () {
+      rememberUndo();
+      var undo = STATE.model.undo;
+      STATE.columns.forEach(function (column) { column.typeOverride = null; });
+      STATE.model = Picker.createModel();
+      STATE.model.undo = undo;
+      renderAll();
+    });
+    qs('chkIncludeIntercept').addEventListener('change', function () {
+      rememberUndo();
+      STATE.model.intercept = qs('chkIncludeIntercept').checked ? 1 : 0;
+      renderSummary();
+      validateModel();
+    });
+    qs('advToggle').addEventListener('click', function () { qs('interactionsWrap').classList.toggle('open'); });
+    qs('btnSaveConfig').addEventListener('click', saveModelSpec);
+    qs('btnLoadPrev').addEventListener('click', showSavedList);
+    qs('btnConflictCancel').addEventListener('click', function () { hideConflict(true); renderOutcomeSelect(); });
+    qs('btnConflictMove').addEventListener('click', function () {
+      var nextId = PICKER.pendingOutcome;
+      hideConflict(false);
+      if (!nextId) return;
+      rememberUndo();
+      Picker.setOutcome(STATE.model, STATE.columns, nextId, { confirmMove: true });
+      PICKER.pendingOutcome = null;
+      renderAll();
+    });
+    qs('btnRunAnalysis').addEventListener('click', function () {
+      var check = validateModel();
+      if (!check.valid) { showToast(check.reason || 'Assign an Outcome and at least one predictor.', 'error'); return; }
+      var modelSpec = Picker.payloadFromModel(STATE.model, STATE.columns);
+      sendToHost('regressionModel', modelSpec);
+      showToast('Regression analysis started.', 'success');
+    });
+    qs('btnCancel').addEventListener('click', function () { sendToHost('close', null); });
+
+    function bindMenu(buttonId, panelId) {
+      qs(buttonId).addEventListener('click', function () {
+        var panel = qs(panelId);
+        var open = panel.hidden;
+        qs('dataMenu').hidden = true;
+        qs('saveMenu').hidden = true;
+        panel.hidden = !open;
+        qs(buttonId).setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+    bindMenu('btnDataMenu', 'dataMenu');
+    bindMenu('btnSaveMenu', 'saveMenu');
+
+    document.querySelectorAll('.drop-zone').forEach(function (zone) {
+      zone.addEventListener('dragover', function (e) { e.preventDefault(); });
+      zone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var id = e.dataTransfer.getData('text/plain');
+        var role = zone.getAttribute('data-zone');
+        if (!id) return;
+        if (role === 'y') requestOutcome(id);
+        else {
+          rememberUndo();
+          var col = Picker.columnById(STATE.columns, id);
+          if (role === 'xc' && col && Picker.effectiveType(col) === 'numeric') col.typeOverride = 'categorical';
+          if (role === 'xn' && col) col.typeOverride = col.defaultType === 'numeric' ? null : 'numeric';
+          Picker.setPredictor(STATE.model, STATE.columns, id, true);
+          renderAll();
+        }
+      });
+    });
+
+    qs('btnCategoryCancel').addEventListener('click', function () { qs('categoryModal').classList.remove('active'); pendingCategoryAssignment = null; });
+    qs('btnCategoryConfirm').addEventListener('click', function () { qs('categoryModal').classList.remove('active'); });
+    qs('btnSelectAllCat').addEventListener('click', function () {});
+    qs('btnDeselectAllCat').addEventListener('click', function () {});
+
     function onMessageFromParent(arg) {
       try {
         var message = JSON.parse(arg.message);
@@ -2079,15 +940,33 @@
     }
 
     if (typeof Office !== 'undefined') {
-      Office.onReady(function() {
+      Office.onReady(function () {
         Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onMessageFromParent);
         sendToHost('requestData', null);
         sendToHost('ready', null);
-        var cancelBtn = qs('btnCancel');
-        if (cancelBtn) cancelBtn.addEventListener('click', function() { sendToHost('close', null); });
       });
     }
+
+    function foldDemoControls() {
+      var row = document.getElementById('statistico-demo-row');
+      var host = qs('dataMenu');
+      if (row && host && row.parentNode !== host) host.appendChild(row);
+      if (row) row.style.display = 'flex';
+    }
+    setTimeout(foldDemoControls, 0);
+    setTimeout(foldDemoControls, 400);
   </script>
   <script>StatisticoDemo.mount("regression");</script>
+  <script>
+    setTimeout(function () {
+      var row = document.getElementById('statistico-demo-row');
+      var host = document.getElementById('dataMenu');
+      if (row && host) {
+        host.appendChild(row);
+        row.style.display = 'flex';
+        row.style.flexDirection = 'column';
+      }
+    }, 0);
+  </script>
 </body>
 </html>

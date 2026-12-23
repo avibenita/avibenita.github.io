@@ -13,7 +13,7 @@
   <script src="../shared/module-guide.js?v=20261130views" id="statistico-module-guide-js"></script>
   <script src="../shared-config.js?v=20261217tip"></script>
   <script src="../shared/demo-fixtures.js?v=20261117demo6"></script>
-  <script src="../shared/demo-data.js?v=20261130diag"></script>
+  <script src="../shared/demo-data.js?v=20261223nodiag"></script>
   <script src="../../shared/large-range-scope.js?v=20261119main"></script>
   <script src="../../shared/column-type.js?v=20260910num1"></script>
   <script src="regression-picker-state.js?v=20261223v3"></script>
@@ -36,15 +36,17 @@
     .cfg-header { min-height: 44px; overflow: hidden; }
     .cfg-theme-toggle { flex-shrink: 0; }
     .cfg-header-title { font-size: 16px; }
-    .cfg-footer { flex-wrap: wrap; }
-    .cfg-footer .cfg-btn { white-space: nowrap; }
+    .cfg-footer { flex-wrap: nowrap; padding: 6px 10px; gap: 6px; }
+    .cfg-footer .cfg-btn { white-space: nowrap; padding: 6px 10px; }
+    #statistico-demo-example { display: none !important; }
+    #statistico-demo-row { padding: 4px 12px; }
 
     .reg-layout {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       flex: 1 1 0;
       min-height: 0;
-      padding: 8px 10px;
+      padding: 6px 8px;
       overflow: hidden;
     }
     .reg-vars-col, .reg-model-col {
@@ -53,8 +55,9 @@
       min-height: 0;
       overflow: hidden;
     }
-    .reg-vars-col { flex: 0 0 41%; min-width: 240px; max-width: 46%; gap: 8px; }
-    .reg-model-col { flex: 1 1 0; gap: 8px; overflow: auto; padding-right: 4px; }
+    .reg-vars-col { flex: 0 0 41%; min-width: 240px; max-width: 46%; gap: 6px; }
+    .reg-model-col { flex: 1 1 0; gap: 6px; overflow: hidden; padding-right: 2px; }
+    .reg-model-col:has(.adv-wrap.open) { overflow: auto; }
 
     .reg-outcome-row, .reg-filter-row, .reg-model-title, .reg-menu-row {
       display: flex;
@@ -77,6 +80,26 @@
       color: var(--cfg-input-text);
     }
     .reg-outcome-row select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; }
+    .reg-outcome-row select.needs-outcome {
+      border-color: var(--reg-out);
+      box-shadow: 0 0 0 2px rgba(249, 115, 22, .35);
+      animation: outcomeInvite 1.05s ease-in-out 3;
+    }
+    @keyframes outcomeInvite {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(249, 115, 22, .28); }
+      50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, .55); background: #fff7ed; }
+    }
+    [data-theme="dark"] .reg-outcome-row select.needs-outcome,
+    html:not([data-theme="light"]) .reg-outcome-row select.needs-outcome {
+      animation-name: outcomeInviteDark;
+    }
+    @keyframes outcomeInviteDark {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(249, 115, 22, .35); }
+      50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, .7); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .reg-outcome-row select.needs-outcome { animation: none; }
+    }
     .reg-search { width: 100%; box-sizing: border-box; height: 32px; padding: 0 8px; }
     .reg-filter-row button, .reg-menu-btn, .reg-model-actions button {
       border: 1px solid var(--cfg-border);
@@ -131,20 +154,20 @@
     .reg-picker-empty, .reg-zone-placeholder, .int-placeholder {
       color: var(--cfg-text3);
       font-size: 14px;
-      padding: 12px 8px;
+      padding: 6px 8px;
     }
     .reg-flag { font-size: 14px; color: var(--reg-out); }
 
-    .reg-model-title { padding-bottom: 6px; border-bottom: 1px solid var(--cfg-border); flex-wrap: wrap; }
-    .reg-model-title .reg-model-meta { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reg-model-title { padding-bottom: 4px; border-bottom: 1px solid var(--cfg-border); flex-wrap: nowrap; }
+    .reg-model-title .reg-model-meta { min-width: 0; flex: 1 1 auto; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .reg-model-actions { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
-    .reg-cards { display: grid; gap: 10px; }
+    .reg-cards { display: grid; gap: 6px; }
     .reg-zone-card {
       border: 1px solid var(--cfg-border);
       border-left: 4px solid currentColor;
       border-radius: 10px;
       background: var(--cfg-surface);
-      min-height: 52px;
+      min-height: 0;
     }
     .reg-cards .zone-out { width: 72%; color: var(--reg-out); }
     .reg-cards .zone-xn, .reg-cards .zone-xc { margin-left: 20px; }
@@ -154,7 +177,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 10px 0;
+      padding: 5px 8px 0;
       font-size: 15px;
       font-weight: 700;
     }
@@ -162,8 +185,8 @@
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      padding: 8px 10px 10px;
-      min-height: 28px;
+      padding: 4px 8px 6px;
+      min-height: 22px;
     }
     .reg-chip {
       display: inline-flex;
@@ -180,10 +203,20 @@
     .reg-equation-strip {
       font: 15px Consolas, "Courier New", monospace;
       color: var(--cfg-text);
-      padding: 6px 0;
+      padding: 2px 0;
     }
+    .reg-equation-strip:empty { display: none; }
     .opt-row { display: flex; align-items: center; gap: 6px; font-size: 15px; }
-    .reg-picker-status { flex: 1 1 140px; margin-right: auto; font-size: 14px; color: var(--cfg-text2); min-width: 0; }
+    .reg-picker-status {
+      flex: 1 1 auto;
+      margin-right: auto;
+      font-size: 14px;
+      color: var(--cfg-text2);
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
     .adv-wrap { flex-shrink: 0; }
     .adv-toggle {
@@ -191,7 +224,7 @@
       display: flex;
       align-items: center;
       gap: 7px;
-      padding: 7px 10px;
+      padding: 5px 8px;
       border: 1px solid var(--cfg-border);
       border-radius: 8px;
       background: var(--cfg-surface);
@@ -234,6 +267,11 @@
       .reg-layout { flex-direction: column; overflow: auto; }
       .reg-vars-col { max-width: none; width: 100%; min-height: 220px; }
       .reg-cards .zone-out { width: 92%; }
+    }
+    @media (max-height: 780px) {
+      .reg-layout { padding: 4px 8px; gap: 6px; }
+      .reg-vars-col, .reg-model-col { gap: 4px; }
+      .reg-cards { gap: 4px; }
     }
   </style>
 </head>
@@ -471,6 +509,7 @@
       });
       select.value = current;
       select.disabled = STATE.columns.length === 0;
+      select.classList.toggle('needs-outcome', !current && STATE.columns.length > 0);
     }
 
     function renderPredictors() {
@@ -903,5 +942,11 @@
 
   </script>
   <script>StatisticoDemo.mount("regression");</script>
+  <script>
+    (function () {
+      var example = document.getElementById('statistico-demo-example');
+      if (example && example.parentNode) example.parentNode.removeChild(example);
+    })();
+  </script>
 </body>
 </html>

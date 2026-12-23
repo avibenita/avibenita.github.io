@@ -1016,28 +1016,6 @@
         statusNode.className = 'statistico-demo-status';
       }
       row.appendChild(btn);
-      if (kind === 'regression' && !document.getElementById('statistico-demo-example')) {
-        var example = document.createElement('select');
-        example.id = 'statistico-demo-example';
-        example.className = 'cfg-demo-btn';
-        example.setAttribute('aria-label', 'Synthetic diagnostic examples');
-        var blank = document.createElement('option');
-        blank.value = '';
-        blank.textContent = 'Diagnostic examples';
-        example.appendChild(blank);
-        DIAGNOSTIC_EXAMPLES.forEach(function (item) {
-          var opt = document.createElement('option');
-          opt.value = item.id;
-          opt.textContent = item.label;
-          example.appendChild(opt);
-        });
-        example.addEventListener('change', function () {
-          var chosen = example.value;
-          example.value = '';
-          if (chosen) runDiagnostic(chosen);
-        });
-        row.appendChild(example);
-      }
       row.appendChild(returnNode);
       row.appendChild(statusNode);
       var header = title.closest ? title.closest('.cfg-header') : null;

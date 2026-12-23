@@ -80,25 +80,58 @@
       color: var(--cfg-input-text);
     }
     .reg-outcome-row select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; }
-    .reg-outcome-row select.needs-outcome {
-      border-color: var(--reg-out);
-      box-shadow: 0 0 0 2px rgba(249, 115, 22, .35);
-      animation: outcomeInvite 1.05s ease-in-out 3;
+    .reg-outcome-row select.needs-outcome,
+    .reg-picker-empty.needs-outcome {
+      border: 2px solid var(--reg-out);
+      color: #fff;
+      background: #f97316;
+      font-weight: 700;
+      animation: chooseBlink 0.8s steps(1, end) infinite;
     }
-    @keyframes outcomeInvite {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(249, 115, 22, .28); }
-      50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, .55); background: #fff7ed; }
+    .reg-picker-empty.needs-outcome {
+      margin: 8px;
+      border-radius: 6px;
+      padding: 8px 10px;
     }
-    [data-theme="dark"] .reg-outcome-row select.needs-outcome,
-    html:not([data-theme="light"]) .reg-outcome-row select.needs-outcome {
-      animation-name: outcomeInviteDark;
+    @keyframes chooseBlink {
+      0%, 49% {
+        background: #f97316;
+        color: #fff;
+        border-color: #c2410c;
+        opacity: 1;
+      }
+      50%, 100% {
+        background: #fff7ed;
+        color: #c2410c;
+        border-color: #f97316;
+        opacity: 1;
+      }
     }
-    @keyframes outcomeInviteDark {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(249, 115, 22, .35); }
-      50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, .7); }
+    html:not([data-theme="light"]) .reg-outcome-row select.needs-outcome,
+    html:not([data-theme="light"]) .reg-picker-empty.needs-outcome {
+      animation-name: chooseBlinkDark;
+    }
+    @keyframes chooseBlinkDark {
+      0%, 49% {
+        background: #f97316;
+        color: #fff;
+        border-color: #fdba74;
+        opacity: 1;
+      }
+      50%, 100% {
+        background: #242C37;
+        color: #fdba74;
+        border-color: #f97316;
+        opacity: 1;
+      }
     }
     @media (prefers-reduced-motion: reduce) {
-      .reg-outcome-row select.needs-outcome { animation: none; }
+      .reg-outcome-row select.needs-outcome,
+      .reg-picker-empty.needs-outcome {
+        animation: none;
+        background: #fff7ed;
+        color: #c2410c;
+      }
     }
     .reg-search { width: 100%; box-sizing: border-box; height: 32px; padding: 0 8px; }
     .reg-filter-row button, .reg-menu-btn, .reg-model-actions button {
@@ -524,7 +557,7 @@
         return;
       }
       if (!enabled) {
-        box.innerHTML = '<div class="reg-picker-empty">Choose an outcome to start.</div>';
+        box.innerHTML = '<div class="reg-picker-empty needs-outcome">Choose an outcome to start.</div>';
         qs('bulkPick').hidden = true;
         return;
       }

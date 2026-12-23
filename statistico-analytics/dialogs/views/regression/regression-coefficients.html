@@ -1431,13 +1431,129 @@
     html.reg-retail-hero body.reg-retail-preset #predSurfaceChart,
     html.reg-retail-hero body.reg-retail-preset #predSurfaceChart .highcharts-container,
     html.reg-retail-hero body.reg-retail-preset #predSurfaceChart .highcharts-root {
-      height: min(46vh, 340px);
-      min-height: 240px;
+      height: min(34vh, 220px);
+      min-height: 180px;
     }
+    html.reg-retail-hero .pred-scenario-grid {
+      grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
+      gap: 8px;
+    }
+    html.reg-retail-hero .predictions-container .prediction-header {
+      margin-bottom: 8px !important;
+      padding-bottom: 6px !important;
+    }
+    html.reg-retail-hero .pred-surface-bar select {
+      max-width: 100%;
+    }
+    html.reg-retail-hero .pred-scenario-right {
+      display: flex;
+      flex-direction: column;
+    }
+    html.reg-retail-hero .pred-response-panel {
+      order: -1;
+    }
+    html.reg-retail-hero .pred-surface-modes {
+      gap: 4px;
+    }
+    html.reg-retail-hero #predSurfacePanel .chart-panel-h,
+    html.reg-retail-hero .pred-response-panel {
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+    html.reg-retail-hero #predSurfacePanel .chart-panel-h {
+      display: none;
+    }
+    html.reg-retail-hero .pred-surface-bar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px 8px;
+    }
+    html.reg-retail-hero .pred-surface-bar label:last-child {
+      grid-column: 1 / -1;
+    }
+    html.reg-retail-hero,
+    html.reg-retail-hero body {
+      height: 100%;
+      overflow: hidden;
+    }
+    html.reg-retail-hero #sidebarNav,
+    html.reg-retail-hero .sb-nav,
+    html.reg-retail-hero #header-container,
+    html.reg-retail-hero .ws-chrome,
+    html.reg-retail-hero .conclusion-card,
+    html.reg-retail-hero .pred-contrib-heading-notes,
+    html.reg-retail-hero .pred-contrib-note,
+    html.reg-retail-hero .pred-contrib-legend,
+    html.reg-retail-hero .coef-include-note,
+    html.reg-retail-hero .pred-surface-note,
+    html.reg-retail-hero .prediction-subtitle,
+    html.reg-retail-hero .reg-scale-note,
+    html.reg-retail-hero .metric-help,
+    html.reg-retail-hero .tooltip-icon,
+    html.reg-retail-hero .prediction-viz,
+    html.reg-retail-hero .sb-ai-float-btn,
+    html.reg-retail-hero .sb-ai-overlay,
+    html.reg-retail-hero #regCaseDock,
     html.reg-retail-hero .statistico-footer,
     html.reg-retail-hero .sb-view-dock,
     html.reg-retail-hero #regRetailPrompt {
       display: none !important;
+    }
+    html.reg-retail-hero .sb-layout,
+    html.reg-retail-hero .right-col,
+    html.reg-retail-hero .right-main-row,
+    html.reg-retail-hero .right-main,
+    html.reg-retail-hero .wrap,
+    html.reg-retail-hero .card,
+    html.reg-retail-hero .card-main {
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
+    html.reg-retail-hero .right-main {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    html.reg-retail-hero .wrap {
+      flex: 1 1 auto;
+    }
+    html.reg-retail-hero #tab-results.active .ws-body,
+    html.reg-retail-hero #tab-predictions .ws-body {
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+    }
+    html.reg-retail-hero .kpi-strip.reg-overview-kpis {
+      gap: 8px;
+    }
+    html.reg-retail-hero .kpi-card {
+      padding: 8px 10px;
+    }
+    html.reg-retail-hero #regRetailHeroViews {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex: 0 0 auto;
+      padding: 8px 12px 6px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-0, #0E141B);
+    }
+    html.reg-retail-hero #regRetailHeroViews label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    html.reg-retail-hero #regRetailHeroViews input {
+      accent-color: var(--accent-1, rgb(255, 165, 120));
+    }
+    html.reg-retail-hero .pred-contrib-heading {
+      flex-wrap: nowrap;
+    }
+    html.reg-retail-hero .pred-contrib-plot-label {
+      white-space: nowrap;
     }
     #regRetailBar {
       display: flex;
@@ -18986,9 +19102,30 @@ ${sectionsHtml}
       bar.innerHTML = pair;
     }
 
+    function mountRetailHeroViews() {
+      if (!document.documentElement.classList.contains('reg-retail-hero')) return;
+      const host = document.querySelector('.right-main') || document.querySelector('.right-col') || document.body;
+      let bar = document.getElementById('regRetailHeroViews');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'regRetailHeroViews';
+        bar.setAttribute('role', 'radiogroup');
+        bar.setAttribute('aria-label', 'Retail views');
+        bar.innerHTML = '<label><input type="radio" name="regRetailHeroView" value="overview" checked> Overview</label>'
+          + '<label><input type="radio" name="regRetailHeroView" value="predictions"> Predictions</label>';
+        bar.addEventListener('change', function (event) {
+          const input = event.target;
+          if (!input || input.name !== 'regRetailHeroView' || typeof switchTab !== 'function') return;
+          switchTab(input.value === 'predictions' ? 'pred-scenario' : 'results-overview');
+        });
+      }
+      if (bar.parentElement !== host || host.firstElementChild !== bar) host.insertBefore(bar, host.firstChild);
+    }
+
     function retailFinishPreset() {
       if (!retailActive()) return;
       document.body.classList.add('reg-retail-preset');
+      mountRetailHeroViews();
       const promptText = (window.StatisticoRetailRegression && StatisticoRetailRegression.prompt)
         || 'How much does one store change the sales forecast?';
       const overview = document.getElementById('tab-results');

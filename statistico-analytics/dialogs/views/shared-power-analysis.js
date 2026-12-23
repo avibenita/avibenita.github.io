@@ -65,6 +65,12 @@
     return 'large';
   }
 
+  function logFactorial(j) {
+    var value = 0;
+    for (var i = 2; i <= j; i++) value += Math.log(i);
+    return value;
+  }
+
   function noncentralFCdf(f, df1, df2, ncp) {
     if (!isFinite(f) || f <= 0 || !df1 || !df2 || df1 <= 0 || df2 <= 0) return 0;
     if (typeof jStat === 'undefined' || !jStat.centralF || !jStat.beta || !jStat.beta.cdf) {
@@ -73,12 +79,31 @@
     if (!ncp || ncp <= 0) return jStat.centralF.cdf(f, df1, df2);
     var bx = (f * df1) / (f * df1 + df2);
     var b0 = df2 / 2;
+    var lambda = ncp / 2;
+    var mode = Math.max(0, Math.floor(lambda));
+    var logMode = -lambda + mode * Math.log(lambda) - logFactorial(mode);
     var sum = 0;
-    var w = Math.exp(-ncp / 2);
-    for (var j = 0; j < 300; j++) {
-      if (j > 0) w *= (ncp / 2) / j;
-      sum += w * jStat.beta.cdf(bx, df1 / 2 + j, b0);
-      if (w < 1e-15) break;
+    var mass = 0;
+    function addTerm(j, logWeight) {
+      var weight = Math.exp(logWeight);
+      if (!(weight > 0) || !isFinite(weight)) return 0;
+      sum += weight * jStat.beta.cdf(bx, df1 / 2 + j, b0);
+      mass += weight;
+      return weight;
+    }
+    addTerm(mode, logMode);
+    var logWeight = logMode;
+    var j;
+    for (j = mode + 1; j < mode + 10000; j++) {
+      logWeight += Math.log(lambda) - Math.log(j);
+      var up = addTerm(j, logWeight);
+      if (j > lambda && up < 1e-16 && mass > 1 - 1e-12) break;
+    }
+    logWeight = logMode;
+    for (j = mode - 1; j >= 0; j--) {
+      logWeight += Math.log(j + 1) - Math.log(lambda);
+      var down = addTerm(j, logWeight);
+      if (j < lambda && down < 1e-16 && mass > 1 - 1e-12) break;
     }
     return Math.max(0, Math.min(1, sum));
   }

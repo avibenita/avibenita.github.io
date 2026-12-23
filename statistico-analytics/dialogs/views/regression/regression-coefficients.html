@@ -27,7 +27,7 @@
   <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
   
   <!-- Regression computation library -->
-  <script src="../../../src/shared/js/core/regression-compute.js"></script>
+  <script src="../../../src/shared/js/core/regression-compute.js?v=20261223val"></script>
   <script src="../../shared/regression-case-trace.js?v=20261216retail"></script>
   <script src="../../shared/regression-predictor-contribution.js?v=20261216retail3"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261105factor"></script>
@@ -58,7 +58,7 @@
   <script src="../shared-workspace-tabs.js?v=20261123notab"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261105a"></script>
+  <script src="../shared-power-analysis.js?v=20261223val"></script>
 
   <style>
     /* Dark Theme (Default) */
@@ -6391,13 +6391,13 @@
               </div>
               <div class="stat-field">
                 <span class="stat-label">AIC:
-                  <span class="metric-help"><i class="fa-regular fa-circle-question"></i><span class="metric-tip">Model selection metric balancing fit and complexity. Use for comparing models on the same dataset; lower is better.</span></span>
+                  <span class="metric-help"><i class="fa-regular fa-circle-question"></i><span class="metric-tip">Model selection metric balancing fit and complexity. Use for comparing models on the same dataset; lower is better. This AIC matches R extractAIC: n·log(RSS/n) + 2k.</span></span>
                 </span>
                 <span id="aic" class="stat-value">...</span>
               </div>
               <div class="stat-field">
                 <span class="stat-label">BIC:
-                  <span class="metric-help"><i class="fa-regular fa-circle-question"></i><span class="metric-tip">Bayesian Information Criterion. Like AIC, balances fit and complexity but penalises extra parameters more strongly. Lower is better when comparing models on the same dataset.</span></span>
+                  <span class="metric-help"><i class="fa-regular fa-circle-question"></i><span class="metric-tip">Bayesian Information Criterion. Like AIC, balances fit and complexity but penalises extra parameters more strongly. Lower is better when comparing models on the same dataset. This BIC matches R extractAIC with k = log(n).</span></span>
                 </span>
                 <span id="bic" class="stat-value">...</span>
               </div>
@@ -8455,13 +8455,18 @@
       if (!window.regressionResults) return null;
       
       const results = window.regressionResults;
+      const finiteOrNull = function (primary, alternate) {
+        if (Number.isFinite(primary)) return primary;
+        if (Number.isFinite(alternate)) return alternate;
+        return null;
+      };
       return {
-        rSquared: results.rSquared || 0,
-        rSquaredAdj: results.rSquaredAdj || 0,
-        fStatistic: results.fStatistic || 0,
-        fPValue: results.fPValue || 1,
-        observations: results.n || 0,
-        rmse: results.rmse || 0
+        rSquared: finiteOrNull(results.R2, results.rSquared),
+        rSquaredAdj: finiteOrNull(results.R2_adj, results.rSquaredAdj),
+        fStatistic: finiteOrNull(results.F_stat, results.fStatistic),
+        fPValue: finiteOrNull(results.F_pvalue, results.fPValue),
+        observations: Number.isFinite(results.n) ? results.n : null,
+        rmse: finiteOrNull(results.RMSE, results.rmse)
       };
     }
     
@@ -8995,9 +9000,26 @@ ${sectionsHtml}
             ssModel:      regressionResultsForAI.ssModel,
             ssResidual:   regressionResultsForAI.ssResidual,
             coefficients: regressionResultsForAI.coefficients,
-            xHeaders:     xHeaders,
+            xHeaders:     (window._regActiveColumns && window._regActiveColumns.length)
+              ? window._regActiveColumns.map(function (col) { return col.name; })
+              : xHeaders,
             yVector:      yVector,
-            xMatrix:      xMatrix
+            xMatrix:      (window.regressionData && window.regressionData.xMatrix) ? window.regressionData.xMatrix : xMatrix,
+            model: {
+              y: receivedModelSpec && receivedModelSpec.y,
+              intercept: window.globalIncludeIntercept !== false,
+              numeric: (receivedModelSpec && receivedModelSpec.xn) || [],
+              categorical: (receivedModelSpec && receivedModelSpec.xc) || [],
+              terms: (window._regActiveColumns || []).map(function (col) { return col.name; }),
+              referenceLevels: window.globalCategoricalInfo || [],
+              analyzedN: window.regressionResults && window.regressionResults.n,
+              caseKeys: window._regCaseCatalog && window._regCaseCatalog.cases
+                ? window._regCaseCatalog.cases.map(function (entry) { return entry.caseKey; })
+                : []
+            },
+            aicConvention: 'R extractAIC(fit)[2]',
+            bicConvention: 'R extractAIC(fit, k = log(n))[2]',
+            residualScale: 'Residual / RMSE'
           };
 
           const ts   = new Date().toISOString().replace(/[-:T]/g,'').slice(0,15);
@@ -9552,6 +9574,10 @@ ${sectionsHtml}
       } catch (error) {
         console.error('❌ Error computing regression:', error);
         console.error('Error details:', error.message, error.stack);
+        window.regressionResults = null;
+        window.globalRegressionResults = null;
+        window._regFullResults = null;
+        regressionResultsForAI = null;
         // Show error in UI instead of alert
         const tbody = document.getElementById('dataTableBody');
         if (tbody) {
@@ -9580,8 +9606,14 @@ ${sectionsHtml}
       return '';
     }
 
+    function regressionModelDf(results) {
+      if (!results) return 0;
+      if (Number.isFinite(results.modelDF)) return results.modelDF;
+      return results.includeIntercept === false ? results.k : Math.max(0, results.k - 1);
+    }
+
     function regressionFTestReady(results) {
-      return !!(results && results.k > 1 && Number.isFinite(results.F_stat) && Number.isFinite(results.F_pvalue));
+      return !!(results && regressionModelDf(results) > 0 && Number.isFinite(results.F_stat) && Number.isFinite(results.F_pvalue));
     }
 
     function formatFPValue(p) {
@@ -10144,7 +10176,7 @@ ${sectionsHtml}
       if (!results || !Array.isArray(results.coefficients) || results.coefficients.some(c => !Number.isFinite(c))) {
         return false;
       }
-      if (!(results.k > 1) || !Number.isFinite(results.F_stat)) {
+      if (!(regressionModelDf(results) > 0) || !Number.isFinite(results.F_stat)) {
         results.F_stat = NaN;
         results.F_pvalue = NaN;
       }
@@ -10744,8 +10776,8 @@ ${sectionsHtml}
       
       // Populate Model Fit panel. Parentheses are the full model when a term was dropped.
       const numOrEmpty = (value) => Number.isFinite(value) ? formatNumber(value) : '';
-      setHtml('rSquared', results.R2.toFixed(4), full && Number.isFinite(full.R2) ? full.R2.toFixed(4) : '');
-      setHtml('adjRSquared', results.R2_adj.toFixed(4), full && Number.isFinite(full.R2_adj) ? full.R2_adj.toFixed(4) : '');
+      setHtml('rSquared', Number.isFinite(results.R2) ? results.R2.toFixed(4) : '—', full && Number.isFinite(full.R2) ? full.R2.toFixed(4) : '');
+      setHtml('adjRSquared', Number.isFinite(results.R2_adj) ? results.R2_adj.toFixed(4) : '—', full && Number.isFinite(full.R2_adj) ? full.R2_adj.toFixed(4) : '');
       setHtml('rootMSE', formatNumber(results.RMSE), numOrEmpty(full && full.RMSE));
       setHtml('aic', formatNumber(results.AIC), numOrEmpty(full && full.AIC));
       setHtml('bic', formatNumber(results.BIC), numOrEmpty(full && full.BIC));
@@ -10754,7 +10786,7 @@ ${sectionsHtml}
       const fReady = regressionFTestReady(results);
       const fStatText = fReady ? formatNumber(results.F_stat) : '—';
       const fPText = fReady ? formatFPValue(results.F_pvalue) : '—';
-      const fullFReady = !!(full && full.k > 1 && Number.isFinite(full.F_stat) && Number.isFinite(full.F_pvalue));
+      const fullFReady = !!(full && regressionModelDf(full) > 0 && Number.isFinite(full.F_stat) && Number.isFinite(full.F_pvalue));
       setHtml('fStatistic', fStatText, fullFReady ? formatNumber(full.F_stat) : '');
       setHtml('fPValue', fPText, fullFReady ? formatFPValue(full.F_pvalue) : '');
       setHtml('ssModel', formatNumber(results.SSE), numOrEmpty(full && full.SSE));
@@ -10767,7 +10799,9 @@ ${sectionsHtml}
         R2: results.R2,
         adjR2: results.R2_adj,
         rmse: results.RMSE,
-        pValue: fPText,
+        pValue: results.F_pvalue,
+        fPValue: results.F_pvalue,
+        F_pvalue: results.F_pvalue,
         n: results.n
       });
       updateInterpretationPanel({
@@ -10781,16 +10815,16 @@ ${sectionsHtml}
       const anovaBody = document.getElementById('anovaTableBody');
       if (anovaBody) {
         // Calculate degrees of freedom
-        const df_model = Math.max(0, results.k - 1); // k - 1 for model (k includes intercept)
-        const df_residual = results.df; // n - k
-        const df_total = results.n - 1;
+        const df_model = regressionModelDf(results);
+        const df_residual = results.df;
+        const df_total = Number.isFinite(results.totalDF) ? results.totalDF : (results.includeIntercept === false ? results.n : results.n - 1);
         
         // Calculate mean squares
         const ms_model = df_model > 0 ? results.SSE / df_model : null;
         const ms_residual = df_residual > 0 ? results.SSR / df_residual : null;
         const msModelText = ms_model == null || !Number.isFinite(ms_model) ? '—' : formatNumber(ms_model);
         const msResidText = ms_residual == null || !Number.isFinite(ms_residual) ? '—' : formatNumber(ms_residual);
-        const fullDfModel = full && Number.isFinite(full.k) ? Math.max(0, full.k - 1) : null;
+        const fullDfModel = full ? regressionModelDf(full) : null;
         const fullDfResid = full && Number.isFinite(full.df) ? full.df : null;
         const fullMsModel = fullDfModel > 0 && Number.isFinite(full.SSE) ? formatNumber(full.SSE / fullDfModel) : '';
         const fullMsResid = fullDfResid > 0 && Number.isFinite(full.SSR) ? formatNumber(full.SSR / fullDfResid) : '';
@@ -10882,15 +10916,15 @@ ${sectionsHtml}
         yVariable: document.getElementById('page-title')?.innerText || 'Y',
         observations: stats.observations || stats.validObs,
         numPredictors: (parseInt(stats.numNumericVars || 0) + parseInt(stats.numCategoricalVars || 0)),
-        rSquared: stats.rSquared || stats.R2,
-        adjRSquared: stats.adjRSquared || stats.adjR2,
-        rootMSE: stats.rootMSE || stats.rmse,
-        aic: stats.aic || stats.AIC,
-        bic: stats.bic || stats.BIC,
-        fStatistic: stats.fStatistic || stats.F,
-        fPValue: stats.fPValue || stats.pValue,
-        ssModel: stats.ssModel || stats.SSR,
-        ssResidual: stats.ssResidual || stats.SSE,
+        rSquared: Number.isFinite(stats.rSquared) ? stats.rSquared : stats.R2,
+        adjRSquared: Number.isFinite(stats.adjRSquared) ? stats.adjRSquared : stats.adjR2,
+        rootMSE: Number.isFinite(stats.rootMSE) ? stats.rootMSE : stats.rmse,
+        aic: Number.isFinite(stats.aic) ? stats.aic : stats.AIC,
+        bic: Number.isFinite(stats.bic) ? stats.bic : stats.BIC,
+        fStatistic: Number.isFinite(stats.fStatistic) ? stats.fStatistic : stats.F,
+        fPValue: Number.isFinite(stats.fPValue) ? stats.fPValue : stats.pValue,
+        ssModel: Number.isFinite(stats.ssModel) ? stats.ssModel : stats.SSR,
+        ssResidual: Number.isFinite(stats.ssResidual) ? stats.ssResidual : stats.SSE,
         coefficients: coeffs
       };
       
@@ -11210,7 +11244,7 @@ ${sectionsHtml}
                 <div><div class="res-verdict-label">Independence ${tooltip('Checks if residuals are independent. Based on Durbin-Watson test.')}</div></div></div>
               <div class="res-verdict-item"><i class="fa-solid ${outIcon} res-verdict-icon ${outCls}"></i>
                 <div>
-                  <div class="res-verdict-label">Outliers ${tooltip('Observations with standardized residuals > ±2.')}</div>
+                  <div class="res-verdict-label">Outliers ${tooltip('Observations with Residual / RMSE beyond ±2.')}</div>
                   <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${r.outlierCount} (${formatRegPercent(r.outlierPct, 'percent')})</div>
                 </div></div>
             </div>
@@ -11918,7 +11952,7 @@ ${sectionsHtml}
             <div id="resComparisonPanel" class="res-comparison-panel" style="display:none;"></div>
             <div style="max-height:400px;overflow-y:auto;">
               <table class="res-outliers-table">
-                <thead><tr><th class="reg-case-check-col" aria-label="Include in comparison"></th><th>Obs</th><th>Residual</th><th>Std</th><th>Leverage</th><th>Cook's D</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th class="reg-case-check-col" aria-label="Include in comparison"></th><th>Obs</th><th>Residual</th><th>Residual / RMSE</th><th>Leverage</th><th>Cook's D</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>${tracedRows.map(o=>{
                     const judged = window.StatisticoRegressionInteractive
                       ? StatisticoRegressionInteractive.influenceStatus({ cooks: o.c, standardized: o.s, leverage: o.l, leverageCut: leverageCut })
@@ -12503,7 +12537,9 @@ ${sectionsHtml}
       const r2Raw = parseNumericValue(stats.rSquared || stats.R2);
       const adjR2Raw = parseNumericValue(stats.adjRSquared || stats.adjR2);
       const rmseRaw = parseNumericValue(stats.rootMSE || stats.rmse);
-      const fpRaw = parsePValue(stats.fPValue || stats.pValue);
+      const fpRaw = Number.isFinite(stats.F_pvalue) ? stats.F_pvalue
+        : Number.isFinite(stats.fPValue) ? stats.fPValue
+        : parsePValue(stats.pValue);
       const nRaw = parseNumericValue(stats.observations || stats.validObs || stats.n);
 
       const r2Text = Number.isNaN(r2Raw) ? 'N/A' : formatRegPercent(r2Raw, 'fraction');
@@ -12511,9 +12547,9 @@ ${sectionsHtml}
       const rmseText = Number.isNaN(rmseRaw) ? 'N/A' : rmseRaw.toFixed(2);
       let fpText = 'N/A';
       if (!Number.isNaN(fpRaw)) {
-        fpText = fpRaw < 0.0001 ? '< 0.0001' : fpRaw.toFixed(4);
-      } else if (stats.fPValue || stats.pValue) {
-        fpText = String(stats.fPValue || stats.pValue);
+        fpText = formatFPValue(fpRaw);
+      } else if (typeof stats.pValue === 'string' && stats.pValue.indexOf('<') === 0) {
+        fpText = stats.pValue;
       }
       const nText = Number.isNaN(nRaw) ? (stats.observations || stats.validObs || stats.n || 'N/A') : String(Math.round(nRaw));
       const full = fullModel();
@@ -14869,7 +14905,7 @@ ${sectionsHtml}
       }
       if (!Number.isFinite(prediction)) return null;
 
-      if (derivedDesign && typeof StatisticoCaseTrace !== 'undefined' && results.XtX_inv) {
+      if (typeof StatisticoCaseTrace !== 'undefined' && results.XtX_inv) {
         const xRow = xVector.slice(includeIntercept ? 1 : 0);
         const exact = StatisticoCaseTrace.meanResponse(results, xRow, includeIntercept);
         if (exact && exact.ok && Number.isFinite(exact.estimate)) {
@@ -14880,34 +14916,21 @@ ${sectionsHtml}
             ci_lower: exact.ci ? exact.ci[0] : NaN,
             ci_upper: exact.ci ? exact.ci[1] : NaN,
             pi_lower: exact.pi ? exact.pi[0] : NaN,
-            pi_upper: exact.pi ? exact.pi[1] : NaN
+            pi_upper: exact.pi ? exact.pi[1] : NaN,
+            unavailable: exact.ci ? '' : (exact.ciReason || 'The interval is undefined for this fit.')
           };
         }
       }
 
-      // Calculate standard errors using proper MSE
-      // MSE = SSR / df_residual (using correct property names from computeOLS)
-      const SSR = results.SSR || results.sse || 0;
-      const df_residual = results.df || results.df_resid || results.n - results.k;
-      const mse = SSR / df_residual;
-      
-      // Approximate standard errors (simplified without X'X inverse)
-      // Use RMSE as a reasonable approximation
-      const rmse = results.RMSE || Math.sqrt(mse);
-      const se_mean = rmse * 0.3; // Approximation for mean prediction
-      const se_pred = rmse * 1.1; // Approximation for individual prediction
-
-      // t-critical value for 95% CI
-      const t_crit = df_residual > 30 ? 1.96 : 2.0; // Use 1.96 for large samples
-
       return {
         value: prediction,
-        se_mean: se_mean,
-        se_pred: se_pred,
-        ci_lower: prediction - t_crit * se_mean,
-        ci_upper: prediction + t_crit * se_mean,
-        pi_lower: prediction - t_crit * se_pred,
-        pi_upper: prediction + t_crit * se_pred
+        se_mean: NaN,
+        se_pred: NaN,
+        ci_lower: NaN,
+        ci_upper: NaN,
+        pi_lower: NaN,
+        pi_upper: NaN,
+        unavailable: 'The prediction interval is undefined for this fit.'
       };
     }
 
@@ -15429,8 +15452,8 @@ ${sectionsHtml}
             <small style="color: var(--text-muted); font-size: 0.8rem;">${scenario.summary}</small>
           </td>
           <td style="font-weight: 600; color: var(--accent-1);">${scenario.prediction.value.toFixed(2)}</td>
-          <td style="font-size: 0.85rem;">[${scenario.prediction.ci_lower.toFixed(2)}, ${scenario.prediction.ci_upper.toFixed(2)}]</td>
-          <td style="font-size: 0.85rem;">[${scenario.prediction.pi_lower.toFixed(2)}, ${scenario.prediction.pi_upper.toFixed(2)}]</td>
+          <td style="font-size: 0.85rem;">${Number.isFinite(scenario.prediction.ci_lower) && Number.isFinite(scenario.prediction.ci_upper) ? '[' + scenario.prediction.ci_lower.toFixed(2) + ', ' + scenario.prediction.ci_upper.toFixed(2) + ']' : '—'}</td>
+          <td style="font-size: 0.85rem;">${Number.isFinite(scenario.prediction.pi_lower) && Number.isFinite(scenario.prediction.pi_upper) ? '[' + scenario.prediction.pi_lower.toFixed(2) + ', ' + scenario.prediction.pi_upper.toFixed(2) + ']' : '—'}</td>
           <td class="scenario-actions">
             <button class="scenario-btn load" onclick="loadScenario(${index})">
               <i class="fa-solid fa-play"></i> Apply
@@ -15545,7 +15568,7 @@ ${sectionsHtml}
       const ssrFull = results.SSR;
       const ssrRestricted = restricted.SSR;
       const partialF = q > 0 ? ((ssrRestricted - ssrFull) / q) / (ssrFull / (n - kF)) : 0;
-      const pPartial = q > 0 ? 1 - fCDF(Math.max(partialF, 0), q, n - kF) : 1;
+      const pPartial = q > 0 ? fUpperP(Math.max(partialF, 0), q, n - kF) : 1;
       return {
         r2Full: results.R2,
         r2Restricted: restricted.R2,
@@ -15659,7 +15682,7 @@ ${sectionsHtml}
         const ssrFull = results.SSR;
         const ssrRestricted = mainResults.SSR;
         const partialF = q > 0 ? ((ssrRestricted - ssrFull) / q) / (ssrFull / (n - kF)) : 0;
-        const pPartial = q > 0 ? 1 - fCDF(Math.max(partialF, 0), q, n - kF) : 1;
+        const pPartial = q > 0 ? fUpperP(Math.max(partialF, 0), q, n - kF) : 1;
         const pfClass = pPartial < 0.05 ? 'color:var(--success);font-weight:700;' : 'color:var(--text-muted);';
         window._ixModelCompare = {
           r2Full: results.R2,
@@ -15805,7 +15828,7 @@ ${sectionsHtml}
               const diff = m1 - m2;
               const se = Math.sqrt(MSE * (1/n1 + 1/n2));
               const t = diff / se;
-              const rawP = 2 * (1 - tCDF(Math.abs(t), results.df));
+              const rawP = tTwoSidedP(t, results.df);
               const adjP = Math.min(rawP * nPairs, 1);
               const pClass = adjP < 0.05 ? 'color:var(--success);font-weight:600;' : 'color:var(--text-muted);';
               emmHTML += `<tr>
@@ -16265,7 +16288,7 @@ ${sectionsHtml}
           const slope  = beta_focal + beta_ix * val;
           const se_s   = Math.sqrt(se_focal ** 2 + val ** 2 * se_ix ** 2);
           const t_s    = slope / se_s;
-          const p_s    = 2 * (1 - tCDF(Math.abs(t_s), df));
+          const p_s    = tTwoSidedP(t_s, df);
           const pFmt   = p_s < 0.0001 ? '&lt; .0001' : p_s.toFixed(3);
           const ci_lo  = (slope - 1.96 * se_s).toFixed(3);
           const ci_hi  = (slope + 1.96 * se_s).toFixed(3);
@@ -16298,7 +16321,7 @@ ${sectionsHtml}
         const refCat = cats[0];
         const se_focal = results.std_errors[focalColIdx + (results.includeIntercept ? 1 : 0)];
         const t_ref  = beta_focal / se_focal;
-        const p_ref  = 2 * (1 - tCDF(Math.abs(t_ref), df));
+        const p_ref  = tTwoSidedP(t_ref, df);
         html += `<tr>
           <td style="font-weight:600;">${refCat} (ref)</td>
           <td>${beta_focal.toFixed(4)}</td>
@@ -16313,7 +16336,7 @@ ${sectionsHtml}
           const slope   = beta_focal + ixCoeff;
           const se_s    = Math.sqrt(se_focal ** 2 + ixSE ** 2);
           const t_s     = slope / se_s;
-          const p_s     = 2 * (1 - tCDF(Math.abs(t_s), df));
+          const p_s     = tTwoSidedP(t_s, df);
           const pStyle  = p_s < 0.05 ? 'color:var(--success,#16a34a);font-weight:600;' : '';
           html += `<tr>
             <td style="font-weight:600;">${cat}</td>

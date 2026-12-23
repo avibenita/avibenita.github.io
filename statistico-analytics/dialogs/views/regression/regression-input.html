@@ -36,20 +36,8 @@
     .cfg-header { min-height: 44px; overflow: hidden; }
     .cfg-theme-toggle { flex-shrink: 0; }
     .cfg-header-title { font-size: 16px; }
-    .cfg-footer {
-      height: 56px;
-      min-height: 56px;
-      max-height: 56px;
-      flex-wrap: nowrap;
-      align-items: center;
-      padding: 0 12px;
-      gap: 8px;
-      overflow: hidden;
-    }
+    .cfg-footer { flex-wrap: wrap; }
     .cfg-footer .cfg-btn { white-space: nowrap; }
-    .cfg-footer .cfg-btn.run { font-weight: 700; }
-    .cfg-footer .cfg-btn.save-config,
-    .cfg-footer .cfg-btn.load-prev { display: none; }
 
     .reg-layout {
       display: flex;
@@ -195,25 +183,7 @@
       padding: 6px 0;
     }
     .opt-row { display: flex; align-items: center; gap: 6px; font-size: 15px; }
-    .reg-picker-status { flex: 1 1 auto; font-size: 14px; color: var(--cfg-text2); min-width: 0; }
-    .reg-header-menus { display: flex; gap: 6px; margin-left: auto; }
-    .reg-menu { position: relative; }
-    .reg-menu-panel {
-      position: absolute;
-      right: 0;
-      top: calc(100% + 4px);
-      z-index: 40;
-      min-width: 220px;
-      padding: 8px;
-      border: 1px solid var(--cfg-border);
-      border-radius: 8px;
-      background: var(--cfg-surface);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .reg-menu-panel[hidden] { display: none; }
-    #dataMenu #statistico-demo-row { display: flex !important; flex-direction: column; position: static; }
+    .reg-picker-status { flex: 1 1 140px; margin-right: auto; font-size: 14px; color: var(--cfg-text2); min-width: 0; }
 
     .adv-wrap { flex-shrink: 0; }
     .adv-toggle {
@@ -259,6 +229,8 @@
     .category-table th, .category-table td { padding: 6px; text-align: left; }
 
     @media (max-width: 740px) {
+      .cfg-footer { flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
+      .cfg-footer .cfg-btn { padding: 6px 10px; }
       .reg-layout { flex-direction: column; overflow: auto; }
       .reg-vars-col { max-width: none; width: 100%; min-height: 220px; }
       .reg-cards .zone-out { width: 92%; }
@@ -275,19 +247,6 @@
         <span>About this module</span>
       </button>
       <span class="cfg-meta-badge" id="metaBadge"></span>
-      <div class="reg-header-menus">
-        <div class="reg-menu">
-          <button type="button" class="reg-menu-btn" id="btnDataMenu" aria-haspopup="true" aria-expanded="false">Data</button>
-          <div class="reg-menu-panel" id="dataMenu" hidden></div>
-        </div>
-        <div class="reg-menu">
-          <button type="button" class="reg-menu-btn" id="btnSaveMenu" aria-haspopup="true" aria-expanded="false">Save</button>
-          <div class="reg-menu-panel" id="saveMenu" hidden>
-            <button type="button" class="cfg-btn save-config" id="btnSaveConfig" disabled>Save this configuration</button>
-            <button type="button" class="cfg-btn load-prev" id="btnLoadPrev" disabled>Saved configurations</button>
-          </div>
-        </div>
-      </div>
       <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
         <span class="cfg-toggle-icon">&#x1F319;</span>
         <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
@@ -372,7 +331,15 @@
     <div class="cfg-footer">
       <span class="reg-picker-status" id="pickerStatus" aria-live="polite">Choose an outcome to start.</span>
       <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
-      <button id="btnRunAnalysis" class="cfg-btn run" disabled>Run analysis</button>
+      <button class="cfg-btn load-prev" id="btnLoadPrev" disabled title="Load a previously saved configuration">
+        <i class="fa-solid fa-folder-open"></i> Saved configs...
+      </button>
+      <button class="cfg-btn save-config" id="btnSaveConfig" disabled title="Save current configuration">
+        <i class="fa-solid fa-floppy-disk"></i> Save this Configuration
+      </button>
+      <button id="btnRunAnalysis" class="cfg-btn run" disabled>
+        <i class="fa-solid fa-play"></i> Run Analysis
+      </button>
     </div>
 
     <div class="toast-container" id="toastContainer"></div>
@@ -894,19 +861,6 @@
     });
     qs('btnCancel').addEventListener('click', function () { sendToHost('close', null); });
 
-    function bindMenu(buttonId, panelId) {
-      qs(buttonId).addEventListener('click', function () {
-        var panel = qs(panelId);
-        var open = panel.hidden;
-        qs('dataMenu').hidden = true;
-        qs('saveMenu').hidden = true;
-        panel.hidden = !open;
-        qs(buttonId).setAttribute('aria-expanded', open ? 'true' : 'false');
-      });
-    }
-    bindMenu('btnDataMenu', 'dataMenu');
-    bindMenu('btnSaveMenu', 'saveMenu');
-
     document.querySelectorAll('.drop-zone').forEach(function (zone) {
       zone.addEventListener('dragover', function (e) { e.preventDefault(); });
       zone.addEventListener('drop', function (e) {
@@ -947,26 +901,7 @@
       });
     }
 
-    function foldDemoControls() {
-      var row = document.getElementById('statistico-demo-row');
-      var host = qs('dataMenu');
-      if (row && host && row.parentNode !== host) host.appendChild(row);
-      if (row) row.style.display = 'flex';
-    }
-    setTimeout(foldDemoControls, 0);
-    setTimeout(foldDemoControls, 400);
   </script>
   <script>StatisticoDemo.mount("regression");</script>
-  <script>
-    setTimeout(function () {
-      var row = document.getElementById('statistico-demo-row');
-      var host = document.getElementById('dataMenu');
-      if (row && host) {
-        host.appendChild(row);
-        row.style.display = 'flex';
-        row.style.flexDirection = 'column';
-      }
-    }, 0);
-  </script>
 </body>
 </html>

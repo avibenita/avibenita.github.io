@@ -43,22 +43,22 @@ const NAV_TEMPLATE = `
               </svg>
               Core statistical analysis
             </a>
-            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Statistico Calculators">
+            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Calculators &amp; study planning">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="2" width="12" height="12" rx="2"/>
                 <line x1="5" y1="5" x2="11" y2="5"/><line x1="5" y1="8" x2="11" y2="8"/>
                 <line x1="5" y1="11" x2="8" y2="11"/>
               </svg>
-              Calculators
+              Calculators &amp; study planning
             </a>
-            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Statistico Specialized Applications">
+            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Specialized applications">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.2 6.3h11.6V13a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V6.3z"/>
                 <path d="M2.2 6.3V5.2c0-.66.54-1.2 1.2-1.2h9.2c.66 0 1.2.54 1.2 1.2v1.1"/>
                 <path d="M6.1 4V2.85a1.9 1.9 0 0 1 3.8 0V4"/>
                 <path d="M6.6 9.4h2.8"/>
               </svg>
-              Specialized Applications
+              Specialized applications
             </a>
           </div>
         </div>
@@ -1878,7 +1878,7 @@ footer#contact .footer-section a.linkedin-profile-btn {
   display: inline-flex;
 }
 
-@media (max-width: 1600px) {
+@media (max-width: 1919px) {
   .nav-container {
     padding-left: 12px;
     padding-right: 12px;
@@ -1916,7 +1916,7 @@ footer#contact .footer-section a.linkedin-profile-btn {
   }
 }
 
-@media (max-width: 1360px) {
+@media (max-width: 1520px) {
   .theme-toggle {
     display: inline-flex;
     padding: 6px 8px;
@@ -2239,8 +2239,8 @@ const FOOTER_TEMPLATE = `
       <div class="footer-section">
         <h4>Products</h4>
         <a href="/Statistico-Website/index-Analytics.html" id="footer-link-analytics">Core statistical analysis</a>
-        <a href="/Statistico-Website/index-Calculators.html" id="footer-link-calculators">Statistico Calculators</a>
-        <a href="/Statistico-Website/index-specialized-applications.html" id="footer-link-addins">Statistico Specialized Applications</a>
+        <a href="/Statistico-Website/index-Calculators.html" id="footer-link-calculators">Calculators &amp; study planning</a>
+        <a href="/Statistico-Website/index-specialized-applications.html" id="footer-link-addins">Specialized applications</a>
       </div>
       <div class="footer-section">
         <h4>Resources</h4>
@@ -2639,7 +2639,7 @@ function resolveTrailCrumbs() {
   if (calculatorPages[file]) {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Calculators', href: links.calculators },
+      { label: 'Calculators & study planning', href: links.calculators },
       { label: calculatorPages[file] }
     ];
   }
@@ -2655,8 +2655,8 @@ function resolveTrailCrumbs() {
   if (file === 'multivariable-visualisation.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Applications', href: links.addins },
-      { label: 'Multivariable Visualisation' }
+      { label: 'Specialized applications', href: links.addins },
+      { label: '3D Charts' }
     ];
   }
 
@@ -2686,21 +2686,21 @@ function resolveTrailCrumbs() {
   if (file === 'index-Calculators.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Calculators' }
+      { label: 'Calculators & study planning' }
     ];
   }
 
   if (file === 'index-specialized-applications.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Applications' }
+      { label: 'Specialized applications' }
     ];
   }
 
   if (file === 'index-EzPaste.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'Specialized Applications', href: links.addins },
+      { label: 'Specialized applications', href: links.addins },
       { label: 'EzPaste' }
     ];
   }

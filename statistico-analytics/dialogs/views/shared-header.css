@@ -3,6 +3,18 @@
  * Compact, professional header with dropdown navigation
  */
 
+/* First paint for every results view. The view-transition boot repeats this
+   inline so the destination document is never the browser default white. */
+html, body {
+  background: #0E141B;
+  color: #e5eff7;
+}
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background: #E8EEF4;
+  color: #0D2137;
+}
+
 /* ── Visible Statistico scrollbars (global) ───────────────────────
    Orange thumb on a readable track in dark mode; blue in light mode.
    Intentionally hidden bars (scrollbar-width:none / display:none) stay hidden.
@@ -5972,4 +5984,98 @@ html[data-theme="light"] .vg-footer { color: #78716c; border-top-color: rgba(180
 html[data-theme="light"] .header-uni-split {
   color: #9a3412;
   background: #fff7ed;
+}
+
+/* Shared view-transition shell. Destination documents keep the header and
+   menu, hide unfinished results, and reveal the bound view together. */
+html.st-vt-switch .dialog-loading-overlay,
+html.st-vt-switch .loading-overlay {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+html.st-vt-pending .right-col #results-container,
+html.st-vt-pending .results-container,
+html.st-vt-pending #results-container {
+  visibility: hidden;
+}
+#stViewTransition {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--surface-0, #0E141B);
+  color: var(--text-primary, #e5eff7);
+}
+html[data-theme="light"] #stViewTransition {
+  background: #E8EEF4;
+  color: #0D2137;
+}
+#stViewTransition[hidden] { display: none !important; }
+.st-vt-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.st-vt-card,
+.st-vt-plot {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+html[data-theme="light"] .st-vt-card,
+html[data-theme="light"] .st-vt-plot {
+  background: #fff;
+  border-color: rgba(13, 33, 55, 0.12);
+}
+.st-vt-card { height: 72px; }
+.st-vt-plot { flex: 1 1 auto; min-height: 175px; }
+.st-vt-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 13px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+.st-vt-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(72, 96, 116, 0.9);
+  border-top-color: #60e3cd;
+  animation: st-vt-spin 0.8s linear infinite;
+}
+.st-vt-retry {
+  margin-left: auto;
+  border: 1px solid rgba(255, 165, 120, 0.55);
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+@keyframes st-vt-spin { to { transform: rotate(360deg); } }
+html.st-vt-reveal .right-col #results-container,
+html.st-vt-reveal .results-container,
+html.st-vt-reveal #results-container {
+  animation: st-vt-fade 0.14s ease-out;
+}
+@keyframes st-vt-fade { from { opacity: 0; } to { opacity: 1; } }
+.ws-mode-tab.is-pending,
+.header-tab.is-pending,
+.sb-item.is-pending { opacity: 0.92; }
+.ws-mode-tab.is-pending .ws-tab-label,
+.header-tab.is-pending,
+.sb-item.is-pending .sb-item-label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-vt-spin,
+  html.st-vt-reveal .right-col #results-container,
+  html.st-vt-reveal .results-container,
+  html.st-vt-reveal #results-container { animation: none !important; }
 }

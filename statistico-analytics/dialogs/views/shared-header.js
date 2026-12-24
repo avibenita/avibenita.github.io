@@ -6,6 +6,22 @@
 
 console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
 
+(function loadViewTransition() {
+  if (typeof window === 'undefined' || window.StatisticoViewTransition) return;
+  if (typeof document === 'undefined') return;
+  var script = document.currentScript;
+  if (!script || !script.src) return;
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/view-transition.js?v=20261224vt1');
+  if (src === script.src) return;
+  if (document.readyState === 'loading' && typeof document.write === 'function') {
+    document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
+    return;
+  }
+  var el = document.createElement('script');
+  el.src = src;
+  (document.head || document.documentElement).appendChild(el);
+})();
+
 (function loadNumberFormat() {
   if (typeof window === 'undefined' || window.StatisticoNumberFormat) return;
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
@@ -967,6 +983,11 @@ const StatisticoHeader = {
     this._restorePreviewTemplate();
     this._bindLiveControlAiRefresh();
     this._installLayoutDensityWatcher();
+    try {
+      if (window.StatisticoViewTransition && typeof StatisticoViewTransition.boot === 'function') {
+        StatisticoViewTransition.boot();
+      }
+    } catch (_vtBoot) {}
   },
 
   /**
@@ -3068,6 +3089,11 @@ const StatisticoHeader = {
 
   setByGroupResultsTab(panel) {
     const next = panel === 'boxplot' ? 'stats' : (panel || 'stats');
+    try {
+      if (window.StatisticoViewTransition && typeof StatisticoViewTransition.beginInPage === 'function') {
+        StatisticoViewTransition.beginInPage(next === 'similarity' ? 'Similarity Profile' : (next === 'normality' ? 'Normality' : 'Statistics'));
+      }
+    } catch (_vtTab) {}
     if (next === 'similarity') this._markSimilarityProfileSeen();
     if (typeof globalThis.switchByGroupTab === 'function') {
       globalThis.switchByGroupTab(panel);
@@ -3085,6 +3111,11 @@ const StatisticoHeader = {
       this.navigateTo('univariate/boxplot-standalone.html');
       return;
     }
+    try {
+      if (window.StatisticoViewTransition && typeof StatisticoViewTransition.beginInPage === 'function') {
+        StatisticoViewTransition.beginInPage(next === 'outliers' ? 'Outliers' : 'Summary & location');
+      }
+    } catch (_vtBox) {}
     globalThis.__boxplotActiveTab = next;
     if (typeof globalThis.switchBoxplotTab === 'function') {
       globalThis.switchBoxplotTab(next);
@@ -4735,6 +4766,12 @@ const StatisticoHeader = {
   setExploreViewPanel(panel) {
     const cfg = this._getByGroupExploreConfig();
     if (!cfg || typeof cfg.onSelect !== 'function') return;
+    try {
+      if (window.StatisticoViewTransition && typeof StatisticoViewTransition.beginInPage === 'function') {
+        const tab = ((cfg.tabs || []).find((item) => item.panel === panel) || {});
+        StatisticoViewTransition.beginInPage(tab.label || panel || 'this view');
+      }
+    } catch (_vtExplore) {}
     cfg.onSelect(panel);
   },
 
@@ -5208,6 +5245,11 @@ const StatisticoHeader = {
    */
   navigateTo(filename) {
     console.log('🔄 Navigating to:', filename);
+    try {
+      if (window.StatisticoViewTransition && typeof StatisticoViewTransition.beginNavigation === 'function') {
+        StatisticoViewTransition.beginNavigation(filename);
+      }
+    } catch (_vtNav) {}
     const go = () => this._navigateToNow(filename);
     if (/by-group\.html/i.test(String(filename || ''))) {
       this.showByGroupWait('Opening group selection…');

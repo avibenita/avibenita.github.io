@@ -169,8 +169,8 @@
 
   var LAUNCHER_SECTIONS = [
     { id: "analysis", label: "Core statistical analysis", familyIds: ["explore", "multivariate", "compare", "model", "reporting"] },
-    { id: "planning", label: "Calculators & study planning", familyIds: ["planning"] },
-    { id: "applications", label: "Specialized applications", familyIds: ["quality", "staffing", "survey", "utilities"] }
+    { id: "planning", label: "Calculators & study planning", familyIds: ["planning", "staffing"] },
+    { id: "applications", label: "Specialized applications", familyIds: ["quality", "survey", "utilities"] }
   ];
 
   function indexedName(code, label) {
@@ -399,8 +399,8 @@
     var sections = (model && model.sections) || [];
     var html = errorHtml(error);
     sections.forEach(function (section) {
-      html += '<h3 class="hub-launcher-section">' + escapeHtml(section.label) + "</h3>";
-      html += '<div class="hub-launcher-stack">';
+      html += '<h3 class="hub-launcher-section" data-section="' + escapeHtml(section.id) + '">' + escapeHtml(section.label) + "</h3>";
+      html += '<div class="hub-launcher-stack" data-section="' + escapeHtml(section.id) + '">';
       (section.families || []).forEach(function (family) {
         html += cardHtml(family);
       });

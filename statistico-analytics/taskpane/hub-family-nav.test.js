@@ -34,15 +34,15 @@ describe("family home catalog", () => {
     expect(model.sections[0].families[4].moduleIds).toEqual([
       "prepare-data", "data-sampling", "publication-tables"
     ]);
-    expect(model.sections[1].families.map(function (row) { return row.id; })).toEqual(["planning"]);
+    expect(model.sections[1].families.map(function (row) { return row.id; })).toEqual(["planning", "staffing"]);
     expect(model.sections[1].families[0].moduleIds).toEqual([
       "calc-power", "calc-precision", "calc-distribution-hub", "calc-cpk"
     ]);
+    expect(model.sections[1].families[1].moduleIds).toEqual(["calc-erlang", "calc-erlang-sim"]);
     expect(model.sections[2].families.map(function (row) { return row.id; })).toEqual([
-      "quality", "staffing", "survey", "utilities"
+      "quality", "survey", "utilities"
     ]);
-    expect(model.sections[2].families[1].moduleIds).toEqual(["calc-erlang", "calc-erlang-sim"]);
-    expect(model.sections[2].families[3].moduleIds).toEqual([
+    expect(model.sections[2].families[2].moduleIds).toEqual([
       "taylor", "multivariable", "ezpaste-open", "map-charts"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
@@ -58,7 +58,7 @@ describe("family home catalog", () => {
     expect(model.sections[2].families[0].moduleIds).toEqual([
       "pareto2080", "process-settings", "gage-rr", "capability-range"
     ]);
-    expect(model.sections[2].families[2].moduleIds).toEqual(["survey-text", "split-index", "reliability"]);
+    expect(model.sections[2].families[1].moduleIds).toEqual(["survey-text", "split-index", "reliability"]);
   });
 
   test("omits a family that has no displayable modules", () => {
@@ -160,14 +160,18 @@ describe("family home markup", () => {
     expect(html.indexOf("Calculators &amp; study planning")).toBeLessThan(html.indexOf('Included modules</span><span>Power &amp; Sample Size</span><span>Precision Planning</span><span>Probability Distributions</span><span>CPk Calculator</span>'));
     expect(html.indexOf('Included modules</span><span>Power &amp; Sample Size</span>')).toBeLessThan(html.indexOf(">201-Power &amp; Sample Size<"));
     expect(html.indexOf(">201-Power &amp; Sample Size<")).toBeLessThan(html.indexOf(">204-CPk Calculator<"));
-    expect(html.indexOf(">CPk Calculator<")).toBeLessThan(html.indexOf("Specialized applications"));
+    expect(html.indexOf(">CPk Calculator<")).toBeLessThan(html.indexOf("Call center staffing"));
+    expect(html.indexOf("Call center staffing")).toBeLessThan(html.indexOf("Specialized applications"));
+    expect(html).toContain('class="hub-launcher-section" data-section="analysis"');
+    expect(html).toContain('class="hub-launcher-stack" data-section="planning"');
+    expect(html).toContain('class="hub-launcher-stack" data-section="applications"');
     expect(html).not.toContain("data-family-static");
     expect(html).toContain("toggleHubFamilyCard('planning')");
     expect(html).toContain('class="hub-family-body" id="hub-family-body-planning" hidden');
     expect(html).toContain(">401-Erlang C model<");
     expect(html).toContain(">402-Simulations<");
-    expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Call center staffing"));
-    expect(html.indexOf("Call center staffing")).toBeLessThan(html.indexOf("Survey analysis"));
+    expect(html.indexOf("Specialized applications")).toBeLessThan(html.indexOf("Quality &amp; process improvement"));
+    expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Survey analysis"));
     expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf(">Utilities<"));
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
     expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-3D Charts<"));
@@ -246,5 +250,8 @@ describe("family home markup", () => {
     const source = fs.readFileSync(path.join(__dirname, "hub-app-apps.js"), "utf8");
     expect(source).toContain("html.hub-tips-dismissed .hub-family-note:hover .hub-family-tip");
     expect(source).toContain("dismissLaunchTooltips");
+    expect(source).toContain(".hub-launcher-stack[data-section='analysis'] .hub-family-card{--hub-family-accent:#78c8ff;}");
+    expect(source).toContain(".hub-launcher-stack[data-section='planning'] .hub-family-card{--hub-family-accent:#ffa578;}");
+    expect(source).toContain(".hub-launcher-stack[data-section='applications'] .hub-family-card{--hub-family-accent:#98c379;}");
   });
 });

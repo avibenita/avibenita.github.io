@@ -99,7 +99,24 @@
 
   function formatP(value) {
     if (!Number.isFinite(value)) return '—';
-    return value < 0.0001 ? '< 0.0001' : Number(value).toFixed(4);
+    return value < 0.001 ? '< .001' : Number(value).toFixed(3);
+  }
+
+  function formatPercent(value) {
+    if (!Number.isFinite(value)) return '—';
+    return (Number(value) * 100).toFixed(1) + '%';
+  }
+
+  function formatCoef(value) {
+    if (!Number.isFinite(value)) return '—';
+    return Number(value).toFixed(2);
+  }
+
+  function formatPoints(delta) {
+    if (!Number.isFinite(delta)) return '—';
+    var points = Number(delta) * 100;
+    var sign = points > 0 ? '+' : points < 0 ? '−' : '';
+    return sign + Math.abs(points).toFixed(1) + ' pp';
   }
 
   function nonlinearTerms(fit) {
@@ -113,14 +130,61 @@
     });
   }
 
+  function residualDiagnostics(fitBundle, normalInv) {
+    var fit = fitBundle && fitBundle.fit;
+    var rows = fitBundle && fitBundle.rows;
+    var xMatrix = fitBundle && fitBundle.xMatrix;
+    if (!fitIsValid(fit) || !rows || !xMatrix) {
+      return { ok: false, reason: (fit && fit.inferenceReason) || 'Residual diagnostics are undefined for this fit.', points: [], beyond: 0 };
+    }
+    if (!(fit.MSE > 0)) {
+      return { ok: false, reason: 'Residual variance is zero, so standardized residuals are undefined.', points: [], beyond: 0 };
+    }
+    var influence = cooksDistances(fit, xMatrix);
+    var points = [];
+    var undefinedHat = false;
+    for (var i = 0; i < rows.length; i++) {
+      var h = influence[i].leverage;
+      var residual = fit.residuals[i];
+      var fitted = fit.Y_fit[i];
+      var standardized = NaN;
+      if (!(h < 1 - 1e-10) || !Number.isFinite(h) || h < 0) {
+        undefinedHat = true;
+      } else {
+        standardized = residual / Math.sqrt(fit.MSE * (1 - h));
+      }
+      points.push({
+        id: rows[i][0],
+        fitted: fitted,
+        residual: residual,
+        leverage: h,
+        r: standardized
+      });
+    }
+    if (undefinedHat) {
+      return { ok: false, reason: 'A leverage value is too close to 1, so internally standardized residuals are undefined.', points: points, beyond: 0 };
+    }
+    var ranked = points.slice().sort(function (a, b) { return a.r - b.r; });
+    var n = ranked.length;
+    ranked.forEach(function (point, index) {
+      var probability = (index + 0.5) / n;
+      point.qqP = probability;
+      point.qqX = typeof normalInv === 'function' ? normalInv(probability) : NaN;
+    });
+    var beyond = points.filter(function (point) { return Math.abs(point.r) > 2; }).length;
+    return { ok: true, reason: '', points: points, ranked: ranked, beyond: beyond, n: n };
+  }
+
   function buildModel(Retail, IX, computeOLS) {
     var full = fitRows(Retail.rows, Retail.columns, IX.termValue, computeOLS);
+    full.rows = Retail.rows;
     var influence = cooksDistances(full.fit, full.xMatrix);
     var ranked = topInfluence(Retail.rows, influence, 3);
     var omitFits = {};
     ranked.forEach(function (item) {
       var kept = Retail.rows.filter(function (_row, index) { return index !== item.index; });
       omitFits[item.id] = fitRows(kept, Retail.columns, IX.termValue, computeOLS);
+      omitFits[item.id].rows = kept;
     });
     return {
       full: full,
@@ -150,7 +214,11 @@
     fitIsValid: fitIsValid,
     formatStat: formatStat,
     formatP: formatP,
+    formatPercent: formatPercent,
+    formatCoef: formatCoef,
+    formatPoints: formatPoints,
     nonlinearTerms: nonlinearTerms,
+    residualDiagnostics: residualDiagnostics,
     buildModel: buildModel,
     predictScenario: predictScenario
   };

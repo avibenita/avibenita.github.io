@@ -64,7 +64,11 @@ describe('retail regression homepage hero', () => {
     near(terms[0].b, -38.32166274, 5e-8);
     near(terms[1].b, -26.95002292, 5e-8);
     near(terms[2].b, 21.38721042, 5e-8);
-    expect(Hero.formatP(terms[0].p)).toBe('< 0.0001');
+    expect(Hero.formatP(terms[0].p)).toBe('< .001');
+    expect(Hero.formatPercent(full.R2)).toBe('87.3%');
+    expect(Hero.formatPercent(full.R2_adj)).toBe('86.6%');
+    expect(Hero.formatCoef(terms[0].b)).toBe('-38.32');
+    expect(Hero.formatCoef(terms[0].se)).toBe('2.71');
     expect(omitted.n).toBe(143);
     expect(omitted.df).toBe(134);
     near(omitted.R2, 0.91593752, 5e-8);
@@ -91,6 +95,42 @@ describe('retail regression homepage hero', () => {
     emptyY.forEach(function (row) { row[1] = 200; });
     const constant = Hero.fitRows(emptyY, Retail.columns, IX.termValue, computeOLS);
     expect(Hero.fitIsValid(constant.fit)).toBe(false);
+  });
+
+  test('computes internally standardized residuals and screening counts', () => {
+    const full = Hero.residualDiagnostics(model.full);
+    expect(full.ok).toBe(true);
+    expect(full.n).toBe(144);
+    expect(full.beyond).toBe(5);
+    const s031 = full.points.find(function (point) { return point.id === 'S031'; });
+    near(s031.fitted, 150.21271, 5e-5);
+    near(s031.residual, -64.52271, 5e-5);
+    near(s031.r, -7.33845, 5e-5);
+    expect(full.ranked[0].qqP).toBeCloseTo(0.5 / 144, 12);
+    expect(full.ranked[full.ranked.length - 1].qqP).toBeCloseTo(143.5 / 144, 12);
+
+    const withoutS031 = Hero.residualDiagnostics(model.omitFits.S031);
+    expect(withoutS031.n).toBe(143);
+    expect(withoutS031.beyond).toBe(8);
+    expect(withoutS031.points.some(function (point) { return point.id === 'S031'; })).toBe(false);
+    near(model.omitFits.S031.fit.R2, 0.91593752, 5e-8);
+
+    expect(Hero.residualDiagnostics(model.omitFits.S072).beyond).toBe(5);
+    expect(Hero.residualDiagnostics(model.omitFits.S104).beyond).toBe(4);
+
+    const switched = Hero.residualDiagnostics(model.omitFits.S072);
+    expect(switched.points.some(function (point) { return point.id === 'S031'; })).toBe(true);
+    expect(model.omitFits.S072.fit.n).toBe(143);
+    expect(Hero.formatPoints(model.omitFits.S031.fit.R2 - model.full.fit.R2)).toBe('+4.3 pp');
+  });
+
+  test('explains undefined residual diagnostics', () => {
+    expect(Hero.residualDiagnostics(null).ok).toBe(false);
+    const emptyY = Retail.rows.map(function (row) { return row.slice(); });
+    emptyY.forEach(function (row) { row[1] = 200; });
+    const constant = Hero.fitRows(emptyY, Retail.columns, IX.termValue, computeOLS);
+    constant.rows = emptyY;
+    expect(Hero.residualDiagnostics(constant).ok).toBe(false);
   });
 
   test('slider domains stay inside the observed sample', () => {

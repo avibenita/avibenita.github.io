@@ -4,6 +4,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Retail regression</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <style>
     :root {
       --surface-0: #0E141B;
@@ -51,7 +52,10 @@
       gap: 8px;
       min-height: 32px;
       align-items: center;
+      justify-content: space-between;
     }
+    .hero-tabs { display: flex; gap: 8px; min-width: 0; }
+    .hero-tag { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
     .hero-compact-nav button,
     .hero-compare,
     .hero-influence button {
@@ -71,7 +75,8 @@
     .hero-compact-nav button:focus-visible,
     .hero-compare:focus-visible,
     .hero-influence button:focus-visible,
-    input[type="range"]:focus-visible {
+    input[type="range"]:focus-visible,
+    select:focus-visible {
       outline: 2px solid var(--accent-2);
       outline-offset: 2px;
     }
@@ -83,16 +88,20 @@
       gap: 8px;
     }
     .hero-results,
+    .hero-residuals,
     .hero-predict {
       min-height: 0;
       height: 100%;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      justify-content: space-evenly;
+      gap: 6px;
     }
     .hero-results[hidden],
+    .hero-residuals[hidden],
     .hero-predict[hidden],
-    .hero-invalid[hidden] { display: none !important; }
+    .hero-invalid[hidden],
+    .hero-compare[hidden] { display: none !important; }
     .hero-cards,
     .hero-influence {
       display: grid;
@@ -129,7 +138,9 @@
     }
     th { color: var(--text-secondary); font-size: 12px; font-weight: 650; }
     td:first-child, th:first-child { text-align: left; }
-    .hero-influence-label { margin: 0; font-size: 13px; }
+    .hero-influence-label,
+    .hero-instruction { margin: 0; font-size: 13px; }
+    .hero-instruction { font-weight: 650; }
     .hero-influence-label small { color: var(--text-muted); font-weight: 500; }
     .hero-influence button { padding: 6px 4px; }
     .hero-plot {
@@ -161,18 +172,34 @@
     }
     .hero-sliders b { color: var(--text-primary); font-weight: 650; }
     .hero-sliders input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent-1); }
+    .hero-resid-bar,
+    .hero-inspect {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hero-resid-bar select,
+    .hero-inspect select {
+      background: var(--surface-1);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font: 600 12px/1.2 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
     .hero-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      min-height: 44px;
+      min-height: 36px;
       border-top: 1px solid var(--border);
       padding-top: 8px;
     }
     .hero-answer { min-width: 0; }
     .hero-answer small { display: block; color: var(--text-muted); font-size: 12px; }
-    .hero-answer strong { font-size: 18px; letter-spacing: -0.02em; }
+    .hero-answer strong { font-size: 16px; letter-spacing: -0.02em; }
     .hero-answer .hero-delta { color: var(--accent-1); font-weight: 700; margin-left: 6px; }
     .hero-compare {
       flex: 0 0 auto;
@@ -191,27 +218,55 @@
       .hero-sliders { grid-template-columns: 1fr; }
       .hero-footer { flex-wrap: wrap; }
       .hero-cards b { font-size: 16px; }
+      .hero-compact-nav { flex-wrap: wrap; }
+    }
+    @media (max-height: 420px) {
+      th, td { padding: 2px 6px; }
+      .hero-cards b { font-size: 16px; }
     }
   </style>
 </head>
 <body>
   <div class="hero-compact" id="heroCompact">
-    <div class="hero-compact-nav" role="tablist" aria-label="Retail views">
-      <button type="button" id="heroResultsBtn" role="tab" aria-pressed="true">Model Results</button>
-      <button type="button" id="heroPredictBtn" role="tab" aria-pressed="false">2D Prediction</button>
+    <div class="hero-compact-nav">
+      <div class="hero-tabs" role="tablist" aria-label="Retail views">
+        <button type="button" id="heroResultsBtn" role="tab" aria-pressed="true">Model Results</button>
+        <button type="button" id="heroResidualsBtn" role="tab" aria-pressed="false">Residuals</button>
+        <button type="button" id="heroPredictBtn" role="tab" aria-pressed="false">2D Prediction</button>
+      </div>
+      <span class="hero-tag" id="heroTag">All 144 stores</span>
     </div>
     <div class="hero-body" id="heroBody">
       <div class="hero-results" id="heroResults">
         <div class="hero-cards" id="heroCards"></div>
         <table>
           <thead>
-            <tr><th>Selected terms</th><th>B</th><th>SE</th><th>p</th></tr>
+            <tr id="heroTermHead"><th>Terms</th><th>B</th><th>SE</th><th>p</th></tr>
           </thead>
           <tbody id="heroTerms"></tbody>
         </table>
-        <p class="hero-note">Sales ($000) · Centered and scaled predictors · df = n − 9</p>
-        <p class="hero-influence-label">Influence <small>· Highest Cook’s D, all stores</small></p>
+        <p class="hero-note">Sales ($000) · Centered and scaled predictors</p>
+        <p class="hero-instruction">Select a store to refit without it</p>
+        <p class="hero-influence-label"><small>Highest Cook’s D · Original model</small></p>
         <div class="hero-influence" id="heroInfluence"></div>
+      </div>
+      <div class="hero-residuals" id="heroResiduals" hidden>
+        <div class="hero-resid-bar">
+          <select id="heroResidKind" aria-label="Residual plot">
+            <option value="fitted">Residuals vs fitted</option>
+            <option value="qq">Normal Q–Q</option>
+          </select>
+          <small class="hero-note" id="heroResidCount"></small>
+        </div>
+        <div class="hero-plot" id="heroResidPlot">
+          <svg id="heroResidSvg" role="img" aria-label="Standardized residuals"></svg>
+        </div>
+        <div class="hero-inspect">
+          <select id="heroInspect" aria-label="Inspect store"></select>
+          <small class="hero-note" id="heroInspectRead"></small>
+        </div>
+        <p class="hero-influence-label"><small>Refit without a store · Original Cook’s D</small></p>
+        <div class="hero-influence" id="heroResidInfluence"></div>
       </div>
       <div class="hero-predict" id="heroPredict" hidden>
         <p class="hero-caption" id="heroCaption"></p>
@@ -231,7 +286,7 @@
     </div>
     <div class="hero-footer">
       <div class="hero-answer" id="heroAnswer" aria-live="polite"></div>
-      <button type="button" class="hero-compare" id="heroCompare"></button>
+      <button type="button" class="hero-compare" id="heroCompare" hidden>Restore all stores</button>
     </div>
     <p class="hero-status" id="heroStatus" hidden></p>
   </div>
@@ -241,9 +296,19 @@
   <script src="retail-regression-hero.js"></script>
   <script>
     (function () {
-      var state = { view: 'results', selected: 0, omit: false, spend: 74, price: 13.4 };
+      var state = {
+        view: 'results',
+        selected: 0,
+        omit: false,
+        spend: 74,
+        price: 13.4,
+        residKind: 'fitted',
+        inspectId: 'S031'
+      };
       var model = null;
       var axis = null;
+      var residAxis = null;
+      var lastValid = null;
       var Retail = window.StatisticoRetailRegression;
       var IX = window.StatisticoRegressionInteractive;
       var Hero = window.StatisticoRetailHero;
@@ -275,10 +340,15 @@
         return model.ranked[state.selected];
       }
 
-      function activeFit() {
-        if (!state.omit) return model.full.fit;
+      function activeBundle() {
+        if (!state.omit) return model.full;
         var omit = model.omitFits[selectedCase().id];
-        return omit ? omit.fit : null;
+        return omit || null;
+      }
+
+      function activeFit() {
+        var bundle = activeBundle();
+        return bundle ? bundle.fit : null;
       }
 
       function activePrediction() {
@@ -286,14 +356,24 @@
         return Hero.predictScenario(model, IX, Retail, state.spend, state.price, omitId);
       }
 
+      function normalInv(p) {
+        if (typeof jStat === 'undefined' || !jStat.normal || typeof jStat.normal.inv !== 'function') return NaN;
+        return jStat.normal.inv(p, 0, 1);
+      }
+
+      function diagnostics() {
+        return Hero.residualDiagnostics(activeBundle(), normalInv);
+      }
+
       function showInvalid(message) {
         document.getElementById('heroResults').hidden = true;
+        document.getElementById('heroResiduals').hidden = true;
         document.getElementById('heroPredict').hidden = true;
         var invalid = document.getElementById('heroInvalid');
         invalid.hidden = false;
         invalid.textContent = message;
         document.getElementById('heroAnswer').textContent = '';
-        document.getElementById('heroCompare').disabled = true;
+        document.getElementById('heroCompare').hidden = true;
       }
 
       function ensureAxis() {
@@ -320,6 +400,41 @@
         return axis;
       }
 
+      function ensureResidAxis() {
+        if (residAxis) return residAxis;
+        var full = Hero.residualDiagnostics(model.full, normalInv);
+        var fitted = full.points.map(function (point) { return point.fitted; });
+        var rs = full.points.map(function (point) { return point.r; }).filter(Number.isFinite);
+        var qqs = full.points.map(function (point) { return point.qqX; }).filter(Number.isFinite);
+        var rMax = Math.max(6, Math.ceil(Math.max.apply(null, rs.map(Math.abs))));
+        var qMax = Math.max(3, Math.ceil(Math.max.apply(null, qqs.map(Math.abs))));
+        residAxis = {
+          fit0: Math.min.apply(null, fitted),
+          fit1: Math.max.apply(null, fitted),
+          r0: -rMax,
+          r1: rMax,
+          q0: -qMax,
+          q1: qMax
+        };
+        var fitPad = Math.max(4, (residAxis.fit1 - residAxis.fit0) * 0.06);
+        residAxis.fit0 -= fitPad;
+        residAxis.fit1 += fitPad;
+        return residAxis;
+      }
+
+      function palette() {
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        return {
+          grid: light ? 'rgba(13,33,55,0.16)' : 'rgba(255,255,255,0.14)',
+          label: light ? 'rgba(13,33,55,0.72)' : 'rgba(255,255,255,0.72)',
+          fullStroke: light ? '#0D2137' : '#a8bedc',
+          activeStroke: light ? '#0E8A8A' : '#64dfca',
+          point: light ? '#0E8A8A' : '#79e7db',
+          flag: light ? '#C05621' : '#ffbc83',
+          zero: light ? '#0D2137' : '#7295a8'
+        };
+      }
+
       function drawCurve() {
         var plot = document.getElementById('heroPlot');
         var svg = document.getElementById('heroCurve');
@@ -327,24 +442,20 @@
         var h = plot.clientHeight;
         if (!w || !h) return;
         var view = ensureAxis();
+        var colors = palette();
         var padL = 42;
         var padR = 12;
         var padT = 10;
         var padB = 24;
         function X(v) { return padL + (w - padL - padR) * (v - view.x0) / Math.max(0.001, view.x1 - view.x0); }
         function Y(v) { return h - padB - (h - padT - padB) * (v - view.y0) / Math.max(0.001, view.y1 - view.y0); }
-        var light = document.documentElement.getAttribute('data-theme') === 'light';
-        var grid = light ? 'rgba(13,33,55,0.16)' : 'rgba(255,255,255,0.14)';
-        var label = light ? 'rgba(13,33,55,0.72)' : 'rgba(255,255,255,0.72)';
-        var fullStroke = light ? '#0D2137' : '#a8bedc';
-        var activeStroke = light ? '#0E8A8A' : '#64dfca';
         var html = '';
         for (var i = 0; i <= 4; i++) {
           var yv = view.y0 + (view.y1 - view.y0) * i / 4;
           var xv = view.x0 + (view.x1 - view.x0) * i / 4;
-          html += '<path d="M' + padL + ' ' + Y(yv) + ' L' + (w - padR) + ' ' + Y(yv) + '" stroke="' + grid + '"/>';
-          html += '<text x="4" y="' + (Y(yv) + 4) + '" fill="' + label + '" font-size="11">' + yv.toFixed(0) + '</text>';
-          html += '<text x="' + X(xv) + '" y="' + (h - 6) + '" fill="' + label + '" font-size="11" text-anchor="middle">' + xv.toFixed(0) + '</text>';
+          html += '<path d="M' + padL + ' ' + Y(yv) + ' L' + (w - padR) + ' ' + Y(yv) + '" stroke="' + colors.grid + '"/>';
+          html += '<text x="4" y="' + (Y(yv) + 4) + '" fill="' + colors.label + '" font-size="11">' + yv.toFixed(0) + '</text>';
+          html += '<text x="' + X(xv) + '" y="' + (h - 6) + '" fill="' + colors.label + '" font-size="11" text-anchor="middle">' + xv.toFixed(0) + '</text>';
         }
         function curve(omitId, stroke, dash) {
           var pts = [];
@@ -354,31 +465,134 @@
           }
           return '<polyline fill="none" stroke="' + stroke + '" stroke-width="2.5" stroke-dasharray="' + dash + '" points="' + pts.join(' ') + '"/>';
         }
-        if (state.omit) html += curve(null, fullStroke, '6 5');
-        html += curve(state.omit ? selectedCase().id : null, activeStroke, 'none');
+        if (state.omit) html += curve(null, colors.fullStroke, '6 5');
+        html += curve(state.omit ? selectedCase().id : null, colors.activeStroke, 'none');
         var yhat = activePrediction();
-        html += '<path d="M' + X(state.spend) + ' ' + Y(yhat) + ' L' + X(state.spend) + ' ' + Y(view.y0) + '" stroke="' + grid + '"/>';
+        html += '<path d="M' + X(state.spend) + ' ' + Y(yhat) + ' L' + X(state.spend) + ' ' + Y(view.y0) + '" stroke="' + colors.grid + '"/>';
         html += '<circle cx="' + X(state.spend) + '" cy="' + Y(yhat) + '" r="5.5" fill="rgb(255,165,120)" stroke="#ffffff"/>';
         svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
         svg.innerHTML = html;
       }
 
+      function influenceButtons(fitOmit) {
+        return model.ranked.map(function (item, index) {
+          var pressed = fitOmit && index === state.selected;
+          return '<button type="button" data-index="' + index + '" aria-pressed="' + (pressed ? 'true' : 'false') + '">'
+            + item.id + ' · ' + item.cooks.toFixed(3) + '</button>';
+        }).join('');
+      }
+
       function renderResults(fit) {
         document.getElementById('heroCards').innerHTML = [
           ['Stores', String(fit.n)],
-          ['R²', Hero.formatStat(fit.R2, 4)],
-          ['Adjusted R²', Hero.formatStat(fit.R2_adj, 4)]
+          ['R²', Hero.formatPercent(fit.R2)],
+          ['Adjusted R²', Hero.formatPercent(fit.R2_adj)]
         ].map(function (pair) {
           return '<div><small>' + pair[0] + '</small><b>' + pair[1] + '</b></div>';
         }).join('');
+        document.getElementById('heroTermHead').innerHTML = '<th>Terms</th>'
+          + (state.omit ? '<th>Full B</th>' : '')
+          + '<th>B</th><th>SE</th><th>p</th>';
+        var fullTerms = Hero.nonlinearTerms(model.full.fit);
         document.getElementById('heroTerms').innerHTML = Hero.nonlinearTerms(fit).map(function (term, index) {
-          return '<tr><td>' + termNames[index] + '</td><td>' + Hero.formatStat(term.b, 4)
-            + '</td><td>' + Hero.formatStat(term.se, 4) + '</td><td>' + Hero.formatP(term.p) + '</td></tr>';
+          return '<tr><td>' + termNames[index] + '</td>'
+            + (state.omit ? '<td>' + Hero.formatCoef(fullTerms[index].b) + '</td>' : '')
+            + '<td>' + Hero.formatCoef(term.b)
+            + '</td><td>' + Hero.formatCoef(term.se) + '</td><td>' + Hero.formatP(term.p) + '</td></tr>';
         }).join('');
-        document.getElementById('heroInfluence').innerHTML = model.ranked.map(function (item, index) {
-          return '<button type="button" data-index="' + index + '" aria-pressed="' + (index === state.selected ? 'true' : 'false') + '">'
-            + item.id + ' · ' + item.cooks.toFixed(3) + '</button>';
+        document.getElementById('heroInfluence').innerHTML = influenceButtons(state.omit);
+      }
+
+      function inspectPoint(id, diag) {
+        var point = diag.points.filter(function (item) { return item.id === id; })[0];
+        if (!point) return;
+        state.inspectId = id;
+        var select = document.getElementById('heroInspect');
+        if (select.value !== id) select.value = id;
+        document.getElementById('heroInspectRead').textContent = point.id
+          + ' · Fit ' + point.fitted.toFixed(1)
+          + ' · Error ' + point.residual.toFixed(1)
+          + ' ($000) · r ' + (Number.isFinite(point.r) ? point.r.toFixed(2) : 'undefined');
+        drawResiduals(diag);
+      }
+
+      function drawResiduals(diag) {
+        var plot = document.getElementById('heroResidPlot');
+        var svg = document.getElementById('heroResidSvg');
+        var w = plot.clientWidth;
+        var h = plot.clientHeight;
+        if (!w || !h || !diag || !diag.ok) return;
+        var view = ensureResidAxis();
+        var colors = palette();
+        var qq = state.residKind === 'qq';
+        var padL = 34;
+        var padR = 12;
+        var padT = 10;
+        var padB = 28;
+        function X(v) {
+          var x0 = qq ? view.q0 : view.fit0;
+          var x1 = qq ? view.q1 : view.fit1;
+          return padL + (w - padL - padR) * (v - x0) / Math.max(0.001, x1 - x0);
+        }
+        function Y(v) {
+          return padT + (view.r1 - v) * (h - padT - padB) / Math.max(0.001, view.r1 - view.r0);
+        }
+        var html = '';
+        var ticks = [view.r0, view.r0 / 2, -2, 0, 2, view.r1 / 2, view.r1];
+        ticks.forEach(function (tick) {
+          if (tick < view.r0 || tick > view.r1) return;
+          var dash = Math.abs(tick) === 2 ? '4 4' : 'none';
+          var stroke = tick === 0 ? colors.zero : Math.abs(tick) === 2 ? colors.flag : colors.grid;
+          html += '<path d="M' + padL + ' ' + Y(tick) + ' L' + (w - padR) + ' ' + Y(tick) + '" stroke="' + stroke + '" stroke-dasharray="' + dash + '"/>';
+          html += '<text x="4" y="' + (Y(tick) + 4) + '" fill="' + colors.label + '" font-size="11">' + tick.toFixed(0) + '</text>';
+        });
+        if (qq) {
+          html += '<path d="M' + X(view.q0) + ' ' + Y(view.q0) + ' L' + X(view.q1) + ' ' + Y(view.q1) + '" stroke="' + colors.flag + '"/>';
+        }
+        var xTicks = qq ? [view.q0, 0, view.q1] : [view.fit0, (view.fit0 + view.fit1) / 2, view.fit1];
+        xTicks.forEach(function (tick) {
+          html += '<text x="' + X(tick) + '" y="' + (h - 12) + '" fill="' + colors.label + '" font-size="11" text-anchor="middle">' + tick.toFixed(qq ? 1 : 0) + '</text>';
+        });
+        html += '<text x="' + ((padL + w - padR) / 2) + '" y="' + (h - 2) + '" fill="' + colors.label + '" font-size="11" text-anchor="middle">'
+          + (qq ? 'Theoretical normal quantile' : 'Fitted sales ($000)') + '</text>';
+        diag.points.forEach(function (point) {
+          if (!Number.isFinite(point.r) || (qq && !Number.isFinite(point.qqX))) return;
+          var cx = X(qq ? point.qqX : point.fitted);
+          var cy = Y(point.r);
+          var fill = Math.abs(point.r) > 2 ? colors.flag : colors.point;
+          html += '<circle class="hero-resid-point" data-id="' + point.id + '" cx="' + cx + '" cy="' + cy
+            + '" r="3.6" fill="' + fill + '" stroke="' + (document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#091522') + '"/>';
+        });
+        var focus = diag.points.filter(function (item) { return item.id === state.inspectId; })[0];
+        if (focus && Number.isFinite(focus.r) && (!qq || Number.isFinite(focus.qqX))) {
+          html += '<circle cx="' + X(qq ? focus.qqX : focus.fitted) + '" cy="' + Y(focus.r)
+            + '" r="6" fill="none" stroke="#ffffff" stroke-width="2" pointer-events="none"/>';
+        }
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        svg.setAttribute('aria-label', qq ? 'Normal Q-Q plot of standardized residuals' : 'Standardized residuals against fitted sales');
+        svg.innerHTML = html;
+      }
+
+      function renderResiduals() {
+        var diag = diagnostics();
+        if (!diag.ok) {
+          document.getElementById('heroResidCount').textContent = diag.reason;
+          return diag;
+        }
+        if (!diag.points.some(function (point) { return point.id === state.inspectId; })) {
+          var lead = diag.points.reduce(function (best, point) {
+            return Math.abs(point.r) > Math.abs(best.r) ? point : best;
+          });
+          state.inspectId = lead.id;
+        }
+        document.getElementById('heroResidKind').value = state.residKind;
+        document.getElementById('heroResidCount').textContent = diag.beyond + ' with |r| > 2 · screening aid';
+        document.getElementById('heroInspect').innerHTML = diag.points.map(function (point) {
+          return '<option value="' + point.id + '">' + point.id + '</option>';
         }).join('');
+        document.getElementById('heroResidInfluence').innerHTML = influenceButtons(state.omit);
+        inspectPoint(state.inspectId, diag);
+        return diag;
       }
 
       function render() {
@@ -386,16 +600,26 @@
         applyTheme();
         var fit = activeFit();
         if (!Hero.fitIsValid(model.full.fit) || !Hero.fitIsValid(fit)) {
-          showInvalid((fit && fit.inferenceReason) || model.full.fit.inferenceReason || 'This retail model could not be estimated.');
-          return;
+          if (lastValid && Hero.fitIsValid(lastValid.fit)) {
+            fit = lastValid.fit;
+          } else {
+            showInvalid((fit && fit.inferenceReason) || model.full.fit.inferenceReason || 'This retail model could not be estimated.');
+            return;
+          }
+        } else {
+          lastValid = activeBundle();
         }
         document.getElementById('heroInvalid').hidden = true;
-        document.getElementById('heroCompare').disabled = false;
         var results = state.view === 'results';
+        var residuals = state.view === 'residuals';
+        var predict = state.view === 'predict';
         document.getElementById('heroResultsBtn').setAttribute('aria-pressed', results ? 'true' : 'false');
-        document.getElementById('heroPredictBtn').setAttribute('aria-pressed', results ? 'false' : 'true');
+        document.getElementById('heroResidualsBtn').setAttribute('aria-pressed', residuals ? 'true' : 'false');
+        document.getElementById('heroPredictBtn').setAttribute('aria-pressed', predict ? 'true' : 'false');
         document.getElementById('heroResults').hidden = !results;
-        document.getElementById('heroPredict').hidden = results;
+        document.getElementById('heroResiduals').hidden = !residuals;
+        document.getElementById('heroPredict').hidden = !predict;
+        document.getElementById('heroTag').textContent = state.omit ? 'Without store ' + selectedCase().id : 'All 144 stores';
         document.getElementById('heroSpend').value = String(state.spend);
         document.getElementById('heroPrice').value = String(state.price);
         document.getElementById('heroSpendLabel').textContent = '$' + Number(state.spend).toFixed(0) + 'k';
@@ -405,10 +629,21 @@
         var id = selectedCase().id;
         document.getElementById('heroCaption').textContent = 'Predicted sales ($000) by ad spend ($000) · Central · 150 m²'
           + (state.omit ? ' · Dashed line = all stores' : '');
+        document.getElementById('heroCompare').hidden = !state.omit;
+        document.getElementById('heroCompare').textContent = 'Restore all stores';
         if (results) {
           renderResults(fit);
-          document.getElementById('heroAnswer').innerHTML = '<small>' + (state.omit ? 'Without store ' + id : 'All 144 stores')
-            + '</small><strong>R² ' + Hero.formatStat(fit.R2, 4) + '</strong>';
+          if (state.omit) {
+            document.getElementById('heroAnswer').innerHTML = '<strong>R² ' + Hero.formatPercent(model.full.fit.R2)
+              + ' → ' + Hero.formatPercent(fit.R2) + '</strong> <span class="hero-delta">'
+              + Hero.formatPoints(fit.R2 - model.full.fit.R2) + '</span>';
+          } else {
+            document.getElementById('heroAnswer').innerHTML = '<small>All 144 stores included · Synthetic data</small>';
+          }
+        } else if (residuals) {
+          var diag = renderResiduals();
+          document.getElementById('heroAnswer').innerHTML = '<small>Standardized residuals · n = ' + fit.n + '</small>';
+          if (diag && !diag.ok) document.getElementById('heroAnswer').innerHTML = '<small>' + diag.reason + '</small>';
         } else {
           var answer = '<small>Predicted sales' + (state.omit ? ' · All stores ' + money(baseline) : '') + '</small>'
             + '<strong>' + money(current) + '</strong>';
@@ -419,11 +654,11 @@
           document.getElementById('heroAnswer').innerHTML = answer;
           drawCurve();
         }
-        document.getElementById('heroCompare').textContent = state.omit ? 'Restore all stores' : 'Compare without ' + id;
       }
 
-      function selectCase(index) {
+      function omitStore(index) {
         state.selected = index;
+        state.omit = true;
         render();
       }
 
@@ -436,6 +671,7 @@
           post('ready');
           return;
         }
+        lastValid = model.full;
         var spend = document.getElementById('heroSpend');
         var price = document.getElementById('heroPrice');
         spend.min = String(model.spend.min);
@@ -443,22 +679,44 @@
         price.min = String(model.price.min);
         price.max = String(model.price.max);
         document.getElementById('heroResultsBtn').addEventListener('click', function () { state.view = 'results'; render(); });
+        document.getElementById('heroResidualsBtn').addEventListener('click', function () { state.view = 'residuals'; render(); });
         document.getElementById('heroPredictBtn').addEventListener('click', function () { state.view = 'predict'; render(); });
         spend.addEventListener('input', function () { state.spend = Number(spend.value); render(); });
         price.addEventListener('input', function () { state.price = Number(price.value); render(); });
-        document.getElementById('heroCompare').addEventListener('click', function () { state.omit = !state.omit; render(); });
+        document.getElementById('heroCompare').addEventListener('click', function () { state.omit = false; render(); });
         document.getElementById('heroInfluence').addEventListener('click', function (event) {
           var button = event.target.closest('button[data-index]');
           if (!button) return;
-          selectCase(Number(button.getAttribute('data-index')));
+          omitStore(Number(button.getAttribute('data-index')));
         });
-        window.addEventListener('resize', function () { if (state.view === 'predict') drawCurve(); });
+        document.getElementById('heroResidInfluence').addEventListener('click', function (event) {
+          var button = event.target.closest('button[data-index]');
+          if (!button) return;
+          omitStore(Number(button.getAttribute('data-index')));
+        });
+        document.getElementById('heroResidKind').addEventListener('change', function (event) {
+          state.residKind = event.target.value === 'qq' ? 'qq' : 'fitted';
+          render();
+        });
+        document.getElementById('heroInspect').addEventListener('change', function (event) {
+          inspectPoint(event.target.value, diagnostics());
+        });
+        document.getElementById('heroResidSvg').addEventListener('pointerdown', function (event) {
+          var circle = event.target.closest('.hero-resid-point');
+          if (!circle) return;
+          inspectPoint(circle.getAttribute('data-id'), diagnostics());
+        });
+        window.addEventListener('resize', function () {
+          if (state.view === 'predict') drawCurve();
+          if (state.view === 'residuals') drawResiduals(diagnostics());
+        });
         window.addEventListener('message', function (event) {
           if (event.origin !== window.location.origin) return;
           if (event.data && (event.data.type === 'statistico-hero-resize' || event.data.type === 'statistico-hero-theme')) render();
         });
         if (window.ResizeObserver) {
           new ResizeObserver(function () { if (state.view === 'predict') drawCurve(); }).observe(document.getElementById('heroPlot'));
+          new ResizeObserver(function () { if (state.view === 'residuals') drawResiduals(diagnostics()); }).observe(document.getElementById('heroResidPlot'));
         }
         render();
         post('ready');

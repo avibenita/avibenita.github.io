@@ -18,6 +18,7 @@
   <link id="statistico-contained-tabs-css" rel="stylesheet" href="../shared-contained-tabs.css?v=20261105tabflush" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../shared/by-group-standard.js?v=20260929levels15"></script>
+  <script src="../../shared/correlation-stats.js?v=20261223corr1"></script>
   <script src="../shared-header.js?v=20261222center"></script>
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -821,7 +822,7 @@
             <label class="control" for="corrTypeSelect">Type
               <select id="corrTypeSelect" onchange="onCorrTypeChange()">
                 <option value="Pearson">Pearson</option>
-                <option value="Spearman">Spearman</option>
+                <option value="Spearman">Spearman ρ (t approx.)</option>
               </select>
             </label>
             <span class="group-choice-label" id="groupChoiceLabel">Group by: not selected</span>
@@ -1744,34 +1745,20 @@
       return 0.5;
     }
 
+    function asGroupCell(result) {
+      return {
+        r: result && Number.isFinite(result.r) ? result.r : NaN,
+        p: result && Number.isFinite(result.p) ? result.p : null,
+        n: result && Number.isFinite(result.n) ? result.n : 0
+      };
+    }
+
     function calculatePearsonCorrelation(x, y) {
-      const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => Number.isFinite(xi) && Number.isFinite(yi));
-      const n = pairs.length;
-      if (n < 3) return { r: NaN, p: null, n };
-      const xV = pairs.map((p) => p[0]);
-      const yV = pairs.map((p) => p[1]);
-      const mX = xV.reduce((a, b) => a + b, 0) / n;
-      const mY = yV.reduce((a, b) => a + b, 0) / n;
-      let num = 0; let denX = 0; let denY = 0;
-      for (let i = 0; i < n; i++) {
-        const dx = xV[i] - mX;
-        const dy = yV[i] - mY;
-        num += dx * dy;
-        denX += dx * dx;
-        denY += dy * dy;
-      }
-      if (denX === 0 || denY === 0) return { r: NaN, p: null, n };
-      const r = num / Math.sqrt(denX * denY);
-      const t = r * Math.sqrt(n - 2) / Math.sqrt(Math.max(1e-12, 1 - r * r));
-      const p = 2 * (1 - tDistCDF(Math.abs(t), n - 2));
-      return { r, p, n };
+      return asGroupCell(StatisticoCorrelationStats.pearson(x, y));
     }
 
     function calculateSpearmanCorrelation(x, y) {
-      const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => Number.isFinite(xi) && Number.isFinite(yi));
-      const n = pairs.length;
-      if (n < 3) return { r: NaN, p: null, n };
-      return calculatePearsonCorrelation(getRanks(pairs.map((p) => p[0])), getRanks(pairs.map((p) => p[1])));
+      return asGroupCell(StatisticoCorrelationStats.spearman(x, y));
     }
 
     function correlatePair(rows, varA, varB) {

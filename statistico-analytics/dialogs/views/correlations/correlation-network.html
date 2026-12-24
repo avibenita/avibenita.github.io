@@ -16,10 +16,12 @@
   
   <!-- D3.js for network visualization -->
   <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261222center">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
+  <script src="../../shared/correlation-stats.js?v=20261223corr1"></script>
   <script src="../shared-header.js?v=20261222center"></script>
   <!-- Preload filter assets so installNetworkFilter() finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524i" data-uni-row-filter="1"></script>
@@ -1172,55 +1174,21 @@
      * Calculate correlation matrix (Pearson only for network)
      */
     function calculateCorrelationMatrix(data, headers, type) {
-      const n = headers.length;
-      const matrix = Array(n).fill(null).map(() => Array(n));
-
-      for (let i = 0; i < n; i++) {
-        for (let j = 0; j < n; j++) {
-          const col1Data = data.map(row => row[headers[i]]);
-          const col2Data = data.map(row => row[headers[j]]);
-
-          const { r, p, n: validN } = calculatePearsonCorrelation(col1Data, col2Data);
-          matrix[i][j] = { r, p, n: validN };
-        }
-      }
-
-      return matrix;
+      const raw = StatisticoCorrelationStats.correlationMatrix(data, headers, 'Pearson');
+      return raw.map((row) => row.map((cell) => ({
+        r: cell && Number.isFinite(cell.r) ? cell.r : null,
+        p: cell && Number.isFinite(cell.p) ? cell.p : null,
+        n: cell && Number.isFinite(cell.n) ? cell.n : 0
+      })));
     }
 
-    /**
-     * Calculate Pearson correlation
-     */
     function calculatePearsonCorrelation(x, y) {
-      const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => 
-        typeof xi === 'number' && typeof yi === 'number' && !isNaN(xi) && !isNaN(yi)
-      );
-
-      const n = pairs.length;
-      if (n < 2) return { r: 0, p: null, n: 0 };
-
-      const xVals = pairs.map(p => p[0]);
-      const yVals = pairs.map(p => p[1]);
-
-      const meanX = xVals.reduce((a, b) => a + b, 0) / n;
-      const meanY = yVals.reduce((a, b) => a + b, 0) / n;
-
-      let num = 0, denX = 0, denY = 0;
-      for (let i = 0; i < n; i++) {
-        const dx = xVals[i] - meanX;
-        const dy = yVals[i] - meanY;
-        num += dx * dy;
-        denX += dx * dx;
-        denY += dy * dy;
-      }
-
-      const r = denX === 0 || denY === 0 ? 0 : num / Math.sqrt(denX * denY);
-
-      // Calculate p-value using t-distribution approximation
-      const t = r * Math.sqrt(n - 2) / Math.sqrt(1 - r * r);
-      const p = 2 * (1 - tDistCDF(Math.abs(t), n - 2));
-
-      return { r, p, n };
+      const cell = StatisticoCorrelationStats.pearson(x, y);
+      return {
+        r: cell && Number.isFinite(cell.r) ? cell.r : null,
+        p: cell && Number.isFinite(cell.p) ? cell.p : null,
+        n: cell && Number.isFinite(cell.n) ? cell.n : 0
+      };
     }
 
     /**

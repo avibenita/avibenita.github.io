@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="../shared-header.css?v=20261222center">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
   <script src="../shared/interpretation-facts.js?v=20261126fit"></script>
+  <script src="../../shared/correlation-stats.js?v=20261223corr1"></script>
   <script src="../shared-header.js?v=20261222center"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524i" data-uni-row-filter="1"></script>
@@ -2527,147 +2528,30 @@
      * Calculate partial correlation
      */
     function calculatePartialCorrelation(var1Idx, var2Idx, controlIndices) {
-      if (!precomputedCorrelationMatrix || !precomputedNMatrix) {
-        return { correlation: null, pValue: null, n: 0, df: 0 };
+      const rows = correlationData && correlationData.data;
+      if (!rows || !variableNames.length) {
+        return { correlation: null, pValue: null, n: 0, df: 0, q: 0 };
       }
-      
-      if (controlIndices.length === 0) {
-        const r = precomputedCorrelationMatrix[var1Idx][var2Idx];
-        const n = precomputedNMatrix[var1Idx][var2Idx];
-        const df = n - 2;
-        if (!Number.isFinite(r)) return { correlation: null, pValue: null, n, df };
-
-        let pValue = null;
-        if (n > 2 && Math.abs(r) < 0.999) {
-          const t = r * Math.sqrt(df / (1 - r * r));
-          pValue = 2 * (1 - jStat.studentt.cdf(Math.abs(t), df));
-        }
-        
-        return { correlation: r, pValue, n, df };
-      }
-      
-      // Build correlation submatrix
-      const relevantIndices = [var1Idx, var2Idx, ...controlIndices];
-      const numVars = relevantIndices.length;
-      const n = precomputedNMatrix[var1Idx][var2Idx];
-      const df = n - numVars;
-      
-      if (df <= 0) {
-        return { correlation: null, pValue: null, n, df: 0 };
-      }
-      
-      const R = [];
-      for (let i = 0; i < numVars; i++) {
-        R[i] = [];
-        for (let j = 0; j < numVars; j++) {
-          const actualIdx1 = relevantIndices[i];
-          const actualIdx2 = relevantIndices[j];
-          R[i][j] = precomputedCorrelationMatrix[actualIdx1][actualIdx2];
-        }
-      }
-      
-      try {
-        const P = safeInvertMatrix(R);
-        const denom = Math.sqrt(P[0][0] * P[1][1]);
-        const partialCorr = denom ? (-P[0][1] / denom) : NaN;
-        if (!Number.isFinite(partialCorr)) {
-          return { correlation: null, pValue: null, n, df };
-        }
-        
-        let pValue = null;
-        if (df > 0 && Math.abs(partialCorr) < 0.999) {
-          const t = partialCorr * Math.sqrt(df / (1 - partialCorr * partialCorr));
-          pValue = 2 * (1 - jStat.studentt.cdf(Math.abs(t), df));
-        }
-        
-        return { correlation: partialCorr, pValue, n, df };
-      } catch (e) {
-        console.warn("Matrix inversion failed:", e);
-        return { correlation: null, pValue: null, n, df: 0 };
-      }
-    }
-
-    /**
-     * Matrix inversion with Gauss-Jordan elimination
-     */
-    function invertMatrix(matrix) {
-      const n = matrix.length;
-      const augmented = [];
-      
-      for (let i = 0; i < n; i++) {
-        augmented[i] = [];
-        for (let j = 0; j < n; j++) {
-          augmented[i][j] = matrix[i][j];
-        }
-        for (let j = 0; j < n; j++) {
-          augmented[i][n + j] = (i === j) ? 1 : 0;
-        }
-      }
-      
-      for (let i = 0; i < n; i++) {
-        let maxRow = i;
-        for (let k = i + 1; k < n; k++) {
-          if (Math.abs(augmented[k][i]) > Math.abs(augmented[maxRow][i])) {
-            maxRow = k;
-          }
-        }
-        
-        [augmented[i], augmented[maxRow]] = [augmented[maxRow], augmented[i]];
-        
-        if (Math.abs(augmented[i][i]) < 1e-10) {
-          throw new Error("Matrix is singular");
-        }
-        
-        const pivot = augmented[i][i];
-        for (let j = 0; j < 2 * n; j++) {
-          augmented[i][j] /= pivot;
-        }
-        
-        for (let k = 0; k < n; k++) {
-          if (k !== i) {
-            const factor = augmented[k][i];
-            for (let j = 0; j < 2 * n; j++) {
-              augmented[k][j] -= factor * augmented[i][j];
-            }
-          }
-        }
-      }
-      
-      const inverse = [];
-      for (let i = 0; i < n; i++) {
-        inverse[i] = [];
-        for (let j = 0; j < n; j++) {
-          inverse[i][j] = augmented[i][n + j];
-        }
-      }
-      
-      return inverse;
-    }
-
-    /**
-     * Safe matrix inversion with regularization
-     */
-    function safeInvertMatrix(matrix) {
-      const n = matrix.length;
-      const eps = 1e-6;
-      const regularized = [];
-      for (let i = 0; i < n; i++) {
-        regularized[i] = [];
-        for (let j = 0; j < n; j++) {
-          regularized[i][j] = matrix[i][j] + (i === j ? eps : 0);
-        }
-      }
-      try {
-        return invertMatrix(regularized);
-      } catch (e) {
-        const eps2 = 1e-4;
-        for (let i = 0; i < n; i++) {
-          for (let j = 0; j < n; j++) {
-            regularized[i][j] = matrix[i][j] + (i === j ? eps2 : 0);
-          }
-        }
-        return invertMatrix(regularized);
-      }
+      const controlNames = (controlIndices || []).map((index) => variableNames[index]);
+      const result = StatisticoCorrelationStats.partialCorrelation(
+        rows,
+        variableNames[var1Idx],
+        variableNames[var2Idx],
+        controlNames
+      );
+      return {
+        correlation: result && Number.isFinite(result.r) ? result.r : null,
+        pValue: result && Number.isFinite(result.p) ? result.p : null,
+        n: result && Number.isFinite(result.n) ? result.n : 0,
+        df: result && Number.isFinite(result.df) ? result.df : 0,
+        q: result && Number.isFinite(result.q) ? result.q : 0,
+        lo: result ? result.lo : null,
+        hi: result ? result.hi : null,
+        reason: result ? result.reason : 'unavailable',
+        droppedControls: result && result.droppedControls ? result.droppedControls : [],
+        unadjusted: result ? result.unadjusted : null,
+        residuals: result ? result.residuals : null
+      };
     }
 
     function finiteValue(value) {
@@ -2687,44 +2571,23 @@
       return cols;
     }
 
-    function columnResiduals(y, predictors) {
-      const n = y.length;
-      if (!n || !predictors.length) return y.slice();
-      const cols = [Array(n).fill(1)].concat(predictors);
-      const p = cols.length;
-      const xtx = Array.from({ length: p }, () => Array(p).fill(0));
-      const xty = Array(p).fill(0);
-      for (let i = 0; i < n; i++) {
-        for (let a = 0; a < p; a++) {
-          xty[a] += cols[a][i] * y[i];
-          for (let b = a; b < p; b++) xtx[a][b] += cols[a][i] * cols[b][i];
-        }
-      }
-      for (let a = 0; a < p; a++) {
-        for (let b = 0; b < a; b++) xtx[a][b] = xtx[b][a];
-      }
-      let beta;
-      try {
-        const inv = safeInvertMatrix(xtx);
-        beta = inv.map((row) => row.reduce((sum, value, j) => sum + value * xty[j], 0));
-      } catch (e) {
-        return y.slice();
-      }
-      return y.map((yi, i) => yi - cols.reduce((sum, col, j) => sum + beta[j] * col[i], 0));
-    }
-
     function pairCloud(xName, yName, controlNames) {
       const controls = (controlNames || []).filter((name) => name && name !== xName && name !== yName);
       const cols = completeCaseColumns([xName, yName].concat(controls));
       const n = cols[0].length;
       const raw = [];
       for (let i = 0; i < n; i++) raw.push([cols[0][i], cols[1][i]]);
-      if (!controls.length || n <= controls.length + 2) return { raw: raw, partial: raw.slice() };
-      const predictors = controls.map((_, index) => cols[index + 2]);
-      const rx = columnResiduals(cols[0], predictors);
-      const ry = columnResiduals(cols[1], predictors);
-      const partial = rx.map((x, i) => [x, ry[i]]);
-      return { raw: raw, partial: partial };
+      if (!controls.length) return { raw: raw, partial: raw.slice(), n: n };
+      const result = StatisticoCorrelationStats.partialCorrelation(
+        correlationData && correlationData.data,
+        xName,
+        yName,
+        controls
+      );
+      const sampleN = result && Number.isFinite(result.n) ? result.n : n;
+      if (!result || !result.residuals) return { raw: raw, partial: [], result: result || null, n: sampleN };
+      const partial = result.residuals.x.map((x, i) => [x, result.residuals.y[i]]);
+      return { raw: raw, partial: partial, result: result, n: sampleN };
     }
 
     function linearFit(points) {
@@ -2882,26 +2745,12 @@
     }
 
     function pearson(xs, ys) {
-      const n = Math.min(xs.length, ys.length);
-      if (n < 3) return null;
-      let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
-      for (let i = 0; i < n; i++) {
-        sx += xs[i]; sy += ys[i];
-        sxx += xs[i] * xs[i]; syy += ys[i] * ys[i]; sxy += xs[i] * ys[i];
-      }
-      const den = Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy));
-      if (!den) return null;
-      const r = (n * sxy - sx * sy) / den;
-      return Number.isFinite(r) ? r : null;
+      const result = StatisticoCorrelationStats.pearson(xs, ys);
+      return result && Number.isFinite(result.r) ? result.r : null;
     }
 
     function fisherCi(r, n, controls) {
-      const denom = n - 3 - (controls || 0);
-      if (!Number.isFinite(r) || denom < 1 || Math.abs(r) >= 0.999) return null;
-      const z = Math.atanh(r);
-      const se = 1 / Math.sqrt(denom);
-      const z95 = 1.959963984540054;
-      return { lo: Math.tanh(z - z95 * se), hi: Math.tanh(z + z95 * se) };
+      return StatisticoCorrelationStats.fisherInterval(r, n, controls || 0);
     }
 
     function fmtCi(ci) {
@@ -2959,12 +2808,15 @@
         host.open = false;
         host.dataset.pair = pairKey;
       }
-      const cols = completeCaseColumns([xName, yName].concat(controlNames));
       const rows = [{ label: 'None', r: shownRegular }];
-      controlNames.forEach((name, index) => {
-        const rx = columnResiduals(cols[0], [cols[index + 2]]);
-        const ry = columnResiduals(cols[1], [cols[index + 2]]);
-        rows.push({ label: name + ' only', r: pearson(rx, ry) });
+      controlNames.forEach((name) => {
+        const result = StatisticoCorrelationStats.partialCorrelation(
+          correlationData && correlationData.data,
+          xName,
+          yName,
+          [name]
+        );
+        rows.push({ label: name + ' only', r: result && Number.isFinite(result.r) ? result.r : null });
       });
       rows.push({ label: 'All selected', r: shownPartial });
       body.innerHTML = rows.map((row) => {
@@ -2985,7 +2837,7 @@
         ordinaryP: p0,
         partialP: p1,
         n: n,
-        partialCi: fisherCi(r1, n, controlNames.length)
+        partialCi: fisherCi(r1, n, (calculatePartialCorrelation(variableNames.indexOf(xName), variableNames.indexOf(yName), getControlIndices()).q) || 0)
       });
     }
 
@@ -3043,7 +2895,7 @@
       comparisonFacts = reading;
       renderComparisonReading();
       setPairText('regularCi', fmtCi(fisherCi(r0, n, 0)));
-      setPairText('partialCi', fmtCi(fisherCi(r1, n, controlNames.length)));
+      setPairText('partialCi', fmtCi(fisherCi(r1, n, (calculatePartialCorrelation(variableNames.indexOf(xName), variableNames.indexOf(yName), getControlIndices()).q) || 0)));
       setPairText('residualNote', '');
       const title = document.getElementById('partialSectionTitle');
       if (title) title.textContent = controlNames.length ? 'After adjusting for ' + joinNames(controlNames) : 'No adjustment selected';

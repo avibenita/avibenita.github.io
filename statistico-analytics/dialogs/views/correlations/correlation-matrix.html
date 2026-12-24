@@ -77,6 +77,7 @@
   <!-- Shared Header -->
   <link rel="stylesheet" href="../shared-header.css?v=20261222center">  <script src="../shared-brand-logo.js?v=20261005light1"></script>
 
+  <script src="../../shared/correlation-stats.js?v=20261223corr1"></script>
   <script src="../shared-header.js?v=20261222center"></script>
   <!-- Preload filter assets so the page's installer finds them on first call (no flicker). -->
   <script src="../shared/uni-row-filter.js?v=20260524i" data-uni-row-filter="1"></script>
@@ -1453,9 +1454,9 @@
     <div class="scatter-modal-body">
       <div class="scatter-stats">
         <div class="scatter-stat"><div class="scatter-stat-value" id="scatterN">--</div><div class="scatter-stat-label">Observations</div></div>
-        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterR">--</div><div class="scatter-stat-label">Correlation (R)</div></div>
-        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterP">--</div><div class="scatter-stat-label">p-value</div></div>
-        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterR2">--</div><div class="scatter-stat-label">R²</div></div>
+        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterR">--</div><div class="scatter-stat-label" id="scatterRLabel">Pearson r</div></div>
+        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterP">--</div><div class="scatter-stat-label" id="scatterPLabel">p-value</div></div>
+        <div class="scatter-stat"><div class="scatter-stat-value" id="scatterR2">--</div><div class="scatter-stat-label">Linear R²</div></div>
       </div>
       <p id="scatterDrawNote" class="scatter-draw-note">
         <span id="scatterDrawNoteText"></span>
@@ -1555,8 +1556,8 @@
               <label>Correlation Type:</label>
               <div class="radio-bar">
                 <label><input type="radio" name="corrType" value="Pearson" checked onchange="recalculate()"><span>Pearson</span></label>
-                <label><input type="radio" name="corrType" value="Spearman" onchange="recalculate()"><span>Spearman</span></label>
-                <label><input type="radio" name="corrType" value="Kendall" onchange="recalculate()"><span>Kendall</span></label>
+                <label><input type="radio" name="corrType" value="Spearman" onchange="recalculate()"><span>Spearman ρ (t approx.)</span></label>
+                <label><input type="radio" name="corrType" value="Kendall" onchange="recalculate()"><span>Kendall τ-b (normal approx.)</span></label>
                 <label><input type="radio" name="corrType" value="Biweight" onchange="recalculate()"><span>Biweight</span></label>
               </div>
             </div>
@@ -2422,8 +2423,8 @@
 
         const corrValue = document.createElement('div');
         corrValue.className = 'corr-value';
-        corrValue.textContent = corrData.r.toFixed(3);
-        corrValue.setAttribute('data-corr', corrData.r);
+        corrValue.textContent = Number.isFinite(corrData.r) ? corrData.r.toFixed(3) : '—';
+        corrValue.setAttribute('data-corr', Number.isFinite(corrData.r) ? corrData.r : '');
         if (!isDiag) {
           const valueRow = document.createElement('div');
           valueRow.className = 'corr-value-row';
@@ -2543,8 +2544,8 @@
       const rTd = document.createElement('td');
       const rVal = document.createElement('div');
       rVal.className = 'corr-value pairs-r';
-      rVal.setAttribute('data-corr', row.r);
-      rVal.textContent = row.r.toFixed(3);
+      rVal.setAttribute('data-corr', Number.isFinite(row.r) ? row.r : '');
+      rVal.textContent = Number.isFinite(row.r) ? row.r.toFixed(3) : '—';
       const valueRow = document.createElement('div');
       valueRow.className = 'corr-value-row';
       valueRow.appendChild(rVal);
@@ -2592,9 +2593,9 @@
   }
 
   function correlationValueLabel(type) {
-    if (type === 'Spearman') return 'Spearman ρ';
-    if (type === 'Kendall') return 'Kendall τ';
-    if (type === 'Biweight') return 'Biweight r';
+    if (type === 'Spearman') return 'Spearman ρ (t approx.)';
+    if (type === 'Kendall') return 'Kendall τ-b (normal approx.)';
+    if (type === 'Biweight') return 'Biweight r (t approx.)';
     return 'Pearson r';
   }
 
@@ -2906,10 +2907,10 @@
         const val = matrix[i][j].r;
         td.classList.add('heatmap-cell');
         if (i === j) td.classList.add('diagonal-cell');
-        td.setAttribute('data-corr', val);
-        td.textContent = val.toFixed(2);
-        td.style.background = getHeatmapColor(val);
-        td.style.color       = getHeatmapTextColor(val);
+        td.setAttribute('data-corr', Number.isFinite(val) ? val : '');
+        td.textContent = Number.isFinite(val) ? val.toFixed(2) : '—';
+        td.style.background = Number.isFinite(val) ? getHeatmapColor(val) : 'transparent';
+        td.style.color       = Number.isFinite(val) ? getHeatmapTextColor(val) : 'inherit';
         if (i !== j) {
           td.appendChild(createScatterBadge());
           bindScatterCell(td, () => openScatterModal(rowCol, colCol, val));
@@ -3615,9 +3616,17 @@
     const n  = points.length;
     const xs = points.map(p => p[0]);
     const ys = points.map(p => p[1]);
-    const r  = calculatePearson(xs, ys);
-    const r2 = r * r;
-    const p  = calculatePValue(r, n);
+    const selected = StatisticoCorrelationStats.correlateVectors(xs, ys, currentType || 'Pearson');
+    const pearson = StatisticoCorrelationStats.pearson(xs, ys);
+    const r  = selected && Number.isFinite(selected.r) ? selected.r : NaN;
+    const r2 = pearson && Number.isFinite(pearson.r) ? pearson.r * pearson.r : NaN;
+    const p  = selected && Number.isFinite(selected.p) ? selected.p : NaN;
+    const rLabel = document.getElementById('scatterRLabel');
+    const pLabel = document.getElementById('scatterPLabel');
+    if (rLabel) rLabel.textContent = correlationValueLabel(currentType);
+    if (pLabel) pLabel.textContent = (currentType === 'Spearman' || currentType === 'Kendall' || currentType === 'Biweight')
+      ? 'p-value (approx.)'
+      : 'p-value';
 
     setScatterStatValue('scatterN', n);
     setScatterStatValue('scatterR',  isFinite(r)  ? r.toFixed(4)         : '--');
@@ -3645,18 +3654,14 @@
   }
 
   function calculatePearson(x, y) {
-    if (x.length < 2) return NaN;
-    const mX = x.reduce((a, b) => a + b, 0) / x.length;
-    const mY = y.reduce((a, b) => a + b, 0) / y.length;
-    let num = 0, denX = 0, denY = 0;
-    for (let i = 0; i < x.length; i++) { const dx = x[i]-mX, dy = y[i]-mY; num += dx*dy; denX += dx*dx; denY += dy*dy; }
-    return (denX === 0 || denY === 0) ? NaN : num / Math.sqrt(denX * denY);
+    const result = StatisticoCorrelationStats.pearson(x, y);
+    return result && Number.isFinite(result.r) ? result.r : NaN;
   }
 
   function calculatePValue(r, n) {
-    if (!isFinite(r) || n < 3 || typeof jStat === 'undefined') return NaN;
-    const t = r * Math.sqrt((n-2) / (1 - r*r));
-    return 2 * (1 - jStat.studentt.cdf(Math.abs(t), n-2));
+    if (!isFinite(r) || n < 3) return NaN;
+    const p = StatisticoCorrelationStats.twoSidedTPValue(r, n - 2);
+    return p == null ? NaN : p;
   }
 
   function renderScatterChart(points) {
@@ -3874,80 +3879,35 @@
   /* ════════════════════════════════════════════
      CORRELATION CALCULATIONS
   ════════════════════════════════════════════ */
+  function asMatrixCell(result) {
+    return {
+      r: result && Number.isFinite(result.r) ? result.r : null,
+      p: result && Number.isFinite(result.p) ? result.p : null,
+      n: result && Number.isFinite(result.n) ? result.n : 0,
+      reason: result && result.reason ? result.reason : null,
+      method: result && result.method ? result.method : null
+    };
+  }
+
   function calculateCorrelationMatrix(data, headers, type) {
-    const n = headers.length;
-    const matrix = Array(n).fill(null).map(() => Array(n));
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        const col1 = data.map(row => row[headers[i]]);
-        const col2 = data.map(row => row[headers[j]]);
-        if (i === j) {
-          matrix[i][j] = { r: 1, p: 0, n: col1.filter(v => typeof v === 'number' && !isNaN(v)).length };
-        } else if (type === 'Spearman') {
-          matrix[i][j] = calculateSpearmanCorrelation(col1, col2);
-        } else if (type === 'Kendall') {
-          matrix[i][j] = calculateKendallCorrelation(col1, col2);
-        } else if (type === 'Biweight') {
-          matrix[i][j] = calculateBiweightMidcorrelation(col1, col2);
-        } else {
-          matrix[i][j] = calculatePearsonCorrelation(col1, col2);
-        }
-      }
-    }
-    return matrix;
+    const raw = StatisticoCorrelationStats.correlationMatrix(data, headers, type || 'Pearson');
+    return raw.map((row) => row.map((cell) => asMatrixCell(cell)));
   }
 
   function calculatePearsonCorrelation(x, y) {
-    const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => typeof xi==='number' && typeof yi==='number' && !isNaN(xi) && !isNaN(yi));
-    const n = pairs.length;
-    if (n < 2) return { r: 0, p: null, n: 0 };
-    const xV = pairs.map(p => p[0]), yV = pairs.map(p => p[1]);
-    const mX = xV.reduce((a,b)=>a+b,0)/n, mY = yV.reduce((a,b)=>a+b,0)/n;
-    let num=0, denX=0, denY=0;
-    for (let i=0; i<n; i++) { const dx=xV[i]-mX, dy=yV[i]-mY; num+=dx*dy; denX+=dx*dx; denY+=dy*dy; }
-    const r = (denX===0||denY===0) ? 0 : num/Math.sqrt(denX*denY);
-    const t = r * Math.sqrt(n-2) / Math.sqrt(1-r*r);
-    const p = 2 * (1 - tDistCDF(Math.abs(t), n-2));
-    return { r, p, n };
+    return asMatrixCell(StatisticoCorrelationStats.pearson(x, y));
   }
 
   function calculateSpearmanCorrelation(x, y) {
-    const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => typeof xi==='number' && typeof yi==='number' && !isNaN(xi) && !isNaN(yi));
-    const n = pairs.length;
-    if (n < 2) return { r: 0, p: null, n: 0 };
-    return calculatePearsonCorrelation(getRanks(pairs.map(p=>p[0])), getRanks(pairs.map(p=>p[1])));
+    return asMatrixCell(StatisticoCorrelationStats.spearman(x, y));
   }
 
   function calculateKendallCorrelation(x, y) {
-    const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => typeof xi==='number' && typeof yi==='number' && !isNaN(xi) && !isNaN(yi));
-    const n = pairs.length;
-    if (n < 2) return { r: 0, p: null, n: 0 };
-    let concordant = 0, discordant = 0;
-    for (let i=0; i<n-1; i++) for (let j=i+1; j<n; j++) { const dx=pairs[j][0]-pairs[i][0], dy=pairs[j][1]-pairs[i][1]; if (dx*dy>0) concordant++; else if (dx*dy<0) discordant++; }
-    const tau = (concordant - discordant) / (n*(n-1)/2);
-    const z   = tau * Math.sqrt(n*(n-1) / (2*(2*n+5)/9));
-    const p   = 2 * (1 - normalCDF(Math.abs(z)));
-    return { r: tau, p, n };
+    return asMatrixCell(StatisticoCorrelationStats.kendall(x, y));
   }
 
   function calculateBiweightMidcorrelation(x, y) {
-    const pairs = x.map((xi, i) => [xi, y[i]]).filter(([xi, yi]) => typeof xi==='number' && typeof yi==='number' && isFinite(xi) && isFinite(yi));
-    const n = pairs.length;
-    if (n < 2) return { r: 0, p: null, n: 0 };
-    const xs = pairs.map(p=>p[0]), ys = pairs.map(p=>p[1]);
-    const medX = arrMedian(xs), medY = arrMedian(ys);
-    const madX = arrMad(xs, medX), madY = arrMad(ys, medY);
-    if (madX===0 || madY===0) return { r: 0, p: null, n };
-    const wX = xs.map(v => { const u=(v-medX)/(9*madX); return Math.abs(u)<1 ? (1-u*u)**2 : 0; });
-    const wY = ys.map(v => { const u=(v-medY)/(9*madY); return Math.abs(u)<1 ? (1-u*u)**2 : 0; });
-    const xP = xs.map((v,i) => (v-medX)*wX[i]), yP = ys.map((v,i) => (v-medY)*wY[i]);
-    const num  = xP.reduce((s,v,i) => s+v*yP[i], 0);
-    const denX = Math.sqrt(xP.reduce((s,v) => s+v*v, 0));
-    const denY = Math.sqrt(yP.reduce((s,v) => s+v*v, 0));
-    const r = (denX===0||denY===0) ? 0 : num/(denX*denY);
-    const t = r * Math.sqrt(n-2) / Math.sqrt(1-r*r);
-    const p = 2 * (1 - tDistCDF(Math.abs(t), n-2));
-    return { r, p, n };
+    return asMatrixCell(StatisticoCorrelationStats.biweight(x, y));
   }
 
   function getRanks(arr) {
@@ -4063,17 +4023,9 @@
           const rawData = correlationData.data; // array of { varName: value, … }
           allRows = rawData.map(row => sourceHeaders.map(h => {
             const v = row[h];
-            return (v === null || v === undefined || v === '') ? null
-                 : typeof v === 'number' ? parseFloat(v.toFixed(4)) : v;
+            return (v === null || v === undefined || v === '') ? null : v;
           }));
-          // Complete cases in analysis columns for fallback path
-          const analysisSet = {};
-          analysisHeaders.forEach((h) => { analysisSet[h] = true; });
-          usedRows = allRows.filter((row) => sourceHeaders.every((h, idx) => {
-            if (!analysisSet[h]) return true;
-            const v = row[idx];
-            return v !== null && v !== undefined && !isNaN(v);
-          }));
+          usedRows = allRows;
         }
 
         const fullRange = correlationData.address || null;
@@ -4087,8 +4039,8 @@
           sourceRows: usedRows,
           fullRange,
           usedRange,
-          rowFilterActive: !!correlationData.rowFilterActive ||
-            (Array.isArray(allRows) && Array.isArray(usedRows) && usedRows.length > 0 && usedRows.length < allRows.length),
+          rowFilterActive: !!correlationData.rowFilterActive,
+          missingDataPolicy: 'pairwise',
           columnRoles: null,
           analysisHeaders
         };
@@ -4115,7 +4067,7 @@
       tsv += currentHeaders[i];
       for (let j = 0; j < n; j++) {
         const cell = currentMatrix[i][j];
-        tsv += '\t' + (cell && cell.r !== undefined ? cell.r.toFixed(4) : '');
+        tsv += '\t' + (cell && Number.isFinite(cell.r) ? String(cell.r) : '');
       }
       tsv += '\n';
     }
@@ -4138,7 +4090,7 @@
       for (let j = 0; j < n; j++) {
         const cell = currentMatrix[i][j];
         const p = cell && cell.p !== undefined ? cell.p : null;
-        tsv += '\t' + (p === null ? '' : i === j ? '' : p.toFixed(4));
+        tsv += '\t' + (p === null || i === j ? '' : StatisticoCorrelationStats.formatExportP(p));
       }
       tsv += '\n';
     }

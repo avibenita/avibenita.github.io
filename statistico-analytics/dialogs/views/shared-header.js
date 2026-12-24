@@ -12479,14 +12479,24 @@ ${this._overallAiReplyFormat()}`;
     if (!payload || !Array.isArray(payload.headers) || !Array.isArray(payload.data)) return null;
     const headers = payload.headers.slice();
     const rows = payload.data
-      .map((row) => headers.map((header) => Number(row?.[header])))
+      .map((row) => headers.map((header) => this._toFiniteNumber(this._rowField(row, header))))
       .filter((row) => row.some((value) => Number.isFinite(value)));
     if (!headers.length || !rows.length) return null;
     return { headers, rows, raw: payload };
   },
 
   _pearsonFromPairs(x, y) {
-    const pairs = x.map((xi, i) => [Number(xi), Number(y[i])]).filter(([xi, yi]) => Number.isFinite(xi) && Number.isFinite(yi));
+    if (typeof StatisticoCorrelationStats !== 'undefined' && StatisticoCorrelationStats.pearson) {
+      const result = StatisticoCorrelationStats.pearson(x, y);
+      if (!result) return null;
+      return {
+        r: Number.isFinite(result.r) ? result.r : null,
+        n: Number.isFinite(result.n) ? result.n : 0,
+        p: Number.isFinite(result.p) ? result.p : null,
+        reason: result.reason || null
+      };
+    }
+    const pairs = x.map((xi, i) => [this._toFiniteNumber(xi), this._toFiniteNumber(y[i])]).filter(([xi, yi]) => xi != null && yi != null);
     const n = pairs.length;
     if (n < 2) return null;
     const xs = pairs.map((p) => p[0]);
@@ -12523,12 +12533,15 @@ ${this._overallAiReplyFormat()}`;
   },
 
   _corrPValue(r, df) {
+    if (typeof StatisticoCorrelationStats !== 'undefined' && StatisticoCorrelationStats.twoSidedTPValue) {
+      return StatisticoCorrelationStats.twoSidedTPValue(r, df);
+    }
     if (!Number.isFinite(r) || !Number.isFinite(df) || df <= 0) return null;
-    if (Math.abs(r) >= 0.999999) return 0;
+    if (Math.abs(r) === 1) return 0;
     const t = r * Math.sqrt(df / (1 - r * r));
     if (!Number.isFinite(t)) return null;
     if (typeof jStat !== 'undefined' && jStat.studentt && typeof jStat.studentt.cdf === 'function') {
-      return 2 * (1 - jStat.studentt.cdf(Math.abs(t), df));
+      return 2 * jStat.studentt.cdf(-Math.abs(t), df);
     }
     const z = Math.abs(t);
     const tt = 1 / (1 + 0.2316419 * z);
@@ -12584,61 +12597,30 @@ ${this._overallAiReplyFormat()}`;
     const controls = (controlNames || []).filter((name) => name && name !== xName && name !== yName);
     const dataRows = source?.raw?.data || source?.data;
     if (!dataRows || !xName || !yName) return null;
-    const names = [xName, yName, ...controls];
-    const complete = [];
-    dataRows.forEach((row) => {
-      const values = names.map((name) => this._toFiniteNumber(this._rowField(row, name)));
-      if (values.every((v) => v != null)) complete.push(values);
-    });
-    const n = complete.length;
-    if (n < 3) return null;
-    const cols = names.map((_, idx) => complete.map((row) => row[idx]));
-    const unadj = this._pearsonFromPairs(cols[0], cols[1]);
-    if (!unadj) return null;
-    const unadjDf = n - 2;
+    if (typeof StatisticoCorrelationStats === 'undefined' || !StatisticoCorrelationStats.partialCorrelation) return null;
+    const computed = StatisticoCorrelationStats.partialCorrelation(dataRows, xName, yName, controls);
+    if (!computed) return null;
+    const unadj = computed.unadjusted || {};
     const result = {
       x: xName,
       y: yName,
       controls,
-      n,
-      headerRows: Array.isArray(dataRows) ? dataRows.length : n,
-      unadjusted: { r: unadj.r, p: this._corrPValue(unadj.r, unadjDf), df: unadjDf, n },
-      partial: { r: unadj.r, p: this._corrPValue(unadj.r, unadjDf), df: unadjDf, n }
+      n: computed.n,
+      headerRows: Array.isArray(dataRows) ? dataRows.length : computed.n,
+      q: computed.q,
+      droppedControls: computed.droppedControls || [],
+      unadjusted: { r: unadj.r, p: unadj.p, df: unadj.df, n: unadj.n },
+      partial: {
+        r: Number.isFinite(computed.r) ? computed.r : null,
+        p: Number.isFinite(computed.p) ? computed.p : null,
+        df: computed.df,
+        n: computed.n,
+        reason: computed.reason || null
+      }
     };
-    if (!controls.length) {
-      result.deltaR = 0;
-      result.change = this._describePartialChange(result);
-      return result;
-    }
-    const k = names.length;
-    if (n <= k) {
-      result.deltaR = 0;
-      result.change = this._describePartialChange(result);
-      return result;
-    }
-    const R = names.map((_, i) => names.map((__, j) => {
-      if (i === j) return 1;
-      const pr = this._pearsonFromPairs(cols[i], cols[j]);
-      return pr ? pr.r : 0;
-    }));
-    let partialR = NaN;
-    try {
-      const P = this._invertSquareMatrix(R);
-      const denom = Math.sqrt(P[0][0] * P[1][1]);
-      partialR = denom ? (-P[0][1] / denom) : NaN;
-    } catch (_e) {
-      result.deltaR = 0;
-      result.change = this._describePartialChange(result);
-      return result;
-    }
-    if (!Number.isFinite(partialR)) {
-      result.deltaR = 0;
-      result.change = this._describePartialChange(result);
-      return result;
-    }
-    const partialDf = n - k;
-    result.partial = { r: partialR, p: this._corrPValue(partialR, partialDf), df: partialDf, n };
-    result.deltaR = partialR - unadj.r;
+    result.deltaR = Number.isFinite(result.partial.r) && Number.isFinite(result.unadjusted.r)
+      ? result.partial.r - result.unadjusted.r
+      : null;
     result.change = this._describePartialChange(result);
     return result;
   },
@@ -12731,15 +12713,17 @@ ${this._overallAiReplyFormat()}`;
             x: dataset.headers[i],
             y: dataset.headers[j],
             r: result.r,
-            abs: Math.abs(result.r),
-            n: result.n
+            abs: Number.isFinite(result.r) ? Math.abs(result.r) : null,
+            n: result.n,
+            p: Number.isFinite(result.p) ? result.p : null,
+            reason: result.reason || null
           });
         }
       }
     }
-    pairs.sort((a, b) => b.abs - a.abs);
-    const avgAbs = pairs.length ? pairs.reduce((acc, p) => acc + p.abs, 0) / pairs.length : null;
-    return { pairs, strongest: pairs.slice(0, 10), avgAbs };
+    const ranked = pairs.filter((pair) => Number.isFinite(pair.r)).sort((a, b) => b.abs - a.abs);
+    const avgAbs = ranked.length ? ranked.reduce((acc, p) => acc + p.abs, 0) / ranked.length : null;
+    return { pairs, strongest: ranked.slice(0, 10), avgAbs };
   },
 
   _computeCorrelationDescriptives(dataset) {
@@ -12750,12 +12734,15 @@ ${this._overallAiReplyFormat()}`;
       const n = values.length;
       if (!n) return { variable: header, n: 0 };
       const sorted = values.slice().sort((a, b) => a - b);
-      const mean = values.reduce((a, b) => a + b, 0) / n;
-      const sd = n > 1 ? Math.sqrt(values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / (n - 1)) : 0;
+      const moments = (typeof StatisticoCorrelationStats !== 'undefined' && StatisticoCorrelationStats.sampleMoments)
+        ? StatisticoCorrelationStats.sampleMoments(values)
+        : null;
+      const mean = moments && Number.isFinite(moments.mean) ? moments.mean : values.reduce((a, b) => a + b, 0) / n;
+      const sd = moments && Number.isFinite(moments.sd) ? moments.sd : (n > 1 ? Math.sqrt(values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / (n - 1)) : 0);
       const median = n % 2 === 0 ? (sorted[n / 2 - 1] + sorted[n / 2]) / 2 : sorted[Math.floor(n / 2)];
-      const skew = n >= 3 && sd > 0
+      const skew = moments ? (moments.skew == null ? NaN : moments.skew) : (n >= 3 && sd > 0
         ? (n / ((n - 1) * (n - 2))) * values.reduce((acc, v) => acc + ((v - mean) / sd) ** 3, 0)
-        : NaN;
+        : NaN);
       return {
         variable: header, n, mean: f(mean), sd: f(sd),
         min: f(sorted[0]), median: f(median), max: f(sorted[n - 1]), skew: f(skew)
@@ -12780,7 +12767,8 @@ ${this._overallAiReplyFormat()}`;
       ? (k / (k - 1)) * (1 - itemVars.reduce((a, b) => a + b, 0) / totalVar)
       : NaN;
     const matrix = this._computeCorrelationMatrixData(dataset);
-    const avgR = matrix?.pairs?.length ? matrix.pairs.reduce((acc, p) => acc + p.r, 0) / matrix.pairs.length : NaN;
+    const finitePairs = (matrix?.pairs || []).filter((p) => Number.isFinite(p.r));
+    const avgR = finitePairs.length ? finitePairs.reduce((acc, p) => acc + p.r, 0) / finitePairs.length : NaN;
     const standardizedAlpha = Number.isFinite(avgR) ? (k * avgR) / (1 + (k - 1) * avgR) : NaN;
     return { alpha, standardizedAlpha, items: k, subjects: completeRows.length };
   },

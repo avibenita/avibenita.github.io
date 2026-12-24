@@ -21,6 +21,7 @@
   <script src="../shared/filter.js?v=20260524o" data-filter-api="1"></script>
   <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
   <script src="../../shared/lilliefors.js?v=20261221nf1"></script>
+  <script src="../../shared/correlation-stats.js?v=20261224corr2"></script>
   <script src="../../shared/cramer-von-mises.js?v=20261222cvm1"></script>
   <script src="../../shared/uni-normality-tests.js?v=20261222cvm1"></script>
   <script src="../../shared/uni-normality-dashboard.js?v=20261222cvm1"></script>
@@ -2064,27 +2065,23 @@
             // Sort for median calculation
             const sorted = values.slice().sort((a, b) => a - b);
             const n = values.length;
-            const mean = values.reduce((sum, v) => sum + v, 0) / n;
+            const moments = (typeof StatisticoCorrelationStats !== 'undefined' && StatisticoCorrelationStats.sampleMoments)
+              ? StatisticoCorrelationStats.sampleMoments(values)
+              : null;
+            const mean = moments && Number.isFinite(moments.mean) ? moments.mean : values.reduce((sum, v) => sum + v, 0) / n;
             const median = n % 2 === 0 
               ? (sorted[n/2 - 1] + sorted[n/2]) / 2 
               : sorted[Math.floor(n/2)];
-            
-            // Calculate standard deviation (sample, Bessel's correction — matches SPSS)
-            const variance = values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / (n - 1);
-            const stdDev = Math.sqrt(variance);
-
-            // Skewness — Fisher's G1 (matches SPSS)
-            const skew = n >= 3 && stdDev > 0
+            const stdDev = moments ? moments.sd : Math.sqrt(values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / (n - 1));
+            const skew = moments ? moments.skew : (n >= 3 && stdDev > 0
               ? (n / ((n - 1) * (n - 2))) *
                 values.reduce((sum, v) => sum + Math.pow((v - mean) / stdDev, 3), 0)
-              : 0;
-
-            // Kurtosis — Fisher's G2, excess (matches SPSS)
-            const kurt = n >= 4 && stdDev > 0
+              : null);
+            const kurt = moments ? moments.kurt : (n >= 4 && stdDev > 0
               ? ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) *
                 values.reduce((sum, v) => sum + Math.pow((v - mean) / stdDev, 4), 0) -
                 (3 * Math.pow(n - 1, 2)) / ((n - 2) * (n - 3))
-              : 0;
+              : null);
             
             // Calculate range address for VB6
             // Use columnMapping if available (actual Excel column), otherwise calculate from array position
@@ -2232,27 +2229,23 @@
         // Sort for median calculation
         const sorted = values.slice().sort((a, b) => a - b);
         const n = values.length;
-        const mean = values.reduce((sum, v) => sum + v, 0) / n;
+        const moments = (typeof StatisticoCorrelationStats !== 'undefined' && StatisticoCorrelationStats.sampleMoments)
+          ? StatisticoCorrelationStats.sampleMoments(values)
+          : null;
+        const mean = moments && Number.isFinite(moments.mean) ? moments.mean : values.reduce((sum, v) => sum + v, 0) / n;
         const median = n % 2 === 0 
           ? (sorted[n/2 - 1] + sorted[n/2]) / 2 
           : sorted[Math.floor(n/2)];
-        
-        // Calculate standard deviation (sample, Bessel's correction — matches SPSS)
-        const variance = values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / (n - 1);
-        const stdDev = Math.sqrt(variance);
-
-        // Skewness — Fisher's G1 (matches SPSS)
-        const skew = n >= 3 && stdDev > 0
+        const stdDev = moments ? moments.sd : Math.sqrt(values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / (n - 1));
+        const skew = moments ? moments.skew : (n >= 3 && stdDev > 0
           ? (n / ((n - 1) * (n - 2))) *
             values.reduce((sum, v) => sum + Math.pow((v - mean) / stdDev, 3), 0)
-          : 0;
-
-        // Kurtosis — Fisher's G2, excess (matches SPSS)
-        const kurt = n >= 4 && stdDev > 0
+          : null);
+        const kurt = moments ? moments.kurt : (n >= 4 && stdDev > 0
           ? ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) *
             values.reduce((sum, v) => sum + Math.pow((v - mean) / stdDev, 4), 0) -
             (3 * Math.pow(n - 1, 2)) / ((n - 2) * (n - 3))
-          : 0;
+          : null);
         
         // Calculate range address for VB6
         // Use columnMapping if available (actual Excel column), otherwise calculate from array position

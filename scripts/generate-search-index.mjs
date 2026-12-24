@@ -91,7 +91,7 @@ function categoryOf(html, urlPath) {
     }
   }
   if (urlPath.includes('/analytics/')) return 'Analytics';
-  if (urlPath.includes('/calculators/')) return 'Calculators';
+  if (urlPath.includes('/calculators/')) return 'Calculators & study planning';
   if (urlPath.includes('/ezpaste/')) return 'EzPaste';
   return 'Site';
 }

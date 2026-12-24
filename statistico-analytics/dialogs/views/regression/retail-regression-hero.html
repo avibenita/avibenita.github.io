@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Retail regression</title>
+  <style>
+    :root {
+      --surface-0: #0E141B;
+      --surface-1: #1A212B;
+      --surface-2: #242C37;
+      --surface-plot: #242C37;
+      --border: rgba(255, 255, 255, 0.14);
+      --text-primary: #ffffff;
+      --text-secondary: rgba(255, 255, 255, 0.78);
+      --text-muted: rgba(255, 255, 255, 0.62);
+      --accent-1: rgb(255, 165, 120);
+      --accent-2: rgb(120, 200, 255);
+      --panel-radius: 10px;
+    }
+    html[data-theme="light"] {
+      --surface-0: #E8EEF4;
+      --surface-1: #FFFFFF;
+      --surface-2: #F4F7FB;
+      --surface-plot: #FFFFFF;
+      --border: rgba(13, 33, 55, 0.16);
+      --text-primary: #0D2137;
+      --text-secondary: rgba(13, 33, 55, 0.78);
+      --text-muted: rgba(13, 33, 55, 0.62);
+      --accent-1: #0E8A8A;
+      --accent-2: #0D2137;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--surface-0);
+      color: var(--text-primary);
+      font: 13px/1.35 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .hero-compact {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 8px;
+      padding: 8px 10px 10px;
+      min-height: 0;
+    }
+    .hero-compact-nav {
+      display: flex;
+      gap: 8px;
+      min-height: 32px;
+      align-items: center;
+    }
+    .hero-compact-nav button,
+    .hero-compare,
+    .hero-influence button {
+      background: var(--surface-1);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: 600 13px/1.2 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      cursor: pointer;
+    }
+    .hero-compact-nav button { padding: 6px 10px; }
+    .hero-compact-nav button[aria-pressed="true"],
+    .hero-influence button[aria-pressed="true"] {
+      border-color: var(--accent-1);
+      color: var(--accent-1);
+    }
+    .hero-compact-nav button:focus-visible,
+    .hero-compare:focus-visible,
+    .hero-influence button:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--accent-2);
+      outline-offset: 2px;
+    }
+    .hero-body {
+      min-height: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hero-results,
+    .hero-predict {
+      min-height: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hero-results[hidden],
+    .hero-predict[hidden],
+    .hero-invalid[hidden] { display: none !important; }
+    .hero-cards,
+    .hero-influence {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .hero-cards div,
+    .hero-influence button {
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .hero-cards small,
+    .hero-note,
+    .hero-caption {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .hero-cards b {
+      display: block;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      text-align: right;
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+    td:first-child, th:first-child { text-align: left; }
+    .hero-influence-label { margin: 0; font-size: 13px; }
+    .hero-influence-label small { color: var(--text-muted); font-weight: 500; }
+    .hero-influence button { padding: 6px 4px; }
+    .hero-plot {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      background: var(--surface-plot);
+      border: 1px solid var(--border);
+      border-radius: var(--panel-radius);
+    }
+    .hero-plot svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .hero-caption { margin: 0; }
+    .hero-sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+    }
+    .hero-sliders label {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 2px 8px;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+    .hero-sliders b { color: var(--text-primary); font-weight: 650; }
+    .hero-sliders input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent-1); }
+    .hero-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 44px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+    .hero-answer { min-width: 0; }
+    .hero-answer small { display: block; color: var(--text-muted); font-size: 12px; }
+    .hero-answer strong { font-size: 18px; letter-spacing: -0.02em; }
+    .hero-answer .hero-delta { color: var(--accent-1); font-weight: 700; margin-left: 6px; }
+    .hero-compare {
+      flex: 0 0 auto;
+      padding: 7px 10px;
+      background: var(--accent-1);
+      color: #1d2632;
+      border-color: var(--accent-1);
+    }
+    html[data-theme="light"] .hero-compare { color: #ffffff; }
+    .hero-invalid,
+    .hero-status {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+    @media (max-width: 480px) {
+      .hero-sliders { grid-template-columns: 1fr; }
+      .hero-footer { flex-wrap: wrap; }
+      .hero-cards b { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hero-compact" id="heroCompact">
+    <div class="hero-compact-nav" role="tablist" aria-label="Retail views">
+      <button type="button" id="heroResultsBtn" role="tab" aria-pressed="true">Model Results</button>
+      <button type="button" id="heroPredictBtn" role="tab" aria-pressed="false">2D Prediction</button>
+    </div>
+    <div class="hero-body" id="heroBody">
+      <div class="hero-results" id="heroResults">
+        <div class="hero-cards" id="heroCards"></div>
+        <table>
+          <thead>
+            <tr><th>Selected terms</th><th>B</th><th>SE</th><th>p</th></tr>
+          </thead>
+          <tbody id="heroTerms"></tbody>
+        </table>
+        <p class="hero-note">Sales ($000) · Centered and scaled predictors · df = n − 9</p>
+        <p class="hero-influence-label">Influence <small>· Highest Cook’s D, all stores</small></p>
+        <div class="hero-influence" id="heroInfluence"></div>
+      </div>
+      <div class="hero-predict" id="heroPredict" hidden>
+        <p class="hero-caption" id="heroCaption"></p>
+        <div class="hero-plot" id="heroPlot">
+          <svg id="heroCurve" role="img" aria-label="Predicted sales by advertising spend"></svg>
+        </div>
+        <div class="hero-sliders">
+          <label>Ad spend <b id="heroSpendLabel"></b>
+            <input id="heroSpend" type="range" step="0.1"/>
+          </label>
+          <label>Average price <b id="heroPriceLabel"></b>
+            <input id="heroPrice" type="range" step="0.01"/>
+          </label>
+        </div>
+      </div>
+      <p class="hero-invalid" id="heroInvalid" hidden></p>
+    </div>
+    <div class="hero-footer">
+      <div class="hero-answer" id="heroAnswer" aria-live="polite"></div>
+      <button type="button" class="hero-compare" id="heroCompare"></button>
+    </div>
+    <p class="hero-status" id="heroStatus" hidden></p>
+  </div>
+  <script src="../../../src/shared/js/core/regression-compute.js"></script>
+  <script src="../../shared/regression-interactive.js"></script>
+  <script src="retail-regression-preset.js"></script>
+  <script src="retail-regression-hero.js"></script>
+  <script>
+    (function () {
+      var state = { view: 'results', selected: 0, omit: false, spend: 74, price: 13.4 };
+      var model = null;
+      var axis = null;
+      var Retail = window.StatisticoRetailRegression;
+      var IX = window.StatisticoRegressionInteractive;
+      var Hero = window.StatisticoRetailHero;
+      var termNames = ['Ad spend²', 'Price²', 'Spend × price'];
+
+      function post(status) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'statistico-hero', status: status, view: 'regression' }, window.location.origin);
+          }
+        } catch (_e) {}
+      }
+
+      function applyTheme() {
+        try {
+          var theme = 'dark';
+          if (window.parent && window.parent !== window) {
+            theme = window.parent.document.documentElement.getAttribute('data-theme') || 'dark';
+          }
+          document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
+        } catch (_e) {}
+      }
+
+      function money(kusd) {
+        return '$' + Hero.dollars(kusd).toLocaleString('en-US');
+      }
+
+      function selectedCase() {
+        return model.ranked[state.selected];
+      }
+
+      function activeFit() {
+        if (!state.omit) return model.full.fit;
+        var omit = model.omitFits[selectedCase().id];
+        return omit ? omit.fit : null;
+      }
+
+      function activePrediction() {
+        var omitId = state.omit ? selectedCase().id : null;
+        return Hero.predictScenario(model, IX, Retail, state.spend, state.price, omitId);
+      }
+
+      function showInvalid(message) {
+        document.getElementById('heroResults').hidden = true;
+        document.getElementById('heroPredict').hidden = true;
+        var invalid = document.getElementById('heroInvalid');
+        invalid.hidden = false;
+        invalid.textContent = message;
+        document.getElementById('heroAnswer').textContent = '';
+        document.getElementById('heroCompare').disabled = true;
+      }
+
+      function ensureAxis() {
+        if (axis) return axis;
+        var ys = [];
+        var ids = [null].concat(model.ranked.map(function (item) { return item.id; }));
+        ids.forEach(function (omitId) {
+          for (var i = 0; i <= 20; i++) {
+            var spend = model.spend.min + (model.spend.max - model.spend.min) * i / 20;
+            [model.price.min, 11, 13.4, model.price.max].forEach(function (price) {
+              ys.push(Hero.predictScenario(model, IX, Retail, spend, price, omitId));
+            });
+          }
+        });
+        var yMin = Math.min.apply(null, ys);
+        var yMax = Math.max.apply(null, ys);
+        var pad = Math.max(4, (yMax - yMin) * 0.08);
+        axis = {
+          x0: model.spend.min,
+          x1: model.spend.max,
+          y0: yMin - pad,
+          y1: yMax + pad
+        };
+        return axis;
+      }
+
+      function drawCurve() {
+        var plot = document.getElementById('heroPlot');
+        var svg = document.getElementById('heroCurve');
+        var w = plot.clientWidth;
+        var h = plot.clientHeight;
+        if (!w || !h) return;
+        var view = ensureAxis();
+        var padL = 42;
+        var padR = 12;
+        var padT = 10;
+        var padB = 24;
+        function X(v) { return padL + (w - padL - padR) * (v - view.x0) / Math.max(0.001, view.x1 - view.x0); }
+        function Y(v) { return h - padB - (h - padT - padB) * (v - view.y0) / Math.max(0.001, view.y1 - view.y0); }
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        var grid = light ? 'rgba(13,33,55,0.16)' : 'rgba(255,255,255,0.14)';
+        var label = light ? 'rgba(13,33,55,0.72)' : 'rgba(255,255,255,0.72)';
+        var fullStroke = light ? '#0D2137' : '#a8bedc';
+        var activeStroke = light ? '#0E8A8A' : '#64dfca';
+        var html = '';
+        for (var i = 0; i <= 4; i++) {
+          var yv = view.y0 + (view.y1 - view.y0) * i / 4;
+          var xv = view.x0 + (view.x1 - view.x0) * i / 4;
+          html += '<path d="M' + padL + ' ' + Y(yv) + ' L' + (w - padR) + ' ' + Y(yv) + '" stroke="' + grid + '"/>';
+          html += '<text x="4" y="' + (Y(yv) + 4) + '" fill="' + label + '" font-size="11">' + yv.toFixed(0) + '</text>';
+          html += '<text x="' + X(xv) + '" y="' + (h - 6) + '" fill="' + label + '" font-size="11" text-anchor="middle">' + xv.toFixed(0) + '</text>';
+        }
+        function curve(omitId, stroke, dash) {
+          var pts = [];
+          for (var s = 0; s <= 80; s++) {
+            var spend = view.x0 + (view.x1 - view.x0) * s / 80;
+            pts.push(X(spend) + ',' + Y(Hero.predictScenario(model, IX, Retail, spend, state.price, omitId)));
+          }
+          return '<polyline fill="none" stroke="' + stroke + '" stroke-width="2.5" stroke-dasharray="' + dash + '" points="' + pts.join(' ') + '"/>';
+        }
+        if (state.omit) html += curve(null, fullStroke, '6 5');
+        html += curve(state.omit ? selectedCase().id : null, activeStroke, 'none');
+        var yhat = activePrediction();
+        html += '<path d="M' + X(state.spend) + ' ' + Y(yhat) + ' L' + X(state.spend) + ' ' + Y(view.y0) + '" stroke="' + grid + '"/>';
+        html += '<circle cx="' + X(state.spend) + '" cy="' + Y(yhat) + '" r="5.5" fill="rgb(255,165,120)" stroke="#ffffff"/>';
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        svg.innerHTML = html;
+      }
+
+      function renderResults(fit) {
+        document.getElementById('heroCards').innerHTML = [
+          ['Stores', String(fit.n)],
+          ['R²', Hero.formatStat(fit.R2, 4)],
+          ['Adjusted R²', Hero.formatStat(fit.R2_adj, 4)]
+        ].map(function (pair) {
+          return '<div><small>' + pair[0] + '</small><b>' + pair[1] + '</b></div>';
+        }).join('');
+        document.getElementById('heroTerms').innerHTML = Hero.nonlinearTerms(fit).map(function (term, index) {
+          return '<tr><td>' + termNames[index] + '</td><td>' + Hero.formatStat(term.b, 4)
+            + '</td><td>' + Hero.formatStat(term.se, 4) + '</td><td>' + Hero.formatP(term.p) + '</td></tr>';
+        }).join('');
+        document.getElementById('heroInfluence').innerHTML = model.ranked.map(function (item, index) {
+          return '<button type="button" data-index="' + index + '" aria-pressed="' + (index === state.selected ? 'true' : 'false') + '">'
+            + item.id + ' · ' + item.cooks.toFixed(3) + '</button>';
+        }).join('');
+      }
+
+      function render() {
+        if (!model) return;
+        applyTheme();
+        var fit = activeFit();
+        if (!Hero.fitIsValid(model.full.fit) || !Hero.fitIsValid(fit)) {
+          showInvalid((fit && fit.inferenceReason) || model.full.fit.inferenceReason || 'This retail model could not be estimated.');
+          return;
+        }
+        document.getElementById('heroInvalid').hidden = true;
+        document.getElementById('heroCompare').disabled = false;
+        var results = state.view === 'results';
+        document.getElementById('heroResultsBtn').setAttribute('aria-pressed', results ? 'true' : 'false');
+        document.getElementById('heroPredictBtn').setAttribute('aria-pressed', results ? 'false' : 'true');
+        document.getElementById('heroResults').hidden = !results;
+        document.getElementById('heroPredict').hidden = results;
+        document.getElementById('heroSpend').value = String(state.spend);
+        document.getElementById('heroPrice').value = String(state.price);
+        document.getElementById('heroSpendLabel').textContent = '$' + Number(state.spend).toFixed(0) + 'k';
+        document.getElementById('heroPriceLabel').textContent = '$' + Number(state.price).toFixed(2);
+        var current = activePrediction();
+        var baseline = Hero.predictScenario(model, IX, Retail, state.spend, state.price, null);
+        var id = selectedCase().id;
+        document.getElementById('heroCaption').textContent = 'Predicted sales ($000) by ad spend ($000) · Central · 150 m²'
+          + (state.omit ? ' · Dashed line = all stores' : '');
+        if (results) {
+          renderResults(fit);
+          document.getElementById('heroAnswer').innerHTML = '<small>' + (state.omit ? 'Without store ' + id : 'All 144 stores')
+            + '</small><strong>R² ' + Hero.formatStat(fit.R2, 4) + '</strong>';
+        } else {
+          var answer = '<small>Predicted sales' + (state.omit ? ' · All stores ' + money(baseline) : '') + '</small>'
+            + '<strong>' + money(current) + '</strong>';
+          if (state.omit) {
+            var delta = Hero.dollars(current) - Hero.dollars(baseline);
+            answer += '<span class="hero-delta">' + (delta >= 0 ? '+' : '−') + '$' + Math.abs(delta).toLocaleString('en-US') + '</span>';
+          }
+          document.getElementById('heroAnswer').innerHTML = answer;
+          drawCurve();
+        }
+        document.getElementById('heroCompare').textContent = state.omit ? 'Restore all stores' : 'Compare without ' + id;
+      }
+
+      function selectCase(index) {
+        state.selected = index;
+        render();
+      }
+
+      try {
+        applyTheme();
+        if (!Retail || !IX || !Hero || typeof computeOLS !== 'function') throw new Error('The retail model did not load.');
+        model = Hero.buildModel(Retail, IX, computeOLS);
+        if (!Hero.fitIsValid(model.full.fit)) {
+          showInvalid(model.full.fit.inferenceReason || 'This retail model could not be estimated.');
+          post('ready');
+          return;
+        }
+        var spend = document.getElementById('heroSpend');
+        var price = document.getElementById('heroPrice');
+        spend.min = String(model.spend.min);
+        spend.max = String(model.spend.max);
+        price.min = String(model.price.min);
+        price.max = String(model.price.max);
+        document.getElementById('heroResultsBtn').addEventListener('click', function () { state.view = 'results'; render(); });
+        document.getElementById('heroPredictBtn').addEventListener('click', function () { state.view = 'predict'; render(); });
+        spend.addEventListener('input', function () { state.spend = Number(spend.value); render(); });
+        price.addEventListener('input', function () { state.price = Number(price.value); render(); });
+        document.getElementById('heroCompare').addEventListener('click', function () { state.omit = !state.omit; render(); });
+        document.getElementById('heroInfluence').addEventListener('click', function (event) {
+          var button = event.target.closest('button[data-index]');
+          if (!button) return;
+          selectCase(Number(button.getAttribute('data-index')));
+        });
+        window.addEventListener('resize', function () { if (state.view === 'predict') drawCurve(); });
+        window.addEventListener('message', function (event) {
+          if (event.origin !== window.location.origin) return;
+          if (event.data && (event.data.type === 'statistico-hero-resize' || event.data.type === 'statistico-hero-theme')) render();
+        });
+        if (window.ResizeObserver) {
+          new ResizeObserver(function () { if (state.view === 'predict') drawCurve(); }).observe(document.getElementById('heroPlot'));
+        }
+        render();
+        post('ready');
+      } catch (err) {
+        showInvalid('The retail sample could not be fitted.');
+        post('failed');
+        if (window.console && console.error) console.error(err);
+      }
+    })();
+  </script>
+</body>
+</html>

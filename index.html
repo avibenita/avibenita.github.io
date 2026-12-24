@@ -53,6 +53,8 @@
       --shadow-xl: var(--site-shadow-xl, 0px 4px 20px rgba(0, 0, 0, 0.4));
       --radius-xl: 18px;
       --radius-lg: 14px;
+      --hero-header-h: 92px;
+      --hero-demo-frame-h: clamp(432px, calc(100dvh - var(--hero-header-h) - 40px), 510px);
     }
 
     *{box-sizing:border-box}
@@ -1426,7 +1428,7 @@
   padding: 14px;
   box-shadow: var(--shadow-xl);
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   width: 100%;
   max-width: 940px;
   margin-left: auto;
@@ -1536,24 +1538,55 @@
   line-height: 1.1;
 }
 
+.hero-text,
+.hero-demo-card{
+  min-width: 0;
+  max-width: 100%;
+}
+.hero-demo-card{
+  display: flex;
+  flex-direction: column;
+}
+.hero-preview-bar{
+  flex: 0 0 auto;
+  min-height: 46px;
+  max-width: 100%;
+}
+.hero .cta,
+.hero .cta-secondary{
+  max-width: 100%;
+}
 .hero-demo-frame{
   position: relative;
   z-index: 1;
   background: rgba(255,255,255,.03);
   border: 1px solid rgba(255,255,255,.05);
   border-radius: 20px;
-  overflow: hidden;
+  overflow: visible;
   transform: none;
+  height: var(--hero-demo-frame-h);
+  min-height: 0;
   box-shadow: 0 10px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.08);
 }
 
 .hero-demo-frame iframe{
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
+  min-height: 0;
   border: 0;
   display: block;
-  min-height: 500px;
   background: #0f172a;
-  transition: opacity .22s ease, transform .22s ease;
+  transition: opacity .22s ease;
+}
+.hero-demo-frame iframe[hidden]{ display: none; }
+#hero-regression-frame{
+  background: #0E141B;
+}
+:root[data-theme="light"] .hero-demo-frame iframe,
+:root[data-theme="light"] #hero-regression-frame{
+  background: #E8EEF4;
 }
 
 .hero-demo-frame.is-switching iframe,
@@ -1592,6 +1625,8 @@
 .hero-analysis-switch{
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   padding: 6px;
   border-radius: 999px;
@@ -1783,8 +1818,12 @@
     grid-template-columns: 1fr;
   }
 
-  .hero-demo-frame iframe{
-    min-height: 460px;
+  :root{
+    --hero-demo-frame-h: 560px;
+  }
+  .hero-analysis-switch .switch-pill{
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
 
@@ -2442,6 +2481,13 @@
             title="Sample histogram. Change the upper limit and compare the mean and the median."
             loading="eager">
           </iframe>
+          <iframe
+            id="hero-regression-frame"
+            hidden
+            src="/statistico-analytics/dialogs/views/regression/retail-regression-hero.html"
+            title="Retail regression. How much does one store change the sales forecast?"
+            loading="eager">
+          </iframe>
           <div class="hero-demo-status" id="hero-demo-status" role="status">Loading sample data…</div>
         </div>
       </div>
@@ -2858,44 +2904,69 @@
 <script>
 (function () {
   const heroFrame = document.getElementById('hero-preview-frame');
+  const regressionFrame = document.getElementById('hero-regression-frame');
   const heroSwitch = document.querySelector('.hero-analysis-switch');
   const promptEl = document.getElementById('hero-preview-prompt');
   const statusEl = document.getElementById('hero-demo-status');
   if (!heroFrame || !heroSwitch) return;
+  let regressionReady = false;
+  let correlationReady = false;
 
   const analysisSources = {
     histogram: '/Statistico-Website/demos/0HistogramPlusSyte_responsive.html?embed=hero',
-    boxplot: '/Statistico-Website/demos/correlation-matrix-demo.html',
-    qqplot: '/statistico-analytics/dialogs/views/regression/regression-coefficients.html?embed=1&demo=1&preset=retail&hero=1'
-  };
-  const prompts = {
-    histogram: '',
-    boxplot: '',
-    qqplot: 'How much does one store change the sales forecast?'
+    boxplot: '/Statistico-Website/demos/correlation-matrix-demo.html?embed=hero',
+    qqplot: '/statistico-analytics/dialogs/views/regression/retail-regression-hero.html'
   };
   const frameTitles = {
     histogram: 'Sample histogram. Change the upper limit and compare the mean and the median.',
     boxplot: 'Sample correlation matrix.',
-    qqplot: 'Retail regression. How much does one store change the sales forecast?'
+    qqplot: 'Retail regression. Model results and a 2D sales prediction.'
   };
 
   let switchToken = 0;
   let failTimer = 0;
 
-  function setPrompt(mode) {
+  function measureHeader() {
+    const nav = document.querySelector('.sticky-nav');
+    const height = nav ? Math.round(nav.getBoundingClientRect().height) : 92;
+    document.documentElement.style.setProperty('--hero-header-h', Math.max(height, 1) + 'px');
+  }
+
+  function notifyFrame(frame) {
+    if (!frame) return;
+    try {
+      frame.contentWindow.dispatchEvent(new Event('resize'));
+      frame.contentWindow.postMessage({ type: 'statistico-hero-resize' }, window.location.origin);
+      frame.contentWindow.postMessage({ type: 'statistico-hero-theme' }, window.location.origin);
+    } catch (err) {}
+  }
+
+  function keepScroll(run) {
+    const x = window.scrollX;
+    const y = window.scrollY;
+    run();
+    window.scrollTo(x, y);
+  }
+
+  function setPrompt() {
     if (!promptEl) return;
-    const text = prompts[mode] || '';
-    promptEl.textContent = text;
-    promptEl.hidden = !text;
+    promptEl.textContent = '';
+    promptEl.hidden = true;
+  }
+
+  function activeFrame() {
+    return heroFrame.dataset.analysisMode === 'qqplot' && regressionFrame ? regressionFrame : heroFrame;
   }
 
   function hideStatus() {
     if (statusEl) statusEl.hidden = true;
     heroFrame.classList.remove('is-loading');
+    if (regressionFrame) regressionFrame.classList.remove('is-loading');
+    notifyFrame(activeFrame());
   }
 
   function showLoading() {
-    heroFrame.classList.add('is-loading');
+    activeFrame().classList.add('is-loading');
     if (!statusEl) return;
     statusEl.hidden = false;
     statusEl.textContent = 'Loading sample data…';
@@ -2922,24 +2993,68 @@
     failTimer = window.setTimeout(function () { showRetry(token); }, 8000);
   }
 
+  function setRegressionVisible(on) {
+    heroFrame.hidden = !!on;
+    if (regressionFrame) regressionFrame.hidden = !on;
+  }
+
+  function regressionDocumentReady() {
+    try {
+      const doc = regressionFrame && regressionFrame.contentDocument;
+      return !!(doc && doc.getElementById('heroResultsBtn'));
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function markRegressionReady() {
+    regressionReady = true;
+    if (heroFrame.dataset.analysisMode === 'qqplot') {
+      window.clearTimeout(failTimer);
+      hideStatus();
+    }
+  }
+
+  function loadRegression(force) {
+    if (!regressionFrame) return;
+    const token = ++switchToken;
+    heroFrame.dataset.analysisMode = 'qqplot';
+    if (frameTitles.qqplot) regressionFrame.title = frameTitles.qqplot;
+    setPrompt();
+    setRegressionVisible(true);
+    if (!force && (regressionReady || regressionDocumentReady())) {
+      markRegressionReady();
+      return;
+    }
+    arm(token);
+    if (force || !regressionFrame.getAttribute('src')) {
+      regressionReady = false;
+      const src = analysisSources.qqplot;
+      regressionFrame.src = force ? src + '?retry=' + token : src;
+    }
+  }
+
   function loadMode(mode, force) {
     const targetSrc = analysisSources[mode];
     if (!targetSrc) return;
-    if (!force && heroFrame.dataset.analysisMode === mode && heroFrame.src) return;
+    if (mode === 'qqplot') {
+      loadRegression(force);
+      return;
+    }
+    setRegressionVisible(false);
+    if (!force && heroFrame.dataset.analysisMode === mode && heroFrame.src) {
+      notifyFrame(heroFrame);
+      return;
+    }
     const token = ++switchToken;
     heroFrame.dataset.analysisMode = mode;
     if (frameTitles[mode]) heroFrame.title = frameTitles[mode];
-    heroFrame.style.height = '';
-    heroFrame.style.minHeight = '';
-    if (mode === 'qqplot') {
-      heroFrame.style.minHeight = '0';
-      heroFrame.style.height = 'min(480px, calc(100dvh - 292px))';
-    }
-    setPrompt(mode);
+    setPrompt();
     arm(token);
     heroFrame.onload = function () {
       if (token !== switchToken) return;
       if (mode === 'histogram') return;
+      correlationReady = true;
       window.clearTimeout(failTimer);
       hideStatus();
     };
@@ -2951,12 +3066,59 @@
     if (event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || data.type !== 'statistico-hero') return;
-    if (data.status === 'ready') {
-      window.clearTimeout(failTimer);
-      hideStatus();
+    if (data.height != null) return;
+    if (data.view === 'histogram') {
+      if ((heroFrame.dataset.analysisMode || 'histogram') !== 'histogram') return;
+      if (data.status === 'ready') {
+        window.clearTimeout(failTimer);
+        hideStatus();
+      }
+      if (data.status === 'failed') showRetry(switchToken);
+      return;
     }
-    if (data.status === 'failed') showRetry(switchToken);
+    if (data.view === 'correlation') {
+      if (heroFrame.dataset.analysisMode !== 'boxplot') return;
+      if (data.status === 'ready') {
+        correlationReady = true;
+        window.clearTimeout(failTimer);
+        hideStatus();
+      }
+      if (data.status === 'failed') showRetry(switchToken);
+      return;
+    }
+    if (data.status === 'ready') markRegressionReady();
+    if (data.status === 'failed' && heroFrame.dataset.analysisMode === 'qqplot') showRetry(switchToken);
   });
+
+  if (regressionFrame) {
+    regressionFrame.addEventListener('load', function () {
+      if (regressionDocumentReady()) markRegressionReady();
+    });
+    if (regressionDocumentReady()) markRegressionReady();
+  }
+
+  let navWatch = null;
+  function watchNav() {
+    const navEl = document.querySelector('.sticky-nav');
+    if (!navEl || navWatch === navEl) return;
+    navWatch = navEl;
+    if (window.ResizeObserver) new ResizeObserver(refreshLayout).observe(navEl);
+    new MutationObserver(refreshLayout).observe(navEl, { attributes: true, childList: true, subtree: true });
+  }
+
+  function refreshLayout() {
+    watchNav();
+    measureHeader();
+    notifyFrame(activeFrame());
+  }
+
+  window.addEventListener('resize', refreshLayout);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshLayout);
+  const themeObserver = new MutationObserver(function () { notifyFrame(activeFrame()); });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(refreshLayout).observe(document.body, { childList: true });
+  window.setTimeout(refreshLayout, 0);
+  window.setTimeout(refreshLayout, 250);
 
   function histogramReady() {
     try {
@@ -2967,15 +3129,36 @@
     }
   }
 
+  measureHeader();
   heroFrame.dataset.analysisMode = 'histogram';
-  setPrompt('histogram');
+  setPrompt();
   if (histogramReady()) hideStatus();
   else arm(switchToken);
+
+  let lockedScrollY = window.scrollY;
+  heroSwitch.addEventListener('pointerdown', function () { lockedScrollY = window.scrollY; });
+  heroSwitch.addEventListener('keydown', function () { lockedScrollY = window.scrollY; });
+  heroSwitch.addEventListener('focusin', function () {
+    window.scrollTo(window.scrollX, lockedScrollY);
+  });
 
   heroSwitch.addEventListener('change', function (event) {
     const target = event.target;
     if (!target || target.name !== 'hero-analysis-switch') return;
-    loadMode(target.value, false);
+    keepScroll(function () { loadMode(target.value, false); });
+  });
+
+  heroSwitch.addEventListener('keydown', function (event) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const radios = Array.from(heroSwitch.querySelectorAll('input[name="hero-analysis-switch"]'));
+    const current = radios.findIndex(function (radio) { return radio.checked; });
+    if (current < 0) return;
+    event.preventDefault();
+    const delta = (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : -1;
+    const next = radios[(current + delta + radios.length) % radios.length];
+    next.checked = true;
+    next.focus({ preventScroll: true });
+    keepScroll(function () { loadMode(next.value, false); });
   });
 })();
 </script>

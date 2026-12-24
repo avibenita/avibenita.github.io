@@ -46,9 +46,27 @@
       color: var(--text-primary);
     }
 
-    /* Hero embed mode: show histogram immediately without scroll */
+    /* Hero embed mode: fill the shared homepage frame */
+    html:has(body.embedded-hero),
     body.embedded-hero {
-      overflow: hidden;
+      height: 100%;
+      overflow: visible;
+    }
+    html[data-theme="light"] {
+      --surface-0: #E8EEF4;
+      --surface-1: #FFFFFF;
+      --surface-2: #F4F7FB;
+      --border: rgba(13, 33, 55, 0.16);
+      --text-primary: #0D2137;
+      --text-secondary: rgba(13, 33, 55, 0.78);
+      --text-muted: rgba(13, 33, 55, 0.62);
+      --accent-1: #0E8A8A;
+      --accent-2: #0D2137;
+      --panel-bg: #FFFFFF;
+    }
+    html[data-theme="light"] body.embedded-hero {
+      background: #E8EEF4;
+      color: #0D2137;
     }
     body.embedded-hero .header-container {
       display: none !important;
@@ -60,7 +78,7 @@
       display: flex !important;
       flex-direction: column !important;
       align-items: stretch !important;
-      height: 100vh;
+      height: 100%;
       padding: 0;
       gap: 0;
     }
@@ -90,7 +108,6 @@
       flex: 1 1 auto;
       display: flex !important;
       flex-direction: column !important;
-      overflow: hidden;
     }
     body.embedded-hero #histogram-panel .panel-heading,
     body.embedded-hero #statistics-panel .panel-heading {
@@ -105,7 +122,6 @@
       flex-direction: column !important;
       gap: 4px !important;
       padding: 6px 10px 6px !important;
-      overflow: hidden;
     }
     body.embedded-hero .hist-heading-title { display: none; }
     body.embedded-hero #histogram-panel .panel-heading { justify-content: flex-end !important; }
@@ -132,7 +148,6 @@
       height: auto !important;
       max-height: none !important;
       margin: 0 !important;
-      overflow: hidden;
       position: relative;
       z-index: 1;
     }
@@ -144,7 +159,6 @@
     body.embedded-hero.show-transforms #transform-view {
       flex: 1 1 auto;
       min-height: 0;
-      overflow: hidden;
     }
     body.embedded-hero.show-transforms .transform-grid {
       flex: 1 1 auto;
@@ -2274,6 +2288,13 @@ function initialize() {
     try {
         if (isHeroEmbed) {
             document.body.classList.add('embedded-hero');
+            applyHeroTheme();
+            window.addEventListener('message', function (event) {
+                if (event.origin !== window.location.origin) return;
+                if (!event.data) return;
+                if (event.data.type === 'statistico-hero-theme') applyHeroTheme();
+                if (event.data.type === 'statistico-hero-resize') window.dispatchEvent(new Event('resize'));
+            });
         }
 
         // Initialize with empty data - awaiting real data from external source
@@ -2517,6 +2538,16 @@ function setDemoStatus(state) {
         return;
     }
     el.textContent = 'Loading sample data…';
+}
+
+function applyHeroTheme() {
+    try {
+        var theme = 'dark';
+        if (window.parent && window.parent !== window) {
+            theme = window.parent.document.documentElement.getAttribute('data-theme') || 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
+    } catch (err) {}
 }
 
 function postHeroStatus(status) {

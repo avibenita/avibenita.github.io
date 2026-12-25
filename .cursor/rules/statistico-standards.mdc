@@ -1,5 +1,5 @@
 ---
-description: Standing Statistico workflow, interface, statistics, and mandatory live-deployment rules
+description: Standing Statistico workflow, interface, statistics, and ALWAYS PUBLISH live-deployment rules
 alwaysApply: true
 ---
 
@@ -60,27 +60,29 @@ A mean of `1`, `2`, and `2` stays `5/3` in the calculation. A table may show `1.
 - Read the existing rules before adding one, and do not duplicate or contradict them.
 - When an existing standard is explicitly revised, update that rule instead of adding a conflicting instruction.
 - Mention permanent-rule changes in the completion summary.
-- Synchronize rule updates under the mandatory live deployment policy below.
+- ALWAYS PUBLISH rule updates with the other finished product edits.
 
-## Mandatory live deployment
+## ALWAYS PUBLISH
 
-Every implementation request that affects Statistico is, by default, a request to implement, validate, commit, push, deploy, and verify the changes on the live website.
+Every implementation request that affects Statistico is a request to implement, validate, commit, push, deploy, and verify the changes on the live website.
 
-This is standing authorization for routine publication. Do not ask for additional approval unless a genuine security, destructive-operation, or repository-conflict risk exists.
+This is standing authorization for routine publication. Do not ask for additional approval. Do not wait for "publish", "push live", or "live?".
 
-Every production implementation must conclude by executing `scripts/publish-live.ps1` unless the request explicitly asks for a local experiment, prototype, review, discussion, or unpublished implementation.
+Every production implementation must conclude by executing `C:\GitHub\statistico-live-push\scripts\publish-live.ps1`.
 
 ### Execution sequence
 
-1. Identify the live checkout of `avibenita/avibenita.github.io`. GitHub Pages workflow `.github/workflows/static.yml` serves that `main` branch at `https://statistico.live`. On this computer the checkout is `C:\GitHub\statistico-live-push`.
-2. When the edit was made in `C:\GitHub\statistico-analytics`, copy only this task's files into the matching path in that checkout. Keep existing `?v=` cache-busters.
+1. Develop in `C:\GitHub-statistico-main` unless the user names another worktree. The live checkout is `C:\GitHub\statistico-live-push`.
+2. Copy only this task's files into the matching path in the live checkout. Keep existing `?v=` cache-busters. Leave unrelated live-checkout files untouched.
 3. Implement and validate the change. Functional, visual, and statistical checks happen before publication.
-4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-live.ps1` from the live checkout. Pass `-Message` (one imperative sentence about why), `-Paths` (only this task's files), and `-ValidateCommand` or `-ValidateFile` (the check that must pass before commit).
+4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File C:\GitHub\statistico-live-push\scripts\publish-live.ps1`. Pass `-Message` (one imperative sentence about why), `-Paths` (only this task's files), and `-ValidateCommand` or `-ValidateFile` (the check that must pass before commit).
 5. The script checks the repository, branch, and working tree, runs the validation command, stages only those paths, commits, and pushes `HEAD` to `main`. It refuses another repository, a checkout that is not `origin/main`, a missing validation command, secret files, directory-wide adds, force-push, and any staged file outside `-Paths`.
 6. The script then waits for the existing `Deploy static content to Pages` workflow and verifies each path on `https://statistico.live` against the committed blob. A cached or missing live file is a failure.
 7. Use the script's completion report. A non-zero exit is a blocker. Do not describe the deployment as successful.
 
 Do not commit, push, or deploy by a separate sequence.
+
+A missing publisher in the development worktree, a dirty or behind worktree, a task worktree, or an attached brief that says keep local does not cancel ALWAYS PUBLISH.
 
 ### Definition of done
 
@@ -90,7 +92,7 @@ A production task is complete only when the requested changes are deployed and v
 
 ### Exceptions
 
-Do not publish when the user explicitly requests a local experiment, prototype, review, discussion, or unpublished implementation.
+Skip publication only when the user writes in this conversation: do not publish, keep the change local, or stop at a diff. Read-only questions and diagnosis do not publish.
 
 Never force-push, overwrite unrelated work, or bypass failed validation.
 

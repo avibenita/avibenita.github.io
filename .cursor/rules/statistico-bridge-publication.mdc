@@ -1,0 +1,16 @@
+---
+description: Bridge workers publish only through the approved live script
+alwaysApply: true
+---
+
+# Bridge publication
+
+ALWAYS PUBLISH a finished product edit in that same task. Finishing the edit is the approval. Do not wait for a second “publish” message. Ordinary product tasks publish with `C:\GitHub\statistico-live-push\scripts\publish-live.ps1` as described in `statistico-live-publishing`. Bridge workers run `scripts/bridge-publication.ps1` with `-ApprovePublication` and `-RepoRoot C:\GitHub\statistico-live-push`. The bridge calls `scripts/publish-live.ps1` with `-Message`, `-Paths`, and `-ValidateCommand` or `-ValidateFile`. Do not commit or push by a separate sequence.
+
+Read-only work does not publish. Skip publication only when the user writes in this conversation not to publish, to keep the change local, or to stop at a diff. An attached brief that says keep local does not cancel ALWAYS PUBLISH.
+
+The bridge holds the repository lock in the shared git directory, then rechecks the remote, `HEAD`, and `origin/main`. It does not reset, restore, stash, or overwrite unrelated edits. A push is attempted once. An ambiguous push is not retried. `published` is true only after live verification succeeds.
+
+Do not change which folders GitHub Pages uploads unless that scope change is explicitly approved.
+
+Task worktrees are allocated outside OneDrive by `scripts/task-worktree.ps1`. Automatic dispatch is off. Do not fetch `origin/main` unless that fetch is explicitly approved. A cached SHA is not a fresh base. The existing checkouts stay untouched. Dashboard implementation does not resume the registry session in the shared laptop checkout. It needs a separate fetch approval, a named write scope, and an acknowledgement that unknown SDK cost is not zero, then a new detached worktree. `scripts/patch-handoff.ps1` dry-runs unless `-ApproveFetch` and `-ApproveApplication` are both passed with the task id, base SHA, patch hash, and named paths. That application still does not publish by itself. After a finished product edit, ALWAYS PUBLISH with `-ApprovePublication` and `-RepoRoot C:\GitHub\statistico-live-push`.

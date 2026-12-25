@@ -1,0 +1,59 @@
+---
+description: Statistico product architecture, local workstation paths, and recovery context for new agents.
+alwaysApply: true
+---
+
+# Statistico architecture (Lenovo)
+
+## Primary paths
+
+| Role | Path |
+|------|------|
+| Active worktree | `C:\GitHub-statistico-main` (`laptop-dev/main` → `origin/main`) |
+| Frozen recovery | `C:\GitHub` — **read-only unless user asks** |
+| Recovery docs | `_local-dev/RECOVERY_STATUS.md`, `_local-dev/STATISTICO_DEVELOPMENT_CONTEXT.md` |
+| Startup | `_local-dev/start-statistico.cmd` |
+
+Open **`Statistico.code-workspace`** in this folder. Serve from worktree root on port **5500**.
+
+## Layout
+
+- `statistico-analytics/` — Excel Office.js hub, taskpanes, dialogs
+- `specialized-tools/` — source for calculators + specialized apps (materialize → public paths)
+- `statistico-calculators/` — materialized calculators (often gitignored)
+- `Statistico-Website/` — marketing site
+- `Statistico/` — video production (desktop path debt; do not bulk-merge video branches)
+
+Hub registry: `statistico-analytics/taskpane/modules.config.json`.
+
+## Computation & AI
+
+- Interactive math/charts: client JS in dialogs / `src/shared/js`
+- Heavy power / specialized: Google Cloud Functions under `cloud-functions/`
+- AI interpretation: `https://statistico-ai.statistico.workers.dev/` via `dialogs/views/shared-header.js` (`_callAiForSidebar`)
+- License: `https://statistico-license.statistico-interactive.workers.dev/`
+- Production manifests stay on `https://statistico.live` — local-only testing uses `_local-dev/manifest.localhost.xml`
+
+## TLS on this laptop
+
+AVG HTTPS scanning MITMs TLS. Permanent fixes already applied for the user profile:
+
+- `NODE_OPTIONS=--use-system-ca` (Node trusts Windows CA store)
+- `%USERPROFILE%\_curlrc` with `ssl-revoke-best-effort` (Schannel still verifies certs)
+
+Do **not** use `curl -k` / `NODE_TLS_REJECT_UNAUTHORIZED=0` as a fix.
+
+## Required skills
+
+Cursor loads each `.cursor/skills/<name>/SKILL.md` automatically from its description, and manually when `/<name>` is typed. Before the matching task, read and follow that skill. The skill is the procedure; do not copy it into this rule.
+
+- Publishing, committing, or deploying to statistico.live: `statistico-live-publishing`
+- Interface, layout, or visual design: `statistico-ui-design`
+- Formulas, algorithms, or numerical results: `statistico-statistical-validation`
+
+## Guardrails
+
+- ALWAYS PUBLISH finished product edits through `statistico-live-publishing` in the same task. Use `C:\GitHub\statistico-live-push\scripts\publish-live.ps1`. A missing publisher in this worktree, a dirty or behind checkout, or an attached brief that says keep local does not cancel publication. Skip only when the user writes in this conversation not to publish, to keep the change local, or to stop at a diff.
+- Do not merge `video-auto/*` wholesale into `main`
+- Do not overwrite newer local WIP with older GitHub copies
+- Production `manifest.xml` URLs must stay on `statistico.live`

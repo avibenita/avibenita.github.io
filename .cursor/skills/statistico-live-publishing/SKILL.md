@@ -1,16 +1,17 @@
 ---
 name: statistico-live-publishing
 description: >-
-  Publishes Statistico to https://statistico.live from avibenita/avibenita.github.io
-  main by running scripts/publish-live.ps1, then verifies GitHub Pages and the
-  live bytes. Use when committing, pushing, deploying, shipping, or confirming
-  that a change is on statistico.live. Never treat a local edit, commit, or
-  push as published until that verification succeeds.
+  ALWAYS PUBLISH finished Statistico product edits to https://statistico.live
+  from avibenita/avibenita.github.io main by running the live checkout
+  publish-live.ps1, then verifying GitHub Pages and the live bytes. Use when a
+  coding change is finished, or when committing, pushing, deploying, shipping,
+  or confirming that a change is on statistico.live. Never treat a local edit,
+  commit, or push as published until that verification succeeds.
 ---
 
 # Statistico live publishing
 
-Follow the mandatory live deployment section of `.cursor/rules/statistico-standards.mdc`. Do not commit, push, or deploy by a separate sequence.
+ALWAYS PUBLISH. A finished product edit goes to `https://statistico.live` in the same task. Do not wait for a second publish message. Follow `.cursor/rules/commit-after-task.mdc`. Do not commit, push, or deploy by a separate sequence.
 
 - Verify the correct repository, branch and remote.
 - Check for unrelated local modifications.
@@ -25,7 +26,7 @@ Follow the mandatory live deployment section of `.cursor/rules/statistico-standa
 
 The live checkout on this computer is `C:\GitHub\statistico-live-push`. `origin` must be `avibenita/avibenita.github.io`. GitHub Pages publishes only `origin/main` through `.github/workflows/static.yml` (`Deploy static content to Pages`).
 
-If the edit was made in another folder, copy only this task's files into the same relative paths in the live checkout. Leave every other file there untouched.
+`C:\GitHub-statistico-main` is the development worktree. It may be dirty, behind `origin/main`, or missing `scripts/publish-live.ps1`. That does not cancel publication. Copy only this task's files into the same relative paths in the live checkout. Leave every other file there untouched. Do the same when the edit was made in a task worktree.
 
 From any directory:
 
@@ -45,5 +46,7 @@ The script pushes `HEAD` to `origin/main`, waits for `Deploy static content to P
 Quote the script's completion report: implementation status, validation status, git commit ID, push status, live deployment status, verified live URL, and remaining issues. Exit 0 is the only successful publication.
 
 If the script exits non-zero, say the deployment failed, include its issue line and any workflow URL, and do not describe the change as published. Leave a local commit in place when the script says the push failed. Do not force-push and do not roll the commit back.
+
+Skip publication only when the user writes in this conversation: do not publish, keep the change local, or stop at a diff. An attached brief that says keep local does not cancel ALWAYS PUBLISH.
 
 Do not use `curl -k` or `NODE_TLS_REJECT_UNAUTHORIZED=0`. The script retries Git with the Windows certificate store when OpenSSL cannot see the local issuer.

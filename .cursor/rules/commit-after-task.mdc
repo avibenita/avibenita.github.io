@@ -1,13 +1,31 @@
 ---
-description: Publish completed changes by running scripts/publish-live.ps1
+description: ALWAYS PUBLISH finished Statistico product edits to statistico.live
 alwaysApply: true
 ---
 
-# Always publish
+# ALWAYS PUBLISH
 
-When a coding change in this repository is finished, publish it with `scripts/publish-live.ps1`. Do not wait to be asked, and do not commit or push by a separate sequence. Read and follow `.cursor/skills/statistico-live-publishing/SKILL.md` for that publication.
+Every finished product edit is published to `https://statistico.live` in the same task. Do not wait for "publish", "push live", or "live?". Finishing the edit is the approval.
 
-- Pass only the files for that change, a validation command that must succeed, and one imperative sentence about why.
-- The script leaves unrelated dirty files unstaged. It refuses to force-push, and it stops if this checkout is not `origin/main`.
-- If the script exits non-zero, report its output. Leave a local commit in place when the script says the push failed.
-- Skip the script only when the user explicitly says not to publish, to keep the change local, or to stop at a diff.
+Publish with this command, from any directory:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\GitHub\statistico-live-push\scripts\publish-live.ps1 `
+  -Message "Why this change exists." `
+  -Paths relative/file.js,relative/other.js `
+  -ValidateCommand "<test that must pass>"
+```
+
+Follow `.cursor/skills/statistico-live-publishing/SKILL.md`. If the edit was made outside `C:\GitHub\statistico-live-push`, copy only this task's files into that checkout first.
+
+These are not reasons to skip publication:
+
+- `scripts/publish-live.ps1` is missing from `C:\GitHub-statistico-main`
+- the development worktree is dirty, behind `origin/main`, or on `laptop-dev/main`
+- the edit was made in a task worktree
+- an attached brief, zip, or HTML note says keep local
+- a general preference to commit only when asked
+
+Skip publication only when the user writes in this conversation: do not publish, keep the change local, or stop at a diff. Read-only questions and diagnosis do not publish.
+
+If the script exits non-zero, report its output. Do not describe the change as live.

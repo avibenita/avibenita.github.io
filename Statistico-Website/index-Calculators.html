@@ -24,1312 +24,173 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,400;1,500;1,600;1,700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet"/>
   <style>
-    :root{
+    :root {
       --surface-0: var(--site-surface-0, #0c1624);
-      --surface-1: var(--site-surface-1, #1a1f2e);
-      --surface-2: var(--site-surface-2, #242938);
-      --border: var(--site-border, #2d3748);
-      --accent-1: rgb(255, 217, 110);
-      --accent-2: rgb(255, 196, 92);
-      --accent-ink: rgba(255, 241, 201, 0.98);
       --text-primary: var(--site-text-primary, #ffffff);
       --text-secondary: var(--site-text-secondary, rgba(255,255,255,0.8));
       --text-muted: var(--site-text-muted, rgba(255,255,255,0.6));
-      --text-1: var(--text-primary);
-      --text-2: var(--text-secondary);
-      --shadow-xl: var(--site-shadow-xl, 0px 4px 20px rgba(0, 0, 0, 0.4));
-      --radius-xl: 18px;
-      --radius-lg: 14px;
     }
 
     * { box-sizing: border-box; }
     html, body { margin: 0; }
-    body{
-      font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: var(--surface-0);
-      background:
-        radial-gradient(1200px 600px at 20% -10%, var(--site-bg-glow-warm, rgba(255,217,110,.16)), transparent 60%),
-        radial-gradient(1000px 500px at 80% 20%, var(--site-bg-glow-cool, rgba(255,196,92,.14)), transparent 60%),
-        linear-gradient(180deg, var(--surface-0) 0%, var(--surface-0) 100%);
-      color: var(--text-primary);
+    body {
+      font-family: Inter, "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: #091421;
+      color: #eff6ff;
       overflow-x: hidden;
+      padding-top: 0 !important;
     }
 
-    a { color: var(--accent-1); text-decoration: none; }
-    a:hover { filter: brightness(1.1); }
-    .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
-
-    .hero{
-      position: relative;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 480px;
-      padding: 34px 0 28px;
-      border-bottom: 1px solid rgba(255, 208, 108, 0.26);
-      background:
-        radial-gradient(1000px 500px at 18% -15%, rgba(255, 217, 110, 0.22), transparent 62%),
-        radial-gradient(900px 480px at 85% 10%, rgba(255, 196, 92, 0.2), transparent 62%),
-        linear-gradient(165deg, #0f1d31 0%, #0d1829 50%, #0a1321 100%);
+    .sticky-nav {
+      position: static !important;
+      top: auto !important;
+      left: auto !important;
+      right: auto !important;
     }
 
-    .hero-calculator {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      background: right center / auto 100% no-repeat;
-      -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent 62%, rgba(0, 0, 0, 0.4) 76%, #000 92%);
-      mask-image: linear-gradient(90deg, transparent 0%, transparent 62%, rgba(0, 0, 0, 0.4) 76%, #000 92%);
-      opacity: 0;
-      filter: brightness(0.78) saturate(0.86);
-      transition: opacity 1.6s ease;
-    }
+    .hub-breadcrumb[hidden] { display: none !important; }
 
-    .hero-calculator[data-slide="erlang"] { background-image: url('assets/hero-calc-erlang.jpg'); }
-    .hero-calculator[data-slide="distributions"] { background-image: url('assets/hero-calc-distribution.jpg'); }
-    .hero-calculator[data-slide="power"] { background-image: url('assets/hero-calc-power.jpg'); }
-    .hero-calculator[data-slide="capability"] { background-image: url('assets/hero-calc-capability.jpg'); }
-
-    .hero-calculator.is-active {
-      opacity: 0.8;
-    }
-
-    .hero-calc-label {
-      position: absolute;
-      z-index: 1;
-      right: 16px;
-      bottom: 8px;
-      width: min(280px, 34vw);
-      margin: 0;
-      padding: 0;
-      border: none;
-      background: none;
-      color: rgba(255, 226, 186, 0.9);
-      text-align: right;
-      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
-      font-size: 0.72rem;
-      line-height: 1.35;
-      letter-spacing: 0.01em;
-      opacity: 0;
-      transition: opacity 1.6s ease;
-    }
-
-    .hero-calc-label::before {
-      content: "";
-      display: block;
-      width: 42px;
-      height: 1px;
-      margin: 0 0 8px auto;
-      background: linear-gradient(90deg, transparent, rgba(255, 208, 108, 0.95));
-    }
-
-    .hero-calc-label.is-active {
-      opacity: 1;
-    }
-
-    .hero-calc-label strong {
-      display: block;
-      margin-bottom: 2px;
-      color: #ffffff;
-      font-size: 0.92rem;
-      font-weight: 600;
-      letter-spacing: 0.015em;
-    }
-
-    .hero-calc-label span {
-      display: block;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .hero-calculator,
-      .hero-calc-label {
-        transition: none;
-      }
-    }
-
-    .hero.grid::after{
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(255,217,110,.18) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255,217,110,.18) 1px, transparent 1px),
-        linear-gradient(to right, rgba(255,196,92,.24) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255,196,92,.24) 1px, transparent 1px);
-      background-size:
-        var(--grid-size,24px) var(--grid-size,24px),
-        var(--grid-size,24px) var(--grid-size,24px),
-        var(--grid-major,120px) var(--grid-major,120px),
-        var(--grid-major,120px) var(--grid-major,120px);
-      opacity: .34;
-    }
-
-    .hero-content{
-      position: relative;
-      z-index: 1;
-      text-align: center;
-      max-width: 860px;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
-
-    .hero-kicker{
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .11em;
-      color: rgba(255, 218, 128, 0.96);
-      padding: 7px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 208, 108, 0.42);
-      background: rgba(9, 19, 33, 0.52);
-      margin-bottom: 14px;
-    }
-
-    .hero h1{
-      font-size: clamp(1.75rem, 3vw, 2.8rem);
-      margin: 0 0 8px;
-      color: var(--text-primary);
-      text-shadow: 0 8px 24px rgba(0,0,0,.35);
-    }
-
-    .hero h2{
-      font-size: clamp(1rem, 1.4vw, 1.2rem);
-      margin: 0 0 10px;
-      color: rgba(255,255,255,0.86);
-      font-weight: 500;
-      font-family: Inter, "Segoe UI", system-ui, sans-serif;
-      font-style: normal;
-    }
-
-    .hero-lead{
-      max-width: 760px;
-      margin: 0 auto;
-      color: var(--text-2);
-      font-size: clamp(.9rem, 1.15vw, 1rem);
-      line-height: 1.65;
-    }
-
-    @media (min-width: 1101px) {
-      .hero.grid.product-hero h1 { font-size: 2.8rem; }
-      .hero.grid.product-hero h2 { font-size: 1.2rem; }
-      .hero.grid.product-hero .hero-lead { font-size: 1rem; }
-    }
-
-    .hero-highlight{
-      color: rgba(255, 221, 140, 0.96);
-      font-weight: 600;
-      margin-top: 10px;
-      font-size: 0.98rem;
-    }
-
-    .hero-proof{
-      margin: 10px auto 0;
-      width: fit-content;
-      font-size: 0.86rem;
-      color: rgba(255,255,255,0.78);
-      padding: 8px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(255,255,255,0.16);
-      background: rgba(15, 23, 38, 0.54);
-    }
-
-    section { padding: 62px 0; }
-
-    .path-clarity {
-      padding: 18px 0 8px;
-    }
-
-    .path-clarity-panel {
-      background: linear-gradient(145deg, rgba(24, 39, 60, 0.94), rgba(15, 27, 45, 0.94));
-      border: 1px solid rgba(255, 208, 108, 0.3);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
-    }
-
-    .path-clarity-head {
-      margin: 0 0 12px;
-      font-size: 1rem;
-      color: var(--accent-1);
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .path-clarity-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .path-card {
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      border-radius: 12px;
-      background: rgba(9, 19, 33, 0.64);
-      padding: 12px;
-    }
-
-    .path-card h4 {
-      margin: 0 0 6px;
-      font-size: 0.92rem;
-      color: var(--text-primary);
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .path-card p {
-      margin: 0;
-      color: var(--text-2);
-      font-size: 0.84rem;
-      line-height: 1.5;
-    }
-
-    .path-card ul {
-      margin: 8px 0 0;
-      padding-left: 18px;
-      color: var(--text-2);
-      font-size: 0.82rem;
-      line-height: 1.5;
-    }
-
-    .hub-wrapper { position: relative; }
-    .hub-container {
-      position: relative;
-      padding: 18px 20px 14px;
-      display: flex;
-      justify-content: center;
-    }
-    .hub-tree {
-      width: 100%;
-      max-width: 1200px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .tree-root {
-      display: flex;
-      justify-content: center;
-      width: 100%;
-    }
-    .tree-stem {
-      width: 4px;
-      height: 78px;
-      background: linear-gradient(180deg, rgba(255, 221, 130, 0.92), rgba(255, 188, 84, 0.9));
-      border-radius: 4px;
-      margin: 12px 0 0;
-    }
-    .tree-branch-bar {
-      width: 100%;
-      height: 2px;
-      margin-top: 18px;
-      border-radius: 3px;
-      background: linear-gradient(90deg,
-        rgba(255, 196, 92, 0),
-        rgba(255, 221, 130, 0.88),
-        rgba(255, 188, 84, 0.88),
-        rgba(255, 188, 84, 0));
-      max-width: 920px;
-    }
-
-    .hub-center {
-      position: relative;
-      width: min(320px, 90vw);
-      min-height: 168px;
-      background: linear-gradient(135deg, var(--surface-1), var(--surface-2));
-      border: 3px solid var(--accent-1);
-      border-radius: 28px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      box-shadow:
-        0 0 40px rgba(255, 212, 118, 0.34),
-        0 0 80px rgba(255, 191, 88, 0.2);
-      z-index: 10;
-      overflow: hidden;
-    }
-
-    .hub-center::before {
-      content: '';
-      position: absolute;
-      inset: -25%;
-      border-radius: inherit;
-      background: conic-gradient(from 0deg,
-        rgba(255, 165, 120, 0.45) 0%,
-        rgba(120, 200, 255, 0.35) 30%,
-        transparent 15%,
-        transparent 100%);
-      animation: rotate-glow 9s linear infinite;
-      opacity: 0.9;
-      filter: blur(0px);
-      mix-blend-mode: screen;
-      z-index: -2;
-    }
-
-    .hub-center::after {
-      content: '';
-      position: absolute;
-      inset: 12px;
-      border-radius: inherit;
-      background: radial-gradient(circle at 30% 20%,
-        rgba(255, 255, 255, 0.15) 0%,
-        rgba(120, 200, 255, 0.08) 35%,
-        rgba(10, 15, 25, 0.2) 65%,
-        transparent 90%);
-      animation: pulse-inner 4.5s ease-in-out infinite;
-      z-index: -1;
-    }
-
-    @keyframes rotate-glow {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-
-    @keyframes pulse-inner {
-      0%, 100% {
-        opacity: 0.4;
-        transform: scale(0.95);
-      }
-      50% {
-        opacity: 0.7;
-        transform: scale(1.05);
-      }
-    }
-
-    .hub-center h2 {
-      font-size: 1.6rem;
-      margin: 0;
-      text-align: center;
-      background: linear-gradient(135deg, var(--accent-1), #ffffff);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      font-weight: 800;
-      line-height: 1.2;
-      position: relative;
-      z-index: 1;
-    }
-
-    .hub-center p {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      margin: 8px 0 0;
-      text-align: center;
-      position: relative;
-      z-index: 1;
-    }
-
-    .family-branches {
-      width: 100%;
-      max-width: 1200px;
-      margin-top: 32px;
-      padding-top: 30px;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(180px, 1fr));
-      gap: 18px;
-    }
-
-    .family-node {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
-      text-align: center;
-    }
-
-    .family-card {
-      position: relative;
-      width: 100%;
-      min-height: 148px;
+    .calc-first-screen {
+      min-block-size: 100dvh;
       box-sizing: border-box;
-      background: linear-gradient(135deg, var(--surface-1), var(--surface-2));
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px 10px 14px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
       display: flex;
       flex-direction: column;
-      align-items: center;
-    }
-
-    .family-node.has-active .family-card {
-      border-color: rgba(255, 209, 112, 0.82);
-      box-shadow: 0 0 0 2px rgba(255, 209, 112, 0.22), 0 12px 24px rgba(0, 0, 0, 0.28);
-    }
-
-    .family-node::before {
-      content: "";
-      position: absolute;
-      top: -30px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 2px;
-      height: 30px;
-      background: linear-gradient(180deg, rgba(255, 221, 130, 0.92), rgba(255, 188, 84, 0.9));
-      opacity: 0.65;
-    }
-
-    .family-card i {
-      font-size: 1.25rem;
-      margin-bottom: 9px;
-      background: linear-gradient(135deg, var(--accent-2), var(--accent-1));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-
-    .family-card h3 {
-      font-size: 0.95rem;
-      margin: 0 0 6px;
-      color: var(--text-primary);
-      line-height: 1.25;
-    }
-
-    .family-card p {
-      margin: 0;
-      color: var(--text-muted);
-      font-size: 0.76rem;
-      line-height: 1.35;
-    }
-
-    .family-modules {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      width: 100%;
-    }
-
-    .family-chip {
-      appearance: none;
-      width: 100%;
-      border: 1px solid rgba(120, 200, 255, 0.34);
-      display: inline-flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 10px;
-      min-height: 48px;
-      padding: 6px 12px 6px 8px;
-      border-radius: 10px;
-      background: rgba(120, 200, 255, 0.1);
-      color: rgba(229, 243, 255, 0.96);
-      cursor: pointer;
-      font: inherit;
-      font-size: 0.78rem;
-      font-weight: 700;
-      line-height: 1.25;
-      text-align: left;
-    }
-
-    .family-chip img {
-      width: 42px;
-      height: 34px;
-      flex: 0 0 42px;
-      box-sizing: border-box;
-      padding: 3px;
-      object-fit: contain;
-      object-position: center;
-      pointer-events: none;
-      background: #f8fafc;
-      border-radius: 7px;
-      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
-    }
-
-    .family-chip:hover {
-      border-color: rgba(120, 200, 255, 0.58);
-      background: rgba(120, 200, 255, 0.17);
-    }
-
-    .family-chip.is-active {
-      border-color: rgba(255, 209, 112, 0.9);
-      background: rgba(255, 206, 106, 0.22);
-      color: #fff;
-      box-shadow: 0 0 0 2px rgba(255, 209, 112, 0.22);
-    }
-
-    /* ── Selected calculator panel (Analytics scheme) ── */
-    .cap-section {
-      --cap-accent: rgba(255, 185, 95, 0.92);
-      position: relative;
-      padding: 22px 0 32px;
-    }
-    .cap-intro { text-align: center; margin-bottom: 12px; }
-    .cap-selected-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      padding: 5px 13px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, rgba(255,200,140,.22), rgba(255,165,120,.10));
-      border: 1px solid rgba(255, 188, 110, 0.52);
-      color: rgba(255, 241, 214, 0.98);
-      font-size: .72rem;
-      font-weight: 800;
-      letter-spacing: .10em;
-      text-transform: uppercase;
-      box-shadow: 0 0 18px rgba(255, 165, 120, 0.22);
-    }
-    .cap-selected-pill i { color: rgba(255, 210, 140, 0.95); }
-    .cap-panel {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 0;
-      background-color: #121a28;
-      background-image:
-        radial-gradient(720px 220px at 50% 0%, rgba(255, 185, 110, 0.20), transparent 64%),
-        linear-gradient(160deg, rgba(255, 175, 95, 0.18), rgba(18, 26, 40, 0.92) 42%, rgba(12, 18, 30, 0.98)),
-        repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
-        repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px);
-      border: 1px solid rgba(255, 188, 105, 0.92);
-      border-radius: 20px;
-      overflow: hidden;
-      min-height: 300px;
-      box-shadow:
-        0 0 0 2px rgba(255, 175, 95, 0.28),
-        0 3px 0 rgba(255,255,255,.06) inset,
-        0 2px 14px rgba(255, 165, 120, 0.38),
-        0 22px 56px rgba(0,0,0,.48),
-        inset 0 0 0 1px rgba(255,255,255,.05);
-    }
-    .cap-panel::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, rgba(255,200,140,.12), var(--cap-accent), rgba(255,150,80,.65), rgba(255,200,140,.12));
-      z-index: 2;
-    }
-    .cap-left {
-      width: auto;
-      flex-shrink: 0;
-      padding: 18px 24px 15px;
-      border-bottom: 1px solid rgba(255,255,255,.08);
-      background:
-        radial-gradient(circle at 18% 0%, rgba(255,217,110,.12), transparent 34%),
-        radial-gradient(circle at 82% 0%, rgba(255,196,92,.10), transparent 36%),
-        rgba(8,15,26,.30);
-    }
-    .cap-category { font-size: .70rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,218,128,.86); }
-    .cap-title { font-size: 1.34rem; font-weight: 850; color: #fff; margin: 0; line-height: 1.12; letter-spacing: -.02em; }
-    .cap-subtitle { font-size: .84rem; color: rgba(255,255,255,.72); line-height: 1.5; margin: 5px 0 0; }
-    .cap-view-list {
-      margin: 7px 0 0;
-      color: rgba(255,255,255,.70);
-      font-size: .78rem;
-      line-height: 1.45;
-    }
-    .cap-view-list strong { color: rgba(255,236,214,.94); font-weight: 850; }
-    .cap-section-label { font-size: .69rem; font-weight: 700; letter-spacing: .10em; text-transform: uppercase; color: rgba(255,218,128,.74); margin-top: 9px; }
-    .cap-includes { list-style: none; padding: 0; margin: 5px 0 0; display: flex; flex-direction: row; flex-wrap: wrap; gap: 5px 18px; }
-    .cap-includes li { font-size: .78rem; color: rgba(255,255,255,.80); padding-left: 17px; position: relative; line-height: 1.35; }
-    .cap-includes li::before { content: '›'; position: absolute; left: 0; top: -1px; color: rgba(255,218,128,.9); font-weight: 900; font-size: 1.05rem; }
-    .cap-right { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px 18px 18px; }
-    .cap-demo-launch {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px 16px;
-      min-height: 140px;
-      border-radius: 16px;
-      overflow: hidden;
-      background-color: rgba(10,16,26,.55);
-      background-image:
-        radial-gradient(360px 160px at 50% 50%, rgba(255,165,120,.10), transparent 70%),
-        radial-gradient(520px 190px at 50% 15%, rgba(255,217,110,.10), transparent 72%),
-        linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
-      border: 1px solid rgba(255,185,120,.22);
-    }
-    .cap-slide-launch-card {
-      display: grid;
-      place-items: center;
-      width: 100%;
-      text-align: center;
-      gap: 12px;
-    }
-    .cap-slide-launch-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-    }
-    .cap-slide-launch-card p {
-      max-width: 520px;
-      margin: 0;
-      color: rgba(255,236,220,.58);
-      font-size: .78rem;
-      line-height: 1.45;
-    }
-    .cap-cta {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 12px 24px;
-      min-width: 210px;
-      border-radius: 999px;
-      font-size: .86rem;
-      font-weight: 800;
-      text-decoration: none;
-      transition: all .2s;
-      width: fit-content;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .cap-cta--real-demo {
-      background:
-        radial-gradient(circle at 22% 18%, rgba(255,220,170,.34), transparent 38%),
-        linear-gradient(145deg, rgba(255,165,120,.42), rgba(234,88,12,.26) 48%, rgba(255,217,110,.18));
-      border: 1px solid rgba(255,185,120,.68);
-      color: #fff;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.12),
-        0 12px 30px rgba(234,88,12,.24);
-    }
-    .cap-cta--real-demo:hover {
-      transform: translateY(-1px);
-      color: #fff;
-      filter: none;
-    }
-    .cap-cta--secondary {
-      background:
-        radial-gradient(circle at 18% 20%, rgba(255,210,170,.14), transparent 42%),
-        linear-gradient(145deg, rgba(255,165,120,.14), rgba(20,28,42,.72) 48%, rgba(255,217,110,.12));
-      border: 1px solid rgba(255,185,120,.42);
-      color: rgba(255,236,220,.94);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 10px 24px rgba(0,0,0,.28);
-    }
-    .cap-cta--secondary:hover {
-      transform: translateY(-1px);
-      color: #fff;
-      filter: none;
-    }
-
-    :root[data-theme="light"] .cap-panel {
-      border-color: rgba(234, 88, 12, 0.42);
-      background-color: #ffffff;
-      background-image:
-        radial-gradient(720px 220px at 50% 0%, rgba(255, 165, 120, 0.14), transparent 64%),
-        linear-gradient(165deg, #ffffff 0%, #f7faff 48%, #eef5ff 100%);
-      box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.16), 0 18px 40px rgba(15, 23, 42, 0.08);
-    }
-    :root[data-theme="light"] .cap-title { color: #0f172a; }
-    :root[data-theme="light"] .cap-subtitle,
-    :root[data-theme="light"] .cap-view-list,
-    :root[data-theme="light"] .cap-includes li { color: rgba(15, 23, 42, 0.72); }
-    :root[data-theme="light"] .cap-category,
-    :root[data-theme="light"] .cap-section-label { color: #b45309; }
-    :root[data-theme="light"] .cap-left {
-      background: rgba(255,255,255,.4);
-      border-bottom-color: rgba(15, 23, 42, 0.08);
-    }
-    :root[data-theme="light"] .cap-demo-launch {
-      background: #f8fafc;
-      border-color: rgba(234, 88, 12, 0.2);
-    }
-    :root[data-theme="light"] .family-chip {
-      color: #0f172a;
-      background: rgba(37, 99, 235, 0.08);
-      border-color: rgba(37, 99, 235, 0.28);
-    }
-    :root[data-theme="light"] .family-chip.is-active {
-      color: #1e3a8a;
-      background: rgba(37, 99, 235, 0.16);
-      border-color: rgba(37, 99, 235, 0.55);
-    }
-    :root[data-theme="light"] .cap-slide-launch-card p { color: rgba(15, 23, 42, 0.58); }
-
-    .calc-directory-section { padding: 28px 0 12px; }
-    .calc-directory-title {
-      margin: 0 0 16px;
-      font-size: 1.35rem;
-      font-weight: 750;
-      color: var(--text-primary);
-    }
-    .calc-directory {
-      display: grid;
-      grid-template-columns: clamp(300px, 29vw, 350px) minmax(0, 1fr);
-      gap: 22px;
-      align-items: start;
-    }
-    .calc-nav { min-width: 0; }
-    .calc-nav-family {
-      margin: 16px 0 8px;
-      font-size: 0.72rem;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-    .calc-nav-family:first-child { margin-top: 0; }
-    .calc-nav-family--planning,
-    .calc-nav-family--staffing { color: rgb(255, 165, 120); }
-    .calc-nav-family--quality { color: rgb(152, 195, 121); }
-    .calc-nav-family--core { color: rgb(120, 200, 255); }
-    .calc-parent,
-    .calc-child {
-      appearance: none;
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      text-align: left;
-      cursor: pointer;
-      font: inherit;
-      color: var(--text-primary);
-      background: transparent;
-    }
-    .calc-parent {
-      min-height: 42px;
-      padding: 8px 10px;
-      margin: 0 0 4px;
-      border: 1px solid rgba(255,255,255,0.14);
-      border-left: 3px solid var(--calc-tone, rgb(255, 165, 120));
-      border-radius: 9px;
-      background: rgba(255,255,255,0.04);
-      font-size: 0.92rem;
-      font-weight: 700;
-    }
-    .calc-parent img,
-    .calc-child img {
-      width: 28px;
-      height: 22px;
-      object-fit: contain;
-      flex: 0 0 28px;
-    }
-    .calc-parent .calc-chevron,
-    .calc-child .calc-mark { margin-left: auto; font-style: normal; color: var(--text-muted); }
-    .calc-parent[aria-expanded="true"] .calc-chevron { transform: rotate(90deg); }
-    .calc-parent.is-active-parent { color: var(--calc-tone, rgb(255, 165, 120)); }
-    .calc-parent:focus-visible,
-    .calc-child:focus-visible {
-      outline: 2px solid rgb(120, 200, 255);
-      outline-offset: 2px;
-    }
-    .calc-list {
-      margin: 0 0 8px 16px;
-      padding: 0 0 0 8px;
-      border-left: 1px solid rgba(255,255,255,0.16);
-    }
-    .calc-list[hidden] { display: none; }
-    .calc-child {
-      min-height: 36px;
-      padding: 6px 10px;
-      border: 0;
-      border-radius: 7px;
-      color: var(--text-secondary);
-      font-size: 0.9rem;
-    }
-    .calc-child[aria-current="true"] {
-      color: var(--calc-tone, rgb(255, 165, 120));
-      font-weight: 700;
-      background: rgba(255,255,255,0.06);
-    }
-    .calc-detail { min-width: 0; }
-    .calc-detail .cap-panel { min-height: 0; }
-    .calc-detail-icon {
-      width: 42px;
-      height: 34px;
-      object-fit: contain;
-      margin-bottom: 8px;
-      background: #f8fafc;
-      border-radius: 7px;
-      padding: 3px;
-    }
-    .calc-directory-error {
-      margin: 10px 0 0;
-      color: rgb(255, 165, 120);
-      font-size: 0.88rem;
-    }
-    :root[data-theme="light"] .calc-parent {
-      background: #ffffff;
-      border-color: rgba(13, 33, 55, 0.16);
-      color: #0D2137;
-    }
-    :root[data-theme="light"] .calc-child { color: rgba(13, 33, 55, 0.78); }
-    :root[data-theme="light"] .calc-child[aria-current="true"] {
-      background: rgba(13, 33, 55, 0.06);
-    }
-    :root[data-theme="light"] .calc-list { border-left-color: rgba(13, 33, 55, 0.16); }
-    @media (max-width: 760px) {
-      .calc-directory { grid-template-columns: 1fr; }
-    }
-
-
-
-    .launcher-entry-section {
-      padding: 52px 0 76px;
-    }
-
-    .launcher-entry-panel {
-      max-width: 980px;
-      margin: 0 auto;
-      background: linear-gradient(135deg, rgba(24, 39, 60, 0.96), rgba(15, 27, 45, 0.96));
-      border: 1px solid rgba(255, 208, 108, 0.35);
-      border-radius: 20px;
-      box-shadow:
-        0 0 40px rgba(255, 212, 118, 0.16),
-        0 14px 42px rgba(0, 0, 0, 0.42);
-      padding: 34px 28px;
-      text-align: center;
-    }
-
-    .launcher-entry-panel h3 {
-      margin: 0 0 10px;
-      font-size: clamp(1.35rem, 2.1vw, 1.7rem);
-      background: linear-gradient(135deg, var(--accent-1), #fffaf0);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      font-weight: 800;
-    }
-
-    .launcher-entry-sub {
-      max-width: 760px;
-      margin: 0 auto 22px;
-      color: var(--text-2);
-      line-height: 1.6;
-      font-size: 0.95rem;
-    }
-
-    .launcher-actions {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .launcher-primary,
-    .launcher-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      border-radius: 999px;
-      text-decoration: none;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform .15s ease, filter .15s ease, background .2s ease, border-color .2s ease;
-    }
-
-    .launcher-primary {
-      border: none;
-      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-      color: #1a1f2e;
-      padding: 11px 18px;
-      font-size: 0.88rem;
-    }
-
-    .launcher-secondary {
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text-primary);
-      padding: 10px 15px;
-      font-size: 0.84rem;
-    }
-
-    .launcher-primary:hover,
-    .launcher-secondary:hover {
-      transform: translateY(-1px);
-      filter: brightness(1.05);
-    }
-
-    [data-tooltip] {
-      position: relative;
-    }
-
-    [data-tooltip]::after {
-      content: attr(data-tooltip);
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 8px);
-      transform: translateX(-50%) translateY(6px);
-      min-width: 220px;
-      max-width: 300px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 208, 108, 0.34);
-      background: rgba(8, 17, 30, 0.96);
-      color: #fbecc9;
-      font-size: 0.75rem;
-      font-weight: 600;
-      line-height: 1.35;
-      text-align: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity .2s ease, transform .2s ease;
-      z-index: 5;
-    }
-
-    [data-tooltip]:hover::after,
-    [data-tooltip]:focus-visible::after {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    .launcher-note {
-      margin-top: 14px;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .install-mode-grid {
-      margin-top: 8px;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      text-align: left;
-    }
-
-    .install-mode-card {
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 14px;
-      background: rgba(10, 20, 34, 0.72);
-      padding: 14px;
-    }
-
-    .install-mode-card h4 {
-      margin: 0 0 6px;
-      font-size: 0.94rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .install-mode-card p {
-      margin: 0 0 10px;
-      font-size: 0.84rem;
-      line-height: 1.5;
-      color: var(--text-2);
-    }
-
-    .install-mode-card .launcher-primary,
-    .install-mode-card .launcher-secondary {
-      width: 100%;
-      justify-content: center;
-      text-align: center;
-    }
-
-    .family-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 13000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      visibility: hidden;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity .34s ease-out, visibility .34s ease-out;
-    }
-
-    .family-modal.open {
-      visibility: visible;
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    .family-modal-backdrop {
-      position: absolute;
-      inset: 0;
-      background: rgba(5, 10, 18, 0.72);
-      backdrop-filter: blur(3px);
-      opacity: 0;
-      transition: opacity .34s ease-out;
-    }
-
-    .family-modal-dialog {
-      position: relative;
-      transform: scale(0.975);
-      width: min(760px, calc(100vw - 28px));
-      max-height: calc(100vh - 40px);
-      overflow: auto;
-      border: 1px solid rgba(255, 208, 108, 0.32);
-      border-radius: 16px;
-      padding: 20px;
-      background: linear-gradient(180deg, rgba(21, 38, 63, 0.98), rgba(11, 23, 40, 0.98));
-      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.45);
-      opacity: 0;
-      transition: transform .42s cubic-bezier(.22,.68,0,1), opacity .36s ease-out;
-    }
-
-    .family-modal.open .family-modal-backdrop { opacity: 1; }
-    .family-modal.open .family-modal-dialog {
-      opacity: 1;
-      transform: scale(1);
-    }
-
-    .family-modal-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .family-modal-title {
-      margin: 0;
-      font-size: 1.2rem;
-      color: #fff0cd;
-    }
-
-    .family-modal-close {
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(255, 255, 255, 0.08);
-      color: #fff;
-      border-radius: 999px;
-      width: 30px;
-      height: 30px;
-      font-size: 0.95rem;
-      cursor: pointer;
-    }
-
-    .family-modal-desc {
-      color: var(--text-2);
-      margin: 0 0 12px;
-      line-height: 1.55;
-      font-size: 0.92rem;
-    }
-
-    .family-modal-grid {
-      display: grid;
-      grid-template-columns: 1.35fr .9fr;
-      gap: 12px;
-    }
-
-    .family-modal-card {
-      border: 1px solid rgba(255, 208, 108, 0.24);
-      background: rgba(10, 19, 33, 0.7);
-      border-radius: 12px;
-      padding: 12px;
-    }
-
-    .family-modal-card h4 {
-      margin: 0 0 8px;
-      color: #ffe4b0;
-      font-size: 0.9rem;
-    }
-
-    .family-modal-card ul {
-      margin: 0;
-      padding-left: 16px;
-      color: var(--text-2);
-      line-height: 1.55;
-      font-size: 0.86rem;
-    }
-
-    .family-snapshot-meta {
-      display: grid;
-      gap: 7px;
-      margin-bottom: 11px;
-    }
-
-    .family-snapshot-chip {
-      display: inline-flex;
-      align-items: center;
-      width: fit-content;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 208, 112, 0.35);
-      background: rgba(255, 206, 106, 0.12);
-      color: #ffedc7;
-      font-size: 0.76rem;
-      font-weight: 700;
-      padding: 5px 9px;
-    }
-
-    .family-modal-launch {
-      margin-top: 4px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 208, 112, 0.45);
-      background: rgba(255, 206, 106, 0.16);
-      color: #fff0ce;
-      text-decoration: none;
-      font-size: 0.82rem;
-      font-weight: 700;
-      padding: 8px 12px;
-    }
-
-    .family-next-step {
-      margin: 0 0 10px;
-      color: #ffe6b3;
-      font-size: 0.84rem;
-      line-height: 1.45;
-      font-weight: 600;
-    }
-
-    .family-modal-card--full {
-      grid-column: 1 / -1;
-    }
-
-    @media (max-width: 1024px) {
-      .family-branches {
-        grid-template-columns: repeat(3, minmax(170px, 1fr));
-      }
-    }
-
-    @media (max-width: 1100px) {
-      .hero {
-        min-height: 0;
-      }
-      .hero-calculator,
-      .hero-calc-label {
-        display: none;
-      }
-    }
-
-    @media (max-width: 768px) {
-      .path-clarity-grid {
-        grid-template-columns: 1fr;
-      }
-      .hero {
-        padding-top: 48px;
-      }
-      .tree-branch-bar {
-        display: none;
-      }
-      .tree-stem {
-        height: 52px;
-      }
-      .family-branches {
-        grid-template-columns: 1fr;
-        padding-top: 16px;
-        margin-top: 12px;
-      }
-      .family-node::before {
-        display: none;
-      }
-      .launcher-entry-panel {
-        padding: 26px 18px;
-      }
-      .install-mode-grid {
-        grid-template-columns: 1fr;
-      }
-      .family-modal-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .hub-center::before,
-      .hub-center::after {
-        animation: none;
-      }
     }
 
     .calc-study-page {
       position: relative;
       isolation: isolate;
-      padding: 18px 0 28px;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
     }
+
     .calc-study-page::before {
       content: "";
       position: absolute;
       inset: 0 0 auto;
-      height: 420px;
+      height: 540px;
       z-index: -1;
       pointer-events: none;
       background:
-        linear-gradient(rgba(117, 153, 186, 0.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(117, 153, 186, 0.07) 1px, transparent 1px),
-        radial-gradient(ellipse at 18% 0, rgba(233, 149, 98, 0.12), transparent 45%),
-        radial-gradient(ellipse at 76% 0, rgba(36, 67, 103, 0.45), transparent 70%);
-      background-size: 30px 30px, 30px 30px, auto, auto;
+        linear-gradient(#81beee10 1px, transparent 1px),
+        linear-gradient(90deg, #81beee10 1px, transparent 1px),
+        radial-gradient(ellipse at 80% 5%, #23415d, transparent 55%),
+        radial-gradient(ellipse at 0 5%, #513b37, transparent 38%);
+      background-size: 32px 32px, 32px 32px, auto, auto;
       mask-image: linear-gradient(black, transparent);
     }
+
     .calc-study-wrap {
-      width: min(1160px, calc(100% - 40px));
-      margin: 0 auto;
+      width: min(1130px, 95%);
+      margin-block: auto;
+      margin-inline: auto;
+      padding: clamp(14px, 3.2vh, 36px) 0 20px;
     }
-    .calc-study-heading {
-      margin: 6px auto 20px;
-      text-align: center;
-    }
+
     .calc-study-heading h1 {
-      margin: 0;
-      font-size: clamp(32px, 3.7vw, 46px);
-      line-height: 1.1;
-      letter-spacing: -0.03em;
-      text-wrap: balance;
-      color: var(--text-primary);
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
+
+    .calc-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 0 auto 13px;
+      font-size: 14px;
+      color: #b8ccdf;
+    }
+
+    .calc-bar a {
+      margin-left: auto;
+      color: #9edcff;
+      text-decoration: none;
+    }
+
+    .calc-bar a:hover { text-decoration: underline; }
+
     .calc-matrix-section {
       position: relative;
       isolation: isolate;
-      padding: 0;
     }
+
     .calc-matrix {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 18px;
-      width: min(820px, 100%);
-      margin: 0 auto;
-      background: transparent;
+      gap: 15px;
+      width: 100%;
+      margin: 0;
     }
+
     .calc-tile {
       appearance: none;
       position: relative;
-      display: grid;
-      place-content: center;
-      justify-items: center;
-      gap: 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
       width: 100%;
-      aspect-ratio: 1;
-      padding: 8px;
-      border: 1px solid #34485f;
+      height: clamp(132px, 16.5vh, 176px);
+      padding: 10px 12px;
+      border: 1px solid #344e66;
       border-radius: 16px;
-      background: linear-gradient(150deg, #1d3045, #101d2f);
-      color: var(--text-primary);
-      font: 650 clamp(13px, 1.15vw, 16px)/1.25 Inter, "Segoe UI", system-ui, sans-serif;
+      background: linear-gradient(135deg, #1a3047, #0e1f32);
+      color: #eff6ff;
+      font: 650 16px/1.23 Inter, "Segoe UI", system-ui, sans-serif;
       cursor: pointer;
     }
+
     .calc-tile svg {
-      width: clamp(65px, 6vw, 85px);
+      width: clamp(68px, 6vw, 85px);
       height: auto;
       color: var(--c);
     }
+
     .calc-tile span {
-      display: block;
-      min-height: 2.5em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.45em;
       text-align: center;
     }
+
     .calc-tile:hover,
     .calc-tile[aria-pressed="true"] {
       border-color: var(--c);
-      background: radial-gradient(ellipse at top, color-mix(in srgb, var(--c) 18%, #142132), #101d2f);
+      background: radial-gradient(ellipse at top, color-mix(in srgb, var(--c) 18%, #1a3047), #0e1f32);
     }
+
     .calc-tile[aria-pressed="true"] {
       box-shadow: inset 0 0 0 1px var(--c);
     }
+
     .calc-tile[aria-pressed="true"]::after {
       content: "✓";
       position: absolute;
-      top: 6px;
-      right: 10px;
+      top: 10px;
+      right: 14px;
       color: var(--c);
     }
-    .calc-tile:focus-visible {
-      outline: 3px solid #ffffff;
-      outline-offset: 2px;
+
+    .calc-tile:focus-visible,
+    .calc-study-launch:focus-visible,
+    .calc-overview-btn:focus-visible,
+    .calc-overview-close:focus-visible {
+      outline: 3px solid #76deff;
+      outline-offset: 3px;
     }
+
     .calc-wire {
       position: absolute;
       inset: 0;
@@ -1339,86 +200,167 @@
       overflow: visible;
       pointer-events: none;
     }
+
     .calc-study-detail {
       position: relative;
-      z-index: 0;
+      z-index: 1;
       display: grid;
-      grid-template-columns: 1.3fr 1fr auto;
-      gap: 12px 28px;
-      align-items: center;
-      width: min(1120px, 100%);
-      min-height: 155px;
-      margin: 26px auto 0;
-      padding: 16px 22px;
-      border: 1px solid #395066;
-      border-top: 2px solid var(--c, rgb(255, 165, 120));
-      border-radius: 18px;
-      background: linear-gradient(125deg, #192b3f, #0e1c2c);
+      grid-template-columns: 24% minmax(0, 1fr) 21%;
+      align-items: stretch;
+      width: 100%;
+      min-height: 196px;
+      margin: 50px 0 0;
+      border: 1px solid color-mix(in srgb, var(--c, #75d4ff) 60%, #31485c);
+      border-radius: 16px;
+      background: #0b1927;
+      overflow: hidden;
     }
-    .calc-study-copy {
-      min-width: 0;
-    }
-    .calc-study-title {
+
+    .calc-identity {
       display: flex;
-      align-items: center;
-      gap: 15px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      padding: 18px 20px;
+      background: #14283b;
+      border-right: 1px solid #294357;
     }
-    .calc-study-title svg {
-      width: 40px;
-      height: auto;
-      flex: none;
-      color: var(--c, rgb(255, 165, 120));
+
+    .calc-identity small {
+      color: var(--c, #75d4ff);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
     }
-    .calc-study-title h2 {
-      margin: 1px 0;
-      font-size: 23px;
-      color: var(--text-primary);
+
+    .calc-identity h2 {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.25;
+      color: #eff6ff;
     }
-    .calc-study-detail p {
-      margin: 8px 0 0;
-      color: #c9d8e7;
+
+    .calc-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      padding: 18px 22px;
+    }
+
+    .calc-copy strong {
+      display: block;
+      color: #ecf4fc;
+      font-size: 19px;
+      line-height: 1.3;
+      font-weight: 620;
+    }
+
+    .calc-copy p {
+      margin: 9px 0;
+      color: #b2c5d5;
       font-size: 15px;
     }
-    .calc-study-example {
-      margin: 0;
-      padding: 12px 15px;
-      border-left: 3px solid var(--c, rgb(255, 165, 120));
-      border-radius: 8px;
-      background: #0a1726;
-      color: #c9d8e7;
+
+    .calc-features {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 14px;
+      color: #bcd1de;
+      font-size: 13px;
     }
-    .calc-study-example small {
-      display: block;
-      margin-bottom: 4px;
-      color: var(--c, rgb(255, 165, 120));
+
+    .calc-features span::before {
+      content: "✓ ";
+      color: #70acb4;
     }
+
     .calc-study-actions {
       display: flex;
       flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px 16px;
     }
+
     .calc-study-launch {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 12px 17px;
+      padding: 11px 16px;
       border-radius: 24px;
-      background: #ffbb91;
-      color: #17202b;
+      background: #ffc095;
+      color: #172430;
       font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
       white-space: nowrap;
     }
-    .calc-study-launch:hover { color: #17202b; filter: none; }
-    .calc-study-secondary {
-      color: var(--text-secondary);
-      font-size: 0.86rem;
-      text-align: center;
+
+    .calc-study-launch:hover { color: #172430; filter: brightness(1.04); }
+
+    .calc-overview-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: #9edcff;
+      font: 600 14px/1.3 Inter, "Segoe UI", sans-serif;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px;
     }
+
     .calc-directory-error {
-      width: min(1120px, 100%);
-      margin: 10px auto 0;
+      margin: 10px 0 0;
+      color: #ffc095;
     }
+
+    .calc-overview {
+      width: min(1100px, 94vw);
+      height: min(820px, 88vh);
+      padding: 0;
+      border: 1px solid #486781;
+      border-radius: 16px;
+      background: #112338;
+      color: #fff;
+    }
+
+    .calc-overview::backdrop { background: #020812df; }
+
+    .calc-overview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid #34475a;
+    }
+
+    .calc-overview-close {
+      appearance: none;
+      border: 1px solid #53708e;
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    .calc-overview iframe {
+      display: block;
+      width: 100%;
+      height: calc(100% - 52px);
+      border: 0;
+      background: #091421;
+    }
+
+    :root[data-theme="light"] body {
+      background: #e8eef4;
+      color: #0d2137;
+    }
+
     :root[data-theme="light"] .calc-study-page::before {
       background:
         linear-gradient(rgba(13, 33, 55, 0.06) 1px, transparent 1px),
@@ -1427,190 +369,158 @@
         radial-gradient(ellipse at 76% 0, rgba(14, 138, 138, 0.12), transparent 70%);
       background-size: 30px 30px, 30px 30px, auto, auto;
     }
+
+    :root[data-theme="light"] .calc-bar { color: #3e5870; }
+    :root[data-theme="light"] .calc-bar a { color: #0e6f8a; }
+
     :root[data-theme="light"] .calc-tile {
       background: #ffffff;
       border-color: rgba(13, 33, 55, 0.16);
-      color: #0D2137;
+      color: #0d2137;
     }
+
     :root[data-theme="light"] .calc-tile:hover,
     :root[data-theme="light"] .calc-tile[aria-pressed="true"] {
       background: color-mix(in srgb, var(--c) 12%, #ffffff);
     }
-    :root[data-theme="light"] .calc-tile:focus-visible { outline-color: #0D2137; }
+
     :root[data-theme="light"] .calc-study-detail {
       background: #ffffff;
-      border-color: rgba(13, 33, 55, 0.16);
+      border-color: color-mix(in srgb, var(--c, #0e8a8a) 45%, #adc3d7);
     }
-    :root[data-theme="light"] .calc-study-detail p,
-    :root[data-theme="light"] .calc-study-example { color: rgba(13, 33, 55, 0.78); }
-    :root[data-theme="light"] .calc-study-example { background: #f4f7fb; }
-    @media (min-width: 761px) and (max-height: 760px) {
-      .calc-study-page { padding: 8px 0 16px; }
-      .calc-study-heading { margin: 0 auto 12px; }
-      .calc-study-heading h1 { font-size: 32px; }
-      .calc-matrix { width: min(542px, 100%); gap: 14px; }
-      .calc-tile { width: 125px; height: 125px; aspect-ratio: auto; font-size: 14px; gap: 2px; justify-self: center; }
-      .calc-tile svg { width: 58px; }
-      .calc-study-detail {
-        min-height: 118px;
-        margin-top: 16px;
-        padding: 10px 16px;
-        gap: 16px;
+
+    :root[data-theme="light"] .calc-identity {
+      background: #e4eff6;
+      border-right-color: #bed5e1;
+    }
+
+    :root[data-theme="light"] .calc-identity h2,
+    :root[data-theme="light"] .calc-copy strong { color: #0d2137; }
+
+    :root[data-theme="light"] .calc-copy p,
+    :root[data-theme="light"] .calc-features { color: #3e5870; }
+
+    :root[data-theme="light"] .calc-overview-btn { color: #0e6f8a; }
+
+    :root[data-theme="light"] .calc-overview {
+      background: #f4fafb;
+      color: #0d2137;
+      border-color: #adc3d7;
+    }
+
+    @media (max-height: 760px) and (min-width: 761px) {
+      .calc-study-wrap { padding: 12px 0 14px; }
+      .calc-bar { margin-bottom: 10px; }
+      .calc-matrix { gap: 12px; }
+      .calc-tile {
+        height: clamp(116px, 18vh, 136px);
+        gap: 5px;
+        font-size: 15px;
       }
-      .calc-study-detail p,
-      .calc-study-example { font-size: 14px; }
-      .calc-study-detail p { margin-top: 4px; }
-      .calc-study-example { padding: 8px 12px; }
-      .calc-study-title svg { width: 33px; }
-      .calc-study-title h2 { font-size: 21px; }
+      .calc-tile svg { width: 70px; }
+      .calc-study-detail {
+        margin-top: 36px;
+        min-height: 176px;
+      }
+      .calc-identity,
+      .calc-copy,
+      .calc-study-actions { padding: 14px 16px; }
+      .calc-copy strong { font-size: 17px; }
+      .calc-copy p { font-size: 14px; }
     }
+
     @media (max-width: 760px) {
-      .calc-study-wrap { width: min(1160px, calc(100% - 24px)); }
-      .calc-study-heading h1 { font-size: 30px; }
-      .calc-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(360px, 100%); gap: 14px; }
-      .calc-tile { font-size: 14px; }
-      .calc-tile svg { width: 60px; }
-      .calc-study-detail { grid-template-columns: 1fr; padding: 16px; }
+      .calc-study-wrap { width: min(1130px, calc(100% - 24px)); }
+      .calc-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .calc-tile { height: 118px; font-size: 14px; }
+      .calc-tile svg { width: 62px; }
+      .calc-study-detail {
+        display: flex;
+        flex-direction: column;
+        margin-top: 26px;
+        min-height: 0;
+      }
+      .calc-identity {
+        border-right: 0;
+        border-bottom: 1px solid #294357;
+        border-radius: 15px 15px 0 0;
+      }
       .calc-study-actions { align-items: flex-start; }
     }
-    @media (max-width: 555px) {
-      .calc-study-heading h1 { font-size: 27px; }
-      .calc-matrix { width: min(340px, 100%); }
-    }
-  </style>
-  <style>
-    @view-transition { navigation: auto; }
-    @keyframes _pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    body { animation: _pageIn 0.38s cubic-bezier(.22,.68,0,1.1) both; }
   </style>
 </head>
 <body>
-  <div id="nav-placeholder"></div>
+  <div class="calc-first-screen">
+    <div id="nav-placeholder"></div>
 
-  <div class="calc-study-page" id="home">
-    <div class="calc-study-wrap">
-      <header class="calc-study-heading">
-        <h1>Calculators &amp; Study Planning</h1>
-      </header>
+    <nav class="hub-breadcrumb container" aria-label="Breadcrumb" hidden>
+      <ol>
+        <li><a href="/">Statistico</a></li>
+        <li aria-current="page">Calculators &amp; study planning</li>
+      </ol>
+    </nav>
 
-      <section id="calculator-families" class="calc-matrix-section">
-        <nav class="calc-matrix" aria-label="Calculator directory">
-          <button type="button" class="calc-tile" data-calc="power" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7V57H87" stroke="#8098b0"/><path d="M11 54C50 54 34 10 84 9"/><path d="M11 22H53V57" stroke-dasharray="3 5" stroke-width="1.6"/><circle cx="53" cy="22" r="4" fill="currentColor"/></svg>
-            <span>Power<br>analysis</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="precision" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(48 14)"><path d="M-34 -5v10m0 -5h68m0 -5v10"/><circle r="4" fill="currentColor"/></g><g transform="translate(48 33)"><path d="M-24 -5v10m0 -5h48m0 -5v10"/><circle r="4" fill="currentColor"/></g><g transform="translate(48 52)"><path d="M-13 -5v10m0 -5h26m0 -5v10"/><circle r="4" fill="currentColor"/></g></svg>
-            <span>Precision /<br>sample size</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="distributions" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M63 27Q73 54 90 54H63Z" fill="currentColor" opacity=".55"/><path d="M5 54C35 54 30 9 48 9S61 54 91 54"/><path d="M63 22V55M5 55H91" stroke="#8ddfea" stroke-width="2"/></svg>
-            <span>Distribution<br>calculators</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="effect" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><g fill="currentColor" stroke="none" font-size="29" font-weight="650"><text x="7" y="42">d</text><text x="74" y="42">r</text></g><path d="M33 24H64L56 16M64 41H33L41 49"/></svg>
-            <span>Effect-size<br>converter</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="erlang" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 37V32a28 26 0 0 1 56 0V43Q76 58 53 58"/><rect x="15" y="28" width="14" height="20" rx="5"/><rect x="67" y="28" width="14" height="20" rx="5"/><path d="M43 58H53" stroke-width="6"/></svg>
-            <span>Erlang C</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="simulation" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16h30l12 16h36M8 48h30l12-16M76 23l10 9-10 9"/><g fill="#122239"><circle cx="12" cy="16" r="6"/><circle cx="30" cy="16" r="6"/><circle cx="12" cy="48" r="6"/><circle cx="57" cy="32" r="6"/></g><path d="M31 48v11m-5-5 5 5 5-5" stroke="#8de5e0"/></svg>
-            <span>Call center<br>simulation</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="contingency" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(120, 200, 255);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity="1"/><rect x="38" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".45"/><rect x="61" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".2"/><rect x="15" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".4"/><rect x="38" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".85"/><rect x="61" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".55"/><rect x="15" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".18"/><rect x="38" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".42"/><rect x="61" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".95"/></svg>
-            <span>Contingency<br>tables</span>
-          </button>
-          <button type="button" class="calc-tile" data-calc="capability" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(152, 195, 121);">
-            <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 54H91M21 7V57M75 7V57" stroke-dasharray="4 4" stroke="#a0b5cb"/><path d="M6 54C49 54 31 10 55 10S65 54 91 54"/><path d="M55 15V54" stroke-width="1.5"/></svg>
-            <span>Process<br>Capability</span>
-          </button>
-        </nav>
-        <article class="calc-study-detail" id="calcDetail" aria-live="polite"></article>
-        <svg class="calc-wire" id="calcWire" aria-hidden="true"></svg>
-        <p class="calc-directory-error" id="calcDirectoryError" hidden></p>
-      </section>
+    <div class="calc-study-page" id="home">
+      <div class="calc-study-wrap">
+        <header class="calc-study-heading">
+          <h1>Calculators &amp; Study Planning</h1>
+        </header>
+
+        <div class="calc-bar">
+          <span>8 tools</span>
+          <a href="explore.html">Find the right tool ↗</a>
+        </div>
+
+        <section id="calculator-families" class="calc-matrix-section">
+          <nav class="calc-matrix" aria-label="Calculator directory">
+            <button type="button" class="calc-tile" data-calc="power" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7V57H87" stroke="#8098b0"/><path d="M11 54C50 54 34 10 84 9"/><path d="M11 22H53V57" stroke-dasharray="3 5" stroke-width="1.6"/><circle cx="53" cy="22" r="4" fill="currentColor"/></svg>
+              <span>Power<br>analysis</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="precision" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(48 14)"><path d="M-34 -5v10m0 -5h68m0 -5v10"/><circle r="4" fill="currentColor"/></g><g transform="translate(48 33)"><path d="M-24 -5v10m0 -5h48m0 -5v10"/><circle r="4" fill="currentColor"/></g><g transform="translate(48 52)"><path d="M-13 -5v10m0 -5h26m0 -5v10"/><circle r="4" fill="currentColor"/></g></svg>
+              <span>Precision /<br>sample size</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="distributions" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M63 27Q73 54 90 54H63Z" fill="currentColor" opacity=".55"/><path d="M5 54C35 54 30 9 48 9S61 54 91 54"/><path d="M63 22V55M5 55H91" stroke="#8ddfea" stroke-width="2"/></svg>
+              <span>Distribution<br>calculators</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="effect" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><g fill="currentColor" stroke="none" font-size="29" font-weight="650"><text x="7" y="42">d</text><text x="74" y="42">r</text></g><path d="M33 24H64L56 16M64 41H33L41 49"/></svg>
+              <span>Effect-size<br>converter</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="erlang" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 37V32a28 26 0 0 1 56 0V43Q76 58 53 58"/><rect x="15" y="28" width="14" height="20" rx="5"/><rect x="67" y="28" width="14" height="20" rx="5"/><path d="M43 58H53" stroke-width="6"/></svg>
+              <span>Erlang C</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="simulation" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(255, 165, 120);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16h30l12 16h36M8 48h30l12-16M76 23l10 9-10 9"/><g fill="#122239"><circle cx="12" cy="16" r="6"/><circle cx="30" cy="16" r="6"/><circle cx="12" cy="48" r="6"/><circle cx="57" cy="32" r="6"/></g><path d="M31 48v11m-5-5 5 5 5-5" stroke="#8de5e0"/></svg>
+              <span>Call center<br>simulation</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="contingency" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(120, 200, 255);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity="1"/><rect x="38" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".45"/><rect x="61" y="6" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".2"/><rect x="15" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".4"/><rect x="38" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".85"/><rect x="61" y="25" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".55"/><rect x="15" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".18"/><rect x="38" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".42"/><rect x="61" y="44" width="19" height="15" rx="3" stroke="none" fill="currentColor" opacity=".95"/></svg>
+              <span>Contingency<br>tables</span>
+            </button>
+            <button type="button" class="calc-tile" data-calc="capability" aria-controls="calcDetail" aria-pressed="false" style="--c: rgb(152, 195, 121);">
+              <svg aria-hidden="true" viewBox="0 0 96 66" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 54H91M21 7V57M75 7V57" stroke-dasharray="4 4" stroke="#a0b5cb"/><path d="M6 54C49 54 31 10 55 10S65 54 91 54"/><path d="M55 15V54" stroke-width="1.5"/></svg>
+              <span>Process<br>Capability</span>
+            </button>
+          </nav>
+          <article class="calc-study-detail" id="calcDetail" aria-live="polite"></article>
+          <svg class="calc-wire" id="calcWire" aria-hidden="true"></svg>
+          <p class="calc-directory-error" id="calcDirectoryError" hidden></p>
+        </section>
+      </div>
     </div>
   </div>
 
-  <section class="path-clarity" aria-label="How Calculators Hub works">
-    <div class="container">
-      <div class="path-clarity-panel">
-        <h3 class="path-clarity-head"><i class="fa-solid fa-route"></i> How the Statistico Calculators Hub works</h3>
-        <div class="path-clarity-grid">
-          <article class="path-card">
-            <h4><i class="fa-solid fa-sitemap"></i> 1) Pick a calculator family</h4>
-            <p>Start from the family hub and choose the functional area relevant to your decision task.</p>
-            <ul>
-              <li>Calculators &amp; study planning, Call center staffing, and Quality &amp; process improvement</li>
-              <li>Organized for execution-first workflows</li>
-            </ul>
-          </article>
-          <article class="path-card">
-            <h4><i class="fa-solid fa-bolt"></i> 2) Launch directly into tools</h4>
-            <p>Open the launcher/workspace and run calculators immediately with minimal setup overhead.</p>
-            <ul>
-              <li>Designed for fast input-to-output cycles</li>
-              <li>Website launch is browser mode only</li>
-              <li>Office.js mode is installed via Microsoft AppSource in Excel</li>
-            </ul>
-          </article>
-          <article class="path-card">
-            <h4><i class="fa-solid fa-sliders"></i> 3) Execute and iterate</h4>
-            <p>Set parameters, inspect charts/tables, and iterate quickly to compare scenarios.</p>
-            <ul>
-              <li>Immediate feedback across calculator families</li>
-              <li>Practical what-if loops for decision support</li>
-            </ul>
-          </article>
-          <article class="path-card">
-            <h4><i class="fa-solid fa-clipboard-check"></i> 4) Move to action</h4>
-            <p>Use computed outputs as operational inputs for planning, reporting, and implementation.</p>
-            <ul>
-              <li>Execution-focused calculators for applied outcomes</li>
-              <li>Built to reduce time from question to decision</li>
-            </ul>
-          </article>
-        </div>
-      </div>
+  <dialog class="calc-overview" id="calcOverview" aria-labelledby="calcOverviewTitle">
+    <div class="calc-overview-bar">
+      <strong id="calcOverviewTitle">Overview</strong>
+      <button type="button" class="calc-overview-close" id="calcOverviewClose">Close</button>
     </div>
-  </section>
-
-  <section class="launcher-entry-section" id="launcher-entry">
-    <div class="container">
-      <div class="launcher-entry-panel">
-        <h3>Launch in browser + install Office.js from AppSource</h3>
-        <p class="launcher-entry-sub">
-          From this website, launch is <strong>browser mode only</strong>.
-          For Excel Office.js mode, install Statistico™ from the Microsoft AppSource/Add-ins store.
-        </p>
-        <div class="install-mode-grid">
-          <article class="install-mode-card">
-            <h4><i class="fa-solid fa-store"></i> Install Office.js mode (Excel)</h4>
-            <p>Install from AppSource in Excel:</p>
-            <ol style="margin:0; padding-left:18px; color:var(--text-2); font-size:0.82rem; line-height:1.5;">
-              <li>Open Excel and go to <strong>Insert ? Get Add-ins</strong>.</li>
-              <li>Search for <strong>Statistico™</strong>.</li>
-              <li>Add it, then open it from the ribbon/taskpane.</li>
-            </ol>
-          </article>
-          <article class="install-mode-card">
-            <h4><i class="fa-solid fa-globe"></i> Browser Mode</h4>
-            <p>Open the calculators hub directly in your browser and start immediately from this page.</p>
-            <a class="launcher-primary" href="../statistico-calculators/hub.html" data-tooltip="Launch calculators hub directly in browser mode.">
-              <i class="fa-solid fa-rocket"></i>
-              Launch in Browser
-            </a>
-          </article>
-        </div>
-        <div class="launcher-note">
-          Browser launch is the only website launch path. Office.js mode is installed through AppSource inside Excel.
-        </div>
-      </div>
-    </div>
-  </section>
+    <iframe id="calcOverviewFrame" title="Calculator overview"></iframe>
+  </dialog>
 
   <div id="footer-placeholder"></div>
 
@@ -1620,61 +530,73 @@
       var calcData = {
         power: {
           title: 'Power analysis',
+          family: 'Study planning',
           overview: 'How likely is your study to detect an effect? Explore the relationship between sample size, effect size and statistical power.',
           example: 'What sample size would give my study 90% power?',
+          features: ['Effect size', 'Power', 'Sample size'],
           overviewHref: 'calculators/power-sample-size.html',
           overviewLabel: 'Power overview',
           launcher: '../statistico-calculators/power-sample-size-calculator/PowerCalculator.html'
         },
         precision: {
-          title: 'Precision/sample size',
+          title: 'Precision / sample size',
+          family: 'Study planning',
           overview: 'Plan a sample around the precision you need for an estimate. Explore how a tighter margin of error changes the required sample size.',
           example: 'How large a sample do I need for a margin of error of three percentage points?',
+          features: ['Confidence level', 'Margin of error', 'Sample size'],
           overviewHref: 'calculators/precision-sample-size.html',
           overviewLabel: 'Precision overview',
           launcher: '../statistico-calculators/Precision-Based -Sample/PrecisionSampleCalculator.html'
         },
         distributions: {
           title: 'Distribution calculators',
+          family: 'Probability',
           overview: 'Find probabilities, quantiles and critical values. Choose a distribution and adjust its parameters to explore the area under the curve.',
           example: 'Which value leaves 5% of the probability in the upper tail?',
+          features: ['Probabilities', 'Quantiles', 'Critical values'],
           overviewHref: 'calculators/distributions.html',
           overviewLabel: 'Distributions overview',
           launcher: '../statistico-calculators/0Distribution_Calculators/index-distribution.html'
         },
         effect: {
           title: 'Effect-size converter',
+          family: 'Study planning',
           overview: 'Express an effect on another scale using the appropriate assumptions for the study design.',
           example: 'What correlation corresponds to a standardized mean difference for equal-sized groups?',
+          features: ['Effect sizes', 'Conversion', 'Assumptions'],
           launcher: '../statistico-calculators/effect-size/EffectSizeConverter.html'
         },
         erlang: {
           title: 'Erlang C',
+          family: 'Call center staffing',
           overview: 'Estimate staffing, waiting time and service levels for a queue where callers wait until answered.',
           example: 'How many agents do we need to answer 80% of calls within 20 seconds?',
+          features: ['Staffing', 'Service level', 'Waiting time'],
           launcher: '../statistico-calculators/erlang/ErlangCalculator.html'
         },
         simulation: {
           title: 'Call center simulation',
+          family: 'Call center staffing',
           overview: 'Simulate a queue with callers who may hang up before an agent answers. Explore how patience and staffing affect delays and abandonment.',
           example: 'How does adding two agents affect the share of callers who abandon the queue?',
+          features: ['Queues', 'Patience', 'Abandonment'],
           launcher: '../statistico-calculators/erlang/ErlangCalculator.html?mode=simulation'
         },
         contingency: {
           title: 'Contingency tables',
+          family: 'Core statistical analysis',
           overview: 'Enter counts by category to explore how two categorical variables are associated.',
           example: 'Does the response rate differ across treatment groups?',
-          launcher: '../statistico-analytics/dialogs/views/contingency/contingency-2x2.html',
-          crossHref: '/Statistico-Website/index-Analytics.html',
-          crossLabel: 'Core statistical analysis'
+          features: ['Cell counts', 'Association', 'Risk measures'],
+          launcher: '../statistico-analytics/dialogs/views/contingency/contingency-2x2.html'
         },
         capability: {
           title: 'Process Capability',
+          family: 'Process improvement',
           overview: 'Examine process variation against specification limits and assess how centering affects capability.',
           example: 'How much does an off-center process reduce Cpk?',
-          launcher: '../statistico-calculators/process-capability/CpkCalculator.html',
-          crossHref: '/Statistico-Website/index-specialized-applications.html',
-          crossLabel: 'Specialized applications'
+          features: ['Specification limits', 'Cp', 'Cpk'],
+          launcher: '../statistico-calculators/process-capability/CpkCalculator.html'
         }
       };
       var calcAliases = {
@@ -1696,6 +618,9 @@
       var calcError = document.getElementById('calcDirectoryError');
       var wire = document.getElementById('calcWire');
       var matrixSection = document.getElementById('calculator-families');
+      var overview = document.getElementById('calcOverview');
+      var overviewFrame = document.getElementById('calcOverviewFrame');
+      var overviewTitle = document.getElementById('calcOverviewTitle');
       var currentCalc = 'distributions';
       var writingHistory = false;
       var calcOrder = ['power', 'precision', 'distributions', 'effect', 'erlang', 'simulation', 'contingency', 'capability'];
@@ -1818,6 +743,18 @@
         paint(performance.now());
       }
 
+      function closeOverview() {
+        if (overview.open) overview.close();
+        overviewFrame.removeAttribute('src');
+      }
+
+      function openOverview(data) {
+        if (!data.overviewHref) return;
+        overviewTitle.textContent = data.overviewLabel;
+        overviewFrame.src = data.overviewHref;
+        if (!overview.open) overview.showModal();
+      }
+
       function selectCalc(key, options) {
         options = options || {};
         var data = calcData[key];
@@ -1839,24 +776,27 @@
           button.setAttribute('aria-pressed', button.getAttribute('data-calc') === key ? 'true' : 'false');
         });
         detail.style.setProperty('--c', tone);
-        var icon = tile ? tile.querySelector('svg').outerHTML : '';
-        var overviewLink = data.overviewHref
-          ? '<a class="calc-study-secondary" href="' + data.overviewHref + '">' + data.overviewLabel + '</a>'
-          : '';
-        var crossLink = data.crossHref
-          ? '<a class="calc-study-secondary" href="' + data.crossHref + '">' + data.crossLabel + ' ↗</a>'
+        var overviewButton = data.overviewHref
+          ? '<button type="button" class="calc-overview-btn" data-overview="' + key + '">' + data.overviewLabel + '</button>'
           : '';
         detail.innerHTML =
-          '<div class="calc-study-copy">' +
-            '<div class="calc-study-title">' + icon + '<h2 id="calcDetailTitle">' + data.title + '</h2></div>' +
-            '<p>' + data.overview + '</p>' +
+          '<div class="calc-identity">' +
+            '<small>' + data.family + '</small>' +
+            '<h2 id="calcDetailTitle">' + data.title + '</h2>' +
           '</div>' +
-          '<blockquote class="calc-study-example"><small>Example question</small>' + data.example + '</blockquote>' +
+          '<div class="calc-copy">' +
+            '<strong>' + data.example + '</strong>' +
+            '<p>' + data.overview + '</p>' +
+            '<div class="calc-features">' + data.features.map(function (item) { return '<span>' + item + '</span>'; }).join('') + '</div>' +
+          '</div>' +
           '<div class="calc-study-actions">' +
             '<a class="calc-study-launch" href="' + data.launcher + '" target="_blank" rel="noopener noreferrer">Open in browser ↗</a>' +
-            overviewLink +
-            crossLink +
+            overviewButton +
           '</div>';
+        var overviewTrigger = detail.querySelector('.calc-overview-btn');
+        if (overviewTrigger) {
+          overviewTrigger.addEventListener('click', function () { openOverview(data); });
+        }
         if (options.motion) playIconMotion(tile);
         else {
           stopMotion();
@@ -1873,6 +813,23 @@
         tile.addEventListener('click', function () {
           selectCalc(tile.getAttribute('data-calc'), { history: 'push', reveal: true, motion: true });
         });
+        tile.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            tile.click();
+          }
+        });
+      });
+
+      document.getElementById('calcOverviewClose').addEventListener('click', closeOverview);
+      overview.addEventListener('click', function (event) {
+        if (event.target === overview) closeOverview();
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && overview.open) {
+          event.preventDefault();
+          closeOverview();
+        }
       });
 
       window.addEventListener('popstate', function () {
@@ -1903,23 +860,6 @@
           connectWire(false);
         });
       }
-
-      document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
-        anchor.addEventListener('click', function (event) {
-          var href = anchor.getAttribute('href');
-          if (!href || href === '#' || href === '#home') {
-            return;
-          }
-          var target = document.querySelector(href);
-          if (!target) {
-            return;
-          }
-          event.preventDefault();
-          var offset = 92;
-          var targetPosition = target.getBoundingClientRect().top + window.pageYOffset - offset;
-          window.scrollTo({ top: targetPosition, behavior: 'smooth' });
-        });
-      });
     });
   </script>
 </body>

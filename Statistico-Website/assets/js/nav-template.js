@@ -378,6 +378,44 @@ const NAV_STYLE = `
   align-items: center;
 }
 
+.sticky-nav .theme-toggle {
+  position: static;
+  flex-shrink: 0;
+}
+
+.sticky-nav .nav-link:focus-visible,
+.sticky-nav .nav-more-btn:focus-visible,
+.sticky-nav .theme-toggle:focus-visible,
+.sticky-nav .mobile-toggle:focus-visible {
+  outline: 2px solid rgba(120, 200, 255, 0.95);
+  outline-offset: 2px;
+}
+
+.sticky-nav.nav-tight .nav-container {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.sticky-nav.nav-tight .nav-logo {
+  margin-right: 14px;
+}
+
+.sticky-nav.nav-tight .nav-menu {
+  gap: 2px;
+}
+
+.sticky-nav.nav-tight .nav-item--sep-left {
+  margin-left: 10px;
+  padding-left: 8px;
+}
+
+.sticky-nav.nav-tight .nav-link,
+.sticky-nav.nav-tight .nav-products-row .nav-link--product,
+.sticky-nav.nav-tight .nav-products-row .nav-link--product-lite {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 .sticky-nav.nav-measuring .nav-menu {
   position: static !important;
   transform: none !important;
@@ -2579,13 +2617,18 @@ const FOOTER_TEMPLATE = `
       const containerRect = navContainer.getBoundingClientRect();
       const leftLimit = containerRect.left + (parseFloat(cs.paddingLeft) || 0);
       const rightLimit = containerRect.right - (parseFloat(cs.paddingRight) || 0);
+      const themeRect = theme ? theme.getBoundingClientRect() : null;
+      const themeStyle = theme ? getComputedStyle(theme) : null;
+      if (theme && themeStyle.display !== 'none' && themeRect.width > 0) {
+        if (themeStyle.position === 'absolute' || themeStyle.position === 'fixed') return false;
+        if (themeRect.left < leftLimit - 1 || themeRect.right > rightLimit + 1) return false;
+      }
       const nodes = [
         stickyNav.querySelector('.nav-logo'),
-        ...navMenu.querySelectorAll('.nav-item, .nav-link, .nav-more-btn'),
-        theme
+        ...navMenu.querySelectorAll('.nav-item, .nav-link, .nav-more-btn')
       ];
       let minLeft = Infinity;
-      let maxRight = -Infinity;
+      let maxNavRight = -Infinity;
       nodes.forEach(function(el) {
         if (!el) return;
         const style = getComputedStyle(el);
@@ -2593,40 +2636,76 @@ const FOOTER_TEMPLATE = `
         const rect = el.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
         minLeft = Math.min(minLeft, rect.left);
-        maxRight = Math.max(maxRight, rect.right);
+        maxNavRight = Math.max(maxNavRight, rect.right);
       });
-      if (!isFinite(minLeft) || !isFinite(maxRight)) return true;
-      return minLeft >= leftLimit - 1 && maxRight <= rightLimit + 1;
+      if (!isFinite(minLeft) || !isFinite(maxNavRight)) return true;
+      if (minLeft < leftLimit - 1) return false;
+      if (theme && themeRect && themeRect.width > 0) {
+        return maxNavRight <= themeRect.left - 16;
+      }
+      return maxNavRight <= rightLimit + 1;
     }
 
     let fittingHeader = false;
+    let pendingHeaderFit = false;
     function fitHeaderNav() {
-      if (!navContainer || fittingHeader) return;
-      fittingHeader = true;
-      stickyNav.classList.add('nav-measuring');
-      setNavMode('full');
-      const fullFits = headerRowFits();
-      let mode = 'full';
-      if (!fullFits) {
-        setNavMode('compact');
-        mode = headerRowFits() ? 'compact' : 'mobile';
+      if (!navContainer) return;
+      if (fittingHeader) {
+        pendingHeaderFit = true;
+        return;
       }
-      stickyNav.classList.remove('nav-measuring');
-      setNavMode(mode);
-      fittingHeader = false;
+      fittingHeader = true;
+      try {
+        stickyNav.classList.add('nav-measuring');
+        const attempts = [
+          ['full', false],
+          ['full', true],
+          ['compact', false],
+          ['compact', true],
+          ['mobile', true]
+        ];
+        let mode = 'mobile';
+        let tight = true;
+        for (let i = 0; i < attempts.length; i++) {
+          stickyNav.classList.toggle('nav-tight', attempts[i][1]);
+          setNavMode(attempts[i][0]);
+          if (headerRowFits()) {
+            mode = attempts[i][0];
+            tight = attempts[i][1];
+            break;
+          }
+        }
+        stickyNav.classList.remove('nav-measuring');
+        stickyNav.classList.toggle('nav-tight', tight);
+        setNavMode(mode);
+      } finally {
+        stickyNav.classList.remove('nav-measuring');
+        fittingHeader = false;
+        if (pendingHeaderFit) {
+          pendingHeaderFit = false;
+          requestAnimationFrame(fitHeaderNav);
+        }
+      }
     }
 
-    fitHeaderNav();
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(fitHeaderNav);
+    let headerFitTimer = 0;
+    function scheduleHeaderFit() {
+      fitHeaderNav();
+      requestAnimationFrame(fitHeaderNav);
+      clearTimeout(headerFitTimer);
+      headerFitTimer = setTimeout(fitHeaderNav, 80);
     }
+
+    scheduleHeaderFit();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(scheduleHeaderFit);
+    }
+    window.addEventListener('resize', scheduleHeaderFit);
     if (typeof ResizeObserver === 'function' && navContainer) {
       const navFitObserver = new ResizeObserver(function() {
-        fitHeaderNav();
+        scheduleHeaderFit();
       });
       navFitObserver.observe(navContainer);
-    } else {
-      window.addEventListener('resize', fitHeaderNav);
     }
 
     // Mobile menu toggle

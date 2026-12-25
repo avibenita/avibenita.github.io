@@ -73,22 +73,22 @@ const NAV_TEMPLATE = `
           Explore All
         </a>
       </li>
-      <li class="nav-item">
+      <li class="nav-item nav-item--overflow">
         <a href="/Statistico-Website/how-it-works.html" class="nav-link nav-link--secondary" data-page="how" id="link-how">
           How It Works
         </a>
       </li>
-      <li class="nav-item">
+      <li class="nav-item nav-item--overflow">
         <a href="/Statistico-Website/why-another-package.html" class="nav-link nav-link--secondary" data-page="why" id="link-why">
           The Paradigm
         </a>
       </li>
-      <li class="nav-item">
+      <li class="nav-item nav-item--overflow">
         <a href="/Statistico-Website/faq.html" class="nav-link nav-link--secondary" data-page="faq" id="link-faq">
           FAQ
         </a>
       </li>
-      <li class="nav-item">
+      <li class="nav-item nav-item--overflow">
         <a href="/Statistico-Website/contact.html" class="nav-link nav-link--secondary" data-page="contact" id="link-contact">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="1" y="3" width="14" height="10" rx="1.5"/>
@@ -96,6 +96,20 @@ const NAV_TEMPLATE = `
           </svg>
           Contact
         </a>
+      </li>
+      <li class="nav-item nav-item--more" id="navMoreItem">
+        <button type="button" class="nav-link nav-link--secondary nav-more-btn" id="navMoreBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="navMoreMenu">
+          More
+          <svg class="nav-more-caret" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3.5,6 8,10.5 12.5,6"/>
+          </svg>
+        </button>
+        <ul class="nav-more-menu" id="navMoreMenu" role="menu" hidden>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/how-it-works.html" class="nav-more-link" data-page="how" id="link-how-more">How It Works</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/why-another-package.html" class="nav-more-link" data-page="why" id="link-why-more">The Paradigm</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/faq.html" class="nav-more-link" data-page="faq" id="link-faq-more">FAQ</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/contact.html" class="nav-more-link" data-page="contact" id="link-contact-more">Contact</a></li>
+        </ul>
       </li>
 
       <!-- Hidden from main nav; kept for routing/ -->
@@ -269,10 +283,111 @@ const NAV_STYLE = `
   gap: 4px;
   align-items: center;
   flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .nav-item {
   position: relative;
+  flex-shrink: 0;
+}
+
+.nav-item--more {
+  display: none;
+  position: relative;
+}
+
+.nav-more-btn {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.nav-more-caret {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.18s ease;
+}
+
+.nav-item--more[data-open="true"] .nav-more-caret {
+  transform: rotate(180deg);
+}
+
+.nav-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 196px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  background: #183B46;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+  z-index: 210;
+}
+
+.nav-more-menu[hidden] {
+  display: none;
+}
+
+.nav-more-link {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.nav-more-link:hover,
+.nav-more-link:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.nav-more-link.active {
+  background: rgba(120, 200, 255, 0.12);
+}
+
+:root[data-theme="light"] .nav-more-menu {
+  background: #f4fafb;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="light"] .nav-more-link {
+  color: #0b1220;
+}
+
+:root[data-theme="light"] .nav-more-link:hover,
+:root[data-theme="light"] .nav-more-link:focus-visible {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.sticky-nav.nav-mode-compact .nav-item--overflow {
+  display: none;
+}
+
+.sticky-nav.nav-mode-compact .nav-item--more {
+  display: flex;
+  align-items: center;
+}
+
+.sticky-nav.nav-measuring .nav-menu {
+  position: static !important;
+  transform: none !important;
+  opacity: 1 !important;
+  visibility: hidden !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: auto !important;
+  padding: 0 !important;
 }
 
 /* legacy separator classes — kept for compatibility but lines removed */
@@ -1878,7 +1993,7 @@ footer#contact .footer-section a.linkedin-profile-btn {
   display: inline-flex;
 }
 
-@media (max-width: 1919px) {
+@media (max-width: 1600px) {
   .nav-container {
     padding-left: 12px;
     padding-right: 12px;
@@ -1916,195 +2031,203 @@ footer#contact .footer-section a.linkedin-profile-btn {
   }
 }
 
-@media (max-width: 1520px) {
-  .theme-toggle {
-    display: inline-flex;
-    padding: 6px 8px;
-    gap: 6px;
-  }
+.sticky-nav.nav-mode-mobile .theme-toggle {
+  display: inline-flex;
+  padding: 6px 8px;
+  gap: 6px;
+}
 
-  .theme-toggle-label {
-    display: none;
-  }
+.sticky-nav.nav-mode-mobile .theme-toggle-label {
+  display: none;
+}
 
-  .mobile-toggle {
-    display: inline-flex;
-  }
+.sticky-nav.nav-mode-mobile .mobile-toggle {
+  display: inline-flex;
+}
 
-  .nav-menu {
-    position: fixed;
-    top: 74px;
-    left: 0;
-    right: 0;
-    background: #183B46;
-    backdrop-filter: none;
-    flex-direction: column;
-    gap: 0;
-    padding: 20px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    border-top: none;
-    transform: translateY(-100vh);
-    opacity: 0;
-    visibility: hidden;
-    transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
+.sticky-nav.nav-mode-mobile .nav-menu {
+  position: fixed;
+  top: 74px;
+  left: 0;
+  right: 0;
+  background: #183B46;
+  backdrop-filter: none;
+  flex-direction: column;
+  gap: 0;
+  padding: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  border-top: none;
+  transform: translateY(-100vh);
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 
-  :root[data-theme="light"] .nav-menu {
-    background: linear-gradient(180deg, rgba(248, 251, 255, 0.98) 0%, rgba(238, 245, 255, 0.98) 100%);
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
-    border-top: 1px solid rgba(15, 23, 42, 0.10);
-  }
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-menu {
+  background: linear-gradient(180deg, rgba(248, 251, 255, 0.98) 0%, rgba(238, 245, 255, 0.98) 100%);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  border-top: 1px solid rgba(15, 23, 42, 0.10);
+}
 
-  :root[data-theme="light"] .nav-item--products-group {
-    border-top-color: rgba(15, 23, 42, 0.10);
-  }
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-item--products-group {
+  border-top-color: rgba(15, 23, 42, 0.10);
+}
 
-  :root[data-theme="light"] .nav-products-row .nav-link--product:not(:first-child),
-  :root[data-theme="light"] .nav-products-row .nav-link--product-lite:not(:first-child) {
-    border-top-color: rgba(15, 23, 42, 0.08);
-  }
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product:not(:first-child),
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product-lite:not(:first-child) {
+  border-top-color: rgba(15, 23, 42, 0.08);
+}
 
-  .nav-menu.active {
-    transform: translateY(0);
-    opacity: 1;
-    visibility: visible;
-  }
+.sticky-nav.nav-mode-mobile .nav-menu.active {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+}
 
-  .nav-item {
-    width: 100%;
-  }
+.sticky-nav.nav-mode-mobile .nav-item {
+  width: 100%;
+}
 
-  .nav-item--product-start,
-  .nav-item--after-products {
-    margin-left: 0;
-    padding-left: 0;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--product-start,
+.sticky-nav.nav-mode-mobile .nav-item--after-products {
+  margin-left: 0;
+  padding-left: 0;
+}
 
-  .nav-item--product-start::before,
-  .nav-item--after-products::before {
-    display: none;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--product-start::before,
+.sticky-nav.nav-mode-mobile .nav-item--after-products::before {
+  display: none;
+}
 
-  .nav-item--products-group {
-    margin-left: 0;
-    margin-right: 0;
-    padding-left: 0;
-    border-left: none;
-    width: 100%;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--products-group {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  border-left: none;
+  width: 100%;
+}
 
-  .nav-products {
-    width: 100%;
-    align-items: center;
-  }
+.sticky-nav.nav-mode-mobile .nav-products {
+  width: 100%;
+  align-items: center;
+}
 
-  .nav-products-label {
-    text-align: center;
-    padding-left: 0;
-    margin-bottom: 2px;
-  }
+.sticky-nav.nav-mode-mobile .nav-products-label {
+  text-align: center;
+  padding-left: 0;
+  margin-bottom: 2px;
+}
 
-  .nav-products-row {
-    flex-direction: column;
-    width: 100%;
-    gap: 4px;
-  }
+.sticky-nav.nav-mode-mobile .nav-products-row {
+  flex-direction: column;
+  width: 100%;
+  gap: 4px;
+}
 
-  .nav-products-row .nav-link--product:not(:first-child),
-  .nav-products-row .nav-link--product-lite:not(:first-child) {
-    margin-left: 0;
-    padding-left: 11px;
-    border-left: none;
-    border-top: 1px solid rgba(255,255,255,0.08);
-    padding-top: 10px;
-    margin-top: 2px;
-  }
+.sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product:not(:first-child),
+.sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product-lite:not(:first-child) {
+  margin-left: 0;
+  padding-left: 11px;
+  border-left: none;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding-top: 10px;
+  margin-top: 2px;
+}
 
-  .nav-products-row > .nav-link {
-    width: 100%;
-    min-height: 44px;
-    padding: 12px 16px;
-    font-size: 1rem;
-    justify-content: center;
-  }
+.sticky-nav.nav-mode-mobile .nav-products-row > .nav-link {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 16px;
+  font-size: 1rem;
+  justify-content: center;
+}
 
-  .nav-item--sep-left {
-    margin-left: 0;
-    padding-left: 0;
-    border-left: none;
-    border-top: 1px solid rgba(255,255,255,0.1);
-    padding-top: 10px;
-    margin-top: 6px;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--sep-left {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: none;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  padding-top: 10px;
+  margin-top: 6px;
+}
 
-  .nav-link {
-    width: 100%;
-    justify-content: center;
-    padding: 12px 16px;
-    margin-bottom: 8px;
-    border-radius: 12px;
-    font-size: 0.95rem;
-  }
+.sticky-nav.nav-mode-mobile .nav-link {
+  width: 100%;
+  justify-content: center;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
 
-  .nav-link-tag {
-    display: none;
-  }
+.sticky-nav.nav-mode-mobile .nav-link-tag {
+  display: none;
+}
 
-  /* Mobile: flatten dropdown inline */
-  .nav-item--dropdown {
-    width: 100%;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--more {
+  display: none;
+}
 
-  .nav-link--product-parent {
-    width: 100%;
-    justify-content: center;
-    padding: 12px 16px;
-    margin-bottom: 4px;
-    border-radius: 12px;
-    font-size: 0.95rem;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--overflow {
+  display: block;
+}
 
-  .nav-dropdown {
-    position: static;
-    transform: none;
-    opacity: 1;
-    visibility: visible;
-    pointer-events: all;
-    box-shadow: none;
-    background: rgba(255,255,255,0.04);
-    border-color: rgba(255,165,120,0.12);
-    border-radius: 12px;
-    padding: 4px;
-    margin-bottom: 8px;
-    display: none;
-  }
+/* Mobile: flatten dropdown inline */
+.sticky-nav.nav-mode-mobile .nav-item--dropdown {
+  width: 100%;
+}
 
-  .nav-dropdown::before { display: none; }
-  .nav-dropdown-header { display: none; }
+.sticky-nav.nav-mode-mobile .nav-link--product-parent {
+  width: 100%;
+  justify-content: center;
+  padding: 12px 16px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
 
-  .nav-item--dropdown[data-open="true"] .nav-dropdown {
-    display: block;
-  }
+.sticky-nav.nav-mode-mobile .nav-dropdown {
+  position: static;
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: all;
+  box-shadow: none;
+  background: rgba(255,255,255,0.04);
+  border-color: rgba(255,165,120,0.12);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 8px;
+  display: none;
+}
 
-  .nav-container {
-    padding: 0 16px;
-    min-height: 68px;
-  }
+.sticky-nav.nav-mode-mobile .nav-dropdown::before { display: none; }
+.sticky-nav.nav-mode-mobile .nav-dropdown-header { display: none; }
 
-  .nav-logo {
-    height: 48px;
-    margin-right: 12px;
-    font-size: 0.96rem;
-  }
+.sticky-nav.nav-mode-mobile .nav-item--dropdown[data-open="true"] .nav-dropdown {
+  display: block;
+}
 
-  .nav-logo-full-img {
-    height: 46px;
-  }
+.sticky-nav.nav-mode-mobile .nav-container {
+  padding: 0 16px;
+  min-height: 68px;
+}
 
-  body {
-    padding-top: 74px;
-  }
+.sticky-nav.nav-mode-mobile .nav-logo {
+  height: 48px;
+  margin-right: 12px;
+  font-size: 0.96rem;
+}
 
+.sticky-nav.nav-mode-mobile .nav-logo-full-img {
+  height: 46px;
+}
+
+body:has(.sticky-nav.nav-mode-mobile) {
+  padding-top: 74px;
+}
+
+@media (max-width: 1360px) {
   footer#contact .footer-grid {
     grid-template-columns: 1fr;
     gap: 18px;
@@ -2407,7 +2530,15 @@ const FOOTER_TEMPLATE = `
     const linkExplore = document.getElementById('link-explore');
     if (linkExplore) linkExplore.href = links.explore;
     document.getElementById('link-how').href = links.how;
+    const linkHowMore = document.getElementById('link-how-more');
+    if (linkHowMore) linkHowMore.href = links.how;
+    const linkWhyMore = document.getElementById('link-why-more');
+    if (linkWhyMore) linkWhyMore.href = links.why;
     document.getElementById('link-faq').href = links.faq;
+    const linkFaqMore = document.getElementById('link-faq-more');
+    if (linkFaqMore) linkFaqMore.href = links.faq;
+    const linkContactMore = document.getElementById('link-contact-more');
+    if (linkContactMore) linkContactMore.href = links.contact;
     const footerFaqLink = document.getElementById('footer-link-faq');
     if (footerFaqLink) footerFaqLink.href = links.faq;
     document.getElementById('link-calculators').href = links.calculators;
@@ -2416,12 +2547,143 @@ const FOOTER_TEMPLATE = `
     document.getElementById('link-about').href = links.about;
     document.getElementById('link-contact').href = links.contact;
 
+    const moreItem = document.getElementById('navMoreItem');
+    const moreBtn = document.getElementById('navMoreBtn');
+    const moreMenu = document.getElementById('navMoreMenu');
+    const navContainer = stickyNav.querySelector('.nav-container');
+
+    function closeMoreMenu() {
+      if (!moreItem || !moreBtn || !moreMenu) return;
+      moreItem.removeAttribute('data-open');
+      moreBtn.setAttribute('aria-expanded', 'false');
+      moreMenu.hidden = true;
+    }
+
+    function closeMobileMenu() {
+      navMenu.classList.remove('active');
+      mobileToggle.setAttribute('aria-expanded', 'false');
+      mobileToggle.setAttribute('aria-label', 'Open menu');
+    }
+
+    function setNavMode(mode) {
+      stickyNav.classList.remove('nav-mode-full', 'nav-mode-compact', 'nav-mode-mobile');
+      stickyNav.classList.add('nav-mode-' + mode);
+      if (mode !== 'mobile') closeMobileMenu();
+      if (mode !== 'compact') closeMoreMenu();
+    }
+
+    function headerRowFits() {
+      if (!navContainer) return true;
+      const theme = document.getElementById('themeToggle');
+      const cs = getComputedStyle(navContainer);
+      const containerRect = navContainer.getBoundingClientRect();
+      const leftLimit = containerRect.left + (parseFloat(cs.paddingLeft) || 0);
+      const rightLimit = containerRect.right - (parseFloat(cs.paddingRight) || 0);
+      const nodes = [
+        stickyNav.querySelector('.nav-logo'),
+        ...navMenu.querySelectorAll('.nav-item, .nav-link, .nav-more-btn'),
+        theme
+      ];
+      let minLeft = Infinity;
+      let maxRight = -Infinity;
+      nodes.forEach(function(el) {
+        if (!el) return;
+        const style = getComputedStyle(el);
+        if (style.display === 'none') return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        minLeft = Math.min(minLeft, rect.left);
+        maxRight = Math.max(maxRight, rect.right);
+      });
+      if (!isFinite(minLeft) || !isFinite(maxRight)) return true;
+      return minLeft >= leftLimit - 1 && maxRight <= rightLimit + 1;
+    }
+
+    let fittingHeader = false;
+    function fitHeaderNav() {
+      if (!navContainer || fittingHeader) return;
+      fittingHeader = true;
+      stickyNav.classList.add('nav-measuring');
+      setNavMode('full');
+      const fullFits = headerRowFits();
+      let mode = 'full';
+      if (!fullFits) {
+        setNavMode('compact');
+        mode = headerRowFits() ? 'compact' : 'mobile';
+      }
+      stickyNav.classList.remove('nav-measuring');
+      setNavMode(mode);
+      fittingHeader = false;
+    }
+
+    fitHeaderNav();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fitHeaderNav);
+    }
+    if (typeof ResizeObserver === 'function' && navContainer) {
+      const navFitObserver = new ResizeObserver(function() {
+        fitHeaderNav();
+      });
+      navFitObserver.observe(navContainer);
+    } else {
+      window.addEventListener('resize', fitHeaderNav);
+    }
+
     // Mobile menu toggle
     mobileToggle.addEventListener('click', function() {
       const open = navMenu.classList.toggle('active');
       mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       mobileToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     });
+
+    if (moreBtn && moreMenu && moreItem) {
+      moreBtn.addEventListener('click', function() {
+        const open = moreItem.getAttribute('data-open') === 'true';
+        if (open) {
+          closeMoreMenu();
+        } else {
+          moreItem.setAttribute('data-open', 'true');
+          moreBtn.setAttribute('aria-expanded', 'true');
+          moreMenu.hidden = false;
+        }
+      });
+      moreMenu.addEventListener('keydown', function(e) {
+        const items = Array.prototype.slice.call(moreMenu.querySelectorAll('[role="menuitem"]'));
+        const index = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          items[(index + 1 + items.length) % items.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          items[(index - 1 + items.length) % items.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          items[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          items[items.length - 1].focus();
+        }
+      });
+      moreBtn.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+          if (moreItem.getAttribute('data-open') !== 'true') {
+            e.preventDefault();
+            moreBtn.click();
+            const first = moreMenu.querySelector('[role="menuitem"]');
+            if (first) first.focus();
+          }
+        }
+      });
+      document.addEventListener('click', function(e) {
+        if (!moreItem.contains(e.target)) closeMoreMenu();
+      });
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          closeMoreMenu();
+          closeMobileMenu();
+        }
+      });
+    }
 
     // Set active page
     setActivePage();
@@ -2507,7 +2769,7 @@ const FOOTER_TEMPLATE = `
     }
     
     // Set active class
-    document.querySelectorAll('.nav-link').forEach(link => {
+    document.querySelectorAll('.nav-link, .nav-more-link').forEach(link => {
       link.classList.remove('active');
       if (link.getAttribute('data-page') === activePage) {
         link.classList.add('active');

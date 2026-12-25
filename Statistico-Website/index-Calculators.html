@@ -1333,7 +1333,7 @@
     .calc-wire {
       position: absolute;
       inset: 0;
-      z-index: 1;
+      z-index: 3;
       width: 100%;
       height: 100%;
       overflow: visible;
@@ -1698,6 +1698,65 @@
       var matrixSection = document.getElementById('calculator-families');
       var currentCalc = 'distributions';
       var writingHistory = false;
+      var calcOrder = ['power', 'precision', 'distributions', 'effect', 'erlang', 'simulation', 'contingency', 'capability'];
+      var motionAnims = [];
+      var wireFrame = 0;
+      var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      function stopMotion() {
+        if (wireFrame) cancelAnimationFrame(wireFrame);
+        wireFrame = 0;
+        motionAnims.forEach(function (anim) { anim.cancel(); });
+        motionAnims = [];
+        document.querySelectorAll('.calc-tile [data-ink]').forEach(function (el) { el.remove(); });
+      }
+
+      function traceStroke(el, duration, delay, extra) {
+        if (!el || typeof el.getTotalLength !== 'function') return;
+        var len = el.getTotalLength();
+        var dash = len + ' ' + len;
+        var frames = [
+          { strokeDasharray: dash, strokeDashoffset: String(len), opacity: 0, offset: 0 },
+          { strokeDasharray: dash, strokeDashoffset: '0', opacity: 1, offset: extra ? 0.72 : 1 }
+        ];
+        if (extra) frames.push({ strokeDasharray: dash, strokeDashoffset: '0', opacity: 0 });
+        var anim = el.animate(frames, {
+          duration: duration,
+          delay: delay,
+          easing: 'cubic-bezier(.28,.55,.3,1)',
+          fill: 'backwards'
+        });
+        if (extra) anim.onfinish = function () { el.remove(); };
+        motionAnims.push(anim);
+      }
+
+      function playIconMotion(tile) {
+        stopMotion();
+        if (!tile || reduceMotion.matches || typeof tile.animate !== 'function') {
+          connectWire(false);
+          return;
+        }
+        var index = calcOrder.indexOf(tile.getAttribute('data-calc'));
+        var svg = tile.querySelector('svg');
+        var paths = svg ? svg.querySelectorAll('path') : [];
+        if (index === 6 && svg) {
+          svg.querySelectorAll('rect').forEach(function (el, n) {
+            var edge = el.cloneNode(false);
+            edge.setAttribute('data-ink', '');
+            edge.setAttribute('fill', 'none');
+            edge.setAttribute('stroke', '#e3f6ff');
+            edge.setAttribute('stroke-width', '2');
+            edge.setAttribute('opacity', '0');
+            svg.appendChild(edge);
+            traceStroke(edge, 850, n * 65, true);
+          });
+        } else if (index === 1) {
+          paths.forEach(function (el, n) { traceStroke(el, 1050, n * 150, false); });
+        } else if (index >= 0) {
+          traceStroke(paths[[1, 0, 1, 0, 0, 0, 0, 1][index]], 1350, 0, false);
+        }
+        connectWire(true);
+      }
 
       function requestedCalc() {
         var params = new URLSearchParams(window.location.search);
@@ -1714,9 +1773,11 @@
         writingHistory = false;
       }
 
-      function connectWire() {
+      function connectWire(animate) {
         var tile = document.querySelector('.calc-tile[aria-pressed="true"]');
         if (!tile || !wire || !detail || !matrixSection) return;
+        if (wireFrame) cancelAnimationFrame(wireFrame);
+        wireFrame = 0;
         var base = matrixSection.getBoundingClientRect();
         var tileBox = tile.getBoundingClientRect();
         var panelBox = detail.getBoundingClientRect();
@@ -1724,10 +1785,37 @@
         var y = tileBox.bottom - base.top;
         var bottom = panelBox.top - base.top;
         var color = tile.style.getPropertyValue('--c') || 'rgb(255, 165, 120)';
+        var parts = [];
+        var cursor = y;
+        function segment(a, b, faint) {
+          if (b > a) parts.push({ a: a, b: b, faint: faint });
+        }
+        document.querySelectorAll('.calc-tile').forEach(function (card) {
+          var box = card.getBoundingClientRect();
+          if (box.top < tileBox.bottom || box.left > tileBox.left + tileBox.width / 2 || box.right < tileBox.left + tileBox.width / 2) return;
+          segment(cursor, box.top - base.top, false);
+          segment(box.top - base.top, box.bottom - base.top, true);
+          cursor = box.bottom - base.top;
+        });
+        segment(cursor, bottom, false);
         wire.setAttribute('viewBox', '0 0 ' + Math.max(base.width, 1) + ' ' + Math.max(base.height, 1));
-        wire.innerHTML =
-          '<path d="M' + x + ' ' + y + ' V' + bottom + '" fill="none" stroke="' + color + '" stroke-width="2"></path>' +
-          '<circle cx="' + x + '" cy="' + bottom + '" r="4" fill="' + color + '"></circle>';
+        wire.innerHTML = parts.map(function (part) {
+          return '<line x1="' + x + '" x2="' + x + '" y1="' + part.a + '" y2="' + part.a + '" stroke="' + color + '" stroke-width="' + (part.faint ? 1.5 : 2) + '" opacity="' + (part.faint ? 0.13 : 1) + '"></line>';
+        }).join('') + '<circle cx="' + x + '" cy="' + bottom + '" r="4" opacity="0" fill="' + color + '"></circle>';
+        var start = performance.now() + 320;
+        var duration = parts.length > 1 ? 1050 : 650;
+        var run = animate === true && !reduceMotion.matches;
+        function paint(now) {
+          var t = run ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
+          var head = y + (bottom - y) * t * t * (3 - 2 * t);
+          parts.forEach(function (part, i) {
+            if (wire.children[i]) wire.children[i].setAttribute('y2', String(Math.max(part.a, Math.min(part.b, head))));
+          });
+          if (wire.lastElementChild) wire.lastElementChild.setAttribute('opacity', String(Math.max(0, (t - 0.94) / 0.06)));
+          if (t < 1) wireFrame = requestAnimationFrame(paint);
+          else wireFrame = 0;
+        }
+        paint(performance.now());
       }
 
       function selectCalc(key, options) {
@@ -1769,7 +1857,11 @@
             overviewLink +
             crossLink +
           '</div>';
-        connectWire();
+        if (options.motion) playIconMotion(tile);
+        else {
+          stopMotion();
+          connectWire(false);
+        }
         if (options.history === 'push') writeHistory(key, false);
         if (options.history === 'replace') writeHistory(key, true);
         if (options.reveal && window.innerWidth < 760) {
@@ -1779,7 +1871,7 @@
 
       document.querySelectorAll('.calc-tile[data-calc]').forEach(function (tile) {
         tile.addEventListener('click', function () {
-          selectCalc(tile.getAttribute('data-calc'), { history: 'push', reveal: true });
+          selectCalc(tile.getAttribute('data-calc'), { history: 'push', reveal: true, motion: true });
         });
       });
 
@@ -1798,12 +1890,19 @@
         selectCalc(calcData[initial] ? initial : 'distributions', { history: requested ? 'replace' : null });
       }
 
-      window.addEventListener('resize', connectWire);
+      function refreshWire() { if (wireFrame) return; connectWire(false); }
+      window.addEventListener('resize', refreshWire);
       if (window.ResizeObserver) {
-        new ResizeObserver(connectWire).observe(matrixSection);
-        new ResizeObserver(connectWire).observe(detail);
+        new ResizeObserver(refreshWire).observe(matrixSection);
+        new ResizeObserver(refreshWire).observe(detail);
       }
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(connectWire);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshWire);
+      if (reduceMotion.addEventListener) {
+        reduceMotion.addEventListener('change', function () {
+          stopMotion();
+          connectWire(false);
+        });
+      }
 
       document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
         anchor.addEventListener('click', function (event) {

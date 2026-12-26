@@ -646,6 +646,28 @@ const TOOLS_CATEGORY_TILES = [
     ]
   },
   {
+    id: "geographic-analysis",
+    section: "Visualization",
+    sectionId: "visualization",
+    title: "Geographic Analysis",
+    icon: "fa-map-location-dot",
+    accent: "#2dd4bf",
+    accentDark: "#0f766e",
+    color: "#14b8a6",
+    colorDark: "#0f766e",
+    subtitle: "Record counts, sums, means, and medians on US states or world countries",
+    desc: "Match a geography column to US states or world countries, then summarize records by area.",
+    info: [
+      "US states or world countries from one worksheet range, or a built-in demo",
+      "Record count, sum, mean, or median, with an optional group",
+      "Worksheet values stay in the session. Only map boundaries are downloaded",
+      "Unmatched rows need review. Ambiguous names cannot run until they are mapped or excluded"
+    ],
+    modules: [
+      { id: "geographic-analysis", label: "Geographic Analysis", tip: "Summarize records by US state or world country." }
+    ]
+  },
+  {
     id: "ezpaste",
     section: "Export & Reporting",
     sectionId: "delivery",
@@ -5066,6 +5088,113 @@ function openMapChartsFromHub() {
   return openMapChartsDialog();
 }
 
+var hubGeoDialog = null;
+var hubGeoModel = null;
+var hubGeoHandoff = false;
+
+function geoAnalysisPayload() {
+  var gr = getGlobalRangePayload();
+  var values = gr && gr.values;
+  var locale = mapChartsLocale();
+  if (!values || values.length < 2) {
+    return {
+      headers: [],
+      rows: [],
+      address: "",
+      source: "empty",
+      locale: locale,
+      assignment: hubGeoModel && hubGeoModel.assignment
+    };
+  }
+  return {
+    headers: values[0] || [],
+    rows: values.slice(1),
+    address: gr.address || "",
+    source: "excel",
+    locale: locale,
+    assignment: hubGeoModel && hubGeoModel.assignment
+  };
+}
+
+function sendGeoAnalysisPayload(dlg) {
+  if (!dlg) return;
+  try {
+    dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: geoAnalysisPayload() }));
+  } catch (e) {}
+}
+
+function openGeoAnalysisDialog() {
+  var rangeReady = armModuleInputRange();
+  var base = getDialogsBaseUrl() + "geographic-analysis/geographic-analysis.html?v=" + Date.now();
+  setSelectedModuleCard("geographic-analysis", true);
+  if (!Office || !Office.context || !Office.context.ui || typeof Office.context.ui.displayDialogAsync !== "function") {
+    window.open(base + "&demo=1", "_blank");
+    setSelectedModuleCard("geographic-analysis", false);
+    return true;
+  }
+  function show() {
+    Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.RESULTS, function (res) {
+      if (res.status === Office.AsyncResultStatus.Failed) {
+        setSelectedModuleCard("geographic-analysis", false);
+        var err = res.error || {};
+        window.alert("Could not open Geographic Analysis.\n\n" + (err.message || "Unknown error"));
+        return;
+      }
+      hubGeoDialog = rememberRangeDialog(res.value);
+      var dlg = hubGeoDialog;
+      var send = function () {
+        rangeReady.then(function () {
+          sendGeoAnalysisPayload(dlg);
+          flushInputRangeError(dlg);
+        });
+      };
+      setTimeout(send, 550);
+      setTimeout(send, 1400);
+      dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+        var msg;
+        try { msg = JSON.parse(arg.message || "{}"); } catch (e) { return; }
+        if (msg.action === "ready" || msg.action === "requestData") {
+          send();
+          return;
+        }
+        if (msg.action === "useSelection" || msg.action === "useUsed") {
+          if (msg.assignment) hubGeoModel = { assignment: msg.assignment, source: "excel" };
+          hubGeoHandoff = true;
+        }
+        if (typeof inputRangeAction === "function" && inputRangeAction(msg) && inputRangeAction(msg).mode !== "list") {
+          hubGeoHandoff = true;
+        }
+        if (handleInputRangeMessage(msg, dlg, null, "GEO_ANALYSIS_ERROR", function () { openGeoAnalysisDialog(); })) return;
+        if (msg.action === "close") {
+          try { dlg.close(); } catch (e) {}
+          dlg = null;
+          hubGeoDialog = null;
+          hubGeoModel = null;
+          setSelectedModuleCard("geographic-analysis", false);
+        }
+      });
+      dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+        dlg = null;
+        hubGeoDialog = null;
+        if (hubGeoHandoff) {
+          hubGeoHandoff = false;
+          return;
+        }
+        hubGeoModel = null;
+        setSelectedModuleCard("geographic-analysis", false);
+        if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
+      });
+    });
+  }
+  rangeReady.then(show, function () { show(); });
+  return true;
+}
+
+function openGeoAnalysisFromHub() {
+  hubGeoModel = null;
+  return openGeoAnalysisDialog();
+}
+
 var hubCapabilityDialog = null;
 
 function capabilityPayload(gr) {
@@ -5316,6 +5445,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "map-charts") {
     if (openMapChartsFromHub()) return;
+  }
+  if (id === "geographic-analysis") {
+    if (openGeoAnalysisFromHub()) return;
   }
   if (id === "capability-range") {
     if (openCapabilityFromHub()) return;

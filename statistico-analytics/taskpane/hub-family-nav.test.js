@@ -16,7 +16,7 @@ const ALL = [
   "calc-erlang", "calc-erlang-sim",
   "pareto2080", "process-settings", "gage-rr", "capability-range",
   "survey-text", "split-index", "reliability",
-  "prepare-data", "data-sampling", "multivariable", "publication-tables", "taylor", "ezpaste-open", "map-charts",
+  "prepare-data", "data-sampling", "multivariable", "publication-tables", "taylor", "ezpaste-open", "map-charts", "geographic-analysis",
   "meta-analysis"
 ];
 
@@ -43,7 +43,7 @@ describe("family home catalog", () => {
       "quality", "survey", "utilities"
     ]);
     expect(model.sections[2].families[2].moduleIds).toEqual([
-      "taylor", "multivariable", "ezpaste-open", "map-charts"
+      "taylor", "multivariable", "ezpaste-open", "map-charts", "geographic-analysis"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
       "univariate", "correlations"
@@ -177,6 +177,7 @@ describe("family home markup", () => {
     expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-3D Charts<"));
     expect(html.indexOf(">702-3D Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
     expect(html.indexOf(">703-EzPaste<sup>TM</sup>")).toBeLessThan(html.indexOf(">704-Map Charts<"));
+    expect(html.indexOf(">704-Map Charts<")).toBeLessThan(html.indexOf(">705-Geographic Analysis<"));
   });
 
   test("a module hover title adds the catalog purpose", () => {

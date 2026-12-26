@@ -28,6 +28,7 @@ materialize_tool() {
           -e 's#\.\./\.\./\.\./statistico-analytics/dialogs/views/#../#g' \
           -e 's#\.\./\.\./\.\./statistico-analytics/dialogs/shared/#../../shared/#g' \
           -e 's#\.\./\.\./\.\./statistico-analytics/src/#../../../src/#g' \
+          -e 's#\.\./\.\./map-charts/dialogs/#../map-charts/#g' \
           "$file"
       done
   fi
@@ -38,7 +39,7 @@ materialize_tool() {
   fi
 }
 
-for name in pareto prepare publication-tables multivariable segmentation process-settings gage-rr map-charts; do
+for name in pareto prepare publication-tables multivariable segmentation process-settings gage-rr map-charts geographic-analysis; do
   materialize_tool "$name"
 done
 
@@ -62,4 +63,6 @@ test -f statistico-analytics/dialogs/views/gage-rr/gage-rr.html
 test -f statistico-analytics/dialogs/views/gage-rr/gage-rr-engine.js
 test -f statistico-analytics/dialogs/views/map-charts/map-charts.html
 test -f statistico-analytics/dialogs/views/map-charts/map-charts-engine.js
+test -f statistico-analytics/dialogs/views/geographic-analysis/geographic-analysis.html
+test -f statistico-analytics/dialogs/views/geographic-analysis/geographic-analysis-engine.js
 test -f statistico-analytics/taskpane/prepare/prepare-intent.js

@@ -25,78 +25,37 @@
   const rect = (x, y, w, h, c = blue) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + c + '"/>';
   const seq = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
   const svg = (s, b = '0 0 360 150') => '<svg viewBox="' + b + '" aria-hidden="true">' + s + '</svg>';
-  const icons = [
-    path('M6 62H92M14 61V42H29V61M30 61V23H45V61M46 61V29H61V61M62 61V46H77V61', blue, 2.6) + path('M7 53C25 50 20 9 40 9S58 45 90 51', gold),
-    path('M10 39H90M48 7V68', muted, 2) + path('M48 39L79 11L70 13M79 11L77 20M48 39L17 17L25 17M17 17L18 25M48 39L81 56L73 57M81 56L77 49') + dot(48, 39),
-    seq(3, (i) => { const x = 20 + i * 29, y = [38, 21, 30][i]; return path('M' + x + ' ' + (y - 13) + 'v13m-10 0h20v18h-20zM' + x + ' ' + (y + 18) + 'v10', blue, 2.5) + path('M' + (x - 10) + ' ' + (y + 8) + 'h20', gold); }),
-    seq(9, (i) => dot(10 + i * 9, 58 - i * 5 + Math.sin(i * 3.6) * 9, gold, 3)) + path('M6 61L91 10'),
-    path('M12 10H84V62H12ZM12 25H84M12 43H84M36 10V62M59 10V62', blue, 2.6) + path('M43 34L47 38L55 29', gold)
-  ];
+  const familyIds = ['explore-summarize', 'multivariate-exploration', 'compare-groups', 'model-outcomes', 'data-reporting'];
+  const iconVer = '2026-12-26-icons-v2';
+  const iconRoot = './assets/core-icons/';
+  const svgCache = Object.create(null);
 
-  function chart(id) {
-    const axes = path('M17 10V135H347', muted, 1.5);
-    const line = path('M20 122L334 28');
-    const scatter = seq(26, (i) => dot(26 + i * 11, 112 - i * 3 + Math.sin(i * 7) * 17, blue, 3.5));
-    switch (id) {
-      case 'univariate': return axes + [15, 36, 73, 104, 93, 65, 40, 24, 16, 9, 6, 3].map((h, i) => rect(25 + i * 26, 134 - h, 22, h, i > 8 ? gold : '#3299be')).join('') + path('M20 129C52 121 62 23 110 23S162 117 331 131', gold);
-      case 'correlation': return axes + scatter + line;
-      case 'pca': return path('M180 6V144M12 75H348', muted, 1.5) + seq(24, (i) => dot(180 + 119 * Math.sin(i * 5), 75 + 45 * Math.cos(i * 4), muted, 3)) + path('M180 75L300 18l-12 1m12-1-7 10M180 75L66 22l8 10M66 22l12 1M180 75L240 126l-3-10M240 126l-10-1') + dot(180, 75);
-      case 'factor-analysis': return seq(3, (i) => seq(5, (j) => path('M' + (60 + 120 * i) + ' 29L' + (40 + 70 * j) + ' 121', i === j % 3 ? blue : muted, i === j % 3 ? 3 : 1))) + seq(3, (i) => dot(60 + 120 * i, 29, gold, 13)) + seq(5, (j) => rect(23 + j * 70, 115, 34, 19));
-      case 'hierarchical': return path('M28 132V91H70V132M49 91V48H115V132M82 48V15H259V50M179 132V80H224V132M201 80V50H303V99M280 132V99H326V132') + path('M10 66H350', gold, 2, 'stroke-dasharray="5 5"');
-      case 'k-means': return seq(3, (i) => seq(18, (j) => dot(66 + 114 * i + Math.sin(j * 8) * Math.sqrt(j) * 10, [96, 48, 94][i] + Math.cos(j * 3) * Math.sqrt(j) * 8, [blue, gold, '#80dbb7'][i], 4)));
-      case 'independent-means': return axes + path('M55 98H185M55 88v20M185 88v20M155 44H305M155 34v20M305 34v20') + dot(120, 98, gold, 7) + dot(230, 44, gold, 7);
-      case 'paired-repeated': case 'mixed-models': return axes + seq(10, (i) => path('M36 ' + (60 + 6 * i) + 'L176 ' + (75 + 27 * Math.sin(i)) + 'L321 ' + (18 + 7 * i), muted, 1.6)) + path('M36 87L176 78L321 50', gold);
-      case 'anova': return axes + seq(3, (i) => { const x = 75 + i * 102, y = [85, 36, 60][i]; return path('M' + x + ' ' + (y - 24) + 'v24m-23 0h46v28h-46zM' + x + ' ' + (y + 28) + 'v17') + path('M' + (x - 23) + ' ' + (y + 13) + 'h46', gold); });
-      case 'contingency-tables': case 'data-manipulation': return seq(24, (i) => rect(22 + (i % 6) * 53, 10 + 33 * Math.floor(i / 6), 48, 28, id === 'data-manipulation' ? ([5, 13, 20].includes(i) ? '#111e2d' : '#3d829f') : [blue, muted, '#225678', gold, '#4286ab'][i * 7 % 5]));
-      case 'meta-analysis': return path('M180 5V145', muted, 2) + seq(5, (i) => { const x = 135 + 50 * Math.sin(i * 4); return path('M' + (x - 78) + ' ' + (16 + i * 22) + 'h156', blue, 2) + rect(x - 5, 11 + i * 22, 10, 10, blue); }) + path('M114 132L146 123L178 132L146 141Z', gold);
-      case 'linear-regression': return axes + scatter + line + path('M20 115L334 63', gold, 2, 'stroke-dasharray="6 5"') + dot(327, 120, gold, 6);
-      case 'logistic-regression': return axes + path('M18 129C184 129 131 14 340 14') + path('M17 72H177V135', gold, 2, 'stroke-dasharray="5 5"') + dot(177, 72);
-      case 'sampling': return axes + seq(6, (i) => rect(30 + i * 53, 134 - [80, 116, 45, 73, 99, 56][i], 19, [80, 116, 45, 73, 99, 56][i]) + rect(50 + i * 53, 134 - [74, 109, 56, 80, 97, 53][i], 17, [74, 109, 56, 80, 97, 53][i], gold));
-      default: return rect(15, 9, 330, 22, '#347faa') + seq(5, (i) => rect(20, 43 + i * 20, 65 + (i % 3) * 22, 6, muted) + rect(171, 43 + i * 20, 51, 6, blue) + rect(269, 43 + i * 20, 51, 6, i === 4 ? gold : blue));
-    }
+  function familySrc(id, still) {
+    return iconRoot + (still ? 'static/families/' + id + '-static.svg' : 'animated/families/' + id + '.svg') + '?v=' + iconVer;
   }
 
-  function scatter(u) {
-    const rho = 0.58 + 0.30 * u;
-    const pts = Array.from({ length: 68 }, (_, i) => {
-      const a = i * 2.39996323, r = Math.sqrt((i + 0.5) / 68);
-      const x = r * Math.cos(a), y = r * Math.sin(a);
-      return [181 + 155 * x, 74 - 58 * (rho * x + Math.sqrt(1 - rho * rho) * y)];
-    });
-    const xs = pts.map((p) => p[0]);
-    const mean = (k) => pts.reduce((v, p) => v + p[k], 0) / pts.length;
-    const mx = mean(0), my = mean(1);
-    const slope = pts.reduce((v, [x, y]) => v + (x - mx) * (y - my), 0) / xs.reduce((v, x) => v + (x - mx) ** 2, 0);
-    const fit = (x) => my + slope * (x - mx);
-    const lo = Math.min(...xs), hi = Math.max(...xs);
-    return path('M' + lo + ' ' + fit(lo) + 'L' + hi + ' ' + fit(hi), gold, 2.5) + pts.map(([x, y], i) => dot(x, y, i % 8 ? blue : gold, 3.7)).join('');
+  function moduleSrc(id, still) {
+    return iconRoot + (still ? 'static/modules/' + id + '-static.svg' : 'animated/modules/' + id + '.svg') + '?v=' + iconVer;
   }
 
-  function art(id, u) {
-    const axes = path('M12 9V139H350', muted, 1.6);
-    const v = 60 + 30 * u;
-    switch (id) {
-      case 'univariate': {
-        const y = (x) => 134 - 111 * Math.exp(-(((x - 111 - 18 * u) / (x < 111 + 18 * u ? 52 : 87 + 11 * u)) ** 2));
-        return axes + seq(13, (i) => { const h = y(31 + i * 25); return rect(20 + i * 25, h + 7, 21, 132 - h, i > 9 ? gold : '#399ec1'); }) + path('M' + Array.from({ length: 81 }, (_, i) => (19 + i * 4) + ',' + y(19 + i * 4)).join('L'), gold, 4);
-      }
-      case 'correlation': return axes + scatter(u);
-      case 'pca': return path('M180 6V144M12 75H348', muted, 1.5) + seq(35, (i) => dot(180 + 130 * Math.sin(i * 5), 75 + 38 * Math.cos(i * 4) - 19 * u * Math.sin(i * 5), muted, 3)) + seq(4, (i) => { const a = [-21, 164, 25, -132][i] + u * 8; return '<g transform="translate(180 75) rotate(' + a + ')">' + path('M0 0H' + (106 - i * 13) + 'l-8 -5m8 5l-8 5', i % 2 ? blue : gold) + '</g>'; });
-      case 'factor-analysis': return seq(3, (i) => seq(6, (k) => path('M' + (70 + i * 110) + ' 24L' + (34 + k * 58) + ' 121', k % 3 === i ? gold : muted, k % 3 === i ? 3 + 1.5 * u : 1, 'opacity="' + (i === k % 3 ? 1 : 0.5) + '"')) + dot(70 + i * 110, 24, blue, 13)) + seq(6, (i) => rect(22 + i * 58, 114, 24, 19));
-      case 'hierarchical': return chart(id).replace('M10 66H350', 'M10 ' + v + 'H350');
-      case 'k-means': return seq(3, (i) => { const x = 67 + i * 112, y = [94, 43, 94][i], r = 1 + u * 0.22; return seq(21, (k) => dot(x + Math.sin(k * 8) * Math.sqrt(k) * 9 * r, y + Math.cos(k * 3) * Math.sqrt(k) * 7 * r, [blue, gold, '#88dfbd'][i], 3.4)) + path('M' + (x - 7) + ' ' + y + 'h14m-7 -7v14', 'white'); });
-      case 'independent-means': return axes + seq(2, (i) => { const x = 115 + 120 * i + (2 * i - 1) * u * 18, y = 43 + 58 * i; return path('M' + (x - v) + ' ' + y + 'h' + 2 * v + 'm0 -8v16m-' + 2 * v + ' -16v16') + dot(x, y, gold, 7); });
-      case 'paired-repeated': return axes + seq(12, (i) => path('M44 ' + (45 + 7 * i) + 'L300 ' + (74 + 32 * Math.sin(i) + 22 * u), i % 3 ? blue : gold, 2) + dot(44, 45 + 7 * i, blue) + dot(300, 74 + 32 * Math.sin(i) + 22 * u, gold));
-      case 'anova': return axes + seq(3, (i) => { const x = 75 + i * 102, y = [85, 41, 65][i] + u * [10, -10, 14][i]; return path('M' + x + ' ' + (y - 24) + 'v24m-23 0h46v28h-46zM' + x + ' ' + (y + 28) + 'v17') + path('M' + (x - 23) + ' ' + (y + 13) + 'h46', gold); });
-      case 'contingency-tables': return seq(24, (i) => '<g opacity="' + (0.65 + 0.34 * Math.cos(i + u * 2)) + '">' + rect(22 + (i % 6) * 53, 10 + 33 * Math.floor(i / 6), 48, 28, [blue, muted, '#225678', gold, '#4286ab'][i * 7 % 5]) + '</g>');
-      case 'meta-analysis': return path('M180 5V145', muted, 2) + seq(5, (i) => { const x = 135 + 50 * Math.sin(i * 2); return path('M' + (x - 78) + ' ' + (16 + i * 22) + 'h156', blue, 2) + rect(x - 5, 11 + i * 22, 10, 10, i === Math.round(2 + 2 * u) ? gold : blue); }) + path('M' + (106 + 12 * u) + ' 132l32 -10l32 10l-32 10Z', gold);
-      case 'linear-regression': return axes + seq(25, (i) => dot(26 + i * 11, 112 - i * 3 + Math.sin(i * 7) * 17, blue, 3.5)) + path('M20 114L334 29', muted, 2, 'stroke-dasharray="6 5"') + path('M20 ' + (112 - 5 * u) + 'L334 ' + (42 + 12 * u), gold) + dot(327, 72 + 54 * u, gold, 6);
-      case 'logistic-regression': { const t = 175 + 45 * u, y = 132 - 116 / (1 + Math.exp(-(t - 175) / 30)); return axes + path('M' + Array.from({ length: 81 }, (_, i) => [20 + i * 4, 132 - 116 / (1 + Math.exp(-(20 + i * 4 - 175) / 30))].join(',')).join('L')) + path('M12 ' + y + 'H' + t + 'V138', gold, 2, 'stroke-dasharray="5 5"') + dot(t, y, gold, 6); }
-      case 'mixed-models': return axes + seq(8, (i) => path('M36 ' + (96 + 4 * (i - 4) * (1 + u * 0.5)) + 'L321 ' + (46 + Math.cos(i) * 26 * (1 + u * 0.4)), muted, 2)) + path('M36 96L321 46', gold, 4);
-      case 'data-manipulation': return chart(id) + seq(3, (i) => { const k = [5, 13, 20][i]; return path('M' + (33 + (k % 6) * 53) + ' ' + (17 + 33 * Math.floor(k / 6)) + 'l20 14m0 -14l-20 14', gold, 2.6, 'opacity="' + (0.64 + u * 0.34) + '"'); });
-      case 'sampling': return axes + seq(6, (i) => { const h = [80, 116, 45, 73, 99, 56][i], z = h + Math.sin(i * 4) * (0.7 + u) * 12; return rect(30 + i * 53, 134 - h, 19, h) + rect(50 + i * 53, 134 - z, 17, z, gold); });
-      default: return chart(id) + rect(13, 39 + Math.round(2 + 2 * u) * 20, 330, 2, gold);
+  function pictureIcon(animated, still, w, h) {
+    return '<picture><source media="(prefers-reduced-motion: reduce)" srcset="' + still + '"><img src="' + animated + '" alt="" width="' + w + '" height="' + h + '"></picture>';
+  }
+
+  function trustedSvg(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed.startsWith('<svg') || /<script/i.test(trimmed) || /\son[a-z]+\s*=/i.test(trimmed)) return '';
+    return trimmed.replace('<svg ', '<svg aria-hidden="true" ');
+  }
+
+  function loadSvg(url) {
+    if (!svgCache[url]) {
+      svgCache[url] = fetch(url).then((response) => {
+        if (!response.ok) throw new Error(url);
+        return response.text();
+      }).then(trustedSvg);
     }
+    return svgCache[url];
   }
 
   root.innerHTML = `
@@ -118,7 +77,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #cards button:hover,#cards button[aria-pressed=true]{border-color:#75d4ff;background:radial-gradient(ellipse at top,#245171,#10283e)}
 #cards button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #75d4ff}
 #cards button[aria-pressed=true]:after{content:'✓';position:absolute;right:10px;top:6px;color:#8ae3ff}
-#cards svg{width:86px;height:60px}
+#cards svg,#cards img{width:86px;height:60px;display:block}
+#cards picture{display:block}
+#cards img{object-fit:contain}
 #cards span{min-height:2.5em;display:grid;place-items:center;text-align:center}
 #lower{margin-top:66px;background:#0b1927;border:1px solid rgb(117 212 255 / .60);border-radius:16px;display:grid;grid-template-columns:24% minmax(0,1fr);min-height:245px;max-width:1060px;width:100%;margin-left:auto;margin-right:auto;position:relative}
 #modules{background:#14283b;border-radius:15px 0 0 15px;display:flex;flex-direction:column;justify-content:flex-start;padding:15px 12px;gap:3px;border-right:1px solid #294357}
@@ -133,7 +94,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .visuals button:not(#motion) svg,.visuals button:not(#motion) img{display:block;width:100%;border:1px solid #48667c;border-radius:10px;background:#102638;margin-bottom:8px;object-fit:cover;aspect-ratio:200/130}
 .visuals button:not(#motion):hover{color:#8be2ff}
 .visuals #motion{width:100%;max-width:360px;justify-self:center;position:relative}
-.visuals #motion svg{display:block;width:100%;height:auto}
+.visuals #motion svg,.visuals #motion img,.visuals #motion picture{display:block;width:100%;height:auto}
+.visuals #play img.icon-thumb{object-fit:contain;background:#091826}
 .visuals #motion.paused:after{content:'▶';position:absolute;top:12%;right:6%;color:white}
 section{position:relative}
 #wire{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;overflow:visible}
@@ -190,7 +152,9 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 :host([theme=light]) #modules{background:#e4eff6;border-color:#bed5e1}
 :host([theme=light]) #modules button{color:#183d55}
 :host([theme=light]) #modules button[aria-pressed=true]{background:#d4ecfa;color:#104965}
-:host([theme=light]) :is(#cards svg,#motion svg,#read svg,#play svg){filter:brightness(.66)}
+:host([theme=light]) :is(#read svg,#play svg){filter:brightness(.66)}
+:host([theme=light]) #cards picture{background:#091826;border-radius:10px;padding:4px 6px;box-sizing:content-box}
+:host([theme=light]) #motion{background:#091826;border-radius:12px;padding:10px}
 :host([theme=light]) .visuals button{color:#183d55}
 :host([theme=light]) #overview,:host([theme=light]) #film,:host([theme=light]) #finder{background:#fff;color:#0D2137;border-color:rgba(13,33,55,.16)}
 :host([theme=light]) #overview header,:host([theme=light]) #topics,:host([theme=light]) #film header,:host([theme=light]) #finder header{background:#E8EEF4;color:#0D2137}
@@ -238,8 +202,9 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   let last = [0, 0, 0, 0, 0];
   let current = '';
   let paused = reduced.matches;
-  let phase = 0;
-  let prev = 0;
+  let motionSeq = 0;
+  let motionId = '';
+  let motionStill = false;
   let previousOverflow = '';
   const mem = groups.map(() => 0);
 
@@ -284,18 +249,59 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   names.forEach((name, f) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.innerHTML = svg(icons[f], '0 0 96 74') + '<span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
+    button.innerHTML = pictureIcon(familySrc(familyIds[f], false), familySrc(familyIds[f], true), 96, 74) + '<span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
     button.onclick = () => { select(f, last[f]); if (innerWidth <= 740) $('lower').scrollIntoView({ block: 'nearest' }); };
     $('cards').append(button);
   });
 
-  function paint() {
-    $('motion').innerHTML = svg(art(current, Math.sin(phase)));
+  function motionSvg() {
+    return $('motion').querySelector('svg');
+  }
+
+  function freezeMotion(svg) {
+    if (svg && typeof svg.pauseAnimations === 'function') svg.pauseAnimations();
+  }
+
+  function resumeMotion(svg) {
+    if (svg && typeof svg.unpauseAnimations === 'function') svg.unpauseAnimations();
   }
 
   function syncMotion() {
     $('motion').classList.toggle('paused', paused);
+    $('motion').setAttribute('aria-pressed', String(!paused));
     $('motion').setAttribute('aria-label', (paused ? 'Resume ' : 'Pause ') + moduleName(current) + ' animation');
+  }
+
+  function showMotion() {
+    const id = current;
+    const still = paused || reduced.matches;
+    const seq = ++motionSeq;
+    if (motionId === id && motionStill === still && $('motion').querySelector('svg,img')) {
+      const svg = motionSvg();
+      if (svg) {
+        if (paused || reduced.matches) freezeMotion(svg);
+        else resumeMotion(svg);
+      }
+      syncMotion();
+      return;
+    }
+    const url = moduleSrc(id, still);
+    loadSvg(url).then((markup) => {
+      if (seq !== motionSeq || current !== id) return;
+      if (markup) $('motion').innerHTML = markup;
+      else $('motion').innerHTML = '<img alt="" src="' + url + '" width="360" height="150">';
+      motionId = id;
+      motionStill = still;
+      const svg = motionSvg();
+      if (svg && (paused || reduced.matches)) freezeMotion(svg);
+      syncMotion();
+    }).catch(() => {
+      if (seq !== motionSeq || current !== id) return;
+      $('motion').innerHTML = '<img alt="" src="' + url + '" width="360" height="150">';
+      motionId = id;
+      motionStill = still;
+      syncMotion();
+    });
   }
 
   function render() {
@@ -321,11 +327,10 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
       if (posters[id]) {
         $('play').innerHTML = '<img alt="" src="' + posters[id] + '">Watch video';
       } else {
-        $('play').innerHTML = svg('<g opacity=".5" transform="translate(0 14) scale(.55 .67)">' + art(id, 0) + '</g>' + dot(100, 65, gold, 24) + '<path d="M94 54L111 65L94 76Z" fill="#14293b"/>' + rect(10, 118, 180, 3, muted) + rect(10, 118, 55, 3, gold), '0 0 200 130') + 'Watch video';
+        $('play').innerHTML = '<img class="icon-thumb" alt="" src="' + moduleSrc(id, true) + '">Watch video';
       }
     }
-    phase = 0;
-    paint();
+    showMotion();
     syncMotion();
     wire();
   }
@@ -443,7 +448,23 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 
   $('read').onclick = explore;
   $('play').onclick = openFilm;
-  $('motion').onclick = () => { paused = !paused; syncMotion(); };
+  $('motion').onclick = () => {
+    paused = !paused;
+    if (paused) {
+      const svg = motionSvg();
+      if (svg && !motionStill) freezeMotion(svg);
+      else showMotion();
+    } else if (reduced.matches) {
+      paused = true;
+      showMotion();
+    } else {
+      const svg = motionSvg();
+      if (svg && !motionStill) resumeMotion(svg);
+      else showMotion();
+    }
+    syncMotion();
+    $('motion').focus({ preventScroll: true });
+  };
   $('pick').onchange = () => show($('pick').selectedIndex);
   $('overviewBtn').onclick = () => { show(0); $('overviewBtn').focus(); };
   $('closeBtn').onclick = () => $('overview').close();
@@ -473,21 +494,14 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     else open.close();
   });
 
-  function loop(t) {
-    if (t - prev > 40) {
-      if (!paused && !root.querySelector('dialog[open]') && !document.hidden) {
-        phase += Math.min(65, t - prev) * Math.PI / 4000;
-        paint();
-      }
-      prev = t;
-    }
-    requestAnimationFrame(loop);
-  }
-
   window.addEventListener('popstate', route);
   window.addEventListener('resize', () => wire());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) prev = 0; });
+  reduced.addEventListener('change', () => {
+    if (reduced.matches) paused = true;
+    motionId = '';
+    showMotion();
+    syncMotion();
+  });
   route();
-  requestAnimationFrame(loop);
   window.StatisticoCoreDirectory = { explore, openFilm, select, current: () => current };
 })();

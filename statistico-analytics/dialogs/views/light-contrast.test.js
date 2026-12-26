@@ -26,9 +26,10 @@ describe('light-mode contrast', () => {
   });
 
   test('cache-busts theme CSS after contrast changes', () => {
-    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261222center'/);
-    expect(headerJs).toMatch(/this\.currentView !== 'histogram'/);
-    expect(histogram).toMatch(/shared-header\.js\?v=20261222center/);
+    expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261226nosplit'/);
+    expect(headerJs).not.toMatch(/id="uniSplitBy"/);
+    expect(headerJs).not.toMatch(/header-uni-split/);
+    expect(histogram).toMatch(/shared-header\.js\?v=20261226nosplit/);
   });
 
   test('light close buttons and range sliders stay readable', () => {

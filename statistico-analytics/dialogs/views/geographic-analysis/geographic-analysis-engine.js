@@ -19,7 +19,7 @@
       id: 'us',
       label: 'US states',
       geography: 'state',
-      geometryUrl: '../../map-charts/dialogs/mapdata/us-all.topo.json',
+      geometryUrl: '../map-charts/mapdata/us-all.topo.json',
       sourceUrl: 'https://code.highcharts.com/mapdata/countries/us/us-all.topo.json',
       joinBy: ['hc-key', 'areaKey']
     },
@@ -27,7 +27,7 @@
       id: 'world',
       label: 'World countries',
       geography: 'country',
-      geometryUrl: '../../map-charts/dialogs/mapdata/world.topo.json',
+      geometryUrl: '../map-charts/mapdata/world.topo.json',
       sourceUrl: 'https://code.highcharts.com/mapdata/custom/world.topo.json',
       joinBy: ['hc-key', 'areaKey']
     }

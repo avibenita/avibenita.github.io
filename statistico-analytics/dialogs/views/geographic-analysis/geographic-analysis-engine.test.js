@@ -61,7 +61,7 @@ function area(view, key) {
 
 function realTopo(name) {
   var candidates = [
-    path.join(__dirname, '../../map-charts/dialogs/mapdata', name),
+    path.join(__dirname, '../map-charts/mapdata', name),
     path.join(__dirname, '../map-charts/mapdata', name)
   ];
   for (var i = 0; i < candidates.length; i += 1) {

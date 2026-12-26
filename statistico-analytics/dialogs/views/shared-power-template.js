@@ -702,7 +702,12 @@
     var inp = document.getElementById('pwstd-assume-effect');
     if (!inp || inp.dataset.pwBound) return;
     inp.dataset.pwBound = '1';
+    function markAssumeEdit() {
+      if (!inp.dataset) return;
+      inp.dataset.userEdited = (inp.value === '' || inp.value == null) ? '' : '1';
+    }
     inp.addEventListener('input', function () {
+      markAssumeEdit();
       clearTimeout(_assumeTimer);
       _assumeTimer = setTimeout(function () {
         if (typeof window.StatisticoPowerTemplate._recalcFn === 'function') {
@@ -711,6 +716,7 @@
       }, 350);
     });
     inp.addEventListener('change', function () {
+      markAssumeEdit();
       clearTimeout(_assumeTimer);
       if (typeof window.StatisticoPowerTemplate._recalcFn === 'function') {
         window.StatisticoPowerTemplate._recalcFn();

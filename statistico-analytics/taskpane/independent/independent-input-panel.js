@@ -10,6 +10,7 @@ let independentDialog = null;
 // cache, every recompute path — filter apply, filter clear, settings
 // change, re-emit on dialog ready — uses the same row set the user sees.
 let independentFilteredRows = null;
+let independentFilterActive = false;
 let _indEmbedMessageHandler = null;
 
 function applyIndependentDemo(message) {
@@ -195,15 +196,94 @@ function parseNum(v) {
   return isFinite(n) ? n : NaN;
 }
 
-function mean(a) { return a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); }
+function mean(a) {
+  if (!a || !a.length) return NaN;
+  return a.reduce((x, y) => x + y, 0) / a.length;
+}
 function variance(a) {
-  if (a.length < 2) return 0;
+  if (!a || a.length < 2) return NaN;
   const m = mean(a);
   let s = 0;
   for (let i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m);
   return s / (a.length - 1);
 }
-function sd(a) { return Math.sqrt(Math.max(0, variance(a))); }
+function sd(a) {
+  const v = variance(a);
+  return isFinite(v) ? Math.sqrt(Math.max(0, v)) : NaN;
+}
+function independentRowsForAnalysis() {
+  const fullRows = independentRangeData ? independentRangeData.slice(1) : [];
+  if (independentFilterActive && Array.isArray(independentFilteredRows)) return independentFilteredRows.slice();
+  return fullRows;
+}
+function unavailableMeanTest(diff, reason, df) {
+  return { t: NaN, df: isFinite(df) ? df : NaN, se: NaN, p: NaN, diff: diff, ciLow: NaN, ciHigh: NaN, available: false, reason: reason };
+}
+function mannWhitneySigma(n1, n2, tieTerm) {
+  const N = n1 + n2;
+  if (!(n1 > 0) || !(n2 > 0) || !(N > 1)) return NaN;
+  const tieAdj = tieTerm / (N * (N - 1));
+  const sigma2 = (n1 * n2 / 12) * ((N + 1) - tieAdj);
+  return sigma2 > 0 ? Math.sqrt(sigma2) : NaN;
+}
+function erfSeries(x) {
+  const ax = Math.abs(x);
+  let term = ax;
+  let sum = ax;
+  for (let n = 1; n < 200; n++) {
+    term *= -ax * ax / n;
+    const next = sum + term / (2 * n + 1);
+    if (next === sum) break;
+    sum = next;
+  }
+  const value = (2 / Math.sqrt(Math.PI)) * sum;
+  return x < 0 ? -value : value;
+}
+function erfcContinued(x) {
+  const ax = Math.abs(x);
+  let f = ax, c = ax, d = 0;
+  for (let n = 1; n < 200; n++) {
+    const a = n / 2;
+    d = ax + a * d;
+    if (d === 0) d = 1e-30;
+    d = 1 / d;
+    c = ax + a / c;
+    if (c === 0) c = 1e-30;
+    const del = c * d;
+    f *= del;
+    if (Math.abs(del - 1) < 1e-16) break;
+  }
+  const value = Math.exp(-ax * ax) / Math.sqrt(Math.PI) / f;
+  return x >= 0 ? value : 2 - value;
+}
+function accurateNormalCdfUncached(z) {
+  if (!isFinite(z)) return NaN;
+  if (z === 0) return 0.5;
+  const x = z / Math.SQRT2;
+  if (Math.abs(x) < 1.5) return 0.5 * (1 + erfSeries(x));
+  const upper = 0.5 * erfcContinued(Math.abs(x));
+  return z > 0 ? 1 - upper : upper;
+}
+function accurateNormalCdf(z) {
+  if (!isFinite(z)) return NaN;
+  const min = -12;
+  const step = 0.0005;
+  if (z <= min) return 0;
+  if (z >= -min) return 1;
+  if (!accurateNormalCdf.table) {
+    const n = Math.round((-min - min) / step) + 1;
+    accurateNormalCdf.table = new Float64Array(n);
+    for (let i = 0; i < n; i++) accurateNormalCdf.table[i] = accurateNormalCdfUncached(min + i * step);
+  }
+  const x = (z - min) / step;
+  const i = Math.floor(x);
+  const t = x - i;
+  return accurateNormalCdf.table[i] * (1 - t) + accurateNormalCdf.table[i + 1] * t;
+}
+function normalUpperTail(z) {
+  if (!isFinite(z)) return NaN;
+  return 1 - accurateNormalCdfUncached(z);
+}
 function median(a) {
   const s = a.slice().sort((x, y) => x - y);
   if (!s.length) return NaN;
@@ -323,16 +403,16 @@ function detectTwoVarsDesign(rows, aIdx, bIdx, n1, n2) {
   const minN = Math.max(1, Math.min(n1, n2));
   const overlap = pairedCount / minN;
   const corr = pearsonCorrelation(a, b);
-  const highPairing = pairedCount >= 10 && overlap >= 0.85;
+  const alignedRows = pairedCount >= 10 && overlap >= 0.85;
 
-  if (highPairing) {
+  if (alignedRows) {
     return {
-      status: "paired-warning",
-      badge: "Paired-like structure",
+      status: "alignment-question",
+      badge: "Design question",
       pairedCount,
       overlap,
       corr,
-      message: "Warning: this test is intended for independent variables. These columns appear case-aligned from the same dataset; consider switching to the Dependent/Paired module instead."
+      message: "These columns share aligned rows. Row alignment alone does not establish pairing. Confirm whether the observations are independent."
     };
   }
 
@@ -348,43 +428,66 @@ function detectTwoVarsDesign(rows, aIdx, bIdx, n1, n2) {
 
 function meanTailP(t, df, alt) {
   var contract = globalThis.StatisticoIndependentContract;
-  if (contract && typeof contract.studentTCdf === "function") {
-    var cdf = contract.studentTCdf(t, df);
-    if (isFinite(cdf)) {
-      var tail = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : Math.min(1, 2 * Math.min(cdf, 1 - cdf));
+  if (contract && typeof contract.studentTTailP === "function") {
+    var direct = contract.studentTTailP(t, df, alt);
+    if (isFinite(direct)) return Math.max(0, Math.min(1, direct));
+  }
+  if (contract && typeof contract.studentTTwoSidedP === "function") {
+    var twoDirect = contract.studentTTwoSidedP(t, df);
+    if (isFinite(twoDirect)) {
+      var tail = alt === "greater" ? (t >= 0 ? twoDirect / 2 : 1 - twoDirect / 2)
+        : alt === "less" ? (t <= 0 ? twoDirect / 2 : 1 - twoDirect / 2)
+        : twoDirect;
       return Math.max(0, Math.min(1, tail));
     }
   }
-  var two = 2 * (1 - normalCdf(Math.abs(t)));
+  var two = 2 * normalUpperTail(Math.abs(t));
   if (alt === "greater") return Math.max(0, Math.min(1, t >= 0 ? two / 2 : 1 - two / 2));
   if (alt === "less") return Math.max(0, Math.min(1, t <= 0 ? two / 2 : 1 - two / 2));
   return Math.max(0, Math.min(1, two));
 }
-function computeWelch(x, y, alt) {
+function studentCritical(df, alpha) {
+  var contract = globalThis.StatisticoIndependentContract;
+  if (contract && typeof contract.studentTCritical === "function") return contract.studentTCritical(df, alpha);
+  return NaN;
+}
+function computeWelch(x, y, alt, alpha) {
+  var contract = globalThis.StatisticoIndependentContract;
+  if (contract && typeof contract.computeWelch === "function") return contract.computeWelch(x, y, alt, alpha);
   const n1 = x.length, n2 = y.length;
-  const m1 = mean(x), m2 = mean(y);
+  const diff = (n1 && n2) ? mean(x) - mean(y) : NaN;
+  if (n1 < 2 || n2 < 2) return unavailableMeanTest(diff, "Each group needs at least two observations.");
   const v1 = variance(x), v2 = variance(y);
   const se = Math.sqrt((v1 / n1) + (v2 / n2));
-  const t = se > 0 ? (m1 - m2) / se : 0;
+  if (!(se > 0) || !isFinite(se)) return unavailableMeanTest(diff, "The standard error is zero or unavailable.");
   const num = Math.pow((v1 / n1) + (v2 / n2), 2);
-  const den = (Math.pow(v1 / n1, 2) / Math.max(1, n1 - 1)) + (Math.pow(v2 / n2, 2) / Math.max(1, n2 - 1));
-  const df = den > 0 ? num / den : Math.max(1, n1 + n2 - 2);
+  const den = (Math.pow(v1 / n1, 2) / (n1 - 1)) + (Math.pow(v2 / n2, 2) / (n2 - 1));
+  if (!(den > 0)) return unavailableMeanTest(diff, "Welch degrees of freedom are unavailable.");
+  const df = num / den;
+  const t = diff / se;
+  const a = alpha > 0 && alpha < 1 ? alpha : 0.05;
   const p = meanTailP(t, df, alt);
-  const zcrit = 1.959964;
-  return { t, df, p: Math.max(0, Math.min(1, p)), diff: m1 - m2, ciLow: (m1 - m2) - zcrit * se, ciHigh: (m1 - m2) + zcrit * se };
+  const crit = studentCritical(df, a);
+  return { t, df, se, p: Math.max(0, Math.min(1, p)), diff, ciLow: diff - crit * se, ciHigh: diff + crit * se, available: true };
 }
 
-function computeStudent(x, y, alt) {
+function computeStudent(x, y, alt, alpha) {
+  var contract = globalThis.StatisticoIndependentContract;
+  if (contract && typeof contract.computeStudent === "function") return contract.computeStudent(x, y, alt, alpha);
   const n1 = x.length, n2 = y.length;
-  const m1 = mean(x), m2 = mean(y);
+  const diff = (n1 && n2) ? mean(x) - mean(y) : NaN;
+  const df = n1 + n2 - 2;
+  if (n1 < 2 || n2 < 2) return unavailableMeanTest(diff, "Each group needs at least two observations.", df > 0 ? df : NaN);
+  if (!(df > 0)) return unavailableMeanTest(diff, "Student degrees of freedom are unavailable.");
   const v1 = variance(x), v2 = variance(y);
-  const sp2 = ((((n1 - 1) * v1) + ((n2 - 1) * v2)) / Math.max(1, (n1 + n2 - 2)));
-  const se = Math.sqrt(Math.max(0, sp2) * ((1 / Math.max(1, n1)) + (1 / Math.max(1, n2))));
-  const t = se > 0 ? (m1 - m2) / se : 0;
-  const df = Math.max(1, n1 + n2 - 2);
+  const sp2 = ((((n1 - 1) * v1) + ((n2 - 1) * v2)) / df);
+  const se = Math.sqrt(sp2 * ((1 / n1) + (1 / n2)));
+  if (!(se > 0) || !isFinite(se)) return unavailableMeanTest(diff, "The pooled standard error is zero or unavailable.", df);
+  const t = diff / se;
+  const a = alpha > 0 && alpha < 1 ? alpha : 0.05;
   const p = meanTailP(t, df, alt);
-  const zcrit = 1.959964;
-  return { t, df, p: Math.max(0, Math.min(1, p)), diff: m1 - m2, ciLow: (m1 - m2) - zcrit * se, ciHigh: (m1 - m2) + zcrit * se };
+  const crit = studentCritical(df, a);
+  return { t, df, se, p: Math.max(0, Math.min(1, p)), diff, ciLow: diff - crit * se, ciHigh: diff + crit * se, available: true };
 }
 
 function shuffleInPlace(arr) {
@@ -397,6 +500,7 @@ function shuffleInPlace(arr) {
 }
 
 function computePermutationT(x, y, alt, iterations) {
+  if (!x.length || !y.length) return { diff: NaN, p: NaN, iterations: 0 };
   const n1 = x.length;
   const pooled = x.concat(y);
   const obs = mean(x) - mean(y);
@@ -427,9 +531,12 @@ function computeMannWhitney(x, y, alt) {
   y.forEach(v => all.push({ v, g: 2 }));
   all.sort((a, b) => a.v - b.v);
   let i = 0;
+  let tieTerm = 0;
   while (i < all.length) {
     let j = i + 1;
     while (j < all.length && all[j].v === all[i].v) j++;
+    const tie = j - i;
+    tieTerm += tie * tie * tie - tie;
     const r = (i + 1 + j) / 2;
     for (let k = i; k < j; k++) all[k].rank = r;
     i = j;
@@ -438,12 +545,13 @@ function computeMannWhitney(x, y, alt) {
   const n1 = x.length, n2 = y.length;
   const u1 = r1 - (n1 * (n1 + 1)) / 2;
   const mu = n1 * n2 / 2;
-  const sigma = Math.sqrt(n1 * n2 * (n1 + n2 + 1) / 12);
-  const z = sigma > 0 ? (u1 - mu) / sigma : 0;
-  let p = 2 * (1 - normalCdf(Math.abs(z)));
-  if (alt === "greater") p = 1 - normalCdf(z);
-  if (alt === "less") p = normalCdf(z);
-  return { u: u1, z, p: Math.max(0, Math.min(1, p)) };
+  const sigma = mannWhitneySigma(n1, n2, tieTerm);
+  if (!(sigma > 0)) return { u: u1, z: NaN, p: NaN, available: false, reason: "All observations are tied, so the rank variance is zero." };
+  const z = (u1 - mu) / sigma;
+  let p = 2 * normalUpperTail(Math.abs(z));
+  if (alt === "greater") p = normalUpperTail(z);
+  if (alt === "less") p = accurateNormalCdfUncached(z);
+  return { u: u1, z, p: Math.max(0, Math.min(1, p)), available: true };
 }
 
 function cliffsDelta(x, y) {
@@ -496,50 +604,151 @@ function logGammaTukey(z) {
   return Math.log(2.5066282746310005 * ser / x) - tmp;
 }
 
+function logGammaLanczos(z) {
+  const p = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGammaLanczos(1 - z);
+  const zz = z - 1;
+  let x = p[0];
+  for (let i = 1; i < 9; i++) x += p[i] / (zz + i);
+  const t = zz + 7.5;
+  return 0.5 * Math.log(2 * Math.PI) + (zz + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
 function rangeCdfTukey(w, k) {
-  if (!(w > 0)) return 0;
-  const steps = 160, a = -8, b = 8, h = (b - a) / steps;
-  let sum = 0;
-  for (let i = 0; i <= steps; i++) {
-    const x = a + i * h;
-    const phi = Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
-    const d = Math.max(0, normalCdf(x + w) - normalCdf(x));
-    const wt = (i === 0 || i === steps) ? 0.5 : 1;
-    sum += wt * k * phi * Math.pow(d, k - 1);
+  if (!(w > 0) || k < 2) return 0;
+  if (!rangeCdfTukey.cache) rangeCdfTukey.cache = new Map();
+  const cacheKey = k + "|" + w;
+  if (rangeCdfTukey.cache.has(cacheKey)) return rangeCdfTukey.cache.get(cacheKey);
+  if (w / 2 >= 8) {
+    rangeCdfTukey.cache.set(cacheKey, 1);
+    return 1;
   }
-  return Math.max(0, Math.min(1, sum * h));
+  const xleg = [0.9815606342467193, 0.9041172563704749, 0.7699026741943047, 0.5873179542866175, 0.3678314989981802, 0.1252334085114689];
+  const aleg = [0.04717533638651183, 0.1069393259953184, 0.1600783285433462, 0.2031674267230659, 0.2334925365383548, 0.2491470458134028];
+  let pr = 2 * accurateNormalCdfUncached(w / 2) - 1;
+  pr = pr >= Math.exp(-50 / k) ? Math.pow(pr, k) : 0;
+  const intervals = w > 3 ? 2 : 3;
+  let blb = w / 2;
+  const binc = (8 - blb) / intervals;
+  let bub = blb + binc;
+  let einsum = 0;
+  for (let wi = 1; wi <= intervals; wi++) {
+    let elsum = 0;
+    const a = 0.5 * (bub + blb);
+    const b = 0.5 * (bub - blb);
+    for (let jj = 1; jj <= 12; jj++) {
+      const j = jj <= 6 ? jj : 13 - jj;
+      const xx = jj <= 6 ? -xleg[j - 1] : xleg[j - 1];
+      const ac = a + b * xx;
+      if (ac * ac > 60) break;
+      const inner = accurateNormalCdfUncached(ac) - accurateNormalCdfUncached(ac - w);
+      if (inner >= Math.exp(-30 / (k - 1))) {
+        elsum += aleg[j - 1] * Math.exp(-0.5 * ac * ac) * Math.pow(inner, k - 1);
+      }
+    }
+    elsum *= (2 * b * k) / Math.sqrt(2 * Math.PI);
+    einsum += elsum;
+    blb = bub;
+    bub += binc;
+  }
+  pr += einsum;
+  const value = pr <= Math.exp(-30) ? 0 : Math.min(1, pr);
+  rangeCdfTukey.cache.set(cacheKey, value);
+  return value;
 }
 
 function tukeyCdf(q, k, df) {
   if (!(q > 0) || !(k >= 2) || !(df > 0)) return q <= 0 ? 0 : NaN;
-  const steps = 200;
-  const a = 0.02;
-  const b = Math.max(3.2, 1 + 10 / Math.sqrt(df));
-  const h = (b - a) / steps;
-  let sum = 0;
-  for (let i = 0; i <= steps; i++) {
-    const s = a + i * h;
-    const half = df / 2;
-    const logf = -(half - 1) * Math.LN2 - logGammaTukey(half) + half * Math.log(df) + (df - 1) * Math.log(s) - 0.5 * df * s * s;
-    const dens = Math.exp(logf);
-    const y = (isFinite(dens) ? dens : 0) * rangeCdfTukey(q * s, k);
-    const wt = (i === 0 || i === steps) ? 0.5 : 1;
-    sum += wt * y;
+  if (!tukeyCdf.cache) tukeyCdf.cache = new Map();
+  const cacheKey = q + "|" + k + "|" + df;
+  if (tukeyCdf.cache.has(cacheKey)) return tukeyCdf.cache.get(cacheKey);
+  if (df > 25000) {
+    const wide = rangeCdfTukey(q, k);
+    tukeyCdf.cache.set(cacheKey, wide);
+    return wide;
   }
-  return Math.max(0, Math.min(1, sum * h));
+  const xleg = [0.9894009349916499, 0.9445750230732326, 0.8656312023878318, 0.7554044083550030, 0.6178762444026437, 0.4580167776572274, 0.2816035507792589, 0.09501250983763744];
+  const aleg = [0.02715245941175409, 0.06225352393864789, 0.09515851168249278, 0.1246289712555339, 0.1495959888165767, 0.1691565193950025, 0.1826034150449236, 0.1894506104550685];
+  const f2 = df * 0.5;
+  let f2lf = (f2 * Math.log(df) - df * Math.LN2) - logGammaLanczos(f2);
+  const f21 = f2 - 1;
+  const ff4 = df * 0.25;
+  let ulen = 1;
+  if (df > 100) ulen = 0.5;
+  if (df > 800) ulen = 0.25;
+  if (df > 5000) ulen = 0.125;
+  f2lf += Math.log(ulen);
+  let ans = 0;
+  let otsum = 0;
+  for (let i = 1; i <= 50; i++) {
+    otsum = 0;
+    const twa1 = (2 * i - 1) * ulen;
+    for (let jj = 1; jj <= 16; jj++) {
+      let t1, qsqz, node, coef;
+      if (jj > 8) {
+        node = xleg[jj - 9];
+        coef = aleg[jj - 9];
+        t1 = (f2lf + f21 * Math.log(twa1 + node * ulen)) - ((node * ulen + twa1) * ff4);
+        qsqz = q * Math.sqrt((node * ulen + twa1) * 0.5);
+      } else {
+        node = xleg[jj - 1];
+        coef = aleg[jj - 1];
+        t1 = (f2lf + f21 * Math.log(twa1 - node * ulen)) + ((node * ulen - twa1) * ff4);
+        qsqz = q * Math.sqrt((twa1 - node * ulen) * 0.5);
+      }
+      if (t1 >= -30) otsum += rangeCdfTukey(qsqz, k) * coef * Math.exp(t1);
+    }
+    if (i * ulen >= 1 && otsum <= 1e-14) break;
+    ans += otsum;
+  }
+  const value = Math.min(1, ans);
+  tukeyCdf.cache.set(cacheKey, value);
+  return value;
+}
+
+function tukeyInitialQuantile(p, k, df) {
+  const p0 = 0.322232421088, q0 = 0.993484626060e-01;
+  const p1 = -1.0, q1 = 0.588581570495;
+  const p2 = -0.342242088547, q2 = 0.531103462366;
+  const p3 = -0.204231210125, q3 = 0.103537752850;
+  const p4 = -0.453642210148e-04, q4 = 0.38560700634e-02;
+  const c1 = 0.8832, c2 = 0.2368, c3 = 1.214, c4 = 1.208, c5 = 1.4142, vmax = 120.0;
+  const ps = 0.5 - 0.5 * p;
+  const yi = Math.sqrt(Math.log(1.0 / (ps * ps)));
+  let t = yi + ((((yi * p4 + p3) * yi + p2) * yi + p1) * yi + p0) / ((((yi * q4 + q3) * yi + q2) * yi + q1) * yi + q0);
+  if (df < vmax) t += (t * t * t + t) / df / 4.0;
+  let q = c1 - c2 * t;
+  if (df < vmax) q += -c3 / df + c4 * t / df;
+  return t * (q * Math.log(k - 1.0) + c5);
 }
 
 function tukeyQuantile(p, k, df) {
   k = Math.max(2, Math.round(k));
   df = Math.max(1, df);
-  if (df > 5000) df = 5000;
-  let lo = 0.1, hi = 12;
-  for (let i = 0; i < 26; i++) {
-    const mid = (lo + hi) / 2;
-    if (tukeyCdf(mid, k, df) < p) lo = mid;
-    else hi = mid;
+  if (!tukeyQuantile.cache) tukeyQuantile.cache = new Map();
+  const cacheKey = p + "|" + k + "|" + df;
+  if (tukeyQuantile.cache.has(cacheKey)) return tukeyQuantile.cache.get(cacheKey);
+  const eps = 0.0001;
+  let x0 = tukeyInitialQuantile(p, k, df);
+  let valx0 = tukeyCdf(x0, k, df) - p;
+  let x1 = valx0 > 0 ? Math.max(0, x0 - 1) : x0 + 1;
+  let valx1 = tukeyCdf(x1, k, df) - p;
+  let ans = x1;
+  for (let iter = 1; iter < 50; iter++) {
+    ans = x1 - ((valx1 * (x1 - x0)) / (valx1 - valx0));
+    valx0 = valx1;
+    x0 = x1;
+    if (ans < 0) {
+      ans = 0;
+      valx1 = -p;
+    } else {
+      valx1 = tukeyCdf(ans, k, df) - p;
+    }
+    x1 = ans;
+    if (Math.abs(x1 - x0) < eps) break;
   }
-  return (lo + hi) / 2;
+  tukeyQuantile.cache.set(cacheKey, ans);
+  return ans;
 }
 
 function pooledRankTable(grouped, levels) {
@@ -619,7 +828,7 @@ function computePosthocRows(grouped, levels, framework, correction, spec) {
         const diff = ranks.meanRanks[levels[i]] - ranks.meanRanks[levels[j]];
         const se = Math.sqrt(Math.max(0, base) * (1 / Math.max(1, ni) + 1 / Math.max(1, nj)));
         const z = se > 0 ? diff / se : 0;
-        const p = se > 0 ? 2 * (1 - normalCdf(Math.abs(z))) : NaN;
+        const p = se > 0 ? 2 * normalUpperTail(Math.abs(z)) : NaN;
         rows.push({
           comparison: `${levels[i]} vs ${levels[j]}`,
           statistic: `z=${z.toFixed(2)}`,
@@ -641,7 +850,7 @@ function computePosthocRows(grouped, levels, framework, correction, spec) {
         const se = Math.sqrt(0.5 * (va / Math.max(1, na) + vb / Math.max(1, nb)));
         const q = se > 0 ? Math.abs(diff) / se : 0;
         const df = Math.pow(va / na + vb / nb, 2) / (Math.pow(va / na, 2) / Math.max(1, na - 1) + Math.pow(vb / nb, 2) / Math.max(1, nb - 1));
-        const p = se > 0 ? 1 - tukeyCdf(q, k, df) : NaN;
+        const p = se > 0 ? Math.max(0, 1 - tukeyCdf(q, k, df)) : NaN;
         const crit = tukeyQuantile(1 - (spec.alpha || 0.05), k, df);
         const sp = Math.sqrt((((Math.max(0, na - 1)) * va) + ((Math.max(0, nb - 1)) * vb)) / Math.max(1, na + nb - 2));
         rows.push({
@@ -654,7 +863,7 @@ function computePosthocRows(grouped, levels, framework, correction, spec) {
           intervalKind: "simultaneous",
           ciLower: diff - crit * se,
           ciUpper: diff + crit * se,
-          cohenD: sp > 0 ? diff / sp : 0
+          cohenD: sp > 0 ? diff / sp : NaN
         });
       }
     }
@@ -669,7 +878,7 @@ function computePosthocRows(grouped, levels, framework, correction, spec) {
         const diff = mean(a) - mean(b);
         const se = ms > 0 ? Math.sqrt(ms * 0.5 * (1 / Math.max(1, na) + 1 / Math.max(1, nb))) : 0;
         const q = se > 0 ? Math.abs(diff) / se : 0;
-        const p = se > 0 ? 1 - tukeyCdf(q, k, df) : NaN;
+        const p = se > 0 ? Math.max(0, 1 - tukeyCdf(q, k, df)) : NaN;
         const crit = tukeyQuantile(1 - (spec.alpha || 0.05), k, df);
         const sp = Math.sqrt(ms);
         rows.push({
@@ -682,7 +891,7 @@ function computePosthocRows(grouped, levels, framework, correction, spec) {
           intervalKind: "simultaneous",
           ciLower: isFinite(crit) ? diff - crit * se : NaN,
           ciUpper: isFinite(crit) ? diff + crit * se : NaN,
-          cohenD: sp > 0 ? diff / sp : 0
+          cohenD: sp > 0 ? diff / sp : NaN
         });
       }
     }
@@ -769,10 +978,10 @@ function regularizedIncompleteBeta(a, b, x) {
 function fUpperTail(f, df1, df2) {
   if (!isFinite(f) || !isFinite(df1) || !isFinite(df2) || df1 <= 0 || df2 <= 0) return NaN;
   if (f <= 0) return 1;
-  const x = (df1 * f) / (df1 * f + df2);
-  const cdf = regularizedIncompleteBeta(df1 / 2, df2 / 2, x);
-  if (!isFinite(cdf)) return NaN;
-  return Math.max(0, Math.min(1, 1 - cdf));
+  const x = df2 / (df2 + df1 * f);
+  const upper = regularizedIncompleteBeta(df2 / 2, df1 / 2, x);
+  if (!isFinite(upper)) return NaN;
+  return Math.max(0, Math.min(1, upper));
 }
 
 function computeOneWayAnovaFromArrays(arrays) {
@@ -790,13 +999,19 @@ function computeOneWayAnovaFromArrays(arrays) {
     arr.forEach(v => { ssWithin += Math.pow(v - m, 2); });
   });
   const ssTotal = ssBetween + ssWithin;
-  const df1 = Math.max(1, k - 1);
-  const df2 = Math.max(1, N - k);
+  const df1 = k - 1;
+  const df2 = N - k;
+  if (!(df1 > 0) || !(df2 > 0)) {
+    return { k, N, ssBetween, ssWithin, ssTotal, df1, df2, msBetween: NaN, msWithin: NaN, f: NaN, p: NaN, available: false, reason: "Residual degrees of freedom are unavailable." };
+  }
   const msBetween = ssBetween / df1;
   const msWithin = ssWithin / df2;
-  const f = msWithin > 0 ? (msBetween / msWithin) : 0;
+  if (!(msWithin > 0)) {
+    return { k, N, ssBetween, ssWithin, ssTotal, df1, df2, msBetween, msWithin, f: NaN, p: NaN, available: false, reason: "Within-group variance is zero." };
+  }
+  const f = msBetween / msWithin;
   const p = fUpperTail(f, df1, df2);
-  return { k, N, ssBetween, ssWithin, ssTotal, df1, df2, msBetween, msWithin, f, p };
+  return { k, N, ssBetween, ssWithin, ssTotal, df1, df2, msBetween, msWithin, f, p, available: true };
 }
 
 function computeLeveneLike(grouped, levels, useMedianCenter) {
@@ -821,34 +1036,39 @@ function computeWelchAnova(grouped, levels) {
     const arr = (grouped[lv] || []).filter(v => isFinite(v));
     if (arr.length < 2) return null;
     const v = variance(arr);
+    if (!(v > 0)) return { unavailable: true };
     return {
       n: arr.length,
       mean: mean(arr),
-      variance: Math.max(v, 1e-12)
+      variance: v
     };
-  }).filter(Boolean);
-  const k = rows.length;
+  });
+  if (rows.some(r => !r || r.unavailable)) {
+    return { f: NaN, df1: Math.max(0, (levels || []).length - 1), df2: NaN, p: NaN, available: false, reason: "A group variance is zero or unavailable." };
+  }
+  const usable = rows.filter(Boolean);
+  const k = usable.length;
   if (k < 2) return null;
-  const w = rows.map(r => r.n / r.variance);
+  const w = usable.map(r => r.n / r.variance);
   const wSum = w.reduce((s, x) => s + x, 0);
-  if (!(wSum > 0)) return null;
-  const yBarW = rows.reduce((s, r, i) => s + w[i] * r.mean, 0) / wSum;
+  if (!(wSum > 0)) return { f: NaN, df1: k - 1, df2: NaN, p: NaN, available: false, reason: "Welch weights are unavailable." };
+  const yBarW = usable.reduce((s, r, i) => s + w[i] * r.mean, 0) / wSum;
   const df1 = k - 1;
   let a = 0;
-  for (let i = 0; i < k; i++) a += w[i] * Math.pow(rows[i].mean - yBarW, 2);
-  a = a / Math.max(1e-12, df1);
+  for (let i = 0; i < k; i++) a += w[i] * Math.pow(usable[i].mean - yBarW, 2);
+  a = a / df1;
   let uSum = 0;
   for (let i = 0; i < k; i++) {
-    const ni = rows[i].n;
+    const ni = usable[i].n;
     const wi = w[i];
-    uSum += (1 / Math.max(1, ni - 1)) * Math.pow(1 - wi / wSum, 2);
+    uSum += (1 / (ni - 1)) * Math.pow(1 - wi / wSum, 2);
   }
-  const c = 1 + (2 * Math.max(0, k - 2) / Math.max(1e-12, (k * k - 1))) * uSum;
-  const f = c > 0 ? a / c : 0;
-  const df2 = uSum > 0 ? ((k * k - 1) / (3 * uSum)) : 1;
-  const df2Safe = Math.max(1, df2);
-  const p = fUpperTail(f, df1, df2Safe);
-  return { f, df1, df2: df2Safe, p };
+  if (!(uSum > 0) || !(k * k - 1)) return { f: NaN, df1, df2: NaN, p: NaN, available: false, reason: "Welch denominator degrees of freedom are unavailable." };
+  const c = 1 + (2 * Math.max(0, k - 2) / (k * k - 1)) * uSum;
+  const f = c > 0 ? a / c : NaN;
+  const df2 = (k * k - 1) / (3 * uSum);
+  const p = fUpperTail(f, df1, df2);
+  return { f, df1, df2, p, available: true };
 }
 
 function buildIndependentBundle(headers, rows, spec) {
@@ -943,11 +1163,14 @@ function buildIndependentBundle(headers, rows, spec) {
   const permutation = computePermutationT(g1, g2, alt, spec.permutationIterations || 1200);
   try { mw = computeMannWhitney(g1, g2, alt) || mw; } catch (err) { console.error(err); }
   const n1 = g1.length, n2 = g2.length;
-  const sp = Math.sqrt((((Math.max(0, n1 - 1)) * variance(g1)) + ((Math.max(0, n2 - 1)) * variance(g2))) / Math.max(1, n1 + n2 - 2));
-  const d = sp > 0 ? (mean(g1) - mean(g2)) / sp : 0;
-  const g = d * (1 - (3 / Math.max(1, (4 * (n1 + n2) - 9))));
-  const delta = cliffsDelta(g1, g2);
-  const rrb = 2 * (mw.u / Math.max(1, n1 * n2)) - 1;
+  const dfPooled = n1 + n2 - 2;
+  const sp = (n1 >= 2 && n2 >= 2 && dfPooled > 0)
+    ? Math.sqrt((((n1 - 1) * variance(g1)) + ((n2 - 1) * variance(g2))) / dfPooled)
+    : NaN;
+  const d = sp > 0 ? (mean(g1) - mean(g2)) / sp : NaN;
+  const g = isFinite(d) ? d * (1 - (3 / Math.max(1, (4 * (n1 + n2) - 9)))) : NaN;
+  const delta = (n1 && n2) ? cliffsDelta(g1, g2) : NaN;
+  const rrb = (n1 && n2 && isFinite(mw.u)) ? 2 * (mw.u / (n1 * n2)) - 1 : NaN;
   const ps = (delta + 1) / 2;
   let omnibus = null;
   let posthoc = { enabled: false, method: posthocMethod, correction: posthocCorrection, rows: [] };
@@ -969,7 +1192,7 @@ function buildIndependentBundle(headers, rows, spec) {
     const N = anova ? anova.N : 0;
     const df1 = anova ? anova.df1 : Math.max(1, levels.length - 1);
     const df2 = anova ? anova.df2 : Math.max(1, N - levels.length);
-    const f = anova ? anova.f : 0;
+    const f = anova ? anova.f : NaN;
     const pAnova = anova ? anova.p : NaN;
 
     const ranks = pooledRankTable(grouped, levels);
@@ -1039,8 +1262,8 @@ function buildIndependentBundle(headers, rows, spec) {
       };
     } catch (err) { console.error("posthoc", err); }
   }
-  const recommendation = designValidation.status === "paired-warning"
-    ? "Potential matched-pairs structure detected. Independent Means is for independent variables; consider using the Dependent/Paired module."
+  const recommendation = designValidation.status === "alignment-question" || designValidation.status === "paired-warning"
+    ? "Row alignment alone does not establish pairing. Confirm the design before interpreting the independent-group results."
     : (designValidation.status === "invalid"
       ? "Invalid design selection. Reconfigure variables before interpreting results."
       : "Welch t-test primary; Mann-Whitney as robustness check.");
@@ -1065,7 +1288,9 @@ function buildIndependentBundle(headers, rows, spec) {
       groupBLabel: spec.groupBLabel || "Group B",
       headers: selectedColumns.slice(),
       groupLevels: Object.keys(grouped || {}),
-      designValidation
+      designValidation,
+      emptyAnalysis: !rows.length,
+      alpha
     },
     explore: {
       n1, n2, mean1: mean(g1), mean2: mean(g2), med1: median(g1), med2: median(g2),
@@ -1086,7 +1311,15 @@ function buildIndependentBundle(headers, rows, spec) {
       welchT: welch.t, welchDf: welch.df, welchP: welch.p,
       studentT: student.t, studentDf: student.df, studentP: student.p,
       permutationP: permutation.p, permutationIterations: permutation.iterations,
-      meanDiff: welch.diff, ciLow: welch.ciLow, ciHigh: welch.ciHigh,
+      meanDiff: welch.diff,
+      ciLow: (primaryTest === "student" ? student.ciLow : welch.ciLow),
+      ciHigh: (primaryTest === "student" ? student.ciHigh : welch.ciHigh),
+      welchCiLow: welch.ciLow, welchCiHigh: welch.ciHigh,
+      studentCiLow: student.ciLow, studentCiHigh: student.ciHigh,
+      welchAvailable: welch.available !== false && isFinite(welch.p),
+      studentAvailable: student.available !== false && isFinite(student.p),
+      welchReason: welch.reason || "",
+      studentReason: student.reason || "",
       u: mw.u, mwZ: mw.z, mwP: mw.p,
       omnibus,
       posthoc
@@ -1102,11 +1335,49 @@ function buildIndependentBundle(headers, rows, spec) {
       placeholderPower: Math.min(0.99, Math.max(0.05, 0.5 + Math.abs(g) * 0.3))
     },
     report: {
-      apaWelch: `Welch's t-test showed ${welch.p < 0.05 ? "a significant" : "no significant"} difference, t(${Number(welch.df).toFixed(2)})=${Number(welch.t).toFixed(2)}, p=${Number(welch.p).toFixed(4)}.`,
-      apaMW: `Mann-Whitney U indicated ${mw.p < 0.05 ? "a significant" : "no significant"} shift, U=${Number(mw.u).toFixed(2)}, p=${Number(mw.p).toFixed(4)}.`,
+      apaWelch: formatApaMeanTest("Welch's t-test", welch, alt, alpha),
+      apaStudent: formatApaMeanTest("Student's t-test", student, alt, alpha),
+      apaMW: formatApaRankTest(mw, alt, alpha),
+      apaPermutation: formatApaPermutation(permutation, alt, alpha),
       consistency: "Welch compares means. Mann–Whitney compares ranks."
     }
   };
+}
+
+function formatReportP(p) {
+  if (!isFinite(p)) return "unavailable";
+  if (p < 0.001) return "< 0.001";
+  return Number(p).toFixed(4);
+}
+
+function formatApaMeanTest(label, stat, alt, alpha) {
+  if (!stat || !isFinite(stat.p) || !isFinite(stat.t) || !isFinite(stat.df)) {
+    return label + " is unavailable" + (stat && stat.reason ? " (" + stat.reason + ")" : "") + ".";
+  }
+  const decision = stat.p < alpha ? "a significant" : "no significant";
+  const tail = alt === "less" ? "lower-tail" : alt === "greater" ? "upper-tail" : "two-sided";
+  return label + " (" + tail + ", alpha=" + Number(alpha).toFixed(3) + ") showed " + decision
+    + " difference, t(" + Number(stat.df).toFixed(2) + ")=" + Number(stat.t).toFixed(2)
+    + ", p=" + formatReportP(stat.p) + ".";
+}
+
+function formatApaRankTest(mw, alt, alpha) {
+  if (!mw || !isFinite(mw.p) || !isFinite(mw.u)) {
+    return "Mann-Whitney U is unavailable" + (mw && mw.reason ? " (" + mw.reason + ")" : "") + ".";
+  }
+  const decision = mw.p < alpha ? "a significant" : "no significant";
+  const tail = alt === "less" ? "lower-tail" : alt === "greater" ? "upper-tail" : "two-sided";
+  return "Mann-Whitney U (" + tail + ", alpha=" + Number(alpha).toFixed(3)
+    + ", asymptotic normal with tie correction and no continuity correction) indicated "
+    + decision + " shift, U=" + Number(mw.u).toFixed(2) + ", p=" + formatReportP(mw.p) + ".";
+}
+
+function formatApaPermutation(perm, alt, alpha) {
+  if (!perm || !isFinite(perm.p)) return "The permutation mean-difference test is unavailable.";
+  const decision = perm.p < alpha ? "a significant" : "no significant";
+  const tail = alt === "less" ? "lower-tail" : alt === "greater" ? "upper-tail" : "two-sided";
+  return "A permutation mean-difference test (" + tail + ", alpha=" + Number(alpha).toFixed(3)
+    + ", B=" + perm.iterations + ") showed " + decision + " difference, p=" + formatReportP(perm.p) + ".";
 }
 
 function miniIndependentResults(bundle) {
@@ -1180,8 +1451,7 @@ function injectedResultsQuery() {
     if (!independentRangeData || independentRangeData.length < 2) return "";
     var headers = independentRangeData[0] || [];
     var fullRows = independentRangeData.slice(1);
-    var isFiltered = !!(independentFilteredRows && independentFilteredRows.length && independentFilteredRows.length < fullRows.length);
-    var rows = isFiltered ? independentFilteredRows : fullRows;
+    var rows = independentRowsForAnalysis();
     var modelSpec = JSON.parse(sessionStorage.getItem("independentModelSpec") || "{}");
     var bundle = buildIndependentBundle(headers, rows, modelSpec);
     var enc = encodeURIComponent(JSON.stringify(miniIndependentResults(bundle)));
@@ -1213,6 +1483,7 @@ function openIndependentResultsDialog() {
         StatisticoDialogHost.onUserClosed(independentDialog, function () {
           independentDialog = null;
           independentFilteredRows = null;
+          independentFilterActive = false;
         });
       }
       independentDialog.addEventHandler(Office.EventType.DialogMessageReceived, (arg) => {
@@ -1243,11 +1514,13 @@ function openIndependentResultsDialog() {
               StatisticoDialogHost.closeFromMessage(independentDialog, function () {
                 independentDialog = null;
                 independentFilteredRows = null;
+                independentFilterActive = false;
               });
             } else {
               independentDialog.close();
               independentDialog = null;
               independentFilteredRows = null;
+              independentFilterActive = false;
             }
           }
         } catch (_e) { console.error("Results dialog message error:", _e); }
@@ -1295,8 +1568,8 @@ function sendIndependentBundle() {
   // Honour the cached filter (if any). Settings changes always flow through
   // here — without the cache check they would revert to fullRows and silently
   // unfilter the analysis.
-  const isFiltered = !!(independentFilteredRows && independentFilteredRows.length && independentFilteredRows.length < fullRows.length);
-  const rows = isFiltered ? independentFilteredRows : fullRows;
+  const rows = independentRowsForAnalysis();
+  const isFiltered = independentFilterActive;
   const modelSpec = JSON.parse(sessionStorage.getItem("independentModelSpec") || "{}");
   const bundle = buildIndependentBundle(headers, rows, modelSpec);
   console.log("sendIndependentBundle: rows=" + rows.length + "/" + fullRows.length + (isFiltered ? " (filtered)" : ""));
@@ -1358,14 +1631,26 @@ function sendIndependentBundle() {
 function recomputeIndependentFromFilteredRows(filteredRows) {
   if (!independentDialog || !independentRangeData) return;
   const fullRows = independentRangeData.slice(1);
-  const looksFiltered = Array.isArray(filteredRows) && filteredRows.length > 0 && filteredRows.length < fullRows.length;
-  independentFilteredRows = looksFiltered ? filteredRows : null;
+  if (!Array.isArray(filteredRows)) {
+    independentFilterActive = false;
+    independentFilteredRows = null;
+  } else if (filteredRows.length === 0) {
+    independentFilterActive = true;
+    independentFilteredRows = [];
+  } else if (filteredRows.length >= fullRows.length) {
+    independentFilterActive = false;
+    independentFilteredRows = null;
+  } else {
+    independentFilterActive = true;
+    independentFilteredRows = filteredRows;
+  }
   sendIndependentBundle();
 }
 
 function resetIndependentModel() {
   sessionStorage.removeItem("independentModelSpec");
   independentFilteredRows = null;
+  independentFilterActive = false;
   hideIndependentConfigEmbed();
   updateButtonState();
 }

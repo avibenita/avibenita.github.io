@@ -7,15 +7,30 @@
  */
 (function (root) {
   function mean(a) {
-    return a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+    if (!a || !a.length) return NaN;
+    return a.reduce((x, y) => x + y, 0) / a.length;
   }
 
   function variance(a) {
-    if (a.length < 2) return 0;
+    if (!a || a.length < 2) return NaN;
     const m = mean(a);
     let s = 0;
     for (let i = 0; i < a.length; i += 1) s += (a[i] - m) * (a[i] - m);
     return s / (a.length - 1);
+  }
+
+  function unavailableTest(diff, reason, df) {
+    return {
+      t: NaN,
+      df: isFinite(df) ? df : NaN,
+      se: NaN,
+      p: NaN,
+      diff: diff,
+      ciLow: NaN,
+      ciHigh: NaN,
+      available: false,
+      reason: reason
+    };
   }
 
   function lnGamma(z) {
@@ -89,8 +104,16 @@
 
   function studentTCdf(t, df) {
     const two = studentTTwoSidedP(t, df);
+    if (!isFinite(two)) return NaN;
+    if (t === 0) return 0.5;
     const tail = two / 2;
-    return t >= 0 ? 1 - tail : tail;
+    return t > 0 ? 1 - tail : tail;
+  }
+
+  function studentTTailP(t, df, alt) {
+    const two = studentTTwoSidedP(t, df);
+    if (!isFinite(two)) return NaN;
+    return tailP(t, alt, two);
   }
 
   function studentTCritical(df, alpha) {
@@ -120,74 +143,113 @@
   function computeWelch(x, y, alt, alpha) {
     const n1 = x.length;
     const n2 = y.length;
-    const m1 = mean(x);
-    const m2 = mean(y);
+    const diff = (n1 && n2) ? mean(x) - mean(y) : NaN;
+    if (n1 < 2 || n2 < 2) return unavailableTest(diff, 'Each group needs at least two observations.');
     const v1 = variance(x);
     const v2 = variance(y);
     const se = Math.sqrt(v1 / n1 + v2 / n2);
-    const t = se > 0 ? (m1 - m2) / se : 0;
+    if (!(se > 0) || !isFinite(se)) return unavailableTest(diff, 'The standard error is zero or unavailable.');
     const num = (v1 / n1 + v2 / n2) ** 2;
-    const den = (v1 / n1) ** 2 / Math.max(1, n1 - 1) + (v2 / n2) ** 2 / Math.max(1, n2 - 1);
-    const df = den > 0 ? num / den : Math.max(1, n1 + n2 - 2);
+    const den = (v1 / n1) ** 2 / (n1 - 1) + (v2 / n2) ** 2 / (n2 - 1);
+    if (!(den > 0)) return unavailableTest(diff, 'Welch degrees of freedom are unavailable.');
+    const df = num / den;
+    const t = diff / se;
     const a = alpha > 0 && alpha < 1 ? alpha : 0.05;
-    const p = tailP(t, alt, studentTTwoSidedP(t, df));
-    const span = interval(m1 - m2, se, df, a);
+    const p = studentTTailP(t, df, alt);
+    const span = interval(diff, se, df, a);
     return {
       t,
       df,
       se,
       p: Math.max(0, Math.min(1, p)),
-      diff: m1 - m2,
+      diff,
       ciLow: span.lo,
       ciHigh: span.hi,
       alpha: a,
-      critical: span.critical
+      critical: span.critical,
+      available: true
     };
   }
 
   function computeStudent(x, y, alt, alpha) {
     const n1 = x.length;
     const n2 = y.length;
-    const m1 = mean(x);
-    const m2 = mean(y);
+    const diff = (n1 && n2) ? mean(x) - mean(y) : NaN;
+    const df = n1 + n2 - 2;
+    if (n1 < 2 || n2 < 2) return unavailableTest(diff, 'Each group needs at least two observations.', df > 0 ? df : NaN);
+    if (!(df > 0)) return unavailableTest(diff, 'Student degrees of freedom are unavailable.');
     const v1 = variance(x);
     const v2 = variance(y);
-    const sp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / Math.max(1, n1 + n2 - 2);
-    const se = Math.sqrt(Math.max(0, sp2) * (1 / Math.max(1, n1) + 1 / Math.max(1, n2)));
-    const t = se > 0 ? (m1 - m2) / se : 0;
-    const df = Math.max(1, n1 + n2 - 2);
+    const sp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / df;
+    const se = Math.sqrt(sp2 * (1 / n1 + 1 / n2));
+    if (!(se > 0) || !isFinite(se)) return unavailableTest(diff, 'The pooled standard error is zero or unavailable.', df);
+    const t = diff / se;
     const a = alpha > 0 && alpha < 1 ? alpha : 0.05;
-    const p = tailP(t, alt, studentTTwoSidedP(t, df));
-    const span = interval(m1 - m2, se, df, a);
+    const p = studentTTailP(t, df, alt);
+    const span = interval(diff, se, df, a);
     return {
       t,
       df,
       se,
       p: Math.max(0, Math.min(1, p)),
-      diff: m1 - m2,
+      diff,
       ciLow: span.lo,
       ciHigh: span.hi,
       alpha: a,
-      pooled: true
+      pooled: true,
+      available: true
     };
   }
 
-  function erf(x) {
-    const sign = x < 0 ? -1 : 1;
-    const a1 = 0.254829592;
-    const a2 = -0.284496736;
-    const a3 = 1.421413741;
-    const a4 = -1.453152027;
-    const a5 = 1.061405429;
-    const p = 0.3275911;
+  function erfSeries(x) {
     const ax = Math.abs(x);
-    const t = 1 / (1 + p * ax);
-    const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-ax * ax);
-    return sign * y;
+    let term = ax;
+    let sum = ax;
+    for (let n = 1; n < 200; n += 1) {
+      term *= -ax * ax / n;
+      const next = sum + term / (2 * n + 1);
+      if (next === sum) break;
+      sum = next;
+    }
+    const value = (2 / Math.sqrt(Math.PI)) * sum;
+    return x < 0 ? -value : value;
+  }
+
+  function erfcContinued(x) {
+    const ax = Math.abs(x);
+    let f = ax;
+    let c = ax;
+    let d = 0;
+    for (let n = 1; n < 200; n += 1) {
+      const a = n / 2;
+      d = ax + a * d;
+      if (d === 0) d = 1e-30;
+      d = 1 / d;
+      c = ax + a / c;
+      if (c === 0) c = 1e-30;
+      const del = c * d;
+      f *= del;
+      if (Math.abs(del - 1) < 1e-16) break;
+    }
+    const value = Math.exp(-ax * ax) / Math.sqrt(Math.PI) / f;
+    return x >= 0 ? value : 2 - value;
   }
 
   function normalCdf(z) {
-    return 0.5 * (1 + erf(z / Math.sqrt(2)));
+    if (!isFinite(z)) return NaN;
+    if (z === 0) return 0.5;
+    const x = z / Math.SQRT2;
+    if (Math.abs(x) < 1.5) return 0.5 * (1 + erfSeries(x));
+    const upper = 0.5 * erfcContinued(Math.abs(x));
+    return z > 0 ? 1 - upper : upper;
+  }
+
+  function normalUpper(z) {
+    if (!isFinite(z)) return NaN;
+    if (z === 0) return 0.5;
+    const x = z / Math.SQRT2;
+    if (Math.abs(x) < 1.5) return 0.5 * (1 - erfSeries(x));
+    return z > 0 ? 0.5 * erfcContinued(x) : 1 - 0.5 * erfcContinued(-x);
   }
 
   function computeMannWhitney(x, y, alt) {
@@ -196,9 +258,12 @@
     y.forEach((v) => all.push({ v, g: 2 }));
     all.sort((a, b) => a.v - b.v);
     let i = 0;
+    let tieTerm = 0;
     while (i < all.length) {
       let j = i + 1;
       while (j < all.length && all[j].v === all[i].v) j += 1;
+      const tie = j - i;
+      tieTerm += tie * tie * tie - tie;
       const rank = (i + 1 + j) / 2;
       for (let k = i; k < j; k += 1) all[k].rank = rank;
       i = j;
@@ -206,20 +271,36 @@
     const r1 = all.filter((d) => d.g === 1).reduce((s, d) => s + d.rank, 0);
     const n1 = x.length;
     const n2 = y.length;
+    const N = n1 + n2;
     const u = r1 - (n1 * (n1 + 1)) / 2;
     const mu = (n1 * n2) / 2;
-    const sigma = Math.sqrt((n1 * n2 * (n1 + n2 + 1)) / 12);
-    const z = sigma > 0 ? (u - mu) / sigma : 0;
-    const two = 2 * (1 - normalCdf(Math.abs(z)));
-    let p = two;
-    if (alt === 'greater') p = 1 - normalCdf(z);
+    const tieAdj = N > 1 ? tieTerm / (N * (N - 1)) : 0;
+    const sigma2 = (n1 * n2 / 12) * ((N + 1) - tieAdj);
+    if (!(sigma2 > 0)) {
+      return {
+        u,
+        z: NaN,
+        p: NaN,
+        continuity: 'none',
+        method: 'asymptotic-normal',
+        tieCorrection: true,
+        available: false,
+        reason: 'All observations are tied, so the rank variance is zero.'
+      };
+    }
+    const sigma = Math.sqrt(sigma2);
+    const z = (u - mu) / sigma;
+    let p = 2 * normalUpper(Math.abs(z));
+    if (alt === 'greater') p = normalUpper(z);
     if (alt === 'less') p = normalCdf(z);
     return {
       u,
       z,
       p: Math.max(0, Math.min(1, p)),
       continuity: 'none',
-      method: 'asymptotic-normal'
+      method: 'asymptotic-normal',
+      tieCorrection: true,
+      available: true
     };
   }
 
@@ -269,6 +350,7 @@
     variance,
     studentTTwoSidedP,
     studentTCdf,
+    studentTTailP,
     studentTCritical,
     interval,
     computeWelch,

@@ -41,7 +41,9 @@
   function readAssumedEffect(observed) {
     var inp = document.getElementById('pwstd-assume-effect');
     if (!inp) return observed;
-    if (inp.value === '' || inp.value == null) {
+    var edited = inp.dataset && inp.dataset.userEdited === '1';
+    if (!edited || inp.value === '' || inp.value == null) {
+      if (inp.dataset) inp.dataset.userEdited = '';
       if (isFinite(observed) && observed > 0 && observed < 1) inp.value = observed.toFixed(3);
       return observed;
     }
@@ -189,7 +191,8 @@
       if (!ctx) return null;
       if (!isFinite(ctx.observedEffect)) ctx.observedEffect = ctx.effect;
       var inp = document.getElementById('pwstd-assume-effect');
-      if (inp && isFinite(ctx.observedEffect) && lastObservedEffect !== null && Math.abs(lastObservedEffect - ctx.observedEffect) > 1e-12) {
+      var userEdited = inp && inp.dataset && inp.dataset.userEdited === '1';
+      if (inp && !userEdited && isFinite(ctx.observedEffect) && lastObservedEffect !== null && Math.abs(lastObservedEffect - ctx.observedEffect) > 1e-12) {
         inp.value = '';
       }
       if (isFinite(ctx.observedEffect)) lastObservedEffect = ctx.observedEffect;
@@ -1102,7 +1105,9 @@
       }
     }
 
-    var eta = parseFloat(fx.eta2 != null ? fx.eta2 : (fx.etaSquared != null ? fx.etaSquared : ob.etaSquared));
+    var eta = (k > 2 && isFinite(parseFloat(ob.etaSquared)))
+      ? parseFloat(ob.etaSquared)
+      : parseFloat(fx.eta2 != null ? fx.eta2 : (fx.etaSquared != null ? fx.etaSquared : ob.etaSquared));
     var epsilon = parseFloat(fx.epsilon2 != null ? fx.epsilon2 : (fx.epsilonSquared != null ? fx.epsilonSquared : ob.epsilonSquared));
     var isTwoGroup = k === 2;
     var cohenF = NaN;
@@ -1134,7 +1139,9 @@
       }
     } else {
       cohenF = parseFloat(ob.cohenF);
-      if (!isFinite(cohenF) || cohenF <= 0) {
+      if (k > 2 && isFinite(eta) && eta >= 0 && eta < 1) {
+        cohenF = Math.sqrt(eta / Math.max(1e-12, 1 - eta));
+      } else if (!isFinite(cohenF) || cohenF <= 0) {
         if (isFinite(eta) && eta >= 0 && eta < 1) cohenF = Math.sqrt(eta / Math.max(1e-12, 1 - eta));
         else {
           var fStat = parseFloat(ob.anovaF != null ? ob.anovaF : (ob.anova && ob.anova.F));

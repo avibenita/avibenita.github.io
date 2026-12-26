@@ -47,6 +47,69 @@
     return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
   }
 
+  function erfSeries(x) {
+    var ax = Math.abs(x);
+    var term = ax;
+    var sum = ax;
+    for (var n = 1; n < 200; n++) {
+      term *= -ax * ax / n;
+      var next = sum + term / (2 * n + 1);
+      if (next === sum) break;
+      sum = next;
+    }
+    var value = (2 / Math.sqrt(Math.PI)) * sum;
+    return x < 0 ? -value : value;
+  }
+
+  function erfcContinued(x) {
+    var ax = Math.abs(x);
+    var f = ax, c = ax, d = 0;
+    for (var n = 1; n < 200; n++) {
+      var a = n / 2;
+      d = ax + a * d;
+      if (d === 0) d = 1e-30;
+      d = 1 / d;
+      c = ax + a / c;
+      if (c === 0) c = 1e-30;
+      var del = c * d;
+      f *= del;
+      if (Math.abs(del - 1) < 1e-16) break;
+    }
+    var value = Math.exp(-ax * ax) / Math.sqrt(Math.PI) / f;
+    return x >= 0 ? value : 2 - value;
+  }
+
+  function accurateNormalCdfUncached(z) {
+    if (!isFinite(z)) return NaN;
+    if (z === 0) return 0.5;
+    var x = z / Math.SQRT2;
+    if (Math.abs(x) < 1.5) return 0.5 * (1 + erfSeries(x));
+    var upper = 0.5 * erfcContinued(Math.abs(x));
+    return z > 0 ? 1 - upper : upper;
+  }
+  var NORMAL_CDF_MIN = -12;
+  var NORMAL_CDF_STEP = 0.0005;
+  var normalCdfTable = null;
+  function accurateNormalCdf(z) {
+    if (!isFinite(z)) return NaN;
+    if (z <= NORMAL_CDF_MIN) return 0;
+    if (z >= -NORMAL_CDF_MIN) return 1;
+    if (!normalCdfTable) {
+      var n = Math.round((-NORMAL_CDF_MIN - NORMAL_CDF_MIN) / NORMAL_CDF_STEP) + 1;
+      normalCdfTable = new Float64Array(n);
+      for (var i = 0; i < n; i++) normalCdfTable[i] = accurateNormalCdfUncached(NORMAL_CDF_MIN + i * NORMAL_CDF_STEP);
+    }
+    var x = (z - NORMAL_CDF_MIN) / NORMAL_CDF_STEP;
+    var i0 = Math.floor(x);
+    var t = x - i0;
+    return normalCdfTable[i0] * (1 - t) + normalCdfTable[i0 + 1] * t;
+  }
+
+  function accurateNormalUpper(z) {
+    if (!isFinite(z)) return NaN;
+    return 1 - accurateNormalCdf(z);
+  }
+
   function erf(x) {
     var sign = x < 0 ? -1 : 1;
     x = Math.abs(x);
@@ -67,9 +130,9 @@
   function fUpperTail(f, df1, df2) {
     if (!isFinite(f) || !isFinite(df1) || !isFinite(df2) || df1 <= 0 || df2 <= 0) return NaN;
     if (f <= 0) return 1;
-    var x = (df1 * f) / (df1 * f + df2);
-    var cdf = regBeta(df1 / 2, df2 / 2, x);
-    return isFinite(cdf) ? Math.max(0, Math.min(1, 1 - cdf)) : NaN;
+    var x = df2 / (df2 + df1 * f);
+    var upper = regBeta(df2 / 2, df1 / 2, x);
+    return isFinite(upper) ? Math.max(0, Math.min(1, upper)) : NaN;
   }
 
   function regBeta(a, b, x) {
@@ -140,76 +203,149 @@
     return Math.exp(-x + a * Math.log(x) - lnGamma(a)) * h;
   }
 
+  var rangeCdfCache = {};
   function rangeCdf(q, k) {
     if (!(q > 0) || k < 2) return 0;
-    var n = 80, lo = -8, hi = 8, dz = (hi - lo) / n, sum = 0;
-    for (var i = 0; i <= n; i++) {
-      var x = lo + i * dz;
-      var w = (i === 0 || i === n) ? 0.5 : 1;
-      var inner = normalCdf(x) - normalCdf(x - q);
-      if (inner < 0) inner = 0;
-      if (inner > 1) inner = 1;
-      sum += w * normalPdf(x) * Math.pow(inner, k - 1);
+    var cacheKey = k + "|" + q;
+    if (rangeCdfCache[cacheKey] != null) return rangeCdfCache[cacheKey];
+    if (q / 2 >= 8) {
+      rangeCdfCache[cacheKey] = 1;
+      return 1;
     }
-    return Math.max(0, Math.min(1, k * sum * dz));
+    var xleg = [0.9815606342467193, 0.9041172563704749, 0.7699026741943047, 0.5873179542866175, 0.3678314989981802, 0.1252334085114689];
+    var aleg = [0.04717533638651183, 0.1069393259953184, 0.1600783285433462, 0.2031674267230659, 0.2334925365383548, 0.2491470458134028];
+    var pr = 2 * accurateNormalCdfUncached(q / 2) - 1;
+    pr = pr >= Math.exp(-50 / k) ? Math.pow(pr, k) : 0;
+    var intervals = q > 3 ? 2 : 3;
+    var blb = q / 2;
+    var binc = (8 - blb) / intervals;
+    var bub = blb + binc;
+    var einsum = 0;
+    for (var wi = 1; wi <= intervals; wi++) {
+      var elsum = 0;
+      var a = 0.5 * (bub + blb);
+      var b = 0.5 * (bub - blb);
+      for (var jj = 1; jj <= 12; jj++) {
+        var j = jj <= 6 ? jj : 13 - jj;
+        var xx = jj <= 6 ? -xleg[j - 1] : xleg[j - 1];
+        var ac = a + b * xx;
+        if (ac * ac > 60) break;
+        var inner = accurateNormalCdfUncached(ac) - accurateNormalCdfUncached(ac - q);
+        if (inner >= Math.exp(-30 / (k - 1))) {
+          elsum += aleg[j - 1] * Math.exp(-0.5 * ac * ac) * Math.pow(inner, k - 1);
+        }
+      }
+      elsum *= (2 * b * k) / Math.sqrt(2 * Math.PI);
+      einsum += elsum;
+      blb = bub;
+      bub += binc;
+    }
+    pr += einsum;
+    var value = pr <= Math.exp(-30) ? 0 : Math.min(1, pr);
+    rangeCdfCache[cacheKey] = value;
+    return value;
   }
 
-  function rangeCdfFast(q, k) {
-    if (!(q > 0)) return 0;
-    var grid = rangeGrid[k];
-    if (!grid) {
-      grid = new Float64Array(RANGE_STEPS + 1);
-      for (var i = 0; i <= RANGE_STEPS; i++) grid[i] = rangeCdf(i * RANGE_DQ, k);
-      rangeGrid[k] = grid;
-    }
-    var x = q / RANGE_DQ;
-    if (x >= RANGE_STEPS) return 1;
-    var i0 = Math.floor(x);
-    var t = x - i0;
-    return grid[i0] * (1 - t) + grid[i0 + 1] * t;
-  }
-
+  var studentizedCdfCache = {};
   function studentizedCdf(q, k, df) {
-    if (!(q > 0)) return 0;
-    if (!(df > 0) || df > 5000) return rangeCdfFast(q, k);
-    var sigma = 1 / Math.sqrt(2 * df);
-    var sLo = Math.max(1e-4, 1 - 12 * sigma);
-    var sHi = 1 + 12 * sigma;
-    var steps = 64;
-    var ds = (sHi - sLo) / steps;
-    var logC = (df / 2) * Math.log(df) - lnGamma(df / 2) - (df / 2 - 1) * Math.log(2);
-    var total = 0;
-    var mass = 0;
-    for (var j = 1; j <= steps; j++) {
-      var s = sLo + (j - 0.5) * ds;
-      var dens = Math.exp(logC + (df - 1) * Math.log(s) - (df * s * s) / 2);
-      if (!isFinite(dens) || dens <= 0) continue;
-      mass += dens * ds;
-      total += rangeCdfFast(q * s, k) * dens * ds;
+    if (!(q > 0) || !(k >= 2) || !(df > 0)) return q <= 0 ? 0 : NaN;
+    var cacheKey = q + "|" + k + "|" + df;
+    if (studentizedCdfCache[cacheKey] != null) return studentizedCdfCache[cacheKey];
+    if (df > 25000) {
+      var wide = rangeCdf(q, k);
+      studentizedCdfCache[cacheKey] = wide;
+      return wide;
     }
-    if (!(mass > 0)) return rangeCdfFast(q, k);
-    return Math.max(0, Math.min(1, total / mass));
+    var xleg = [0.9894009349916499, 0.9445750230732326, 0.8656312023878318, 0.7554044083550030, 0.6178762444026437, 0.4580167776572274, 0.2816035507792589, 0.09501250983763744];
+    var aleg = [0.02715245941175409, 0.06225352393864789, 0.09515851168249278, 0.1246289712555339, 0.1495959888165767, 0.1691565193950025, 0.1826034150449236, 0.1894506104550685];
+    var f2 = df * 0.5;
+    var f2lf = (f2 * Math.log(df) - df * Math.LN2) - lnGamma(f2);
+    var f21 = f2 - 1;
+    var ff4 = df * 0.25;
+    var ulen = 1;
+    if (df > 100) ulen = 0.5;
+    if (df > 800) ulen = 0.25;
+    if (df > 5000) ulen = 0.125;
+    f2lf += Math.log(ulen);
+    var ans = 0;
+    var otsum = 0;
+    for (var i = 1; i <= 50; i++) {
+      otsum = 0;
+      var twa1 = (2 * i - 1) * ulen;
+      for (var jj = 1; jj <= 16; jj++) {
+        var t1, qsqz, node, coef;
+        if (jj > 8) {
+          node = xleg[jj - 9];
+          coef = aleg[jj - 9];
+          t1 = (f2lf + f21 * Math.log(twa1 + node * ulen)) - ((node * ulen + twa1) * ff4);
+          qsqz = q * Math.sqrt((node * ulen + twa1) * 0.5);
+        } else {
+          node = xleg[jj - 1];
+          coef = aleg[jj - 1];
+          t1 = (f2lf + f21 * Math.log(twa1 - node * ulen)) + ((node * ulen - twa1) * ff4);
+          qsqz = q * Math.sqrt((twa1 - node * ulen) * 0.5);
+        }
+        if (t1 >= -30) otsum += rangeCdf(qsqz, k) * coef * Math.exp(t1);
+      }
+      if (i * ulen >= 1 && otsum <= 1e-14) break;
+      ans += otsum;
+    }
+    var value = Math.min(1, ans);
+    studentizedCdfCache[cacheKey] = value;
+    return value;
+  }
+
+  function studentizedInitialQuantile(p, k, df) {
+    var p0 = 0.322232421088, q0 = 0.993484626060e-01;
+    var p1 = -1.0, q1 = 0.588581570495;
+    var p2 = -0.342242088547, q2 = 0.531103462366;
+    var p3 = -0.204231210125, q3 = 0.103537752850;
+    var p4 = -0.453642210148e-04, q4 = 0.38560700634e-02;
+    var c1 = 0.8832, c2 = 0.2368, c3 = 1.214, c4 = 1.208, c5 = 1.4142, vmax = 120.0;
+    var ps = 0.5 - 0.5 * p;
+    var yi = Math.sqrt(Math.log(1.0 / (ps * ps)));
+    var t = yi + ((((yi * p4 + p3) * yi + p2) * yi + p1) * yi + p0) / ((((yi * q4 + q3) * yi + q2) * yi + q1) * yi + q0);
+    if (df < vmax) t += (t * t * t + t) / df / 4.0;
+    var q = c1 - c2 * t;
+    if (df < vmax) q += -c3 / df + c4 * t / df;
+    return t * (q * Math.log(k - 1.0) + c5);
   }
 
   function studentizedCrit(alpha, k, df) {
     if (!(alpha > 0) || alpha >= 1) alpha = 0.05;
-    var key = alpha.toFixed(4) + "|" + k + "|" + Math.round(df * 100);
+    k = Math.max(2, Math.round(k));
+    df = Math.max(1, df);
+    var key = alpha.toFixed(6) + "|" + k + "|" + df.toFixed(6);
     if (qcritCache[key]) return qcritCache[key];
-    var lo = 0.01;
-    var hi = 20;
-    for (var i = 0; i < 36; i++) {
-      var mid = (lo + hi) / 2;
-      if ((1 - studentizedCdf(mid, k, df)) > alpha) lo = mid;
-      else hi = mid;
+    var p = 1 - alpha;
+    var eps = 0.0001;
+    var x0 = studentizedInitialQuantile(p, k, df);
+    var valx0 = studentizedCdf(x0, k, df) - p;
+    var x1 = valx0 > 0 ? Math.max(0, x0 - 1) : x0 + 1;
+    var valx1 = studentizedCdf(x1, k, df) - p;
+    var ans = x1;
+    for (var iter = 1; iter < 50; iter++) {
+      ans = x1 - ((valx1 * (x1 - x0)) / (valx1 - valx0));
+      valx0 = valx1;
+      x0 = x1;
+      if (ans < 0) {
+        ans = 0;
+        valx1 = -p;
+      } else {
+        valx1 = studentizedCdf(ans, k, df) - p;
+      }
+      x1 = ans;
+      if (Math.abs(x1 - x0) < eps) break;
     }
-    var q = (lo + hi) / 2;
-    qcritCache[key] = q;
-    return q;
+    qcritCache[key] = ans;
+    return ans;
   }
 
   function studentizedSurvival(q, k, df) {
     if (!isFinite(q)) return NaN;
-    return Math.max(0, Math.min(1, 1 - studentizedCdf(Math.abs(q), k, df)));
+    var cdf = studentizedCdf(Math.abs(q), k, df);
+    if (!isFinite(cdf)) return NaN;
+    return Math.max(0, Math.min(1, 1 - cdf));
   }
 
   function oneWay(groups) {
@@ -303,6 +439,33 @@
     var fit = oneWay(abs);
     if (!fit) return { f: NaN, df1: NaN, df2: NaN, p: NaN };
     return { f: fit.f, df1: fit.df1, df2: fit.df2, p: fit.p };
+  }
+
+  function adjustPValues(raw, method) {
+    var m = raw.length;
+    if (!m) return [];
+    if (method === "bonferroni") return raw.map(function (p) { return isFinite(p) ? Math.min(1, m * p) : NaN; });
+    if (method === "holm") return holm(raw);
+    if (method === "bh") {
+      var idx = raw.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) { return a.p - b.p; });
+      var out = new Array(m).fill(1);
+      var running = 1;
+      for (var k = m - 1; k >= 0; k--) {
+        var adj = isFinite(idx[k].p) ? Math.min(1, (m / (k + 1)) * idx[k].p) : NaN;
+        if (isFinite(adj)) running = Math.min(running, adj);
+        out[idx[k].i] = isFinite(adj) ? running : NaN;
+      }
+      return out;
+    }
+    return raw.slice();
+  }
+
+  function applyCorrection(rows, method, alpha) {
+    var adj = adjustPValues(rows.map(function (r) { return r.rawP; }), method || "holm");
+    rows.forEach(function (r, i) {
+      r.adjP = adj[i];
+      r.significant = isFinite(r.adjP) && r.adjP < alpha;
+    });
   }
 
   function holm(pValues) {
@@ -448,7 +611,7 @@
     };
   }
 
-  function dunnRows(names, groups, alpha) {
+  function dunnRows(names, groups, alpha, correction) {
     var kw = kruskal(groups);
     var ranked = kw.ranked || rankAll(groups);
     var n = ranked.n;
@@ -464,8 +627,8 @@
         var diff = mi - mj;
         var se = (ni && nj) ? Math.sqrt(variance * (1 / ni + 1 / nj)) : NaN;
         var z = se > 0 ? diff / se : NaN;
-        var raw = isFinite(z) ? 2 * (1 - normalCdf(Math.abs(z))) : NaN;
-        var zCrit = normalCdf(1 - alpha / 2) ? inverseNormal(1 - alpha / 2) : 1.96;
+        var raw = isFinite(z) ? 2 * accurateNormalUpper(Math.abs(z)) : NaN;
+        var zCrit = inverseNormal(1 - alpha / 2);
         rows.push({
           comparison: names[i] + " vs " + names[j],
           statistic: z,
@@ -474,14 +637,14 @@
           estimate: diff,
           estimateKind: "mean-rank-difference",
           intervalKind: "wald",
-          ciLower: isFinite(zCrit) && isFinite(se) ? diff - zCrit * se : NaN,
-          ciUpper: isFinite(zCrit) && isFinite(se) ? diff + zCrit * se : NaN,
+          ciLower: isFinite(zCrit) && se > 0 ? diff - zCrit * se : NaN,
+          ciUpper: isFinite(zCrit) && se > 0 ? diff + zCrit * se : NaN,
           cohenD: NaN,
           _holm: true
         });
       }
     }
-    applyHolm(rows, alpha);
+    applyCorrection(rows, correction || "holm", alpha);
     return { rows: rows, kw: kw };
   }
 
@@ -518,7 +681,7 @@
     });
   }
 
-  function mannWhitneyRows(names, groups, alpha) {
+  function mannWhitneyRows(names, groups, alpha, correction) {
     var rows = [];
     var zCrit = inverseNormal(1 - alpha / 2);
     for (var i = 0; i < names.length; i++) {
@@ -530,9 +693,12 @@
         b.forEach(function (v) { tagged.push({ v: v, g: 2 }); });
         tagged.sort(function (x, y) { return x.v - y.v; });
         var t = 0;
+        var tieTerm = 0;
         while (t < tagged.length) {
           var u = t;
           while (u < tagged.length && tagged[u].v === tagged[t].v) u++;
+          var tie = u - t;
+          tieTerm += tie * tie * tie - tie;
           var avg = (t + 1 + u) / 2;
           for (var s = t; s < u; s++) tagged[s].rank = avg;
           t = u;
@@ -541,10 +707,13 @@
         tagged.forEach(function (row) { if (row.g === 1) r1 += row.rank; });
         var U = r1 - n1 * (n1 + 1) / 2;
         var rrb = (n1 && n2) ? (2 * U / (n1 * n2) - 1) : NaN;
-        var seU = Math.sqrt(n1 * n2 * (n1 + n2 + 1) / 12);
-        var seR = (n1 && n2) ? 2 * seU / (n1 * n2) : NaN;
+        var N = n1 + n2;
+        var tieAdj = N > 1 ? tieTerm / (N * (N - 1)) : 0;
+        var sigma2 = (n1 * n2 / 12) * ((N + 1) - tieAdj);
+        var seU = sigma2 > 0 ? Math.sqrt(sigma2) : NaN;
+        var seR = (n1 && n2 && seU > 0) ? 2 * seU / (n1 * n2) : NaN;
         var z = seR > 0 ? rrb / seR : NaN;
-        var raw = isFinite(z) ? 2 * (1 - normalCdf(Math.abs(z))) : NaN;
+        var raw = isFinite(z) ? 2 * accurateNormalUpper(Math.abs(z)) : NaN;
         rows.push({
           comparison: names[i] + " vs " + names[j],
           statistic: U,
@@ -553,14 +722,14 @@
           estimate: rrb,
           estimateKind: "rank-biserial",
           intervalKind: "wald",
-          ciLower: isFinite(seR) ? rrb - zCrit * seR : NaN,
-          ciUpper: isFinite(seR) ? rrb + zCrit * seR : NaN,
+          ciLower: seR > 0 ? rrb - zCrit * seR : NaN,
+          ciUpper: seR > 0 ? rrb + zCrit * seR : NaN,
           cohenD: NaN,
           _holm: true
         });
       }
     }
-    applyHolm(rows, alpha);
+    applyCorrection(rows, correction || "holm", alpha);
     return rows;
   }
 
@@ -581,22 +750,25 @@
     var fit = oneWay(groups);
     if (!fit) return { ok: false, reason: "Not enough observations remain to recompute the model.", alpha: alpha };
     var method = String(spec.method || "tukey").toLowerCase();
+    var correction = String(spec.correction || "holm").toLowerCase();
     var kwPack = kruskal(groups);
     var posthocRows;
     var estimateLabel = "Mean difference";
     if (method === "games-howell") {
       posthocRows = gamesHowellRows(names, groups, alpha);
+      correction = "builtin";
     } else if (method === "dunn") {
-      var dunn = dunnRows(names, groups, alpha);
+      var dunn = dunnRows(names, groups, alpha, correction);
       posthocRows = dunn.rows;
       kwPack = dunn.kw || kwPack;
       estimateLabel = "Mean rank difference";
     } else if (method === "mann-whitney") {
-      posthocRows = mannWhitneyRows(names, groups, alpha);
+      posthocRows = mannWhitneyRows(names, groups, alpha, correction);
       estimateLabel = "Rank-biserial r";
     } else {
       method = "tukey";
       posthocRows = tukeyRows(names, groups, fit, alpha);
+      correction = "builtin";
     }
     posthocRows.forEach(function (r) {
       r.significant = isFinite(r.adjP) && r.adjP < alpha;
@@ -612,6 +784,7 @@
       ok: true,
       alpha: alpha,
       method: method,
+      correction: correction,
       estimateLabel: estimateLabel,
       anova: fit,
       welch: welchAnova(groups),

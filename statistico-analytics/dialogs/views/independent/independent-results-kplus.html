@@ -27,10 +27,10 @@
   <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
   <script src="../../shared/lilliefors.js?v=20261221nf1"></script>
   <script src="../../shared/cramer-von-mises.js?v=20261222cvm1"></script>
-  <script defer src="independent-whatif.js?v=20261202a"></script>
+  <script defer src="independent-whatif.js?v=20261226val"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
-  <script defer src="../shared-power-template.js?v=20261105a"></script>
-  <script defer src="../shared-power-analysis.js?v=20261202b"></script>
+  <script defer src="../shared-power-template.js?v=20261226val"></script>
+  <script defer src="../shared-power-analysis.js?v=20261226val"></script>
   <!-- Filter and power scripts are deferred so the result paint is not blocked on them. -->
   <script defer src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script defer src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -1762,6 +1762,14 @@
     function updateResultsPanels(r, fx, s, a){
       setText("resPrimaryFramework", primaryFramework === "nonparametric" ? "Nonparametric (ranks)" : "Parametric (means)");
       const alpha = isFinite(parseMaybeNumber(a)) ? parseMaybeNumber(a) : (1 - (parseMaybeNumber(s && s.confidence) || 0.95));
+      if (s && s.emptyAnalysis) {
+        setText("resPrimaryTest", "Empty analysis");
+        setText("resPrimaryStat", "N = 0");
+        setText("resPrimaryP", "p is not available");
+        setText("resPrimaryEstimate", "No rows remain in the current filter.");
+        setText("resHint", "The current filter retained no rows, so inference is not available.");
+        return;
+      }
       if (r && r.omnibus) {
         const ob = alignOmnibus(r.omnibus);
         const paramPrimary = primaryFramework !== "nonparametric";
@@ -2355,10 +2363,11 @@
       for (var id in excludedPointIds) if (excludedPointIds[id]) ids.push(id);
       ids.sort();
       var method = (document.getElementById("setPosthocMethod") || {}).value || "tukey";
+      var correction = (document.getElementById("setPosthocCorrection") || {}).value || "holm";
       var off = [];
       for (var name in inactiveGroups) if (inactiveGroups[name]) off.push(name);
       off.sort();
-      return ids.join("\n") + "|" + off.join("\n") + "|" + currentAlpha() + "|" + method + "|" + primaryFramework + "|" + currentPrimaryTest;
+      return ids.join("\n") + "|" + off.join("\n") + "|" + currentAlpha() + "|" + method + "|" + correction + "|" + primaryFramework + "|" + currentPrimaryTest;
     }
     function memoWhatIf() {
       var key = whatIfCacheKey();
@@ -2366,7 +2375,8 @@
       var engine = window.IndependentWhatIf;
       if (!engine || typeof engine.compute !== "function") return { ok: false, reason: "What-if calculator is unavailable." };
       var method = (document.getElementById("setPosthocMethod") || {}).value || (currentPrimaryTest === "welch" ? "games-howell" : "tukey");
-      var value = engine.compute({ groups: activeGroupsForModel(), alpha: currentAlpha(), method: method, framework: primaryFramework });
+      var correction = (document.getElementById("setPosthocCorrection") || {}).value || "holm";
+      var value = engine.compute({ groups: activeGroupsForModel(), alpha: currentAlpha(), method: method, correction: correction, framework: primaryFramework });
       _whatIfMemo.key = key;
       _whatIfMemo.value = value;
       return value;
@@ -2385,7 +2395,17 @@
       ob.anovaMSBetween = fit.msBetween;
       ob.anovaMSWithin = fit.msWithin;
       ob.etaSquared = fit.eta;
+      ob.omegaSquared = (isFinite(fit.ssBetween) && isFinite(fit.df1) && isFinite(fit.msWithin) && isFinite(fit.ssTotal) && (fit.ssTotal + fit.msWithin) > 0)
+        ? Math.max(0, (fit.ssBetween - fit.df1 * fit.msWithin) / (fit.ssTotal + fit.msWithin))
+        : NaN;
+      ob.cohenF = (isFinite(fit.eta) && fit.eta >= 0 && fit.eta < 1) ? Math.sqrt(fit.eta / (1 - fit.eta)) : NaN;
       ob.N = fit.N;
+      if (lastBundle.effects) {
+        lastBundle.effects.etaSquared = fit.eta;
+        lastBundle.effects.eta2 = fit.eta;
+        lastBundle.effects.omegaSquared = ob.omegaSquared;
+        lastBundle.effects.cohenF = ob.cohenF;
+      }
       ob.levels = model.groups.map(function (g) { return g.name; });
       ob.levene = { f: model.levene.f, df1: model.levene.df1, df2: model.levene.df2, p: model.levene.p };
       ob.brownForsythe = { f: model.brownForsythe.f, df1: model.brownForsythe.df1, df2: model.brownForsythe.df2, p: model.brownForsythe.p };
@@ -2406,7 +2426,7 @@
       ph.rows = model.posthocRows;
       ph.familySize = model.posthocRows.length;
       ph.estimateLabel = model.estimateLabel;
-      if (model.method === "tukey" || model.method === "games-howell") ph.correction = "builtin";
+      ph.correction = model.correction || ((model.method === "tukey" || model.method === "games-howell") ? "builtin" : (ph.correction || "holm"));
     }
     function exploreFromModel(model, explore) {
       var byName = {};
@@ -5070,7 +5090,7 @@
     function andersonDarlingTest(data) {
       var n = data.length, sorted = data.slice().sort(function(a, b){ return a - b; });
       var m = normMean(data), sd = normSampleSd(data);
-      if (!(sd > 0) || typeof jStat === "undefined") return { statistic: NaN, pValue: NaN };
+      if (n < 8 || !(sd > 0) || typeof jStat === "undefined") return { statistic: NaN, pValue: NaN };
       var sum = 0;
       for (var i = 0; i < n; i++) {
         var Fi = jStat.normal.cdf((sorted[i] - m) / sd, 0, 1);
@@ -5176,6 +5196,11 @@
     function paintIndependentSummary(s, e, r, fx) {
       s = s || {};
       e = e || {};
+      if (s.emptyAnalysis) {
+        try { renderCompareStatsRow(s, e); } catch (err) { console.error(err); }
+        try { updateResultsPanels({ omnibus: null }, fx || {}, s, 1 - (parseMaybeNumber(s.confidence) || 0.95)); } catch (err) { console.error(err); }
+        return;
+      }
       try { renderCompareStatsRow(s, e); } catch (err) { console.error(err); }
       try {
         var alpha = 1 - (parseMaybeNumber(s.confidence) || 0.95);

@@ -28,8 +28,8 @@
   <script src="independent-descriptives.js?v=20261220share"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
-  <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261105a"></script>
+  <script src="../shared-power-template.js?v=20261226val"></script>
+  <script src="../shared-power-analysis.js?v=20261226val"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524e" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524e" data-filter-api="1"></script>
@@ -571,7 +571,7 @@
                 <details class="compare-methods" id="compareMethods">
                   <summary>Compare methods</summary>
                   <div id="compareRows"></div>
-                  <p class="compare-note">Welch compares means. Mann–Whitney compares ranks with an asymptotic normal tail. Ties use midranks, and the variance has no tie correction.</p>
+                  <p class="compare-note">Welch compares means. Mann–Whitney compares ranks with an asymptotic normal tail, midranks, and a tie-corrected variance. No continuity correction is applied.</p>
                 </details>
               </div>
             </div>
@@ -688,22 +688,79 @@
     function activeAlternative(){
       return currentHypothesis === "less" || currentHypothesis === "greater" ? currentHypothesis : "two-sided";
     }
-    function studentTail(t, df, alt){
+    function studentTwoSidedP(t, df){
       t = parseMaybeNumber(t);
       df = parseMaybeNumber(df);
-      if (!isFinite(t) || !isFinite(df) || df <= 0 || typeof jStat === "undefined" || !jStat.studentt || typeof jStat.studentt.cdf !== "function") return NaN;
-      var cdf = jStat.studentt.cdf(t, df);
-      if (!isFinite(cdf)) return NaN;
-      var p = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : 2 * Math.min(cdf, 1 - cdf);
+      if (!isFinite(t) || !isFinite(df) || df <= 0) return NaN;
+      var x = df / (df + t * t);
+      if (typeof jStat !== "undefined" && jStat.beta && typeof jStat.beta.cdf === "function") {
+        var two = jStat.beta.cdf(x, df / 2, 0.5);
+        return isFinite(two) ? Math.max(0, Math.min(1, two)) : NaN;
+      }
+      return NaN;
+    }
+    function studentTail(t, df, alt){
+      var two = studentTwoSidedP(t, df);
+      if (!isFinite(two)) return NaN;
+      t = parseMaybeNumber(t);
+      var p = alt === "greater" ? (t >= 0 ? two / 2 : 1 - two / 2) : alt === "less" ? (t <= 0 ? two / 2 : 1 - two / 2) : two;
       return Math.max(0, Math.min(1, p));
+    }
+    function erfSeries(x){
+      var ax = Math.abs(x), term = ax, sum = ax;
+      for (var n = 1; n < 200; n++) {
+        term *= -ax * ax / n;
+        var next = sum + term / (2 * n + 1);
+        if (next === sum) break;
+        sum = next;
+      }
+      var value = (2 / Math.sqrt(Math.PI)) * sum;
+      return x < 0 ? -value : value;
+    }
+    function erfcContinued(x){
+      var ax = Math.abs(x), f = ax, c = ax, d = 0;
+      for (var n = 1; n < 200; n++) {
+        var a = n / 2;
+        d = ax + a * d; if (d === 0) d = 1e-30; d = 1 / d;
+        c = ax + a / c; if (c === 0) c = 1e-30;
+        var del = c * d; f *= del;
+        if (Math.abs(del - 1) < 1e-16) break;
+      }
+      var value = Math.exp(-ax * ax) / Math.sqrt(Math.PI) / f;
+      return x >= 0 ? value : 2 - value;
+    }
+    function accurateNormalUpper(z){
+      if (!isFinite(z)) return NaN;
+      if (z === 0) return 0.5;
+      var x = z / Math.SQRT2;
+      if (Math.abs(x) < 1.5) return 0.5 * (1 - erfSeries(x));
+      return z > 0 ? 0.5 * erfcContinued(x) : 1 - 0.5 * erfcContinued(-x);
     }
     function normalTail(z, alt){
       z = parseMaybeNumber(z);
-      if (!isFinite(z) || typeof jStat === "undefined" || !jStat.normal || typeof jStat.normal.cdf !== "function") return NaN;
-      var cdf = jStat.normal.cdf(z, 0, 1);
-      if (!isFinite(cdf)) return NaN;
-      var p = alt === "greater" ? 1 - cdf : alt === "less" ? cdf : 2 * Math.min(cdf, 1 - cdf);
+      if (!isFinite(z)) return NaN;
+      var upper = accurateNormalUpper(Math.abs(z));
+      if (!isFinite(upper)) return NaN;
+      var p = alt === "greater" ? (z >= 0 ? upper : 1 - upper) : alt === "less" ? (z <= 0 ? upper : 1 - upper) : 2 * upper;
       return Math.max(0, Math.min(1, p));
+    }
+    function selectedConfidencePct(setup){
+      var conf = parseMaybeNumber(setup && setup.confidence);
+      if (!isFinite(conf) || conf <= 0 || conf >= 1) conf = 0.95;
+      return Math.round(conf * 100);
+    }
+    function selectedMeanInterval(r, test){
+      r = r || {};
+      if (test === "student") {
+        return {
+          lo: isFinite(parseMaybeNumber(r.studentCiLow)) ? r.studentCiLow : r.ciLow,
+          hi: isFinite(parseMaybeNumber(r.studentCiHigh)) ? r.studentCiHigh : r.ciHigh
+        };
+      }
+      return {
+        lo: isFinite(parseMaybeNumber(r.welchCiLow)) ? r.welchCiLow : r.ciLow,
+        hi: isFinite(parseMaybeNumber(r.welchCiHigh)) ? r.welchCiHigh : r.ciHigh
+      };
     }
     function mannWhitneyFromVectors(aName, bName, alt){
       var x = indepExtractVector(aName);
@@ -715,22 +772,28 @@
       all.sort(function(a, b){ return a.v - b.v; });
       var i = 0;
       var ties = false;
+      var tieTerm = 0;
       while (i < all.length) {
         var j = i + 1;
         while (j < all.length && all[j].v === all[i].v) j++;
         if (j > i + 1) ties = true;
+        var tie = j - i;
+        tieTerm += tie * tie * tie - tie;
         var rank = (i + 1 + j) / 2;
         for (var k = i; k < j; k++) all[k].rank = rank;
         i = j;
       }
       var n1 = x.length, n2 = y.length;
+      var N = n1 + n2;
       var r1 = 0;
       all.forEach(function(d){ if (d.g === 1) r1 += d.rank; });
       var u = r1 - (n1 * (n1 + 1)) / 2;
       var mu = n1 * n2 / 2;
-      var sigma = Math.sqrt(n1 * n2 * (n1 + n2 + 1) / 12);
-      var z = sigma > 0 ? (u - mu) / sigma : 0;
-      return { u: u, z: z, p: normalTail(z, alt), ties: ties, method: "asymptotic-normal" };
+      var tieAdj = N > 1 ? tieTerm / (N * (N - 1)) : 0;
+      var sigma2 = (n1 * n2 / 12) * ((N + 1) - tieAdj);
+      var sigma = sigma2 > 0 ? Math.sqrt(sigma2) : NaN;
+      var z = sigma > 0 ? (u - mu) / sigma : NaN;
+      return { u: u, z: z, p: normalTail(z, alt), ties: ties, method: "asymptotic-normal", tieCorrection: true };
     }
     function formatTailP(p){
       if (!isFinite(p)) return "p is not available";
@@ -933,7 +996,7 @@
         } else if (currentPrimaryTest === "student") {
           text = "Student t-test (equal var)";
         } else if (currentPrimaryTest === "permutation") {
-          text = "Permutation t-test";
+          text = "Permutation mean-difference test";
         }
         testBadge.textContent = "Test: " + text;
       }
@@ -1022,7 +1085,7 @@
         }
       }
       if (designHost) {
-        var unresolved = design.status === "paired-warning" || design.status === "unknown";
+        var unresolved = design.status === "paired-warning" || design.status === "alignment-question" || design.status === "unknown";
         if (unresolved) {
           designHost.hidden = false;
           designHost.innerHTML = "Does each row link measurements from the same person or matched pair? Row alignment alone does not establish pairing. "
@@ -1040,6 +1103,14 @@
     function updateResultsPanels(r, fx, s, a){
       setText("resPrimaryFramework", primaryFramework === "nonparametric" ? "Nonparametric (ranks)" : "Parametric (means)");
       const alpha = isFinite(parseMaybeNumber(a)) ? parseMaybeNumber(a) : (1 - (parseMaybeNumber(s && s.confidence) || 0.95));
+      if (s && s.emptyAnalysis) {
+        setText("resPrimaryTest", "Empty analysis");
+        setText("resPrimaryStat", "N = 0");
+        setText("resPrimaryP", "p is not available");
+        setText("resPrimaryEstimate", "No rows remain in the current filter.");
+        setText("resDecision", "The current filter retained no rows, so inference is not available.");
+        return;
+      }
       if (s && s.compareMode === "k-plus" && r && r.omnibus) {
         const ob = r.omnibus;
         const paramPrimary = primaryFramework !== "nonparametric";
@@ -1131,8 +1202,9 @@
         decisionEl.style.border = "0";
       }
 
-      if (primaryParametric) {
-        if (estLbl) estLbl.textContent = "Mean Diff + 95% CI";
+        if (primaryParametric) {
+        var ciPct = selectedConfidencePct(s);
+        if (estLbl) estLbl.textContent = "Mean Diff + " + ciPct + "% CI";
         if (effLbl) effLbl.textContent = "Effect Size (Hedges g)";
         if (secEffLbl) secEffLbl.textContent = "Rank-biserial r";
         const chosen = currentPrimaryTest || "welch";
@@ -1150,9 +1222,10 @@
           setText("resPrimaryTest", "Student t-test · " + tailName(alt));
           setText("resPrimaryStat", "t(" + fmt(r.studentDf) + ") = " + fmt(r.studentT));
           setText("resPrimaryP", formatTailP(studentTail(r.studentT, r.studentDf, alt)));
-          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided 95% CI [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
+          var studentCi = selectedMeanInterval(r, "student");
+          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided " + ciPct + "% CI [" + fmt(studentCi.lo) + ", " + fmt(studentCi.hi) + "]");
         } else if (chosen === "permutation") {
-          setText("resPrimaryTest", "Permutation t-test");
+          setText("resPrimaryTest", "Permutation mean-difference test");
           setText("resPrimaryStat", "Permutation B=" + fmt(r.permutationIterations || 1200));
           setText("resPrimaryP", r.permutationP < 0.001 ? "p < 0.001" : ("p = " + fmtP(r.permutationP)));
           setText("resPrimaryEstimate", fmt(r.meanDiff));
@@ -1160,7 +1233,8 @@
           setText("resPrimaryTest", "Welch t-test · " + tailName(alt));
           setText("resPrimaryStat", "t(" + fmt(r.welchDf) + ") = " + fmt(r.welchT));
           setText("resPrimaryP", formatTailP(studentTail(r.welchT, r.welchDf, alt)));
-          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided 95% CI [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]");
+          var welchCi = selectedMeanInterval(r, "welch");
+          setText("resPrimaryEstimate", fmt(r.meanDiff) + " · Two-sided " + ciPct + "% CI [" + fmt(welchCi.lo) + ", " + fmt(welchCi.hi) + "]");
         }
         
         setText("resEffectSize", fmt(fx.hedgesG) + hedgesMagnitudeLabel(fx.hedgesG));
@@ -1944,7 +2018,11 @@
             },
             meanDiff: r.meanDiff,
             ciLow: r.ciLow,
-            ciHigh: r.ciHigh
+            ciHigh: r.ciHigh,
+            welchCiLow: r.welchCiLow,
+            welchCiHigh: r.welchCiHigh,
+            studentCiLow: r.studentCiLow,
+            studentCiHigh: r.studentCiHigh
           },
           nonparametric: {
             mannWhitneyU: {

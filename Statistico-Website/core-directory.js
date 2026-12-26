@@ -28,34 +28,19 @@
   const familyIds = ['explore-summarize', 'multivariate-exploration', 'compare-groups', 'model-outcomes', 'data-reporting'];
   const iconVer = '2026-12-26-icons-v2';
   const iconRoot = './assets/core-icons/';
-  const svgCache = Object.create(null);
 
-  function familySrc(id, still) {
-    return iconRoot + (still ? 'static/families/' + id + '-static.svg' : 'animated/families/' + id + '.svg') + '?v=' + iconVer;
+  function familySrc(id) {
+    return iconRoot + 'static/families/' + id + '-static.svg?v=' + iconVer;
   }
 
   function moduleSrc(id, still) {
     return iconRoot + (still ? 'static/modules/' + id + '-static.svg' : 'animated/modules/' + id + '.svg') + '?v=' + iconVer;
   }
 
-  function pictureIcon(animated, still, w, h) {
-    return '<picture><source media="(prefers-reduced-motion: reduce)" srcset="' + still + '"><img src="' + animated + '" alt="" width="' + w + '" height="' + h + '"></picture>';
-  }
-
   function trustedSvg(text) {
     const trimmed = String(text || '').trim();
     if (!trimmed.startsWith('<svg') || /<script/i.test(trimmed) || /\son[a-z]+\s*=/i.test(trimmed)) return '';
-    return trimmed.replace('<svg ', '<svg aria-hidden="true" ');
-  }
-
-  function loadSvg(url) {
-    if (!svgCache[url]) {
-      svgCache[url] = fetch(url).then((response) => {
-        if (!response.ok) throw new Error(url);
-        return response.text();
-      }).then(trustedSvg);
-    }
-    return svgCache[url];
+    return trimmed.replace('<svg ', '<svg aria-hidden="true" ').replaceAll('repeatCount="indefinite"', 'repeatCount="1"');
   }
 
   root.innerHTML = `
@@ -78,7 +63,6 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #cards button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #75d4ff}
 #cards button[aria-pressed=true]:after{content:'✓';position:absolute;right:10px;top:6px;color:#8ae3ff}
 #cards svg,#cards img{width:86px;height:60px;display:block}
-#cards picture{display:block}
 #cards img{object-fit:contain}
 #cards span{min-height:2.5em;display:grid;place-items:center;text-align:center}
 #lower{margin-top:66px;background:#0b1927;border:1px solid rgb(117 212 255 / .60);border-radius:16px;display:grid;grid-template-columns:24% minmax(0,1fr);min-height:245px;max-width:1060px;width:100%;margin-left:auto;margin-right:auto;position:relative}
@@ -94,7 +78,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .visuals button:not(#motion) svg,.visuals button:not(#motion) img{display:block;width:100%;border:1px solid #48667c;border-radius:10px;background:#102638;margin-bottom:8px;object-fit:cover;aspect-ratio:200/130}
 .visuals button:not(#motion):hover{color:#8be2ff}
 .visuals #motion{width:100%;max-width:360px;justify-self:center;position:relative}
-.visuals #motion svg,.visuals #motion img,.visuals #motion picture{display:block;width:100%;height:auto}
+.visuals #motion:disabled{cursor:default}
+#motion-art{display:grid;place-items:center;aspect-ratio:360/150}
+#motion-art img,#motion-art svg{display:block;width:100%;height:auto}
 .visuals #play img.icon-thumb{object-fit:contain;background:#091826}
 .visuals #motion.paused:after{content:'▶';position:absolute;top:12%;right:6%;color:white}
 section{position:relative}
@@ -153,7 +139,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 :host([theme=light]) #modules button{color:#183d55}
 :host([theme=light]) #modules button[aria-pressed=true]{background:#d4ecfa;color:#104965}
 :host([theme=light]) :is(#read svg,#play svg){filter:brightness(.66)}
-:host([theme=light]) #cards picture{background:#091826;border-radius:10px;padding:4px 6px;box-sizing:content-box}
+:host([theme=light]) #cards img{background:#091826;border-radius:10px;padding:4px 6px;box-sizing:content-box}
 :host([theme=light]) #motion{background:#091826;border-radius:12px;padding:10px}
 :host([theme=light]) .visuals button{color:#183d55}
 :host([theme=light]) #overview,:host([theme=light]) #film,:host([theme=light]) #finder{background:#fff;color:#0D2137;border-color:rgba(13,33,55,.16)}
@@ -185,7 +171,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
       <div class="visuals">
         <button type="button" id="read"></button>
         <button type="button" id="play"></button>
-        <button type="button" id="motion"></button>
+        <button type="button" id="motion"><span id="motion-art"><span id="motion-fallback" hidden>Illustration unavailable</span></span></button>
       </div>
     </div>
     <svg id="wire" aria-hidden="true"></svg>
@@ -198,13 +184,16 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 
   const $ = (id) => root.getElementById(id);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const motion = $('motion');
+  const motionArt = $('motion-art');
+  const motionFallback = $('motion-fallback');
   let family = 0;
   let last = [0, 0, 0, 0, 0];
   let current = '';
-  let paused = reduced.matches;
-  let motionSeq = 0;
-  let motionId = '';
-  let motionStill = false;
+  let paused = false;
+  let wantsMotion = false;
+  let motionVisible = false;
+  let motionRequest = null;
   let previousOverflow = '';
   const mem = groups.map(() => 0);
 
@@ -249,64 +238,100 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   names.forEach((name, f) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.innerHTML = pictureIcon(familySrc(familyIds[f], false), familySrc(familyIds[f], true), 96, 74) + '<span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
+    button.innerHTML = '<img src="' + familySrc(familyIds[f]) + '" alt="" width="96" height="74" loading="lazy" decoding="async"><span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
     button.onclick = () => { select(f, last[f]); if (innerWidth <= 740) $('lower').scrollIntoView({ block: 'nearest' }); };
     $('cards').append(button);
   });
 
-  function motionSvg() {
-    return $('motion').querySelector('svg');
+  function cancelMotionLoad() {
+    motionRequest?.abort();
+    motionRequest = null;
   }
 
-  function freezeMotion(svg) {
-    if (svg && typeof svg.pauseAnimations === 'function') svg.pauseAnimations();
+  function showStill() {
+    motionArt.querySelector('svg')?.remove();
+    const still = motionArt.querySelector('img');
+    const missing = still.complete && !still.naturalWidth;
+    still.hidden = missing;
+    motionFallback.hidden = !missing;
   }
 
-  function resumeMotion(svg) {
-    if (svg && typeof svg.unpauseAnimations === 'function') svg.unpauseAnimations();
+  function selectIllustration(id) {
+    cancelMotionLoad();
+    const still = new Image(360, 150);
+    still.alt = '';
+    still.decoding = 'async';
+    still.fetchPriority = 'high';
+    still.addEventListener('error', () => {
+      if (still.parentElement === motionArt && !motionArt.querySelector('svg')) showStill();
+    }, { once: true });
+    motionFallback.hidden = true;
+    motionArt.replaceChildren(still, motionFallback);
+    still.src = moduleSrc(id, true);
+    wantsMotion = !paused && !reduced.matches;
+  }
+
+  async function startMotion(id, controller) {
+    const { signal } = controller;
+    try {
+      // Give the new selection and still image a chance to paint before loading motion.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (signal.aborted) return;
+      const response = await fetch(moduleSrc(id, false), { signal, priority: 'low' });
+      if (!response.ok) throw new Error('Illustration unavailable');
+      const markup = trustedSvg(await response.text());
+      if (signal.aborted) return;
+
+      const template = document.createElement('template');
+      template.innerHTML = markup;
+      const illustration = template.content.querySelector('svg');
+      const firstAnimation = illustration?.querySelector('animate, animateMotion, animateTransform');
+      if (!firstAnimation || typeof illustration.pauseAnimations !== 'function') throw new Error('Illustration cannot animate');
+      firstAnimation.addEventListener('endEvent', () => {
+        if (illustration.parentNode !== motionArt) return;
+        wantsMotion = false;
+        showStill();
+        syncMotion();
+      }, { once: true });
+      motionArt.querySelector('img').hidden = true;
+      motionFallback.hidden = true;
+      motionArt.append(illustration);
+    } catch {
+      if (!signal.aborted) {
+        wantsMotion = false;
+        syncMotion();
+      }
+    } finally {
+      if (motionRequest === controller) motionRequest = null;
+    }
   }
 
   function syncMotion() {
-    $('motion').classList.toggle('paused', paused);
-    $('motion').setAttribute('aria-pressed', String(!paused));
-    $('motion').setAttribute('aria-label', (paused ? 'Resume ' : 'Pause ') + moduleName(current) + ' animation');
-  }
+    const illustration = motionArt.querySelector('svg');
+    const name = moduleName(current);
+    const playing = wantsMotion && !paused && !reduced.matches;
+    const action = playing ? 'Pause' : illustration ? 'Resume' : 'Play';
+    motion.disabled = reduced.matches;
+    motion.classList.toggle('paused', !playing && !reduced.matches);
+    motion.setAttribute('aria-label', reduced.matches ? name + ' illustration' : action + ' ' + name + ' animation');
 
-  function showMotion() {
-    const id = current;
-    const still = paused || reduced.matches;
-    const seq = ++motionSeq;
-    if (motionId === id && motionStill === still && $('motion').querySelector('svg,img')) {
-      const svg = motionSvg();
-      if (svg) {
-        if (paused || reduced.matches) freezeMotion(svg);
-        else resumeMotion(svg);
-      }
-      syncMotion();
-      return;
+    if (!playing || !motionVisible || document.hidden || root.querySelector('dialog[open]')) {
+      cancelMotionLoad();
+      illustration?.pauseAnimations();
+    } else if (illustration) {
+      illustration.unpauseAnimations();
+    } else if (!motionRequest) {
+      motionRequest = new AbortController();
+      startMotion(current, motionRequest);
     }
-    const url = moduleSrc(id, still);
-    loadSvg(url).then((markup) => {
-      if (seq !== motionSeq || current !== id) return;
-      if (markup) $('motion').innerHTML = markup;
-      else $('motion').innerHTML = '<img alt="" src="' + url + '" width="360" height="150">';
-      motionId = id;
-      motionStill = still;
-      const svg = motionSvg();
-      if (svg && (paused || reduced.matches)) freezeMotion(svg);
-      syncMotion();
-    }).catch(() => {
-      if (seq !== motionSeq || current !== id) return;
-      $('motion').innerHTML = '<img alt="" src="' + url + '" width="360" height="150">';
-      motionId = id;
-      motionStill = still;
-      syncMotion();
-    });
   }
 
   function render() {
     const id = groups[family][last[family]][1];
-    current = id;
+    if (id !== current) {
+      current = id;
+      selectIllustration(id);
+    }
     const name = moduleName(id);
     Array.from($('cards').children).forEach((el, k) => el.setAttribute('aria-pressed', String(k === family)));
     $('modules').replaceChildren(...groups[family].map((row, n) => {
@@ -330,7 +355,6 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
         $('play').innerHTML = '<img class="icon-thumb" alt="" src="' + moduleSrc(id, true) + '">Watch video';
       }
     }
-    showMotion();
     syncMotion();
     wire();
   }
@@ -385,6 +409,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     document.documentElement.style.overflow = 'hidden';
     show(0);
     $('overview').showModal();
+    syncMotion();
     nav.scrollTop = 0;
   }
 
@@ -407,6 +432,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     previousOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     $('film').showModal();
+    syncMotion();
     clip.play().catch(() => {});
   }
 
@@ -448,29 +474,28 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 
   $('read').onclick = explore;
   $('play').onclick = openFilm;
-  $('motion').onclick = () => {
-    paused = !paused;
-    if (paused) {
-      const svg = motionSvg();
-      if (svg && !motionStill) freezeMotion(svg);
-      else showMotion();
-    } else if (reduced.matches) {
+  motion.onclick = () => {
+    if (wantsMotion && !paused) {
       paused = true;
-      showMotion();
     } else {
-      const svg = motionSvg();
-      if (svg && !motionStill) resumeMotion(svg);
-      else showMotion();
+      paused = false;
+      wantsMotion = true;
     }
     syncMotion();
-    $('motion').focus({ preventScroll: true });
+    motion.focus({ preventScroll: true });
   };
   $('pick').onchange = () => show($('pick').selectedIndex);
   $('overviewBtn').onclick = () => { show(0); $('overviewBtn').focus(); };
   $('closeBtn').onclick = () => $('overview').close();
   $('filmClose').onclick = closeFilm;
   $('finderClose').onclick = () => $('finder').close();
-  $('all').onclick = () => { $('search').value = ''; search(); $('finder').showModal(); $('search').focus(); };
+  $('all').onclick = () => {
+    $('search').value = '';
+    search();
+    $('finder').showModal();
+    syncMotion();
+    $('search').focus();
+  };
   $('search').oninput = search;
   $('overview').addEventListener('close', () => {
     document.documentElement.style.overflow = previousOverflow;
@@ -485,6 +510,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     if (!$('play').hidden) $('play').focus({ preventScroll: true });
   });
   $('finder').addEventListener('close', () => $('all').focus({ preventScroll: true }));
+  root.querySelectorAll('dialog').forEach((dialog) => dialog.addEventListener('close', syncMotion));
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     const open = root.querySelector('dialog[open]');
@@ -496,10 +522,16 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 
   window.addEventListener('popstate', route);
   window.addEventListener('resize', () => wire());
+  document.addEventListener('visibilitychange', syncMotion);
+  new IntersectionObserver(([entry]) => {
+    motionVisible = entry.intersectionRatio >= 0.15;
+    syncMotion();
+  }, { threshold: 0.15 }).observe(motion);
   reduced.addEventListener('change', () => {
-    if (reduced.matches) paused = true;
-    motionId = '';
-    showMotion();
+    if (reduced.matches) {
+      wantsMotion = false;
+      showStill();
+    }
     syncMotion();
   });
   route();

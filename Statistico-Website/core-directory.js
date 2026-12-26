@@ -135,6 +135,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .visuals #motion{width:100%;max-width:360px;justify-self:center;position:relative}
 .visuals #motion svg{display:block;width:100%;height:auto}
 .visuals #motion.paused:after{content:'▶';position:absolute;top:12%;right:6%;color:white}
+section{position:relative}
 #wire{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;overflow:visible}
 [hidden]{display:none!important}
 dialog{padding:0;border:1px solid rgba(255,255,255,.14);border-radius:18px;background:#1A212B;color:#e5eff7}
@@ -331,8 +332,10 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 
   function wire() {
     const line = $('wire');
-    const box = line.parentElement.getBoundingClientRect();
+    const section = line.parentElement;
+    const box = section.getBoundingClientRect();
     line.innerHTML = '';
+    line.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
     if (innerWidth <= 740) return;
     const card = $('cards').children[family].getBoundingClientRect();
     const x = card.left + card.width / 2 - box.left;

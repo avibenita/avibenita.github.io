@@ -16,7 +16,6 @@
   const ids = pages.map((page) => page.id);
   const pageById = Object.fromEntries(pages.map((page) => [page.id, page]));
   const videos = cfg.videos || {};
-  const posters = cfg.posters || {};
   const blue = '#76dbff';
   const gold = '#ffbc8c';
   const muted = '#4b6982';
@@ -82,6 +81,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #motion-art{display:grid;place-items:center;aspect-ratio:360/150}
 #motion-art img,#motion-art svg{display:block;width:100%;height:auto}
 .visuals #play img.icon-thumb{object-fit:contain;background:#091826}
+.visuals #play .watch-thumb{position:relative;display:block;margin-bottom:8px}
+.visuals #play .watch-thumb img{margin-bottom:0}
+.visuals #play .watch-thumb svg{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;background:transparent;aspect-ratio:auto;pointer-events:none}
 .visuals #motion.paused:after{content:'▶';position:absolute;top:12%;right:6%;color:white}
 section{position:relative}
 #wire{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;overflow:visible}
@@ -138,7 +140,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
 :host([theme=light]) #modules{background:#e4eff6;border-color:#bed5e1}
 :host([theme=light]) #modules button{color:#183d55}
 :host([theme=light]) #modules button[aria-pressed=true]{background:#d4ecfa;color:#104965}
-:host([theme=light]) :is(#read svg,#play svg){filter:brightness(.66)}
+:host([theme=light]) #read svg{filter:brightness(.66)}
 :host([theme=light]) #cards img{background:#091826;border-radius:10px;padding:4px 6px;box-sizing:content-box}
 :host([theme=light]) #motion{background:#091826;border-radius:12px;padding:10px}
 :host([theme=light]) .visuals button{color:#183d55}
@@ -349,11 +351,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     $('read').innerHTML = svg(rect(0, 0, 200, 130, '#0e2031') + rect(0, 0, 200, 21, '#25455c') + rect(9, 8, 47, 5, blue) + rect(0, 22, 57, 108, '#19364c') + seq(6, (i) => rect(7, 31 + 15 * i, 42, 6, muted)) + rect(67, 32, 92, 6, '#cce6f3') + seq(7, (i) => rect(67, 47 + 9 * i, 111 - (i % 3) * 11, 3, muted)) + rect(67, 110, 100, 4, gold), '0 0 200 130') + 'Explore module';
     if (hasVideo) {
       $('play').setAttribute('aria-label', 'Watch video — ' + name);
-      if (posters[id]) {
-        $('play').innerHTML = '<img alt="" src="' + posters[id] + '">Watch video';
-      } else {
-        $('play').innerHTML = '<img class="icon-thumb" alt="" src="' + moduleSrc(id, true) + '">Watch video';
-      }
+      $('play').innerHTML = '<span class="watch-thumb"><img class="icon-thumb" alt="" src="' + moduleSrc(id, true) + '"><svg viewBox="0 0 200 130" aria-hidden="true"><circle cx="100" cy="65" r="24" fill="' + gold + '"/><path d="M94 54L111 65L94 76Z" fill="#14293b"/></svg></span>Watch video';
     }
     syncMotion();
     wire();

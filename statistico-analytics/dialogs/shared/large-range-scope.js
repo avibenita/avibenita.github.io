@@ -132,6 +132,7 @@
     style.id = "statisticoLargeRangeStyle";
     style.textContent = [
       ".sample-proposal{border:1px solid rgba(249,115,22,.45);border-radius:8px;background:rgba(249,115,22,.08);padding:8px 10px;display:flex;flex-direction:column;gap:6px;flex-shrink:0;margin:8px 0;}",
+      ".sample-proposal[hidden]{display:none!important;}",
       ".sample-proposal h3{margin:0;font-size:12px;font-weight:700;color:#f97316;}",
       ".sample-proposal p{margin:0;font-size:11px;line-height:1.4;color:inherit;}",
       ".sample-choice{display:flex;align-items:flex-start;gap:6px;font-size:11px;line-height:1.35;}"

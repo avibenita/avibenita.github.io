@@ -23,6 +23,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,400;1,500;1,600;1,700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="assets/css/product-illustration.css?v=2026-12-26">
+  <script async id="productIllustrationScript" src="assets/js/product-illustration.js?v=2026-12-26"></script>
   <style>
     :root {
       --surface-0: var(--site-surface-0, #0c1624);
@@ -330,11 +332,7 @@
       text-align: center;
     }
 
-    .spec-side svg {
-      width: 120px;
-      height: auto;
-      color: var(--spec-sage);
-    }
+    .spec-side .product-illustration { --illustration-color: var(--spec-sage); }
 
     .spec-side figcaption,
     .spec-side .spec-side-label {
@@ -485,7 +483,8 @@
     :root[data-theme="light"] .spec-app[aria-pressed="true"] { background: #d5e6d4; }
     :root[data-theme="light"] .spec-copy strong { color: #0d2137; }
     :root[data-theme="light"] .spec-copy p,
-    :root[data-theme="light"] .spec-features { color: #3e5870; }
+    :root[data-theme="light"] .spec-features,
+    :root[data-theme="light"] .spec-side-label { color: #3e5870; }
     :root[data-theme="light"] .spec-overview-btn,
     :root[data-theme="light"] .spec-page-link { color: #0e6f8a; }
     :root[data-theme="light"] .spec-overview {
@@ -522,7 +521,7 @@
       .spec-side { padding: 14px 16px; }
       .spec-copy strong { font-size: 17px; }
       .spec-copy p { font-size: 14px; }
-      .spec-side svg { width: 96px; }
+      .spec-side .product-illustration { max-width: 136px; }
     }
 
     @media (max-width: 760px) {
@@ -542,9 +541,6 @@
       }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .spec-family svg path { animation: none !important; }
-    }
   </style>
 </head>
 <body>
@@ -777,41 +773,21 @@
       var currentFamily = 'quality';
       var currentApp = 'pareto';
       var writingHistory = false;
-      var motionAnims = [];
-      var wireFrame = 0;
-      var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
       var overviewTrigger = null;
+      var illustration;
 
       function svgIcon(paths) {
         return '<svg aria-hidden="true" viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
       }
 
-      function stopMotion() {
-        if (wireFrame) cancelAnimationFrame(wireFrame);
-        wireFrame = 0;
-        motionAnims.forEach(function (anim) { anim.cancel(); });
-        motionAnims = [];
+      function bindIllustration() {
+        var artwork = detail.querySelector('.product-illustration');
+        if (!artwork || !window.StatisticoProductIllustration) return;
+        illustration = illustration || window.StatisticoProductIllustration(overview);
+        illustration.select(artwork, apps[currentApp].title, artwork.querySelector('svg').lastElementChild);
       }
 
-      function playFamilyMotion(tile) {
-        stopMotion();
-        if (!tile || reduceMotion.matches || typeof tile.animate !== 'function') {
-          connectWire(false);
-          return;
-        }
-        var paths = tile.querySelectorAll('svg path');
-        var line = paths[paths.length - 1];
-        if (line && typeof line.getTotalLength === 'function') {
-          var len = line.getTotalLength();
-          var dash = len + ' ' + len;
-          var anim = line.animate([
-            { strokeDasharray: dash, strokeDashoffset: String(len) },
-            { strokeDasharray: dash, strokeDashoffset: '0' }
-          ], { duration: 2500, easing: 'ease-out', fill: 'backwards' });
-          motionAnims.push(anim);
-        }
-        connectWire(true);
-      }
+      document.getElementById('productIllustrationScript').addEventListener('load', bindIllustration, { once: true });
 
       function requestedState() {
         var params = new URLSearchParams(window.location.search);
@@ -830,11 +806,9 @@
         writingHistory = false;
       }
 
-      function connectWire(animate) {
+      function connectWire() {
         var tile = document.querySelector('.spec-family[aria-pressed="true"]');
         if (!tile || !wire || !detail || !section) return;
-        if (wireFrame) cancelAnimationFrame(wireFrame);
-        wireFrame = 0;
         var base = section.getBoundingClientRect();
         var tileBox = tile.getBoundingClientRect();
         var panelBox = detail.getBoundingClientRect();
@@ -856,22 +830,8 @@
         segment(cursor, bottom, false);
         wire.setAttribute('viewBox', '0 0 ' + Math.max(base.width, 1) + ' ' + Math.max(base.height, 1));
         wire.innerHTML = parts.map(function (part) {
-          return '<line x1="' + x + '" x2="' + x + '" y1="' + part.a + '" y2="' + part.a + '" stroke="rgb(152, 195, 121)" stroke-width="' + (part.faint ? 1.5 : 2) + '" opacity="' + (part.faint ? 0.13 : 1) + '"></line>';
-        }).join('') + '<circle cx="' + x + '" cy="' + bottom + '" r="4" opacity="0" fill="rgb(152, 195, 121)"></circle>';
-        var start = performance.now();
-        var duration = parts.length > 1 ? 1050 : 650;
-        var run = animate === true && !reduceMotion.matches;
-        function paint(now) {
-          var t = run ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
-          var head = y + (bottom - y) * t * t * (3 - 2 * t);
-          parts.forEach(function (part, i) {
-            if (wire.children[i]) wire.children[i].setAttribute('y2', String(Math.max(part.a, Math.min(part.b, head))));
-          });
-          if (wire.lastElementChild) wire.lastElementChild.setAttribute('opacity', String(Math.max(0, (t - 0.94) / 0.06)));
-          if (t < 1) wireFrame = requestAnimationFrame(paint);
-          else wireFrame = 0;
-        }
-        paint(performance.now());
+          return '<line x1="' + x + '" x2="' + x + '" y1="' + part.a + '" y2="' + part.b + '" stroke="rgb(152, 195, 121)" stroke-width="' + (part.faint ? 1.5 : 2) + '" opacity="' + (part.faint ? 0.13 : 1) + '"></line>';
+        }).join('') + '<circle cx="' + x + '" cy="' + bottom + '" r="4" fill="rgb(152, 195, 121)"></circle>';
       }
 
       function closeOverview() {
@@ -900,6 +860,7 @@
           video +
           '<div class="spec-overview-actions">' + actions + '</div>';
         if (!overview.open) overview.showModal();
+        illustration?.sync();
       }
 
       function renderFamily(familyId, appId, options) {
@@ -929,7 +890,7 @@
         });
         var side = app.video
           ? '<button type="button" class="spec-watch" data-watch="' + appId + '">Watch demo</button>'
-          : svgIcon(app.icon) + '<span class="spec-side-label">' + app.title + '</span>';
+          : '<span class="spec-side-label">' + app.title + '</span>';
         detail.innerHTML =
           '<div class="spec-apps" role="listbox" aria-label="' + family.label + '">' +
             ids.map(function (id) {
@@ -943,10 +904,14 @@
             '<div class="spec-features">' + app.features.map(function (item) { return '<span>' + item + '</span>'; }).join('') + '</div>' +
             '<button type="button" class="spec-overview-btn" data-overview="' + appId + '">View overview</button>' +
           '</div>' +
-          '<div class="spec-side">' + side + '</div>';
+          '<div class="spec-side">' +
+            '<button type="button" class="product-illustration" disabled aria-label="' + app.title + ' illustration">' + svgIcon(app.icon) + '</button>' +
+            side +
+          '</div>';
         detail.querySelectorAll('.spec-app').forEach(function (button) {
           button.addEventListener('click', function () {
             renderFamily(familyId, button.getAttribute('data-app'), { history: 'push' });
+            detail.querySelector('.spec-app[aria-pressed="true"]').focus({ preventScroll: true });
           });
           button.addEventListener('keydown', function (event) {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -963,11 +928,8 @@
         if (watchBtn) {
           watchBtn.addEventListener('click', function () { openOverview(app, watchBtn, true); });
         }
-        if (options.motion) playFamilyMotion(document.querySelector('.spec-family[data-family="' + familyId + '"]'));
-        else {
-          stopMotion();
-          connectWire(false);
-        }
+        bindIllustration();
+        connectWire();
         if (options.history === 'push') writeHistory(familyId, appId, false);
         if (options.history === 'replace') writeHistory(familyId, appId, true);
         if (options.reveal && window.innerWidth < 760) {
@@ -978,7 +940,7 @@
       document.querySelectorAll('.spec-family').forEach(function (tile) {
         tile.addEventListener('click', function () {
           var familyId = tile.getAttribute('data-family');
-          renderFamily(familyId, lastApp[familyId], { history: 'push', reveal: true, motion: true });
+          renderFamily(familyId, lastApp[familyId], { history: 'push', reveal: true });
         });
         tile.addEventListener('keydown', function (event) {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -1025,19 +987,13 @@
         renderFamily('quality', 'pareto');
       }
 
-      function refreshWire() { if (wireFrame) return; connectWire(false); }
-      window.addEventListener('resize', refreshWire);
+      window.addEventListener('resize', connectWire);
       if (window.ResizeObserver) {
-        new ResizeObserver(refreshWire).observe(section);
-        new ResizeObserver(refreshWire).observe(detail);
+        var wireObserver = new ResizeObserver(connectWire);
+        wireObserver.observe(section);
+        wireObserver.observe(detail);
       }
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshWire);
-      if (reduceMotion.addEventListener) {
-        reduceMotion.addEventListener('change', function () {
-          stopMotion();
-          connectWire(false);
-        });
-      }
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(connectWire);
     });
   </script>
 </body>

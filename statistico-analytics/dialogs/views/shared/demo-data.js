@@ -536,8 +536,20 @@
       return shaped;
     }
     if (kind === 'multivariable') {
-      src = table('charts_3d');
+      if (root.MvSampleData && typeof root.MvSampleData.getTable === 'function') {
+        var mvTable = root.MvSampleData.getTable();
+        src = {
+          headers: mvTable.headers,
+          rows: mvTable.rows,
+          roles: { x: 'GDP', y: 'LifeExp', z: 'Population', color: 'Region', label: 'Country' }
+        };
+        src.address = 'Demo data · Country bubbles';
+        src.values = [src.headers].concat(src.rows);
+      } else {
+        src = table('charts_3d');
+      }
       spec = {
+        isSample: true,
         xColName: src.roles.x,
         yColName: src.roles.y,
         sizeColName: src.roles.z,

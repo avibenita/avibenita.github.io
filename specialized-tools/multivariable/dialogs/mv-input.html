@@ -11,11 +11,15 @@
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20260812mv"/>
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261119help"/>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261119help" id="statistico-module-guide-js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20260928range2"></script>
   <script src="../../../statistico-analytics/dialogs/shared/large-range-scope.js?v=20261226mv1"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
   <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20260825mv"></script>
   <script src="mv-sample-data.js?v=20260812mv2"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/demo-fixtures.js?v=20261117demo6"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/demo-data.js?v=20261227mvdemo"></script>
   <style>
     :root { --mv-num: #38bdf8; --mv-cat: #a78bfa; --mv-req: #f97316; }
     body.cfg-embed .cfg-header { display: none; }
@@ -71,8 +75,8 @@
     .reg-zone-card.zone-cat { border-color: rgba(139,92,246,.45); }
     .reg-zone-card.zone-any { border-color: rgba(100,116,139,.45); }
     .reg-zone-head {
-      display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
-      font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px;
+      display: flex; align-items: center; gap: 7px; padding: 7px 10px;
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px;
       border-bottom: 1px solid var(--cfg-border);
     }
     .reg-zone-card.zone-num .reg-zone-head { background: rgba(14,165,233,.12); color: #38bdf8; }
@@ -81,12 +85,20 @@
     [data-theme="light"] .reg-zone-card.zone-num .reg-zone-head { color: #0369a1; background: rgba(14,165,233,.14); }
     [data-theme="light"] .reg-zone-card.zone-cat .reg-zone-head { color: #6d28d9; background: rgba(139,92,246,.12); }
     [data-theme="light"] .reg-zone-card.zone-any .reg-zone-head { color: #334155; background: rgba(100,116,139,.1); }
-    .zone-head-main { flex: 1; min-width: 0; }
+    .reg-zone-head .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .zone-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .zone-head-main .zone-label { font-size: 11.5px; font-weight: 700; }
     .zone-hint {
-      font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0;
-      color: var(--cfg-text2); margin-top: 2px; line-height: 1.3;
+      font-size: 9.5px; font-weight: 400; text-transform: none; letter-spacing: .1px;
+      color: var(--cfg-text2); margin-top: 0; line-height: 1.2; opacity: .8;
     }
-    .zone-req { font-size: 14px; font-weight: 900; color: #dc2626; margin-left: 2px; }
+    .zone-req { font-size: 13px; font-weight: 900; color: #dc2626; margin-left: 3px; line-height: 1; opacity: .85; }
+    .zone-single-badge {
+      display: inline-flex; align-items: center;
+      font-size: 9px; font-weight: 700; padding: 1px 5px;
+      border-radius: 4px; opacity: .7; background: currentColor;
+    }
+    .zone-single-badge span { color: var(--cfg-bg, #1e1e2e); }
     .zone-preview { display: flex; align-items: center; gap: 3px; flex-shrink: 0; margin-top: 2px; }
     .zone-preview .pv-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 1px rgba(15,23,42,.12); }
     .zone-preview-label .pv-caption {
@@ -102,8 +114,8 @@
     .reg-zone-card.zone-any .reg-zone-body { background: rgba(148,163,184,.05); }
     .reg-zone-body.drag-over { filter: brightness(1.08); }
     .reg-zone-placeholder {
-      width: 100%; text-align: center; font-size: 12px; font-style: normal;
-      font-weight: 650; color: var(--cfg-text2); padding: 6px 4px 2px;
+      width: 100%; text-align: center; font-size: 11px; font-style: italic;
+      color: var(--cfg-text3); padding: 8px 0;
     }
     .zone-example {
       width: 100%; text-align: center; font-size: 10.5px; font-weight: 500;
@@ -156,6 +168,10 @@
     <header class="cfg-header">
       <div class="cfg-header-icon"><i class="fa-solid fa-circle-nodes"></i></div>
       <span class="cfg-header-title">Multivariable Visualisation</span>
+      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About multivariable visualisation">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>About this module</span>
+      </button>
       <span class="cfg-meta-badge" id="metaBadge">—</span>
       <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch theme"><span class="cfg-toggle-icon">&#x1F319;</span><div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div><span class="cfg-toggle-label">Dark</span></button>
     </header>
@@ -164,59 +180,48 @@
       <div class="reg-layout">
         <div class="reg-vars-col">
           <div class="reg-vars-header">
-            <span class="reg-vars-title">Available Columns</span>
+            <span class="reg-vars-title">Available Variables</span>
             <span class="reg-vars-summary" id="varsSummary"></span>
           </div>
           <div class="reg-vars-box" id="variablesListBox"></div>
         </div>
         <div class="reg-model-col">
           <div class="reg-model-title">
-            <span>Assign Roles</span>
+            <span>Data setup</span>
             <span class="reg-model-meta" id="tbRange">—</span>
           </div>
-          <div class="reg-equation-strip" id="modelSummary">Choose X, Y, and bubble size. Optionally add color and point names.</div>
+          <button type="button" class="mg-launch mg-launch--setup" id="aboutModuleSetup" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About multivariable visualisation">
+            <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+            <span>About this module</span>
+          </button>
+          <div class="reg-equation-strip" id="modelSummary">Choose X, Y, and bubble size.</div>
           <div class="zones-required">
             <div class="reg-zone-card zone-num">
               <div class="reg-zone-head">
-                <div class="zone-head-main"><div>X position</div><div class="zone-hint">Numeric</div></div>
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">X position</div><div class="zone-hint">Numeric column on the horizontal axis</div></div>
+                <span class="zone-req">*</span>
+                <span class="zone-single-badge"><span>&times;1</span></span>
               </div>
-              <div class="reg-zone-body drop-zone" data-zone="x" id="zoneX"><div class="reg-zone-placeholder">Drop a numeric column</div></div>
+              <div class="reg-zone-body drop-zone" data-zone="x" id="zoneX"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
             </div>
             <div class="reg-zone-card zone-num">
               <div class="reg-zone-head">
-                <div class="zone-head-main"><div>Y position</div><div class="zone-hint">Numeric</div></div>
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">Y position</div><div class="zone-hint">Numeric column on the vertical axis</div></div>
+                <span class="zone-req">*</span>
+                <span class="zone-single-badge"><span>&times;1</span></span>
               </div>
-              <div class="reg-zone-body drop-zone" data-zone="y" id="zoneY"><div class="reg-zone-placeholder">Drop a numeric column</div></div>
+              <div class="reg-zone-body drop-zone" data-zone="y" id="zoneY"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
             </div>
             <div class="reg-zone-card zone-num">
               <div class="reg-zone-head">
-                <div class="zone-head-main"><div>Bubble size</div><div class="zone-hint">Larger value → larger bubble</div></div>
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">Bubble size</div><div class="zone-hint">Larger value, larger bubble</div></div>
+                <span class="zone-req">*</span>
+                <span class="zone-single-badge"><span>&times;1</span></span>
               </div>
-              <div class="reg-zone-body drop-zone" data-zone="size" id="zoneSize"><div class="reg-zone-placeholder">Drop a numeric column</div></div>
-            </div>
-          </div>
-          <div class="zones-optional-label">Optional details</div>
-          <div class="zones-optional">
-            <div class="reg-zone-card zone-cat">
-              <div class="reg-zone-head">
-                <div class="zone-preview" aria-hidden="true">
-                  <span class="pv-dot" style="background:#38bdf8"></span>
-                  <span class="pv-dot" style="background:#a78bfa"></span>
-                  <span class="pv-dot" style="background:#34d399"></span>
-                </div>
-                <div class="zone-head-main"><div>Color By</div><div class="zone-hint">A few groups — not one name per row</div></div>
-              </div>
-              <div class="reg-zone-body drop-zone" data-zone="color" id="zoneColor"></div>
-            </div>
-            <div class="reg-zone-card zone-any">
-              <div class="reg-zone-head">
-                <div class="zone-preview zone-preview-label" aria-hidden="true">
-                  <span class="pv-dot" style="background:#94a3b8"></span>
-                  <span class="pv-caption">Aa</span>
-                </div>
-                <div class="zone-head-main"><div>Point Labels</div><div class="zone-hint">Names shown on or beside bubbles</div></div>
-              </div>
-              <div class="reg-zone-body drop-zone" data-zone="label" id="zoneLabel"></div>
+              <div class="reg-zone-body drop-zone" data-zone="size" id="zoneSize"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
             </div>
           </div>
           <div class="adv-wrap" id="guideWrap">
@@ -228,7 +233,6 @@
     </div>
     <div class="cfg-footer">
       <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
-      <button class="cfg-btn load-prev" id="btnLoadSample" type="button" title="Load built-in country bubble dataset"><i class="fa-solid fa-flask"></i> Load sample</button>
       <button class="cfg-btn load-prev" id="btnLoadPrev" onclick="showSavedList()" disabled title="Load a previously saved configuration"><i class="fa-solid fa-folder-open"></i> Saved configs...</button>
       <button class="cfg-btn save-config" id="btnSaveConfig" onclick="saveModelSpec()" disabled title="Save current configuration"><i class="fa-solid fa-floppy-disk"></i> Save this Configuration</button>
       <button class="cfg-btn run" id="btnRun" disabled><i class="fa-solid fa-play"></i> Run Analysis</button>
@@ -253,7 +257,11 @@
     function qs(id) { return document.getElementById(id); }
     function canTalkToParent() {
       try {
-        return !!(window.Office && Office.context && Office.context.ui && typeof Office.context.ui.messageParent === 'function');
+        var ui = window.Office && Office.context && Office.context.ui;
+        if (!ui || typeof ui.messageParent !== 'function' || typeof ui.addHandlerAsync !== 'function') return false;
+        if (ui.messageParent.__demoStub || ui.addHandlerAsync.__demoStub) return false;
+        if (ui.messageParent.__demoCarrier && ui.messageParent.__orig && ui.messageParent.__orig.__demoStub) return false;
+        return true;
       } catch (_e) {
         return false;
       }
@@ -290,7 +298,7 @@
     }
 
     function isAssigned(name) {
-      return Object.keys(assignments).some(function(k) { return assignments[k] === name; });
+      return assignments.x === name || assignments.y === name || assignments.size === name;
     }
 
     function updateVarsSummary() {
@@ -388,7 +396,7 @@
         return '<div class="reg-zone-placeholder">Drop a name or ID column</div>' +
           '<div class="zone-example">Example: ' + escText(suggestLabelExample()) + '</div>';
       }
-      return '<div class="reg-zone-placeholder">Drop a numeric column</div>';
+      return '<div class="reg-zone-placeholder">Drag a numeric variable here</div>';
     }
 
     function listUniques(name) {
@@ -469,16 +477,10 @@
       var el = qs('modelSummary');
       if (!el) return;
       if (!assignments.x || !assignments.y || !assignments.size) {
-        el.textContent = 'Choose X, Y, and bubble size. Optionally add color and point names.';
+        el.innerHTML = 'Quadrant of: <em>(assign X, Y, and bubble size)</em>';
         return;
       }
-      var bits = [
-        '<strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong>',
-        'size <strong>' + assignments.size + '</strong>'
-      ];
-      if (assignments.color) bits.push('color by <strong>' + assignments.color + '</strong>');
-      if (assignments.label) bits.push('point labels <strong>' + assignments.label + '</strong>');
-      el.innerHTML = 'Quadrant: ' + bits.join(' · ');
+      el.innerHTML = 'Quadrant: <strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong> · size <strong>' + assignments.size + '</strong>';
     }
 
     function validateModel() {
@@ -729,13 +731,24 @@
       addrEl.style.fontStyle = isEmpty ? 'italic' : '';
     }
 
+    function isDemoPayload(p) {
+      if (!p) return false;
+      if (p.isSample) return true;
+      if (p.savedModelSpec && p.savedModelSpec.isSample) return true;
+      var address = String(p.address || '');
+      return address.indexOf('Demo') === 0 || address.indexOf('Built-in sample') === 0 || address.indexOf('MV Sample') === 0;
+    }
+
     function applyPayload(p) {
       if (!p) return;
       _headers = p.headers || [];
       _rows = p.rows || [];
       if (window.StatisticoLargeRange) StatisticoLargeRange.sync(_rows, _headers);
       _address = p.address || '';
-      _saved = p.savedModelSpec || null;
+      _saved = p.savedModelSpec || p.savedSpec || null;
+      _holdSample = isDemoPayload(p);
+      if (_holdSample) rememberDemoPayload();
+      else window.__statisticoDemo = null;
       qs('loadingSpinner').style.display = 'none';
       qs('mainContent').style.display = 'flex';
       var rangeText = _address
@@ -743,7 +756,7 @@
         : (_rows.length ? (_rows.length + ' rows') : 'No range selected');
       setRangeStatus(rangeText, !_address && !_rows.length, false);
       qs('metaBadge').textContent = _rows.length
-        ? ((_rows.length + ' rows · ' + _headers.length + ' cols') + (p.isSample ? ' · sample' : ''))
+        ? ((_rows.length + ' rows · ' + _headers.length + ' cols') + (_holdSample ? ' · sample' : ''))
         : 'Select a range';
       buildColumnStats();
       assignments = { x: null, y: null, size: null, color: null, label: null };
@@ -751,6 +764,7 @@
       if (!assignments.x) autoDetect();
       renderVariables(); renderAssignments(); validateModel();
     }
+    window.applyPayload = applyPayload;
 
     function releaseSampleHold() {
       _holdSample = false;
@@ -759,15 +773,17 @@
 
     function loadSampleData() {
       if (!window.MvSampleData) return;
-      _holdSample = true;
-      applyPayload(MvSampleData.getConfigPayload('MV Sample (built-in)'));
-      rememberDemoPayload();
+      applyPayload(MvSampleData.getConfigPayload('Demo data · Country bubbles'));
+    }
+
+    function openMvModuleGuide() {
+      if (window.StatisticoModuleGuide) window.StatisticoModuleGuide.toggle('multivariable');
     }
 
     document.addEventListener('DOMContentLoaded', function() {
       setupDropZones();
       renderAssignments();
-      if (typeof DsGuide !== 'undefined') DsGuide.render('multivariable', 'dsGuideContainer', { collapsed: false });
+      if (typeof DsGuide !== 'undefined') DsGuide.render('multivariable', 'dsGuideContainer', { collapsed: true });
       if (qs('guideToggle')) {
         qs('guideToggle').addEventListener('click', function() {
           qs('guideWrap').classList.toggle('open');
@@ -778,14 +794,15 @@
         else window.location.href = '/Statistico-Website/analytics/multivariable-visualisation.html';
       });
       qs('btnRun').addEventListener('click', runAnalysis);
-      if (qs('btnLoadSample')) qs('btnLoadSample').addEventListener('click', loadSampleData);
+      if (qs('aboutModuleBtn')) qs('aboutModuleBtn').addEventListener('click', openMvModuleGuide);
+      if (qs('aboutModuleSetup')) qs('aboutModuleSetup').addEventListener('click', openMvModuleGuide);
       document.addEventListener('click', function(e) {
         var t = e.target;
         if (!t || !t.closest) return;
         if (t.closest('.cfg-range-change') || t.closest('[data-range-mode]')) releaseSampleHold();
       });
       var wantDemo = /[?&]demo=1/.test(window.location.search || '');
-      if (wantDemo && window.MvSampleData) {
+      if (wantDemo && !window.StatisticoDemo && window.MvSampleData) {
         loadSampleData();
       }
       function bindOffice() {
@@ -813,7 +830,7 @@
         send('ready', null);
         setInterval(function() {
           if (!_headers.length) {
-            if (wantDemo && window.MvSampleData) loadSampleData();
+            if (wantDemo && !window.StatisticoDemo && window.MvSampleData) loadSampleData();
             else send('requestData', null);
           }
         }, 500);
@@ -830,5 +847,6 @@
       else bindOffice();
     });
   </script>
+  <script>if (window.StatisticoDemo) StatisticoDemo.mount("multivariable");</script>
 </body>
 </html>

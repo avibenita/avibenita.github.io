@@ -54,6 +54,9 @@
   var insightLines = [];
   var preview = null;
   var statusNote = '';
+  var themeError = '';
+  var topicDraft = null;
+  var manualThemeId = '';
   var booted = false;
 
   function qs(id) { return document.getElementById(id); }
@@ -416,8 +419,8 @@
     var job = session.coding;
     if (!job || job.status === 'idle') return '';
     if (job.status === 'running' || job.status === 'cancel-requested' || job.status === 'partial') {
-      return '<div class="tx-warn">Theme coding ' + esc(job.status) + ': ' + job.processed + ' / ' + job.total +
-        '. Partial results are not shown as completed percentages. <button type="button" class="tx-btn" data-act="cancel-coding">Cancel</button></div>';
+      return '<div class="tx-warn" role="status"><span class="tx-spin" aria-hidden="true"></span> Processing comments… ' + job.processed + ' / ' + job.total +
+        '. Previous topic results stay visible until this run finishes. <button type="button" class="tx-btn" data-act="cancel-coding">Cancel</button></div>';
     }
     if (job.status === 'failed') return '<div class="tx-warn">' + esc(job.error || 'Theme generation did not finish. Previous coding was kept.') + ' <button type="button" class="tx-btn" data-act="generate">Retry</button></div>';
     return '';
@@ -791,50 +794,99 @@
       '<p class="tx-sub">Select the member terms on Active terms first. A respondent in more than one member is counted once. A span inside another merged span is not added again.</p>';
   }
 
+  function themeSourceNote() {
+    var source = session.taxonomy && session.taxonomy.source;
+    if (source === 'demo-precoded') return 'Pre-coded demonstration topics for this synthetic dataset. Counts come from the saved assignments.';
+    if (source === 'example') return 'This coding is an example, not an AI result.';
+    if (source === 'manual') return 'These topics were created in this session.';
+    if (source === 'ai') return 'These topics were suggested by AI from the original comments. Review them before treating the coding as final.';
+    return '';
+  }
+
+  function themeErrorBlock() {
+    if (!themeError) return '';
+    return '<div class="tx-warn" role="alert">' + esc(themeError) +
+      ' <button type="button" class="tx-btn" data-act="generate">Retry</button></div>';
+  }
+
+  function processingThemes(info) {
+    var job = session.coding || {};
+    var known = job.total ? (job.processed + ' / ' + job.total + ' answered comments') : (info.answered + ' answered comments');
+    return '<div class="tx-card tx-processing" role="status"><div class="tx-row"><span class="tx-spin" aria-hidden="true"></span><strong>Processing comments…</strong></div>' +
+      '<p class="tx-sub">' + esc(known) + (job.status === 'cancel-requested' ? '. Cancelling…' : '') + '</p>' +
+      '<button type="button" class="tx-btn" data-act="cancel-coding"' + (job.status === 'cancel-requested' ? ' disabled' : '') + '>Cancel</button></div>';
+  }
+
+  function emptyThemesView(info) {
+    var answered = info.answered;
+    return '<div class="tx-card tx-topic-intro"><div><strong>Discover what respondents are discussing</strong>' +
+      '<p class="tx-sub">Analyze the original comments to identify common topics and their prevalence.</p>' +
+      '<p class="tx-sub">' + answered + ' answered comment' + (answered === 1 ? '' : 's') + '. A comment may address several topics.</p></div>' +
+      '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="generate"' + (codingBusy() || !answered ? ' disabled' : '') + '>Analyze comments with AI</button>' +
+      '<button type="button" class="tx-btn" data-act="create-manual">Create themes manually</button></div></div>' +
+      themeErrorBlock() + previewBlock() +
+      (answered ? '' : '<div class="tx-empty">There are no answered comments to analyze.</div>');
+  }
+
+  function manualAssignBlock(theme) {
+    var info = summary();
+    var members = {};
+    (theme.memberIds || []).forEach(function (id) { members[id] = true; });
+    var people = info.population.answered.map(function (person) {
+      return '<label class="tx-assign"><input type="checkbox" data-member="' + esc(person.id) + '"' + (members[person.id] ? ' checked' : '') + '> <span dir="auto">' + esc(person.originalText) + '</span> <span class="tx-sub">' + esc(person.id) + '</span></label>';
+    }).join('');
+    return '<div class="tx-card"><strong>Assign comments to ' + esc(theme.label) + '</strong>' +
+      '<p class="tx-sub">Checked comments are reviewed assignments. Unchecked comments stay unassigned to this topic. Save to record the coding.</p>' +
+      '<div class="tx-assign-list">' + people + '</div>' +
+      '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="save-manual" data-id="' + esc(theme.id) + '">Save assignments</button>' +
+      '<button type="button" class="tx-btn" data-act="cancel-manual">Cancel</button></div></div>';
+  }
+
   function viewThemes() {
     var info = summary();
-    if (!info.themesGenerated) {
-      return '<p class="tx-sub">Group comments by shared meaning, even when their wording differs.</p>' +
-        '<div class="tx-empty"><strong>Identify what respondents are discussing</strong>' +
-        '<p>Themes are shared topics in the original comments. They are not frequent words, sentiment grades, or causes.</p>' +
-        '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="generate">Identify themes</button>' +
-        '<details><summary>Manage themes</summary><button type="button" class="tx-btn" data-act="add-theme">Add theme</button>' +
-        (exampleAvailable() ? ' <button type="button" class="tx-btn" data-act="example">Load example coding</button>' : '') + '</details></div>' +
-        '<p class="tx-sub">Examples, not generated results: waiting and responsiveness; staff interactions; communication.</p></div>' + previewBlock();
-    }
+    if (codingBusy() && !info.themesGenerated) return processingThemes(info);
+    if (!info.themesGenerated) return emptyThemesView(info);
     var selectedId = (session.selection.themeIds || [])[0];
     if (!selectedId && info.themes.length) {
-      var top = info.themes.slice().sort(function (a, b) { return b.mentions - a.mentions; })[0];
-      selectedId = top && top.id;
+      var ranked = info.themes.filter(function (theme) { return theme.coded !== false; }).slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); });
+      selectedId = (ranked[0] || info.themes[0]).id;
     }
     var maxMentions = 1;
     info.themes.forEach(function (theme) { if (theme.mentions > maxMentions) maxMentions = theme.mentions; });
     var rows = info.themes.map(function (theme) {
       var active = theme.id === selectedId;
-      var width = theme.answered ? (100 * theme.mentions / Math.max(maxMentions, 1)) : 0;
+      var width = theme.coded === false || !theme.answered ? 0 : (100 * theme.mentions / Math.max(maxMentions, 1));
       return '<button type="button" class="tx-theme-row' + (active ? ' is-current' : '') + '" data-act="open-theme" data-id="' + esc(theme.id) + '">' +
         '<span><strong dir="auto">' + esc(theme.label) + '</strong><div class="tx-track"><div class="tx-bar" style="width:' + width + '%"></div></div></span>' +
-        '<span class="tx-num">' + theme.mentions + '</span><span class="tx-num" title="' + esc(theme.title) + '">' + esc(theme.display) + '</span></button>';
+        '<span class="tx-num">' + (theme.coded === false ? '—' : theme.mentions) + '</span><span class="tx-num" title="' + esc(theme.title) + '">' + esc(theme.display) + '</span></button>';
     }).join('');
     var selected = (session.taxonomy.themes || []).filter(function (theme) { return theme.id === selectedId; })[0];
+    var selectedInfo = info.themes.filter(function (theme) { return theme.id === selectedId; })[0];
     var evidence = '';
-    if (selected) {
-      var members = (selected.memberIds || []).slice(0, 6).map(function (id) {
+    if (selected && manualThemeId === selected.id) {
+      evidence = manualAssignBlock(selected);
+    } else if (selected) {
+      var coded = selected.coded !== false && selected.status !== 'not-coded';
+      var members = coded ? (selected.memberIds || []).slice(0, 6).map(function (id) {
         var person = session.prepared.byId[id];
         return person ? '<div class="tx-comment" dir="auto">' + esc(person.originalText) + '<div class="tx-sub">' + esc(person.id) + '</div></div>' : '';
-      }).join('');
+      }).join('') : '<p class="tx-sub">Not coded. Count and percentage stay unavailable until classification finishes.</p>';
       evidence = '<div class="tx-card"><strong dir="auto">' + esc(selected.label) + '</strong><p class="tx-sub">' + esc(selected.description || 'No definition yet.') + '</p>' +
-        members + '<button type="button" class="tx-btn" data-act="open-theme-responses" data-id="' + esc(selected.id) + '">View matching responses</button>' +
+        (coded ? '<p><strong>' + selectedInfo.mentions + '</strong> matching comments · ' + esc(selectedInfo.display) + '</p>' : '') +
+        members +
+        (coded ? '<button type="button" class="tx-btn" data-act="open-theme-responses" data-id="' + esc(selected.id) + '">View matching comments</button>' : '<button type="button" class="tx-btn" data-act="retry-classify" data-id="' + esc(selected.id) + '">Classify this topic</button> <button type="button" class="tx-btn" data-act="manual-assign" data-id="' + esc(selected.id) + '">Assign manually</button>') +
         '<details><summary>Manage themes</summary>' + themeEditor(selected) +
-        '<div class="tx-row"><button type="button" class="tx-btn" data-act="add-theme">Add theme</button><button type="button" class="tx-btn" data-act="mark-reviewed">Mark reviewed</button><button type="button" class="tx-btn" data-act="undo">Undo</button><button type="button" class="tx-btn" data-act="generate">Identify themes</button></div></details></div>';
+        '<div class="tx-row"><button type="button" class="tx-btn" data-act="add-theme">+ Add topic</button><button type="button" class="tx-btn" data-act="mark-reviewed">Mark reviewed</button><button type="button" class="tx-btn" data-act="undo">Undo</button><button type="button" class="tx-btn" data-act="generate">Recode all topics</button></div></details></div>';
     }
-    return '<p class="tx-sub">Group comments by shared meaning, even when their wording differs.</p>' + codingBanner() + previewBlock() +
-      '<div class="tx-cover"><span><strong>' + info.answered + '</strong> answered</span><span><strong>' + (info.processed || info.answered) + '</strong> analyzed</span><span><strong>' + info.themeCount + '</strong> themes</span>' +
-      (info.noTheme ? '<span><strong>' + info.noTheme.mentions + '</strong> unassigned</span>' : '') + '</div>' +
-      '<p class="tx-sub">Source: ' + esc(session.taxonomy.source || 'manual') + (session.taxonomy.source === 'example' ? '. This coding is an example, not an AI result.' : '') + '.</p>' +
-      '<div class="tx-split"><div class="tx-card"><strong>Topics</strong>' + rows +
-      '<p class="tx-sub">A comment can address more than one theme; percentages may exceed 100% in total.</p></div>' +
-      (evidence || '<div class="tx-empty">Select a topic to read its definition and comments.</div>') + '</div>';
+    return codingBanner() + themeErrorBlock() + previewBlock() +
+      '<div class="tx-cover"><span><strong>' + (info.processed || info.answered) + ' / ' + info.answered + '</strong> analyzed</span><span><strong>' + info.themeCount + '</strong> topics</span>' +
+      (info.noTheme ? '<span><strong>' + info.noTheme.mentions + '</strong> unassigned</span>' : '') +
+      '<button type="button" class="tx-btn" data-act="add-theme">+ Add topic</button></div>' +
+      '<p class="tx-sub">' + esc(themeSourceNote()) + '</p>' +
+      '<div class="tx-split is-even"><div class="tx-card"><strong>Topics</strong>' + rows +
+      '<p class="tx-sub">A comment can belong to more than one topic.</p></div>' +
+      (evidence || '<div class="tx-empty">Select a topic to read its definition and comments.</div>') + '</div>' +
+      '<p class="tx-sub">Compare topic prevalence in By Group or By Score. Those views use this coding and do not recode comments.</p>';
   }
 
   function previewBlock() {
@@ -1306,6 +1358,15 @@
     return '<div class="tx-heat" style="grid-template-columns:' + cols + '">' + head + rows + '</div>';
   }
 
+  function matchingLabel() {
+    var terms = session.selection.termKeys || [];
+    if (terms.length) return terms.join(', ');
+    var themeId = (session.selection.themeIds || [])[0];
+    var theme = themeId && session.taxonomy && (session.taxonomy.themes || []).filter(function (item) { return item.id === themeId; })[0];
+    if (theme) return theme.label;
+    return 'selection';
+  }
+
   function viewResponses() {
     var info = summary();
     var data = lex();
@@ -1328,16 +1389,13 @@
     var anyAll = responseMode === 'matching' && (session.selection.termKeys || []).length > 1
       ? '<span class="tx-match"><label><input type="radio" name="txTermMode" value="or"' + (session.selection.termMode !== 'and' ? ' checked' : '') + '> ANY</label><label><input type="radio" name="txTermMode" value="and"' + (session.selection.termMode === 'and' ? ' checked' : '') + '> ALL</label></span>'
       : '';
-    var scope = hasSelection && responseMode === 'matching'
-      ? '<span class="tx-chip">Matching: ' + esc((session.selection.termKeys || []).join(', ') || (session.selection.themeIds || []).join(', ') || 'selection') + ' · ' + matchingCount + '</span>'
-      : '';
     var back = returnView ? '<button type="button" class="tx-btn" data-act="return-view">Return to previous view</button>' : '';
     return '<div class="tx-row">' +
       '<label><input type="radio" name="txRespMode" value="answered"' + (responseMode === 'answered' ? ' checked' : '') + '> Answered</label>' +
       '<label><input type="radio" name="txRespMode" value="all"' + (responseMode === 'all' ? ' checked' : '') + '> All</label>' +
       '<label><input type="radio" name="txRespMode" value="unanswered"' + (responseMode === 'unanswered' ? ' checked' : '') + '> Unanswered</label>' +
       (hasSelection ? '<label><input type="radio" name="txRespMode" value="matching"' + (responseMode === 'matching' ? ' checked' : '') + '> Matching selection</label>' : '') +
-      scope + anyAll +
+      (hasSelection && responseMode === 'matching' ? '<span class="tx-chip">Matching: ' + esc(matchingLabel()) + ' · ' + matchingCount + '</span>' : '') + anyAll +
       '<input id="txResponseSearch" type="search" placeholder="Search comments" value="' + esc(responseQuery) + '">' + back + '</div>' +
       '<p class="tx-sub">' + modeCount + matchBit + '. Opening a comment does not change denominators.</p>' +
       (rows ? '<div class="tx-table-wrap"><table class="tx-table"><thead><tr>' + responseHead() + '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="tx-empty">' + (responseMode === 'matching' ? 'Nothing matches the current selection.' : 'No respondents match the current filters.') + '</div>') +
@@ -1665,7 +1723,11 @@
     if (name === 'generate') { generateThemes(); return; }
     if (name === 'cancel-coding') { cancelCoding(); return; }
     if (name === 'example') { loadExample(); return; }
-    if (name === 'add-theme') { addTheme(); return; }
+    if (name === 'add-theme' || name === 'create-manual') { openTopicDialog(name === 'create-manual'); return; }
+    if (name === 'retry-classify') { classifyTopic(node.getAttribute('data-id')); return; }
+    if (name === 'manual-assign') { manualThemeId = node.getAttribute('data-id'); render(); return; }
+    if (name === 'save-manual') { saveManualAssignments(node.getAttribute('data-id')); return; }
+    if (name === 'cancel-manual') { manualThemeId = ''; render(); return; }
     if (name === 'rename') {
       ST.applyEdit(session, function (taxonomy) { return ST.renameTheme(taxonomy, node.getAttribute('data-id'), qs('txRename').value, qs('txDescribe').value); });
       render();
@@ -1721,25 +1783,246 @@
     render();
   }
 
-  function addTheme() {
-    var label = window.prompt('Theme label');
-    if (!label) return;
-    var theme = { id: 'manual-' + Date.now(), label: label, description: 'Added manually.', status: 'reviewed', memberIds: [], excerpts: [] };
+  function topicDialog() { return qs('txTopicDialog'); }
+
+  function openTopicDialog(manualOnly) {
+    var dialog = topicDialog();
+    if (!dialog) {
+      themeError = 'The topic editor is unavailable.';
+      render();
+      return;
+    }
+    topicDraft = { manualOnly: !!manualOnly };
+    qs('txTopicName').value = '';
+    qs('txTopicDefinition').value = '';
+    qs('txTopicError').textContent = '';
+    qs('txTopicClassify').hidden = !!manualOnly;
+    qs('txTopicManual').textContent = manualOnly ? 'Create and assign' : 'Assign manually';
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', 'open');
+    qs('txTopicName').focus();
+  }
+
+  function closeTopicDialog() {
+    var dialog = topicDialog();
+    topicDraft = null;
+    if (!dialog) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  }
+
+  function readTopicDraft() {
+    return ST.validateThemeDraft(qs('txTopicName').value, qs('txTopicDefinition').value, session.taxonomy && session.taxonomy.themes);
+  }
+
+  function insertTheme(theme) {
     if (!session.taxonomy) {
+      session.history.push(null);
       session.taxonomy = ST.createTaxonomy([theme], { source: 'manual', status: 'reviewed', fingerprint: session.prepared.fingerprint });
     } else {
       ST.applyEdit(session, function (taxonomy) {
         var next = JSON.parse(JSON.stringify(taxonomy));
         next.themes.push(theme);
         next.version += 1;
-        next.status = 'reviewed';
-        next.source = 'manual';
         return { ok: true, taxonomy: next };
       });
     }
     ST.selectTheme(session, theme.id);
     view = 'themes';
+  }
+
+  function submitTopicDraft(manual) {
+    var checked = readTopicDraft();
+    if (!checked.ok) {
+      qs('txTopicError').textContent = checked.error;
+      return;
+    }
+    var theme = {
+      id: 'topic-' + Date.now(),
+      label: checked.label,
+      description: checked.description,
+      status: 'not-coded',
+      coded: false,
+      memberIds: [],
+      excerpts: []
+    };
+    closeTopicDialog();
+    insertTheme(theme);
+    themeError = '';
+    if (manual) {
+      manualThemeId = theme.id;
+      statusNote = 'Topic added. Assign the matching comments, then save.';
+      render();
+      return;
+    }
     render();
+    classifyTopic(theme.id);
+  }
+
+  function saveManualAssignments(themeId) {
+    var ids = Array.prototype.map.call(document.querySelectorAll('[data-member]:checked'), function (box) { return box.getAttribute('data-member'); });
+    var excerpts = ids.map(function (id) {
+      var person = session.prepared.byId[id];
+      var text = person ? person.originalText : '';
+      var excerpt = text.length <= 280 ? text : text.slice(0, 280);
+      return { respondentId: id, excerpt: excerpt, start: 0, end: excerpt.length };
+    }).filter(function (item) { return item.excerpt; });
+    var result = ST.applyEdit(session, function (taxonomy) {
+      var next = JSON.parse(JSON.stringify(taxonomy));
+      next.themes = next.themes.map(function (theme) {
+        if (theme.id !== themeId) return theme;
+        return { id: theme.id, label: theme.label, description: theme.description, status: 'reviewed', coded: true, memberIds: ids, excerpts: excerpts };
+      });
+      next.version += 1;
+      next.status = 'reviewed';
+      return { ok: true, taxonomy: next };
+    });
+    if (!result.ok) {
+      themeError = result.error;
+      render();
+      return;
+    }
+    manualThemeId = '';
+    ST.selectTheme(session, themeId);
+    statusNote = 'Manual assignments saved.';
+    markDirty();
+    render();
+  }
+
+  function demoCodingReady() {
+    var fixture = Sample.demoTaxonomy && Sample.demoTaxonomy();
+    if (!session.demo || !fixture || fixture.demoId !== Sample.DEMO_ID) return null;
+    if (fixture.question && fixture.question !== session.prepared.question) return null;
+    var themes = fixture.themes || [];
+    if (!themes.length) return null;
+    for (var t = 0; t < themes.length; t++) {
+      var theme = themes[t];
+      for (var i = 0; i < (theme.excerpts || []).length; i++) {
+        var excerpt = theme.excerpts[i];
+        var person = session.prepared.byId[excerpt.respondentId];
+        if (!person || person.originalText.slice(excerpt.start, excerpt.end) !== excerpt.excerpt) return null;
+      }
+      for (var m = 0; m < (theme.memberIds || []).length; m++) {
+        if (!session.prepared.byId[theme.memberIds[m]]) return null;
+      }
+    }
+    return fixture;
+  }
+
+  function applyDemoCoding() {
+    var fixture = demoCodingReady();
+    if (!fixture) return false;
+    session.history.push(session.taxonomy);
+    session.taxonomy = ST.createTaxonomy(fixture.themes, {
+      source: 'demo-precoded',
+      status: 'reviewed',
+      fingerprint: session.prepared.fingerprint,
+      version: 1
+    });
+    session.coding = { status: 'complete', processed: summary().answered, total: summary().answered, cancelRequested: false, settled: true };
+    themeError = '';
+    markDirty();
+    if (session.interpretation.text) session.interpretation.status = 'out-of-date';
+    statusNote = 'Loaded the pre-coded demonstration topics.';
+    var top = ST.currentSummary(session).themes.slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); })[0];
+    if (top) ST.selectTheme(session, top.id);
+    view = 'themes';
+    render();
+    return true;
+  }
+
+  function classifyTopic(themeId) {
+    var theme = session.taxonomy && (session.taxonomy.themes || []).filter(function (item) { return item.id === themeId; })[0];
+    if (!theme) return;
+    var answered = summary().population.answered;
+    if (!answered.length) {
+      themeError = 'There are no answered comments to classify.';
+      render();
+      return;
+    }
+    if (codingBusy()) return;
+    var token = ++aiToken;
+    var job = ST.createCodingJob(answered.length);
+    session.coding = job;
+    themeError = '';
+    statusNote = 'Processing comments…';
+    render();
+    var coded = ST.pseudonymize(answered);
+    var batches = [];
+    for (var i = 0; i < coded.batch.length; i += ST.AI_BATCH) batches.push(coded.batch.slice(i, i + ST.AI_BATCH));
+    var collected = [];
+    function fail(message) {
+      job.status = 'failed';
+      job.settled = true;
+      job.error = message;
+      themeError = message;
+      render();
+    }
+    function next(index) {
+      if (token !== aiToken) return;
+      if (job.cancelRequested) {
+        ST.settleCancel(job);
+        themeError = 'Classification was cancelled. The topic is still not coded.';
+        render();
+        return;
+      }
+      if (index >= batches.length) {
+        var restored = ST.restoreIds({ themes: [{ id: theme.id, label: theme.label, assignments: collected }] }, coded.toReal);
+        var validated = ST.validateCodingPayload(restored, session.prepared.byId, answered.length);
+        if (!validated.ok) {
+          fail('The classification result was rejected: ' + validated.rejected.map(function (item) { return item.reason; }).join(', ') + '.');
+          return;
+        }
+        var accepted = validated.themes[0] || { memberIds: [], excerpts: [] };
+        ST.applyEdit(session, function (taxonomy) {
+          var nextTax = JSON.parse(JSON.stringify(taxonomy));
+          nextTax.themes = nextTax.themes.map(function (item) {
+            if (item.id !== themeId) return item;
+            return {
+              id: item.id,
+              label: item.label,
+              description: item.description,
+              status: 'ai-suggested',
+              coded: true,
+              memberIds: accepted.memberIds,
+              excerpts: accepted.excerpts
+            };
+          });
+          nextTax.version += 1;
+          return { ok: true, taxonomy: nextTax };
+        });
+        job.status = 'complete';
+        job.settled = true;
+        themeError = '';
+        markDirty();
+        ST.selectTheme(session, themeId);
+        statusNote = 'Topic classified.';
+        render();
+        return;
+      }
+      callAi(ST.buildClassifyMessages(batches[index], theme)).then(function (raw) {
+        if (token !== aiToken) return;
+        if (job.cancelRequested) { next(index); return; }
+        var parsed = ST.parseClassifyPayload(raw);
+        if (!parsed) {
+          fail('The classification response was malformed.');
+          return;
+        }
+        var batchIds = {};
+        batches[index].forEach(function (item) { batchIds[item.respondentId] = true; });
+        ((parsed.themes && parsed.themes[0] && parsed.themes[0].assignments) || parsed.assignments || []).forEach(function (assignment) {
+          if (assignment && batchIds[assignment.respondentId]) collected.push(assignment);
+        });
+        var committed = ST.commitCodingBatch(job, batches[index].length);
+        if (!committed.committed) { next(index); return; }
+        render();
+        setTimeout(function () { next(index + 1); }, 400);
+      }).catch(function (err) {
+        if (token !== aiToken) return;
+        fail(themeFailureText(err));
+      });
+    }
+    next(0);
   }
 
   function reviewSplit(themeId) {
@@ -1766,12 +2049,20 @@
   }
 
   function generateThemes() {
+    if (codingBusy()) return;
     var answered = summary().population.answered;
-    if (!answered.length) { statusNote = 'There are no answered responses to code.'; render(); return; }
+    if (!answered.length) {
+      themeError = 'There are no answered comments to analyze.';
+      render();
+      return;
+    }
+    if (!session.taxonomy && applyDemoCoding()) return;
     var token = ++aiToken;
     var job = ST.createCodingJob(answered.length);
     session.coding = job;
-    statusNote = 'Generating themes…';
+    themeError = '';
+    statusNote = 'Processing comments…';
+    view = 'themes';
     render();
     var coded = ST.pseudonymize(answered);
     var batches = [];
@@ -1792,9 +2083,10 @@
         if (!validated.ok || !validated.themes.length) {
           job.status = 'failed';
           job.settled = true;
-          statusNote = validated.ok
-            ? 'The model returned no usable themes. Previous results are unchanged.'
+          themeError = validated.ok
+            ? 'The model returned no usable topics. Previous results are unchanged.'
             : 'The model result was rejected: ' + validated.rejected.map(function (item) { return item.reason; }).join(', ') + '. Previous results are unchanged.';
+          statusNote = '';
           render();
           return;
         }
@@ -1841,6 +2133,7 @@
         job.status = 'failed';
         job.settled = true;
         job.error = themeFailureText(err);
+        themeError = job.error;
         statusNote = '';
         render();
       });
@@ -2175,6 +2468,15 @@
   qs('txExport').onclick = function () { if (session) copyText(ST.exportSummary(session)); };
   qs('txExportComments').onclick = function () { if (session) copyText(ST.exportComments(session)); };
   qs('txClose').onclick = function () { send('close'); };
+  if (qs('txTopicForm')) {
+    qs('txTopicForm').onsubmit = function (event) {
+      event.preventDefault();
+      submitTopicDraft(topicDraft && topicDraft.manualOnly);
+    };
+  }
+  if (qs('txTopicManual')) qs('txTopicManual').onclick = function () { submitTopicDraft(true); };
+  if (qs('txTopicCancel')) qs('txTopicCancel').onclick = function () { closeTopicDialog(); };
+  if (qs('txTopicDialog')) qs('txTopicDialog').addEventListener('cancel', function () { topicDraft = null; });
 
   function rulesKey(target) {
     return 'surveyTextTermRules:' + (target && target.prepared ? target.prepared.fingerprint : '');

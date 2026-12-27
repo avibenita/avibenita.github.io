@@ -138,6 +138,10 @@
     DEMO_ID: DEMO_ID,
     countingFixture: countingFixture,
     exampleTaxonomy: exampleTaxonomy,
+    demoTaxonomy: function () {
+      var root = typeof globalThis !== 'undefined' ? globalThis : this;
+      return root.StatisticoSurveyTextDemoThemes || null;
+    },
     parseCsv: parseCsv,
     fixtureFromCsv: fixtureFromCsv,
     loadDemoFixture: loadDemoFixture

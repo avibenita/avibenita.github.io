@@ -804,3 +804,96 @@ describe('Survey Text integrated review checks', () => {
     expect(item.responseCount).toBe(2);
   });
 });
+
+describe('Survey Text Explorer topics workflow', () => {
+  const comments = [
+    ['r1', 'I waited several days, and nobody explained the delay.'],
+    ['r2', 'The adviser listened carefully and solved my problem.'],
+    ['r3', 'There was no long wait and the staff were helpful.'],
+    ['r4', 'The instructions were confusing; my issue is unresolved.'],
+    ['r5', 'The online appointment form was difficult to use.'],
+    ['r6', 'The queue moved slowly but the staff were patient.'],
+    ['r7', 'I received clear updates and a prompt response.'],
+    ['r8', 'Nothing to add.']
+  ];
+
+  function topicSession() {
+    const prepared = ST.prepare(['ID', 'Comment'], comments, { responseColumn: 'Comment', idColumn: 'ID' });
+    return ST.createSession(prepared);
+  }
+
+  test('counts overlapping topics from processed answered units and ignores duplicate ids', () => {
+    const session = topicSession();
+    session.taxonomy = ST.createTaxonomy([
+      { id: 'A', label: 'Waiting & responsiveness', description: 'Speed, queues, delays and responsiveness.', memberIds: ['r1', 'r3', 'r6', 'r7', 'r7'] },
+      { id: 'B', label: 'Staff interactions', description: 'Courtesy, listening and staff behavior.', memberIds: ['r2', 'r3', 'r6'] },
+      { id: 'C', label: 'Communication', description: 'Clarity of information, instructions and updates.', memberIds: ['r1', 'r4', 'r7'] },
+      { id: 'D', label: 'Issue resolution', description: 'Whether problems were resolved.', memberIds: ['r2', 'r4'] },
+      { id: 'E', label: 'Online access', description: 'Usability of digital forms and booking.', memberIds: ['r5'] }
+    ], { source: 'manual', status: 'reviewed' });
+    const summary = ST.currentSummary(session);
+    expect(summary.answered).toBe(8);
+    expect(summary.themes[0].mentions).toBe(4);
+    expect(summary.themes[1].mentions).toBe(3);
+    expect(ST.round1(summary.themes[0].percent).toFixed(1)).toBe('50.0');
+    expect(ST.round1(summary.themes[1].percent).toFixed(1)).toBe('37.5');
+    expect(summary.noTheme.mentions).toBe(1);
+    expect(summary.themes[0].memberIds).toEqual(['r1', 'r3', 'r6', 'r7']);
+    const quote = session.prepared.byId.r1.originalText;
+    expect(quote).toBe('I waited several days, and nobody explained the delay.');
+  });
+
+  test('uses only processed units as the topic denominator and keeps uncoded topics unavailable', () => {
+    const session = topicSession();
+    session.taxonomy = ST.createTaxonomy([
+      { id: 'A', label: 'Waiting & responsiveness', memberIds: ['r1', 'r3', 'r6'] },
+      { id: 'B', label: 'Staff interactions', memberIds: ['r2', 'r3'] },
+      { id: 'C', label: 'Access', description: 'Appointments and forms.', status: 'not-coded', coded: false, memberIds: [] }
+    ], { source: 'manual', status: 'reviewed' });
+    const summary = ST.summarize(session.prepared, session.taxonomy, {}, {
+      status: 'partial',
+      processed: 6,
+      total: 8,
+      processedIds: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']
+    });
+    expect(summary.processed).toBe(6);
+    expect(summary.themes[0].answered).toBe(6);
+    expect(ST.round1(summary.themes[0].percent).toFixed(1)).toBe('50.0');
+    expect(summary.themes[2].display).toBe('Not coded');
+    expect(summary.themes[2].percent).toBeNull();
+    expect(summary.themes[2].mentions).toBeNull();
+    expect(ST.validateThemeDraft('Access', 'Appointments and forms.', session.taxonomy.themes).ok).toBe(false);
+    expect(ST.validateThemeDraft('Waiting & responsiveness', 'Speed, queues, delays and responsiveness.', session.taxonomy.themes).ok).toBe(false);
+    expect(ST.validateThemeDraft('  ', 'A definition that is long enough.', []).ok).toBe(false);
+  });
+
+  test('validates the synthetic demo codebook against the original comments', () => {
+    require('./survey-text-demo-themes.js');
+    const fixtureFile = require('fs').readFileSync(require('path').join(__dirname, 'survey-text-demo.csv'), 'utf8');
+    const demo = Sample.fixtureFromCsv(fixtureFile);
+    const prepared = ST.prepare(demo.headers, demo.rows, demo.spec);
+    const fixture = Sample.demoTaxonomy();
+    expect(fixture.demoId).toBe(Sample.DEMO_ID);
+    expect(fixture.question).toBe(prepared.question);
+    expect(fixture.codebookVersion).toBe('demo-topics-1');
+    const taxonomy = ST.createTaxonomy(fixture.themes, { source: 'demo-precoded', status: 'reviewed', fingerprint: prepared.fingerprint });
+    taxonomy.themes.forEach((theme) => {
+      theme.excerpts.forEach((excerpt) => {
+        const person = prepared.byId[excerpt.respondentId];
+        expect(person).toBeTruthy();
+        expect(person.originalText.slice(excerpt.start, excerpt.end)).toBe(excerpt.excerpt);
+      });
+      theme.memberIds.forEach((id) => expect(prepared.byId[id].answered).toBe(true));
+    });
+    const summary = ST.summarize(prepared, taxonomy, {}, { status: 'complete' });
+    expect(summary.answered).toBe(334);
+    expect(summary.themes.length).toBe(7);
+    summary.themes.forEach((theme) => {
+      expect(theme.coded).toBe(true);
+      expect(theme.percent).toBeCloseTo(100 * theme.mentions / 334, 8);
+      expect(theme.display).toBe(ST.round1(theme.percent).toFixed(1) + '%');
+    });
+    expect(summary.noTheme.mentions).toBe(9);
+    expect(prepared.byId.R0010.originalText).toBe('N/A');
+  });
+});

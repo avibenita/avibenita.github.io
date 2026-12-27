@@ -27,8 +27,9 @@
   <link rel="stylesheet" href="../shared-config.css?v=20261212shell"/>
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared-header.js?v=20261215core1"></script>
-  <script src="survey-text-engine.js?v=20261227review"></script>
-  <script src="survey-text-sample.js?v=20261213demo"></script>
+  <script src="survey-text-engine.js?v=20261227topics"></script>
+  <script src="survey-text-demo-themes.js?v=20261227topics"></script>
+  <script src="survey-text-sample.js?v=20261227topics"></script>
   <style>
     html, body { background: var(--surface-0, #0E141B); }
     html[data-theme="light"], html[data-theme="light"] body { background: var(--surface-0, #E8EEF4); }
@@ -51,7 +52,8 @@
     .tx-strip .tx-v { font-size: 18px; margin-top: 0; }
     .tx-card { background: var(--cfg-surface); border: 1px solid var(--cfg-border); border-radius: 10px; padding: 10px 12px; text-align: left; color: inherit; min-width: 0; }
     .tx-card button, button.tx-card { width: 100%; }
-    .tx-cloud button, .tx-table .tx-btn, .tx-wordbar .tx-btn, .tx-selectbar .tx-btn, .tx-row .tx-btn { width: auto; }
+    .tx-cloud button, .tx-table .tx-btn, .tx-wordbar .tx-btn, .tx-selectbar .tx-btn, .tx-row .tx-btn, .tx-topic-intro .tx-btn, .tx-cover .tx-btn, .tx-theme-row { width: auto; }
+    .tx-theme-row { width: 100%; }
     .tx-cover { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: baseline; padding: 10px 14px; border: 1px solid var(--cfg-border); border-radius: 10px; background: var(--cfg-surface); }
     .tx-cover strong { font-size: 16px; }
     button.tx-card { cursor: pointer; }
@@ -96,6 +98,19 @@
     .tx-settings .tx-settings-body { position: absolute; right: 0; top: 34px; z-index: 4; width: min(280px, 80vw); padding: 10px; border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); box-shadow: 0 10px 24px rgba(0,0,0,.28); }
     .tx-theme-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px 58px; gap: 8px; align-items: center; width: 100%; border: 0; border-bottom: 1px solid var(--cfg-border); background: none; color: inherit; text-align: left; padding: 8px 4px; cursor: pointer; font: inherit; }
     .tx-theme-row.is-current { background: rgba(56, 189, 248, .12); border-radius: 6px; }
+    .tx-topic-intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+    .tx-processing { display: grid; gap: 8px; }
+    .tx-spin { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(168, 220, 236, .35); border-top-color: #a8dcec; border-radius: 50%; animation: tx-spin .8s linear infinite; vertical-align: -3px; }
+    @keyframes tx-spin { to { transform: rotate(360deg); } }
+    .tx-assign-list { max-height: min(360px, 46vh); overflow: auto; display: grid; gap: 6px; margin: 8px 0; }
+    .tx-assign { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+    .tx-assign input { width: auto; margin-top: 3px; }
+    #txTopicDialog { background: var(--surface-modal, #1A212B); color: var(--cfg-text); border: 1px solid var(--cfg-border); border-radius: 10px; padding: 16px; width: min(520px, 92vw); }
+    #txTopicDialog::backdrop { background: rgba(0, 0, 0, .55); }
+    #txTopicDialog label { display: block; margin-top: 8px; }
+    #txTopicDialog input, #txTopicDialog textarea { width: 100%; margin-top: 4px; }
+    #txTopicDialog textarea { min-height: 72px; }
+    #txTopicError { color: #edbb92; min-height: 18px; }
     .tx-standout { border-left: 3px solid #a999d8; padding: 10px 12px; background: var(--cfg-surface); border-radius: 8px; }
     .tx-chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .tx-split { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 12px; min-width: 0; }
@@ -210,7 +225,7 @@
       .tx-ai-btn:hover:not(:disabled) { transform: none; }
     }
     @media (max-width: 900px) {
-      .tx-cards, .tx-strip, .tx-score-top, .tx-insight-grid { grid-template-columns: 1fr; }
+      .tx-cards, .tx-strip, .tx-score-top, .tx-insight-grid, .tx-topic-intro, .tx-split, .tx-split.is-even { grid-template-columns: 1fr; }
       .tx-barline { grid-template-columns: 1fr; }
     }
     @media (max-width: 720px) {
@@ -245,6 +260,21 @@
   </div>
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/modules/wordcloud.js"></script>
-  <script src="survey-text-app.js?v=20261227review2"></script>
+  <dialog id="txTopicDialog">
+    <form id="txTopicForm">
+      <strong>Add a topic</strong>
+      <label for="txTopicName">Topic name</label>
+      <input id="txTopicName" type="text" required>
+      <label for="txTopicDefinition">Definition</label>
+      <textarea id="txTopicDefinition" required placeholder="What kind of comment belongs to this topic?"></textarea>
+      <p id="txTopicError" role="alert"></p>
+      <div class="tx-row">
+        <button type="submit" class="tx-btn primary" id="txTopicClassify">Add and classify</button>
+        <button type="button" class="tx-btn" id="txTopicManual">Assign manually</button>
+        <button type="button" class="tx-btn" id="txTopicCancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="survey-text-app.js?v=20261227topics"></script>
 </body>
 </html>

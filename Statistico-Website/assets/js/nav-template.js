@@ -40,37 +40,42 @@ const NAV_TEMPLATE = `
         <div class="nav-products" id="nav-products">
           <span class="nav-products-label">Products</span>
           <div class="nav-products-row" id="nav-products-row">
-            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Core statistical analysis">
+            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Core statistical analysis" aria-label="Core statistical analysis">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="2.5" y1="13" x2="13.5" y2="13"/>
                 <rect x="3" y="8" width="2.5" height="5" rx="0.4"/>
                 <rect x="7" y="5" width="2.5" height="8" rx="0.4"/>
                 <rect x="11" y="2" width="2.5" height="11" rx="0.4"/>
               </svg>
-              Core statistical analysis
+              <span class="nav-product-label"><span>Core statistical</span><span>analysis</span></span>
             </a>
-            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Calculators &amp; study planning">
+            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Calculators &amp; study planning" aria-label="Calculators &amp; study planning">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="2" width="12" height="12" rx="2"/>
                 <line x1="5" y1="5" x2="11" y2="5"/><line x1="5" y1="8" x2="11" y2="8"/>
                 <line x1="5" y1="11" x2="8" y2="11"/>
               </svg>
-              Calculators &amp; study planning
+              <span class="nav-product-label"><span>Calculators &amp;</span><span>study planning</span></span>
             </a>
-            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Specialized applications">
+            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Specialized applications" aria-label="Specialized applications">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.2 6.3h11.6V13a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V6.3z"/>
                 <path d="M2.2 6.3V5.2c0-.66.54-1.2 1.2-1.2h9.2c.66 0 1.2.54 1.2 1.2v1.1"/>
                 <path d="M6.1 4V2.85a1.9 1.9 0 0 1 3.8 0V4"/>
                 <path d="M6.6 9.4h2.8"/>
               </svg>
-              Specialized applications
+              <span class="nav-product-label"><span>Specialized</span><span>applications</span></span>
             </a>
           </div>
         </div>
       </li>
 
       <li class="nav-item nav-item--sep-left">
+        <a href="/Statistico-Website/why-another-package.html" class="nav-link nav-link--secondary" data-page="why" id="link-why">
+          A change in paradigm
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="/Statistico-Website/explore.html" class="nav-link nav-link--secondary" data-page="explore" id="link-explore">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="8" r="5.2"/>
@@ -82,11 +87,6 @@ const NAV_TEMPLATE = `
       <li class="nav-item nav-item--overflow">
         <a href="/Statistico-Website/how-it-works.html" class="nav-link nav-link--secondary" data-page="how" id="link-how">
           How It Works
-        </a>
-      </li>
-      <li class="nav-item nav-item--overflow">
-        <a href="/Statistico-Website/why-another-package.html" class="nav-link nav-link--secondary" data-page="why" id="link-why">
-          The Paradigm
         </a>
       </li>
       <li class="nav-item nav-item--overflow">
@@ -112,7 +112,6 @@ const NAV_TEMPLATE = `
         </button>
         <ul class="nav-more-menu" id="navMoreMenu" role="menu" hidden>
           <li role="none"><a role="menuitem" href="/Statistico-Website/how-it-works.html" class="nav-more-link" data-page="how" id="link-how-more">How It Works</a></li>
-          <li role="none"><a role="menuitem" href="/Statistico-Website/why-another-package.html" class="nav-more-link" data-page="why" id="link-why-more">The Paradigm</a></li>
           <li role="none"><a role="menuitem" href="/Statistico-Website/faq.html" class="nav-more-link" data-page="faq" id="link-faq-more">FAQ</a></li>
           <li role="none"><a role="menuitem" href="/Statistico-Website/contact.html" class="nav-more-link" data-page="contact" id="link-contact-more">Contact</a></li>
         </ul>
@@ -495,7 +494,7 @@ const NAV_STYLE = `
 
 .nav-products-row .nav-link--product,
 .nav-products-row .nav-link--product-lite {
-  border: none !important;
+  border: 1px solid transparent !important;
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 8px;
@@ -505,6 +504,7 @@ const NAV_STYLE = `
   font-size: 1.02rem;
   font-weight: 650;
   color: #ffffff;
+  box-sizing: border-box;
 }
 
 .nav-products-row .nav-link--product:not(:first-child),
@@ -519,6 +519,21 @@ const NAV_STYLE = `
   border-left: none !important;
 }
 
+.nav-products-row .nav-link--product,
+.nav-products-row .nav-link--product-lite {
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-product-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-align: left;
+}
+
 .nav-products-row .nav-product-icon {
   width: 18px;
   height: 18px;
@@ -526,6 +541,7 @@ const NAV_STYLE = `
   display: block;
   color: #ffffff;
   opacity: 1;
+  align-self: center;
 }
 
 .nav-products-row .nav-link:hover .nav-product-icon {
@@ -2171,10 +2187,10 @@ footer#contact .footer-section a.linkedin-profile-btn {
 .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product:not(:first-child),
 .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product-lite:not(:first-child) {
   margin-left: 0;
-  padding-left: 11px;
+  padding-left: 16px;
   border-left: none;
   border-top: 1px solid rgba(255,255,255,0.08);
-  padding-top: 10px;
+  padding-top: 12px;
   margin-top: 2px;
 }
 
@@ -2184,6 +2200,11 @@ footer#contact .footer-section a.linkedin-profile-btn {
   padding: 12px 16px;
   font-size: 1rem;
   justify-content: center;
+  align-items: center;
+}
+
+.sticky-nav.nav-mode-mobile .nav-product-label {
+  text-align: left;
 }
 
 .sticky-nav.nav-mode-mobile .nav-item--sep-left {
@@ -2418,7 +2439,7 @@ const FOOTER_TEMPLATE = `
       <div class="footer-section">
         <h4>Resources</h4>
         <a href="/Statistico-Website/explore.html" id="footer-link-explore">Explore Statistico</a>
-        <a href="/Statistico-Website/why-another-package.html" id="footer-link-why">The Paradigm</a>
+        <a href="/Statistico-Website/why-another-package.html" id="footer-link-why">A change in paradigm</a>
         <a href="/Statistico-Website/how-it-works.html" id="footer-link-how">How It Works</a>
         <a href="/Statistico-Website/reusable-workflows.html" id="footer-link-workflows">Reusable Workflows</a>
         <a href="/Statistico-Website/faq.html" id="footer-link-faq">FAQ</a>
@@ -2528,30 +2549,6 @@ const FOOTER_TEMPLATE = `
     navPlaceholder.innerHTML = NAV_TEMPLATE;
     initializeNavigation();
     initializeThemeToggle();
-    if (isHomePage()) {
-      document.documentElement.setAttribute('data-home-nav', 'explore');
-      const exploreLink = document.getElementById('link-explore');
-      if (exploreLink) {
-        exploreLink.setAttribute('aria-label', 'Explore Statistico');
-        ['link-why', 'link-why-more'].forEach(id => {
-          const link = document.getElementById(id);
-          if (!link) return;
-          link.hidden = true;
-          link.style.display = 'none';
-          const item = link.closest('li');
-          if (item) {
-            item.hidden = true;
-            item.style.display = 'none';
-          }
-        });
-        const textNode = Array.from(exploreLink.childNodes).find(node => node.nodeType === 3 && node.textContent.trim());
-        if (textNode) {
-          const label = document.createElement('span');
-          label.innerHTML = '<span class="nav-explore-full">Explore Statistico</span><span class="nav-explore-short">Explore</span>';
-          textNode.replaceWith(label);
-        }
-      }
-    }
   }
 
   // Visual hierarchy trail on product + content pages
@@ -2580,10 +2577,6 @@ const FOOTER_TEMPLATE = `
     if (footerCalculatorsLink) footerCalculatorsLink.href = links.calculators;
     if (footerExploreLink) footerExploreLink.href = links.explore;
     if (footerWhyLink) footerWhyLink.href = links.why;
-    if (footerWhyLink && isHomePage()) {
-      footerWhyLink.hidden = true;
-      footerWhyLink.style.display = 'none';
-    }
     if (footerHowLink) footerHowLink.href = links.how;
     if (footerWorkflowsLink) footerWorkflowsLink.href = links.workflows;
     if (footerFaqLink) footerFaqLink.href = links.faq;
@@ -2610,8 +2603,6 @@ const FOOTER_TEMPLATE = `
     document.getElementById('link-how').href = links.how;
     const linkHowMore = document.getElementById('link-how-more');
     if (linkHowMore) linkHowMore.href = links.how;
-    const linkWhyMore = document.getElementById('link-why-more');
-    if (linkWhyMore) linkWhyMore.href = links.why;
     document.getElementById('link-faq').href = links.faq;
     const linkFaqMore = document.getElementById('link-faq-more');
     if (linkFaqMore) linkFaqMore.href = links.faq;
@@ -2905,7 +2896,7 @@ function trailIconForLabel(label) {
   if (t === 'applications' || t === 'specialized tools' || t === 'specialized applications') return 'fa-toolbox';
   if (t === 'calculators') return 'fa-calculator';
   if (t === 'ezpaste' || t.indexOf('ezpaste') === 0) return 'fa-bullseye';
-  if (t === 'the paradigm') return 'fa-lightbulb';
+  if (t === 'the paradigm' || t === 'a change in paradigm') return 'fa-lightbulb';
   if (t === 'explore' || t === 'explore statistico' || t === 'explore all') return 'fa-compass';
   if (t === 'how it works') return 'fa-route';
   if (t === 'reusable workflows' || t.indexOf('workflow') >= 0) return 'fa-rotate';
@@ -3096,7 +3087,7 @@ function resolveTrailCrumbs() {
   if (file === 'why-another-package.html') {
     return [
       { label: 'Statistico', href: links.home },
-      { label: 'The Paradigm' }
+      { label: 'A change in paradigm' }
     ];
   }
 

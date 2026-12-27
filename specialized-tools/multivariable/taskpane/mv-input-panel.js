@@ -53,6 +53,13 @@ function openMvResultsDialog(runData) {
   });
 }
 
+function specFitsHeaders(headers, spec) {
+  if (!spec || !headers || !headers.length) return false;
+  const names = [spec.xColName, spec.yColName, spec.sizeColName].filter(Boolean);
+  if (!names.length) return false;
+  return names.every((name) => headers.indexOf(name) >= 0);
+}
+
 function runMultivariableFromHub(gr) {
   let headers;
   let rows;
@@ -68,6 +75,17 @@ function runMultivariableFromHub(gr) {
     if (!spec) spec = Object.assign({}, MvSampleData.defaultSpec);
   } else {
     return false;
+  }
+
+  // Load sample can leave the hub range on the worksheet data. If the saved
+  // roles belong to the built-in sample, plot those rows instead.
+  if (window.MvSampleData && spec && (spec.isSample || !specFitsHeaders(headers, spec))) {
+    const sample = MvSampleData.getTable();
+    if (spec.isSample || specFitsHeaders(sample.headers, spec)) {
+      headers = sample.headers;
+      rows = sample.rows;
+      spec = Object.assign({}, spec, { isSample: true });
+    }
   }
 
   if (!spec || (!spec.xColName && spec.xColIndex == null)) {

@@ -677,3 +677,130 @@ describe('Survey Text vocabulary list', () => {
     expect(phrases.items.some((item) => item.key === 'long')).toBe(false);
   });
 });
+
+describe('Survey Text integrated review checks', () => {
+  function demoPrepared(spec) {
+    const fs = require('fs');
+    const path = require('path');
+    const fixture = Sample.fixtureFromCsv(fs.readFileSync(path.join(__dirname, 'survey-text-demo.csv'), 'utf8'));
+    return ST.prepare(fixture.headers, fixture.rows, Object.assign({}, fixture.spec, spec || {}));
+  }
+
+  test('keeps the demo coverage, score cohorts, and Service_Channel contrasts from the tokenizer', () => {
+    const prepared = demoPrepared();
+    const session = ST.createSession(prepared);
+    const summary = ST.currentSummary(session);
+    expect(summary.eligible).toBe(360);
+    expect(summary.answered).toBe(334);
+    expect(summary.unanswered).toBe(26);
+    expect(ST.round1(100 * summary.answered / summary.eligible).toFixed(1) + '%').toBe('92.8%');
+
+    const cohorts = ST.scoreCohorts(prepared, {}, { threshold: 4 });
+    expect(cohorts.segments[0].eligible).toBe(164);
+    expect(cohorts.segments[1].eligible).toBe(179);
+    expect(cohorts.missing).toBe(17);
+    const options = { measure: 'responses', includePhrases: true };
+    const low = ST.cohortLexical(prepared, cohorts.segments[0], options);
+    const high = ST.cohortLexical(prepared, cohorts.segments[1], options);
+    expect(low.denominator).toBe(149);
+    expect(high.denominator).toBe(169);
+    function count(lex, key) {
+      const item = lex.items.find((entry) => entry.key === key);
+      return item ? item.responseCount : 0;
+    }
+    expect(count(low, 'not')).toBe(29);
+    expect(count(high, 'not')).toBe(16);
+    expect(count(low, 'information')).toBe(25);
+    expect(count(high, 'information')).toBe(16);
+    expect(count(low, 'needed')).toBe(3);
+    expect(count(high, 'needed')).toBe(15);
+    const notGap = (100 * 16 / 169) - (100 * 29 / 149);
+    expect(ST.round1(notGap).toFixed(1)).toBe('-10.0');
+
+    const channel = demoPrepared({ groupColumn: 'Service_Channel' });
+    const packs = ST.lexicalByGroup(channel, {}, options);
+    const inPerson = packs.find((pack) => pack.label === 'In person');
+    const phone = packs.find((pack) => pack.label === 'Phone');
+    const online = packs.find((pack) => pack.label === 'Online');
+    expect(inPerson.answered).toBe(132);
+    expect(phone.answered).toBe(100);
+    expect(online).toBeTruthy();
+    expect(count(inPerson, 'staff')).toBe(14);
+    expect(count(phone, 'staff')).toBe(23);
+    expect(count(inPerson, 'wait')).toBe(18);
+    expect(count(phone, 'wait')).toBe(23);
+    const staffGap = (100 * 23 / 100) - (100 * 14 / 132);
+    const waitGap = (100 * 23 / 100) - (100 * 18 / 132);
+    expect(ST.round1(staffGap).toFixed(1)).toBe('12.4');
+    expect(ST.round1(waitGap).toFixed(1)).toBe('9.4');
+  });
+
+  test('uses processed answered units for a partial theme run and ignores a duplicate assignment', () => {
+    const prepared = ST.prepare(
+      ['ID', 'Comment'],
+      [['r1', 'alpha'], ['r2', 'bravo'], ['r3', 'charlie'], ['r4', 'delta'], ['r5', 'echo']],
+      { responseColumn: 'Comment', idColumn: 'ID' }
+    );
+    const taxonomy = ST.createTaxonomy([
+      { id: 'A', label: 'A', memberIds: ['r1', 'r2', 'r5', 'r5'] },
+      { id: 'B', label: 'B', memberIds: ['r1'] }
+    ], { source: 'manual', status: 'reviewed' });
+    const summary = ST.summarize(prepared, taxonomy, {}, {
+      status: 'partial',
+      processed: 4,
+      total: 5,
+      processedIds: ['r1', 'r2', 'r3', 'r5']
+    });
+    expect(summary.answered).toBe(5);
+    expect(summary.processed).toBe(4);
+    expect(ST.round1(summary.coverage).toFixed(1)).toBe('80.0');
+    expect(summary.themes[0].mentions).toBe(3);
+    expect(summary.themes[0].answered).toBe(4);
+    expect(ST.round1(summary.themes[0].percent).toFixed(1)).toBe('75.0');
+    expect(summary.themes[1].mentions).toBe(1);
+    expect(ST.round1(summary.themes[1].percent).toFixed(1)).toBe('25.0');
+    expect(summary.themes[0].memberIds).not.toContain('r4');
+  });
+
+  test('rejects a semantic claim that only has evidence for a single term', () => {
+    const catalog = {
+      evidence: [{ id: 'e1', scope: 'score', label: 'information', relation: 'more common among not-high scores' }],
+      quotes: []
+    };
+    const overclaim = ST.validateInsightReport({
+      summary: 'Read the comments before interpreting the wording.',
+      findings: [{ role: 'concern', text: 'Respondents who received the right information tended to give lower scores.', evidenceIds: ['e1'], quoteIds: [] }]
+    }, catalog);
+    expect(overclaim.findings).toHaveLength(0);
+    expect(overclaim.rejected.some((item) => item.reason === 'semantic-overclaim')).toBe(true);
+    const needed = ST.validateInsightReport({
+      summary: 'Read the comments before interpreting the wording.',
+      findings: [{ role: 'concern', text: 'Needed information is more common among not-high scores.', evidenceIds: ['e1'], quoteIds: [] }]
+    }, catalog);
+    expect(needed.findings).toHaveLength(0);
+    const valid = ST.validateInsightReport({
+      summary: 'Read the comments before interpreting the wording.',
+      findings: [{ role: 'concern', text: 'The term information is more common among not-high scores.', evidenceIds: ['e1'], quoteIds: [] }]
+    }, catalog);
+    expect(valid.findings).toHaveLength(1);
+  });
+
+  test('exclude and undo leave the answered count unchanged, and a merge counts a respondent once', () => {
+    const prepared = ST.prepare(
+      ['ID', 'Comment'],
+      [['A', 'The staff were helpful'], ['B', 'Staff and waiting'], ['C', 'waiting time']],
+      { responseColumn: 'Comment', idColumn: 'ID' }
+    );
+    const session = ST.createSession(prepared);
+    const before = ST.currentSummary(session).answered;
+    ST.hideTerms(session, ['staff'], 'manual');
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'staff')).toBe(false);
+    expect(ST.currentSummary(session).answered).toBe(before);
+    ST.undoHide(session);
+    expect(ST.currentLexical(session).items.some((item) => item.key === 'staff')).toBe(true);
+    const merged = ST.mergeTerms(session, ['wait', 'waiting'], 'wait');
+    expect(merged.ok).toBe(true);
+    const item = ST.currentLexical(session).items.find((entry) => entry.key === 'wait');
+    expect(item.responseCount).toBe(2);
+  });
+});

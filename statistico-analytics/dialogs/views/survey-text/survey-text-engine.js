@@ -700,19 +700,37 @@
     return false;
   }
 
+  function processedAnsweredIds(coding, answeredIds) {
+    if (!coding || !Array.isArray(coding.processedIds) || !coding.processedIds.length) return null;
+    var allowed = Object.create(null);
+    var count = 0;
+    coding.processedIds.forEach(function (id) {
+      var key = String(id);
+      if (!answeredIds[key] || allowed[key]) return;
+      allowed[key] = true;
+      count += 1;
+    });
+    return count ? { ids: allowed, count: count } : null;
+  }
+
   function summarize(prepared, taxonomy, filters, coding) {
     var pop = populationOf(prepared, filters);
     var answeredIds = Object.create(null);
     pop.answered.forEach(function (r) { answeredIds[r.id] = true; });
     var generated = !!(taxonomy && Array.isArray(taxonomy.themes));
-    var allowed = generated && themePercentsAllowed(coding);
+    var partial = !!(coding && (coding.status === 'partial' || coding.status === 'running' || coding.status === 'cancel-requested'));
+    var processed = partial ? processedAnsweredIds(coding, answeredIds) : null;
+    var denomIds = processed ? processed.ids : answeredIds;
+    var denom = processed ? processed.count : pop.answered.length;
+    var allowed = generated && (processed ? true : themePercentsAllowed(coding));
     var assigned = Object.create(null);
     var themes = [];
     if (generated) {
       taxonomy.themes.forEach(function (theme, index) {
-        var members = themeMembers(theme, answeredIds);
+        var members = themeMembers(theme, denomIds);
         members.forEach(function (id) { assigned[id] = true; });
-        var label = percentLabel(members.length, pop.answered.length);
+        var label = percentLabel(members.length, denom);
+        var partialNote = processed ? ' Partial: ' + processed.count + ' of ' + pop.answered.length + ' answered responses processed (' + percentLabel(processed.count, pop.answered.length).text + ' coverage).' : '';
         themes.push({
           id: theme.id,
           label: theme.label,
@@ -720,19 +738,19 @@
           status: theme.status || 'ai-suggested',
           color: THEME_COLORS[index % THEME_COLORS.length],
           mentions: members.length,
-          answered: pop.answered.length,
-          percent: pop.answered.length ? (100 * members.length / pop.answered.length) : null,
-          display: allowed ? label.text : 'Partial',
-          title: allowed ? label.title : 'Coding is incomplete (' + (coding.processed || 0) + ' / ' + (coding.total || 0) + '). Percentages use the full denominator only after coding finishes.',
+          answered: denom,
+          percent: denom ? (100 * members.length / denom) : null,
+          display: allowed ? (label.text + (processed ? ' partial' : '')) : 'Partial',
+          title: allowed ? (label.title + partialNote) : 'Coding is incomplete (' + (coding && coding.processed || 0) + ' / ' + (coding && coding.total || 0) + '). Unprocessed responses stay out of the denominator.',
           memberIds: members
         });
       });
     }
     var noThemeCount = 0;
     if (generated) {
-      pop.answered.forEach(function (r) { if (!assigned[r.id]) noThemeCount += 1; });
+      Object.keys(denomIds).forEach(function (id) { if (!assigned[id]) noThemeCount += 1; });
     }
-    var noThemeLabel = percentLabel(noThemeCount, pop.answered.length);
+    var noThemeLabel = percentLabel(noThemeCount, denom);
     return {
       eligible: pop.eligible.length,
       answered: pop.answered.length,
@@ -741,12 +759,15 @@
       themeCount: generated ? themes.length : null,
       themeCountLabel: generated ? String(themes.length) : 'Not generated',
       percentsAllowed: !!allowed,
+      partial: !!processed,
+      processed: processed ? processed.count : (coding && coding.processed) || (generated ? pop.answered.length : 0),
+      coverage: pop.answered.length ? (100 * (processed ? processed.count : (generated ? pop.answered.length : 0)) / pop.answered.length) : null,
       themes: themes,
       noTheme: generated ? {
         mentions: noThemeCount,
-        answered: pop.answered.length,
-        percent: pop.answered.length ? (100 * noThemeCount / pop.answered.length) : null,
-        display: allowed ? noThemeLabel.text : 'Partial',
+        answered: denom,
+        percent: denom ? (100 * noThemeCount / denom) : null,
+        display: allowed ? (noThemeLabel.text + (processed ? ' partial' : '')) : 'Partial',
         title: allowed ? noThemeLabel.title : 'Coding is incomplete.'
       } : null,
       population: pop
@@ -1965,9 +1986,18 @@
       var needle = String(label || '').toLowerCase();
       var at = needle ? text.toLowerCase().indexOf(needle) : 0;
       if (at < 0) return null;
-      var start = Math.max(0, at - 20);
-      var end = Math.min(text.length, at + needle.length + 40);
-      var excerpt = text.slice(start, end);
+      var start = at;
+      while (start > 0 && '.!?'.indexOf(text.charAt(start - 1)) < 0) start -= 1;
+      while (start < at && /\s/.test(text.charAt(start))) start += 1;
+      var end = at + Math.max(needle.length, 1);
+      while (end < text.length && '.!?'.indexOf(text.charAt(end)) < 0) end += 1;
+      if (end < text.length) end += 1;
+      if (text.length <= 280) { start = 0; end = text.length; }
+      var excerpt = text.slice(start, end).trim();
+      if (!excerpt) return null;
+      start = text.indexOf(excerpt);
+      if (start < 0) return null;
+      end = start + excerpt.length;
       if (text.slice(start, end) !== excerpt) return null;
       var quote = {
         id: 'q' + (quotes.length + 1),
@@ -2180,6 +2210,22 @@
     };
   }
 
+  function lexicalOverclaim(text, item) {
+    if (!item || (item.scope !== 'score' && item.scope !== 'group')) return false;
+    var label = String(item.label || item.key || '').trim().toLowerCase();
+    if (!label) return false;
+    var source = String(text || '').toLowerCase();
+    if (source.indexOf(label) < 0) return false;
+    if (/\b(term|word|phrase)\b/.test(source) && source.indexOf(label) >= 0 && !new RegExp('\\b(right|needed|correct|helpful|clear)\\s+' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(source)) {
+      return false;
+    }
+    var escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp('\\b(right|needed|correct|helpful|clear|good|bad|useful)\\s+' + escaped + '\\b').test(source)) return true;
+    if (label.indexOf(' ') < 0 && new RegExp('\\b' + escaped + '\\s+(was|were|is|are)\\s+(right|needed|correct|helpful|clear)\\b').test(source)) return true;
+    if (label !== 'needed' && label !== 'right' && /\b(received the right|needed information|right information)\b/.test(source) && source.indexOf(label) >= 0 && !/\b(term|word)\b/.test(source)) return true;
+    return false;
+  }
+
   function validateInsightReport(report, snapshot) {
     var evidence = {};
     var quoteById = {};
@@ -2243,8 +2289,13 @@
       }
       var quotesOk = quoteIds.every(function (id) {
         var quote = quoteById[id];
-        return quote && ids.indexOf(quote.evidenceId) >= 0 && String(quote.excerpt || '').indexOf(quote.excerpt) === 0;
+        return quote && ids.indexOf(quote.evidenceId) >= 0 && String(quote.excerpt || '').length > 0;
       });
+      var overclaim = ids.some(function (id) { return lexicalOverclaim(text, evidence[id]); });
+      if (overclaim) {
+        rejected.push({ reason: 'semantic-overclaim', index: index });
+        return;
+      }
       if (!quotesOk) {
         rejected.push({ reason: 'unknown-quote', index: index });
         return;
@@ -2321,6 +2372,7 @@
     wordCloudSeries: wordCloudSeries,
     wordFacts: wordFacts,
     summarize: summarize,
+    lexicalOverclaim: lexicalOverclaim,
     compareGroups: compareGroups,
     formatGap: formatGap,
     percentLabel: percentLabel,

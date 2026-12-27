@@ -9,7 +9,7 @@
   var NAV = [
     { title: 'Results', items: [
       ['words', 'Words & Phrases', 'fa-cloud'],
-      ['themes', 'Key Themes', 'fa-tags'],
+      ['themes', 'Topics & Themes', 'fa-tags'],
       ['groups', 'By Group', 'fa-layer-group'],
       ['score', 'By Score', 'fa-scale-balanced'],
       ['insights', 'AI Insights', 'ai']
@@ -42,6 +42,11 @@
   var expandedResponse = null;
   var pageSize = 30;
   var showHeat = false;
+  var groupLeft = '';
+  var groupRight = '';
+  var mergeOpen = false;
+  var returnView = '';
+  var evidenceNote = '';
   var aiToken = 0;
   var aiBusy = '';
   var insightFocus = 'all';
@@ -180,10 +185,6 @@
     if (filters.rating) chips += '<span class="tx-chip">Rating filter <button type="button" data-act="clear-rating-filter" aria-label="Remove rating filter">×</button></span>';
     if (filters.respondentIds) chips += '<span class="tx-chip">Filtered to selection (' + filters.respondentIds.length + ') <button type="button" data-act="clear-respondent-filter" aria-label="Remove selection filter">×</button></span>';
     var filtered = (filters.groups && filters.groups.length) || filters.rating || filters.respondentIds;
-    var selection = session.selection;
-    if ((selection.themeIds || []).length || (selection.termKeys || []).length || selection.responseId) {
-      chips += '<span class="tx-chip">Selection active <button type="button" data-act="clear-selection">Clear selection</button></span>';
-    }
     var groupControl = '';
     if (view === 'groups') {
       var assignedGroups = session.prepared.spec && Array.isArray(session.prepared.spec.groupColumns) ? session.prepared.spec.groupColumns : null;
@@ -224,11 +225,12 @@
     var host = qs('txInterpret');
     var scroll = document.querySelector('.tx-scroll');
     if (scroll) scroll.classList.remove('is-insights');
-    if (view === 'insights') { host.innerHTML = ''; return; }
+    host.innerHTML = '';
+    return;
     var id = insightFocus || 'all';
     var slot = insightSlot(id);
     var busy = aiBusy === id;
-    var titles = { all: 'All', score: 'By Score', groups: 'By Group', themes: 'Key Themes' };
+    var titles = { all: 'All', score: 'By Score', groups: 'By Group', themes: 'Topics & Themes' };
     var stale = !busy && slot.status === 'out-of-date';
     var failed = !busy && slot.status === 'failed';
     var note = id === 'score' ? scoreNote : insightNote;
@@ -403,7 +405,11 @@
     ].map(function (card) {
       return '<div class="tx-card"><div class="tx-k">' + esc(card[0]) + '</div><div class="tx-v">' + esc(card[1]) + '</div></div>';
     }).join('');
-    return '<div class="tx-strip" title="' + esc(note) + '">' + cards + '</div>';
+    return '<div class="tx-cover" title="' + esc(note) + '">' +
+      '<span><strong>' + info.answered + ' / ' + info.eligible + '</strong> answered</span>' +
+      '<span><strong>' + esc(rateText) + '</strong> response rate</span>' +
+      '<span><strong>' + info.unanswered + '</strong> unanswered</span>' +
+      '</div>';
   }
 
   function codingBanner() {
@@ -500,32 +506,35 @@
     var unit = data.measure === 'occurrences' ? 'occurrences' : 'responses containing the term';
     var toolbar = '<div class="tx-wordbar">' +
       '<input id="txWordSearch" type="search" placeholder="Search terms" value="' + esc(wordQuery) + '" aria-label="Search terms">' +
-      '<label>Measure <select id="txMeasure" title="Responses counts people who used the term. Occurrences counts every time it appears.">' +
-      '<option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Responses</option>' +
+      '<label>Measure <select id="txMeasure" title="Respondent prevalence counts people who used the term. Occurrences counts every time it appears.">' +
+      '<option value="responses"' + (data.measure === 'responses' ? ' selected' : '') + '>Respondent prevalence</option>' +
       '<option value="occurrences"' + (data.measure === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
       '<label>Show <select id="txVocabulary" aria-label="Words or phrases" title="A phrase is two or three words in a row, such as waiting time.">' +
-      '<option value="both"' + (vocab === 'both' ? ' selected' : '') + '>Words and phrases</option>' +
-      '<option value="words"' + (vocab === 'words' ? ' selected' : '') + '>Words only</option>' +
-      '<option value="phrases"' + (vocab === 'phrases' ? ' selected' : '') + '>Phrases only</option></select></label>' +
+      '<option value="both"' + (vocab === 'both' ? ' selected' : '') + '>Both</option>' +
+      '<option value="words"' + (vocab === 'words' ? ' selected' : '') + '>Words</option>' +
+      '<option value="phrases"' + (vocab === 'phrases' ? ' selected' : '') + '>Phrases</option></select></label>' +
       '<span class="tx-pane-toggle"><button type="button" class="tx-btn" data-act="pane-cloud">Cloud</button><button type="button" class="tx-btn" data-act="pane-rank">Ranked</button></span>' +
-      '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' hidden)</button>' +
+      '<button type="button" class="tx-btn linkish" data-view-jump="terms">Manage terms (' + hidden + ' excluded)</button>' +
       '</div>';
     var actions = '';
     if (selected.length) {
-      var selectedMerge = selected.length === 1 && (session.termMerges || []).some(function (group) { return group.label === selected[0]; });
-      actions = '<div class="tx-selectbar" role="group" aria-label="Selected terms">' +
-        '<span class="tx-k">' + selected.length + ' selected</span>' +
+      var chips = selected.map(function (key) {
+        return '<span class="tx-chip">' + esc(key) + ' <button type="button" data-act="toggle-term" data-key="' + esc(key) + '" aria-label="Remove ' + esc(key) + '">×</button></span>';
+      }).join('');
+      actions = '<div class="tx-selectbar" role="group" aria-label="Selected terms"><div class="tx-chip-row">' + chips + '</div>' +
         '<button type="button" class="tx-btn" data-act="open-word-responses">View responses</button>' +
-        '<button type="button" class="tx-btn primary" data-act="hide-selected" title="Hiding changes the word list only. The answered count stays.">Hide</button>' +
-        '<button type="button" class="tx-btn" data-act="filter-selection">Filter</button>' +
-        (selected.length > 1
-          ? '<label class="tx-merge">Merge as <input id="txMergeLabel" type="text" placeholder="One label" aria-label="Canonical label" value="' + esc(mergeLabel) + '"></label><button type="button" class="tx-btn" data-act="merge-terms">Merge</button>'
-          : '') +
-        (selectedMerge ? '<button type="button" class="tx-btn" data-act="unmerge-terms">Unmerge</button>' : '') +
-        (selected.length > 1
-          ? '<span class="tx-match"><span>Match</span><label><input type="radio" name="txTermMode" value="or"' + (session.selection.termMode !== 'and' ? ' checked' : '') + '> OR</label><label><input type="radio" name="txTermMode" value="and"' + (session.selection.termMode === 'and' ? ' checked' : '') + '> AND</label></span>'
-          : '') +
+        '<button type="button" class="tx-btn primary" data-act="hide-selected" title="Excluding changes the word list only. The answered count stays.">Exclude</button>' +
+        (selected.length > 1 ? '<button type="button" class="tx-btn" data-act="open-merge">Merge…</button>' : '') +
+        '<button type="button" class="tx-btn" data-act="clear-selection">Clear</button>' +
         '</div>';
+      if (mergeOpen && selected.length > 1) {
+        var preview = mergeLabel ? ST.previewMerge(session, selected, mergeLabel) : null;
+        actions += '<div class="tx-card" role="dialog" aria-label="Merge selected terms"><strong>Merge selected terms</strong>' +
+          '<p class="tx-sub">' + esc(selected.join(' · ')) + '</p>' +
+          '<label>Canonical label <input id="txMergeLabel" type="text" value="' + esc(mergeLabel) + '" aria-label="Canonical label"></label>' +
+          (preview && preview.ok ? '<p class="tx-sub">Union: ' + preview.responseCount + ' / ' + preview.denominator + ' answered responses. A respondent is counted once.</p>' : '') +
+          '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="merge-terms">Confirm merge</button><button type="button" class="tx-btn" data-act="cancel-merge">Cancel</button></div></div>';
+      }
     }
     var empty = !data.denominator
       ? '<div class="tx-empty">No answered responses in the current population.</div>'
@@ -533,12 +542,15 @@
         ? '<div class="tx-empty">No active terms. Restore hidden terms to show the vocabulary again. The answered count is unchanged.</div>'
         : (!matched.length ? '<div class="tx-empty">No terms match this search.</div>' : ''));
     var cloudHtml = empty || '<div id="txCloudMain" class="tx-hc" data-cloud="overall"></div><p class="tx-sub">Click a word to select it. Size uses ' + unit + '. Denominator: ' + data.denominator + ' answered responses.</p>';
-    var rankHtml = empty || rankedTerms(matched, selected, data.denominator, 12);
+    var rankHtml = empty || rankedTerms(matched, selected, data.denominator, 80);
+    var standout = '<div class="tx-standout"><strong>What stands out?</strong>' +
+      '<p class="tx-sub">Term counts are literal. Read the comments before treating a word as a topic or a sentiment.</p>' +
+      '<button type="button" class="tx-btn" data-act="interpret-words">' + (selected.length ? 'Interpret selected terms' : 'Interpret responses') + '</button></div>';
     return coverageStrip() +
       (session.demo ? '<p class="tx-sub">Synthetic demonstration data.</p>' : '') +
       toolbar + actions + toastLine() +
       '<div class="' + paneClass + '"><div class="tx-pane tx-pane-cloud tx-card"><strong>Word cloud</strong>' + cloudHtml + '</div>' +
-      '<div class="tx-pane tx-pane-rank tx-card"><strong>Ranked terms</strong>' + rankHtml + '</div></div>';
+      '<div class="tx-pane tx-pane-rank tx-card"><strong>Ranked terms</strong>' + rankHtml + '</div></div>' + standout;
   }
 
   function rankedTerms(items, selected, denominator, limit) {
@@ -548,14 +560,10 @@
       return '<tr><td><input type="checkbox" data-act="toggle-term" data-key="' + esc(item.key) + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(item.label) + '"></td>' +
         '<td><button type="button" class="tx-btn" data-act="toggle-term" data-key="' + esc(item.key) + '" dir="' + termDirection(item.label) + '">' + esc(item.label) + '</button>' +
         (item.kind === 'merged' ? ' <span class="tx-sub">merged</span>' : '') + '</td>' +
-        '<td class="tx-num">' + item.responseCount + '</td><td class="tx-num">' + percentOf(item.responseCount, denominator) + '</td><td class="tx-num">' + item.occurrences + '</td>' +
-        '<td><button type="button" class="tx-btn" data-act="hide-one" data-key="' + esc(item.key) + '">Hide</button></td></tr>';
+        '<td class="tx-num">' + item.responseCount + '</td><td class="tx-num">' + percentOf(item.responseCount, denominator) + '</td><td class="tx-num">' + item.occurrences + '</td></tr>';
     }).join('');
-    var more = items.length > limit
-      ? '<button type="button" class="tx-btn" data-act="toggle-rank">' + (rankExpanded ? 'Show top ' + limit : 'Show all ' + items.length) + '</button>'
-      : '';
-    return '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th></th><th>Term</th><th class="tx-num">Responses</th><th class="tx-num">% of ' + denominator + '</th><th class="tx-num">Occurrences</th><th></th></tr></thead><tbody>' +
-      rows + '</tbody></table></div>' + more;
+    return '<div class="tx-table-wrap is-rank"><table class="tx-table"><thead><tr><th></th><th>Term</th><th class="tx-num">Responses</th><th class="tx-num">% of ' + denominator + '</th><th class="tx-num">Occurrences</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>';
   }
 
   function wordHits(data) {
@@ -697,51 +705,69 @@
     hidden.sort(function (a, b) { return b.responseCount - a.responseCount; });
     var selected = session.selection.termKeys || [];
     var manualCount = (session.excludedTerms || []).length;
+    var mergeCount = (session.termMerges || []).length;
     var subs = [
-      ['active', 'Active terms'],
-      ['excluded', 'Excluded terms (' + hidden.length + ')'],
-      ['merged', 'Merged terms']
+      ['active', 'Active (' + data.items.length + ')'],
+      ['excluded', 'Excluded (' + hiddenVocabulary(data).length + ')'],
+      ['merged', 'Merged (' + mergeCount + ')']
     ].map(function (item) {
       return '<button type="button" class="tx-btn' + (termSub === item[0] ? ' is-current' : '') + '" data-act="term-sub" data-sub="' + item[0] + '">' + item[1] + '</button>';
     }).join('');
     var lang = session.languageMode || 'auto';
+    var langLabel = lang === 'he' ? 'Hebrew' : lang === 'en' ? 'English' : lang === 'none' ? 'None' : 'Auto';
+    var actions = '';
+    if (selected.length && termSub === 'active') {
+      actions = '<button type="button" class="tx-btn primary" data-act="hide-selected">Exclude (' + selected.length + ')</button>' +
+        (selected.length > 1 ? '<button type="button" class="tx-btn" data-act="open-merge">Merge…</button>' : '') +
+        '<button type="button" class="tx-btn" data-act="clear-selection">Clear</button>';
+    } else if (selected.length && termSub === 'excluded') {
+      actions = '<button type="button" class="tx-btn primary" data-act="restore-selected">Restore (' + selected.length + ')</button>' +
+        '<button type="button" class="tx-btn" data-act="clear-selection">Clear</button>';
+    }
     var controls = '<div class="tx-row">' +
+      '<input id="txTermSearch" type="search" placeholder="Search terms" value="' + esc(termQuery) + '" aria-label="Search managed terms">' +
+      actions +
+      '<details class="tx-settings"><summary class="tx-btn">Settings · ' + langLabel + '</summary><div class="tx-settings-body">' +
       '<label>Language <select id="txLanguage" aria-label="Stopword language">' +
       '<option value="auto"' + (lang === 'auto' ? ' selected' : '') + '>Auto</option>' +
       '<option value="he"' + (lang === 'he' ? ' selected' : '') + '>Hebrew</option>' +
       '<option value="en"' + (lang === 'en' ? ' selected' : '') + '>English</option>' +
       '<option value="none"' + (lang === 'none' ? ' selected' : '') + '>None</option></select></label>' +
-      '<input id="txTermSearch" type="text" placeholder="Search terms" value="' + esc(termQuery) + '" aria-label="Search managed terms">' +
-      '<label>Sort <select id="txTermSort"><option value="responses"' + (termSort !== 'occurrences' ? ' selected' : '') + '>Responses</option><option value="occurrences"' + (termSort === 'occurrences' ? ' selected' : '') + '>Occurrences</option></select></label>' +
-      '<button type="button" class="tx-btn primary" data-act="hide-selected"' + (selected.length ? '' : ' disabled') + '>Hide selected (' + selected.length + ')</button>' +
-      '<button type="button" class="tx-btn" data-act="restore-manual"' + (manualCount ? '' : ' disabled') + '>Restore all manual exclusions</button>' +
-      '</div>' + toastLine() +
-      '<div class="tx-row"><input id="txAddExclude" type="text" placeholder="Exact word or phrase to hide" aria-label="Term to hide"><button type="button" class="tx-btn" data-act="add-exclude">Hide this term</button>' +
-      '<button type="button" class="tx-btn" data-act="export-rules">Export term rules</button>' +
+      '<div class="tx-row"><input id="txAddExclude" type="text" placeholder="Exact word or phrase" aria-label="Term to exclude"><button type="button" class="tx-btn" data-act="add-exclude">Add exclusion</button></div>' +
+      '<div class="tx-row"><button type="button" class="tx-btn" data-act="export-rules">Export term rules</button>' +
       '<label class="tx-btn">Import term rules <input id="txImportRules" type="file" accept="application/json,.json" hidden></label></div>' +
-      '<p class="tx-sub">Term rules are saved for this browser session only. They are not a reusable dictionary and they do not change the Excel file. ' + esc(session.prepared.language.limitation) + '</p>';
+      '<button type="button" class="tx-btn" data-act="restore-manual"' + (manualCount ? '' : ' disabled') + '>Restore all manual exclusions</button>' +
+      '<p class="tx-sub">Built-in English and Hebrew function-word lists. No stemming, translation, or prefix stripping. A negation word alone is not a sentiment. ' + esc(session.prepared.language.limitation) + '</p>' +
+      '</div></details></div>' + toastLine();
     if (session.prepared.language.unsupportedResponses) {
-      controls += '<div class="tx-warn">No built-in list matches ' + session.prepared.language.unsupportedResponses + ' response' + (session.prepared.language.unsupportedResponses === 1 ? '' : 's') + ' in another script. Hide those terms yourself. The script is not labelled as a language.</div>';
+      controls += '<div class="tx-warn">No built-in list matches ' + session.prepared.language.unsupportedResponses + ' response' + (session.prepared.language.unsupportedResponses === 1 ? '' : 's') + ' in another script. Exclude those terms yourself.</div>';
     }
-    controls += '<p class="tx-sub">Suggested exclusions are opt-in. High frequency alone is not a reason to hide a term, and negation words are not suggested. No domain list is applied in this version.</p>';
+    if (mergeOpen && selected.length > 1) {
+      var preview = mergeLabel ? ST.previewMerge(session, selected, mergeLabel) : null;
+      controls += '<div class="tx-card" role="dialog" aria-label="Merge selected terms"><strong>Merge selected terms</strong><p class="tx-sub">' + esc(selected.join(' · ')) + '</p>' +
+        '<label>Canonical label <input id="txMergeLabel" type="text" value="' + esc(mergeLabel) + '"></label>' +
+        (preview && preview.ok ? '<p class="tx-sub">Union: ' + preview.responseCount + ' / ' + preview.denominator + ' answered responses.</p>' : '') +
+        '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="merge-terms">Confirm merge</button><button type="button" class="tx-btn" data-act="cancel-merge">Cancel</button></div></div>';
+    }
     var body = '';
     if (termSub === 'excluded') {
       body = hidden.length ? excludedTable(hidden, data.denominator) : '<div class="tx-empty">No excluded terms in the current population.</div>';
     } else if (termSub === 'merged') {
       body = mergedTable(data);
     } else {
-      body = active.length ? rankedTerms(active, selected, data.denominator, rankExpanded ? 200 : 200) : '<div class="tx-empty">No active terms. Restore a hidden term or clear the search.</div>';
+      body = active.length ? rankedTerms(active, selected, data.denominator, 200) : '<div class="tx-empty">No active terms. Restore a hidden term or clear the search.</div>';
     }
-    return '<p class="tx-sub">Manage vocabulary without modifying source comments. Denominator: ' + data.denominator + ' answered responses.</p>' +
-      controls + '<div class="tx-subtabs">' + subs + '</div><div class="tx-card">' + body + '</div>';
+    return '<div class="tx-subtabs">' + subs + '</div>' + controls + '<div class="tx-card">' + body + '</div>' +
+      '<p class="tx-sub">Rules apply to this browser session. Original comments are unchanged.</p>';
   }
 
   function excludedTable(items, denominator) {
     var rows = items.map(function (item) {
-      return '<tr><td dir="' + termDirection(item.label) + '">' + esc(item.label) + '</td><td class="tx-num">' + item.responseCount + '</td><td class="tx-num">' + percentOf(item.responseCount, denominator) + '</td><td class="tx-num">' + item.occurrences + '</td><td>' + esc(originLabel(item.key)) + '</td>' +
+      var on = (session.selection.termKeys || []).indexOf(item.key) >= 0;
+      return '<tr><td><input type="checkbox" data-act="toggle-term" data-key="' + esc(item.key) + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(item.label) + '"></td><td dir="' + termDirection(item.label) + '">' + esc(item.label) + '</td><td class="tx-num">' + item.responseCount + '</td><td class="tx-num">' + percentOf(item.responseCount, denominator) + '</td><td class="tx-num">' + item.occurrences + '</td><td>' + esc(originLabel(item.key)) + '</td>' +
         '<td><button type="button" class="tx-btn" data-act="restore-term" data-key="' + esc(item.key) + '">Restore</button></td></tr>';
     }).join('');
-    return '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Term</th><th class="tx-num">Responses</th><th class="tx-num">% of ' + denominator + '</th><th class="tx-num">Occurrences</th><th>Origin</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    return '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th></th><th>Term</th><th class="tx-num">Responses</th><th class="tx-num">% of ' + denominator + '</th><th class="tx-num">Occurrences</th><th>Origin</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
   function mergedTable(data) {
@@ -768,27 +794,47 @@
   function viewThemes() {
     var info = summary();
     if (!info.themesGenerated) {
-      return '<div class="tx-empty"><strong>Themes not generated</strong><p>No theme count is shown yet, because coding has not been run.</p>' +
-        '<div class="tx-row"><button type="button" class="tx-btn" data-act="generate">Generate themes</button><button type="button" class="tx-btn" data-act="add-theme">Add theme</button>' +
-        (exampleAvailable() ? '<button type="button" class="tx-btn" data-act="example">Load example coding (not AI)</button>' : '') + '</div></div>' + previewBlock();
+      return '<p class="tx-sub">Group comments by shared meaning, even when their wording differs.</p>' +
+        '<div class="tx-empty"><strong>Identify what respondents are discussing</strong>' +
+        '<p>Themes are shared topics in the original comments. They are not frequent words, sentiment grades, or causes.</p>' +
+        '<div class="tx-row"><button type="button" class="tx-btn primary" data-act="generate">Identify themes</button>' +
+        '<details><summary>Manage themes</summary><button type="button" class="tx-btn" data-act="add-theme">Add theme</button>' +
+        (exampleAvailable() ? ' <button type="button" class="tx-btn" data-act="example">Load example coding</button>' : '') + '</details></div>' +
+        '<p class="tx-sub">Examples, not generated results: waiting and responsiveness; staff interactions; communication.</p></div>' + previewBlock();
     }
+    var selectedId = (session.selection.themeIds || [])[0];
+    if (!selectedId && info.themes.length) {
+      var top = info.themes.slice().sort(function (a, b) { return b.mentions - a.mentions; })[0];
+      selectedId = top && top.id;
+    }
+    var maxMentions = 1;
+    info.themes.forEach(function (theme) { if (theme.mentions > maxMentions) maxMentions = theme.mentions; });
     var rows = info.themes.map(function (theme) {
-      var active = (session.selection.themeIds || []).indexOf(theme.id) >= 0;
-      return '<tr><td><button type="button" class="tx-btn" data-act="open-theme" data-id="' + esc(theme.id) + '">' + esc(theme.label) + '</button>' + (active ? ' · selected' : '') +
-        '<div class="tx-sub">' + esc(theme.description) + '</div></td><td>' + esc(theme.status === 'reviewed' ? 'Reviewed' : 'AI-suggested') + '</td><td title="' + esc(theme.title) + '">' +
-        theme.mentions + ' / ' + theme.answered + '</td><td>' + esc(theme.display) + '</td></tr>';
+      var active = theme.id === selectedId;
+      var width = theme.answered ? (100 * theme.mentions / Math.max(maxMentions, 1)) : 0;
+      return '<button type="button" class="tx-theme-row' + (active ? ' is-current' : '') + '" data-act="open-theme" data-id="' + esc(theme.id) + '">' +
+        '<span><strong dir="auto">' + esc(theme.label) + '</strong><div class="tx-track"><div class="tx-bar" style="width:' + width + '%"></div></div></span>' +
+        '<span class="tx-num">' + theme.mentions + '</span><span class="tx-num" title="' + esc(theme.title) + '">' + esc(theme.display) + '</span></button>';
     }).join('');
-    var selected = (session.taxonomy.themes || []).filter(function (theme) { return (session.selection.themeIds || []).indexOf(theme.id) >= 0; })[0];
-    return codingBanner() + previewBlock() +
-      '<div class="tx-row"><button type="button" class="tx-btn" data-act="generate">Generate themes</button><button type="button" class="tx-btn" data-act="add-theme">Add theme</button>' +
-      '<button type="button" class="tx-btn" data-act="mark-reviewed">Mark reviewed</button><button type="button" class="tx-btn" data-act="undo">Undo</button>' +
-      '<button type="button" class="tx-btn" data-act="filter-selection">Filter to selection</button></div>' +
-      '<p class="tx-sub">Source: ' + esc(session.taxonomy.source || 'manual') + (session.taxonomy.source === 'example' ? '. This coding is an example, not an AI result.' : '') +
-      '. Version ' + session.taxonomy.version + '. ' + (session.taxonomy.model ? ('Model ' + esc(session.taxonomy.model) + '. ') : '') +
-      'Percentages use answered responses in the current population. They can sum above 100%.</p>' +
-      '<table class="tx-table"><thead><tr><th>Theme</th><th>Status</th><th>Mentions</th><th>Percent</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      (info.noTheme ? '<p class="tx-sub">No theme assigned: ' + info.noTheme.mentions + ' / ' + info.noTheme.answered + ' (' + esc(info.noTheme.display) + ').</p>' : '') +
-      (selected ? themeEditor(selected) : '<p class="tx-sub">Select a theme to rename it, merge it, or correct assignments.</p>');
+    var selected = (session.taxonomy.themes || []).filter(function (theme) { return theme.id === selectedId; })[0];
+    var evidence = '';
+    if (selected) {
+      var members = (selected.memberIds || []).slice(0, 6).map(function (id) {
+        var person = session.prepared.byId[id];
+        return person ? '<div class="tx-comment" dir="auto">' + esc(person.originalText) + '<div class="tx-sub">' + esc(person.id) + '</div></div>' : '';
+      }).join('');
+      evidence = '<div class="tx-card"><strong dir="auto">' + esc(selected.label) + '</strong><p class="tx-sub">' + esc(selected.description || 'No definition yet.') + '</p>' +
+        members + '<button type="button" class="tx-btn" data-act="open-theme-responses" data-id="' + esc(selected.id) + '">View matching responses</button>' +
+        '<details><summary>Manage themes</summary>' + themeEditor(selected) +
+        '<div class="tx-row"><button type="button" class="tx-btn" data-act="add-theme">Add theme</button><button type="button" class="tx-btn" data-act="mark-reviewed">Mark reviewed</button><button type="button" class="tx-btn" data-act="undo">Undo</button><button type="button" class="tx-btn" data-act="generate">Identify themes</button></div></details></div>';
+    }
+    return '<p class="tx-sub">Group comments by shared meaning, even when their wording differs.</p>' + codingBanner() + previewBlock() +
+      '<div class="tx-cover"><span><strong>' + info.answered + '</strong> answered</span><span><strong>' + (info.processed || info.answered) + '</strong> analyzed</span><span><strong>' + info.themeCount + '</strong> themes</span>' +
+      (info.noTheme ? '<span><strong>' + info.noTheme.mentions + '</strong> unassigned</span>' : '') + '</div>' +
+      '<p class="tx-sub">Source: ' + esc(session.taxonomy.source || 'manual') + (session.taxonomy.source === 'example' ? '. This coding is an example, not an AI result.' : '') + '.</p>' +
+      '<div class="tx-split"><div class="tx-card"><strong>Topics</strong>' + rows +
+      '<p class="tx-sub">A comment can address more than one theme; percentages may exceed 100% in total.</p></div>' +
+      (evidence || '<div class="tx-empty">Select a topic to read its definition and comments.</div>') + '</div>';
   }
 
   function previewBlock() {
@@ -871,7 +917,7 @@
     } else render();
   }
 
-  function contrastBlock(packs, note, actName) {
+  function contrastBlock(packs, note, actName, hideTable) {
     var act = actName || 'toggle-term';
     if (!packs.length) return '<div class="tx-empty">No cohorts to compare.</div>';
     var rows = ST.termContrast(packs);
@@ -896,7 +942,7 @@
         (pack.eligible != null ? (' / ' + pack.eligible + ' eligible') : '') + small + '</div><div class="tx-cloud">' +
         (buttons || '<div class="tx-empty">No terms in this cohort.</div>') + '</div></div>';
     }
-    var clouds = packs.length >= 2 ? '<div class="tx-split">' + oneCloud(0) + oneCloud(1) + '</div>' : oneCloud(0);
+    var clouds = packs.length >= 2 ? '<div class="tx-split is-even">' + oneCloud(0) + oneCloud(1) + '</div>' : oneCloud(0);
     var body = cap.map(function (row) {
       var cells = row.percents.map(function (value, index) {
         if (value == null) return '<td class="tx-num">—</td>';
@@ -908,9 +954,29 @@
     }).join('');
     var heads = packs.map(function (pack) { return '<th class="tx-num">' + esc(pack.label) + '</th>'; }).join('');
     return '<p class="tx-sub">' + esc(note) + '</p>' + clouds +
-      '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Term</th>' + heads +
-      (packs.length === 2 ? '<th class="tx-num">2nd − 1st</th>' : '') + '</tr></thead><tbody>' +
-      (body || '<tr><td colspan="' + (packs.length + 2) + '">No terms in these cohorts.</td></tr>') + '</tbody></table></div>';
+      (hideTable ? '' : '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Term</th>' + heads +
+      (packs.length === 2 ? '<th class="tx-num">Right − left</th>' : '') + '</tr></thead><tbody>' +
+      (body || '<tr><td colspan="' + (packs.length + 2) + '">No terms in these cohorts.</td></tr>') + '</tbody></table></div>');
+  }
+
+  function groupTable(allPacks, pairPacks) {
+    var rows = ST.termContrast(allPacks).slice(0, 12);
+    var pair = pairPacks && pairPacks.length === 2 ? ST.termContrast(pairPacks) : [];
+    var gapByKey = {};
+    pair.forEach(function (row) { gapByKey[row.key] = row.gap; });
+    var heads = allPacks.map(function (pack) { return '<th class="tx-num">' + esc(pack.label) + '</th>'; }).join('');
+    var body = rows.map(function (row) {
+      var cells = row.percents.map(function (value, index) {
+        if (value == null) return '<td class="tx-num">—</td>';
+        return '<td class="tx-num">' + row.counts[index] + ' · ' + ST.round1(value).toFixed(1) + '%</td>';
+      }).join('');
+      var gap = gapByKey[row.key];
+      var gapText = gap == null ? '—' : ((gap > 0 ? '+' : '') + ST.round1(gap).toFixed(1) + ' pp');
+      return '<tr><td><button type="button" class="tx-btn" data-act="toggle-term" data-key="' + esc(row.key) + '" dir="' + termDirection(row.label) + '">' + esc(row.label) + '</button></td>' +
+        cells + '<td class="tx-num">' + gapText + '</td></tr>';
+    }).join('');
+    return '<div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Term</th>' + heads + '<th class="tx-num">Right − left</th></tr></thead><tbody>' +
+      (body || '<tr><td colspan="' + (allPacks.length + 2) + '">No terms in these groups.</td></tr>') + '</tbody></table></div>';
   }
 
   function viewScore() {
@@ -933,10 +999,10 @@
     var scoreHead = scorePicker || ('<div class="tx-k">Score question</div><h2 class="tx-score-q">' + esc(scoreQuestion) + '</h2>');
     return '<div class="tx-score-top"><div>' + scoreHead +
       '<p class="tx-sub">Text question: ' + esc(session.prepared.question || 'Comment') + '</p></div>' +
-      '<div><label>High score threshold: <strong id="txScoreValue">' + esc(scoreThreshold) + '</strong></label>' +
+      '<div class="tx-threshold"><label>High score threshold: <strong id="txScoreValue">' + esc(scoreThreshold) + '</strong></label>' +
       '<input id="txScoreThreshold" type="range" min="' + esc(meta.min) + '" max="' + esc(meta.max) + '" step="' + step + '" value="' + esc(scoreThreshold) + '" aria-label="High score threshold">' +
-      '<label class="tx-sub">Exact value <input id="txScoreThresholdNum" type="number" step="any" value="' + esc(scoreThreshold) + '" aria-label="Threshold value"></label>' +
-      '<p class="tx-sub">High score ≥ threshold. Not high score &lt; threshold. Observed scores ' + esc(meta.min) + ' to ' + esc(meta.max) + '.</p></div></div>' +
+      '<input id="txScoreThresholdNum" type="number" step="any" value="' + esc(scoreThreshold) + '" aria-label="Threshold value" title="High score is at or above this value. Not high is below it.">' +
+      '<span class="tx-sub" title="High score ≥ threshold. Not high score &lt; threshold. Missing scores are excluded here only.">High ≥ threshold · Not high &lt; threshold · scores ' + esc(meta.min) + ' to ' + esc(meta.max) + '</span></div></div>' +
       '<div id="txScoreResults">' + scoreResults() + '</div>';
   }
 
@@ -1050,7 +1116,7 @@
     if (!item) return '';
     var lines = '';
     if (item.scope === 'score') {
-      lines = esc(item.otherNumerator) + '/' + esc(item.otherDenominator) + ' not high, ' + esc(item.numerator) + '/' + esc(item.denominator) + ' high. Difference (high minus not high): ' + esc(item.gapDisplay) + '.';
+      lines = 'Term ' + esc(item.label) + ': ' + esc(item.otherNumerator) + '/' + esc(item.otherDenominator) + ' not high, ' + esc(item.numerator) + '/' + esc(item.denominator) + ' high. Difference (high minus not high): ' + esc(item.gapDisplay) + '.';
       if (snapshot.score) lines += ' ' + snapshot.score.missingAnswered + ' answered comments have a missing score and are excluded here only.';
     } else if (item.scope === 'group') {
       lines = (item.groups || []).map(function (group) {
@@ -1062,7 +1128,7 @@
       lines = esc(item.numerator) + ' answered of ' + esc(item.denominator) + ' eligible (' + esc(item.display) + ').';
     }
     var small = item.small ? '<p>Small base. The percentage is still the respondent count divided by the answered comments in that group.</p>' : '';
-    var link = '<button type="button" class="tx-btn" data-act="insight-link" data-view="' + esc(item.link && item.link.view || 'words') + '" data-key="' + esc(item.key || '') + '" data-theme="' + esc(item.link && item.link.themeId || '') + '">Open ' + esc(item.scope === 'score' ? 'By Score' : item.scope === 'group' ? 'By Group' : item.scope === 'theme' ? 'Key Themes' : 'Words & Phrases') + '</button>';
+    var link = '<button type="button" class="tx-btn" data-act="insight-link" data-view="' + esc(item.link && item.link.view || 'words') + '" data-key="' + esc(item.key || '') + '" data-theme="' + esc(item.link && item.link.themeId || '') + '">Open ' + esc(item.scope === 'score' ? 'By Score' : item.scope === 'group' ? 'By Group' : item.scope === 'theme' ? 'Topics & Themes' : 'Words & Phrases') + '</button>';
     return '<details><summary>Supporting evidence</summary><p>' + lines + '</p>' + small + link + '</details>';
   }
 
@@ -1090,11 +1156,11 @@
       var groupItem = snapshot.evidence.filter(function (item) { return item.scope === 'group'; })[0];
       if (groupItem) cards.push('<section class="tx-card tx-insight-card"><h3>By Group · ' + esc(snapshot.groupColumn) + '</h3><p dir="auto">' + esc(groupItem.label) + ' is ' + esc(groupItem.relation) + '. Term use does not establish a difference in satisfaction.</p>' + insightBars(groupItem) + insightEvidenceDetails(groupItem, snapshot) + '</section>');
     }
-    if (snapshot.themeState === 'no-themes') cards.push('<section class="tx-card tx-insight-card"><h3>Key Themes</h3><p>No verified theme coding is available. Theme prevalence is not shown.</p></section>');
-    else if (snapshot.themeState === 'coding-incomplete') cards.push('<section class="tx-card tx-insight-card"><h3>Key Themes</h3><p>Theme coding is still running. Theme prevalence is withheld until it finishes.</p></section>');
+    if (snapshot.themeState === 'no-themes') cards.push('<section class="tx-card tx-insight-card"><h3>Topics & Themes</h3><p>No verified theme coding is available. Theme prevalence is not shown.</p></section>');
+    else if (snapshot.themeState === 'coding-incomplete') cards.push('<section class="tx-card tx-insight-card"><h3>Topics & Themes</h3><p>Theme coding is still running. Theme prevalence is withheld until it finishes.</p></section>');
     else {
       var themeItem = snapshot.evidence.filter(function (item) { return item.scope === 'theme'; })[0];
-      if (themeItem) cards.push('<section class="tx-card tx-insight-card"><h3>Key Themes</h3><p dir="auto">' + esc(themeItem.label) + ' is a coded theme.</p>' + insightEvidenceDetails(themeItem, snapshot) + '</section>');
+      if (themeItem) cards.push('<section class="tx-card tx-insight-card"><h3>Topics & Themes</h3><p dir="auto">' + esc(themeItem.label) + ' is a coded theme.</p>' + insightEvidenceDetails(themeItem, snapshot) + '</section>');
     }
     cards.push('<section class="tx-card tx-insight-card"><h3>Suggested follow-up</h3><p>Open the score and group views and read the original comments behind the largest contrasts before treating a phrase as a concern.</p></section>');
     return cards.slice(0, 5).join('');
@@ -1147,23 +1213,37 @@
     options.measure = 'responses';
     var termPacks = ST.lexicalByGroup(session.prepared, session.filters, options);
     var pop = summary().population;
-    var packs = termPacks.slice(0, 2).map(function (pack) {
+    function groupLabel(person) { return person.group == null ? ST.NOT_SPECIFIED : person.group; }
+    var allPacks = termPacks.map(function (pack) {
       return {
         label: pack.label,
         answered: pack.answered,
-        eligible: pop.eligible.filter(function (person) { return person.group === pack.label; }).length,
+        eligible: pop.eligible.filter(function (person) { return groupLabel(person) === pack.label; }).length,
         items: pack.items
       };
     });
-    var note = 'Prevalence uses answered responses in each group. The gap is the second group minus the first, in percentage points. Both clouds use the same size scale. A term absent from a group that has answers is 0%.';
-    if (termPacks.length > 2) note += ' Clouds show the first two groups.';
-    var termsBlock = focusSwitch();
+    var labels = allPacks.map(function (pack) { return pack.label; });
+    if (labels.indexOf(groupLeft) < 0) groupLeft = labels[0] || '';
+    if (labels.indexOf(groupRight) < 0 || groupRight === groupLeft) groupRight = labels.filter(function (label) { return label !== groupLeft; })[0] || groupLeft;
+    var packs = [groupLeft, groupRight].map(function (label) {
+      return allPacks.filter(function (pack) { return pack.label === label; })[0];
+    }).filter(Boolean);
+    var pairChooser = labels.length > 1
+      ? '<div class="tx-row"><label>Left <select id="txGroupLeft">' + labels.map(function (label) {
+        return '<option value="' + esc(label) + '"' + (label === groupLeft ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('') + '</select></label><label>Right <select id="txGroupRight">' + labels.map(function (label) {
+        return '<option value="' + esc(label) + '"' + (label === groupRight ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('') + '</select></label><span class="tx-sub">Categories: ' + esc(labels.join(' · ')) + '</span></div>'
+      : '';
+    var note = 'Prevalence uses answered responses in each group. The difference is right minus left, in percentage points. Both clouds use the same size scale. A term absent from a group that has answers is 0%.';
+    var termsBlock = focusSwitch() + pairChooser;
     if (compareFocus !== 'themes') {
-      termsBlock += '<h3>Terms by group</h3>' + contrastBlock(packs, note);
-      if (!session.taxonomy) termsBlock += '<div class="tx-empty">Themes are not generated. The Themes switch stays empty until Key Themes has a coding.</div>';
+      termsBlock += '<h3>Terms by group</h3>' + contrastBlock(packs, note, null, allPacks.length > 2);
+      if (allPacks.length > 2) termsBlock += groupTable(allPacks, packs);
+      if (!session.taxonomy) termsBlock += '<div class="tx-empty">Themes are not generated. Open Topics & Themes to identify them. This switch does not code comments.</div>';
       return termsBlock;
     }
-    if (!session.taxonomy) return termsBlock + '<div class="tx-empty">Themes are not generated. Generate them in Key Themes. This switch does not code comments.</div>';
+    if (!session.taxonomy) return termsBlock + '<div class="tx-empty">Themes are not generated. Identify them in Topics & Themes. This switch does not code comments.</div>';
     if (codingBusy() || !ST.themePercentsAllowed(session.coding)) return termsBlock + '<div class="tx-warn">Theme comparison stays unavailable until theme coding finishes. Term counts above are complete.</div>';
     var comparison = ST.compareGroups(session.prepared, session.taxonomy, session.filters, {
       reference: session.referenceGroup,
@@ -1240,15 +1320,27 @@
     var slice = list.slice(responsePage * pageSize, responsePage * pageSize + pageSize);
     var rows = slice.map(function (person) { return responseRow(person, data); }).join('');
     var matchingCount = ST.matchingAnswered(session).length;
+    var hasSelection = (session.selection.termKeys || []).length || (session.selection.themeIds || []).length || session.selection.responseId;
+    var modeCount = responseMode === 'matching' ? list.length + ' matching' : (responseMode === 'unanswered' ? list.length + ' unanswered' : (responseMode === 'all' ? list.length + ' rows' : info.population.answered.length + ' answered'));
+    var matchBit = hasSelection && responseMode !== 'matching'
+      ? ' <button type="button" class="tx-btn" data-act="show-matching">' + matchingCount + ' match the selected evidence</button>'
+      : '';
+    var anyAll = responseMode === 'matching' && (session.selection.termKeys || []).length > 1
+      ? '<span class="tx-match"><label><input type="radio" name="txTermMode" value="or"' + (session.selection.termMode !== 'and' ? ' checked' : '') + '> ANY</label><label><input type="radio" name="txTermMode" value="and"' + (session.selection.termMode === 'and' ? ' checked' : '') + '> ALL</label></span>'
+      : '';
+    var scope = hasSelection && responseMode === 'matching'
+      ? '<span class="tx-chip">Matching: ' + esc((session.selection.termKeys || []).join(', ') || (session.selection.themeIds || []).join(', ') || 'selection') + ' · ' + matchingCount + '</span>'
+      : '';
+    var back = returnView ? '<button type="button" class="tx-btn" data-act="return-view">Return to previous view</button>' : '';
     return '<div class="tx-row">' +
       '<label><input type="radio" name="txRespMode" value="answered"' + (responseMode === 'answered' ? ' checked' : '') + '> Answered</label>' +
       '<label><input type="radio" name="txRespMode" value="all"' + (responseMode === 'all' ? ' checked' : '') + '> All</label>' +
       '<label><input type="radio" name="txRespMode" value="unanswered"' + (responseMode === 'unanswered' ? ' checked' : '') + '> Unanswered</label>' +
-      '<label><input type="radio" name="txRespMode" value="matching"' + (responseMode === 'matching' ? ' checked' : '') + '> Matching selection</label>' +
-      '<input id="txResponseSearch" type="text" placeholder="Search comments" value="' + esc(responseQuery) + '">' +
-      '<button type="button" class="tx-btn" data-act="filter-selection">Filter responses</button></div>' +
-      '<p class="tx-sub">' + matchingCount + ' matching · ' + info.population.answered.length + ' answered · ' + info.population.eligible.length + ' eligible. Opening a comment does not change denominators.</p>' +
-      (rows ? '<table class="tx-table"><thead><tr>' + responseHead() + '</tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="tx-empty">' + (responseMode === 'matching' ? 'Nothing matches the current selection.' : 'No respondents match the current filters.') + '</div>') +
+      (hasSelection ? '<label><input type="radio" name="txRespMode" value="matching"' + (responseMode === 'matching' ? ' checked' : '') + '> Matching selection</label>' : '') +
+      scope + anyAll +
+      '<input id="txResponseSearch" type="search" placeholder="Search comments" value="' + esc(responseQuery) + '">' + back + '</div>' +
+      '<p class="tx-sub">' + modeCount + matchBit + '. Opening a comment does not change denominators.</p>' +
+      (rows ? '<div class="tx-table-wrap"><table class="tx-table"><thead><tr>' + responseHead() + '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="tx-empty">' + (responseMode === 'matching' ? 'Nothing matches the current selection.' : 'No respondents match the current filters.') + '</div>') +
       '<div class="tx-row"><button type="button" class="tx-btn" data-act="page" data-dir="-1"' + (responsePage === 0 ? ' disabled' : '') + '>Previous</button><span>Page ' + (responsePage + 1) + ' of ' + pages + '</span><button type="button" class="tx-btn" data-act="page" data-dir="1"' + (responsePage + 1 >= pages ? ' disabled' : '') + '>Next</button></div>';
   }
 
@@ -1271,12 +1363,12 @@
     var full = person.originalText || '';
     var previewText = open || full.length <= 180 ? full : (full.slice(0, 180) + '…');
     var comment = open || full.length <= 180 ? highlightComment(person, data) : esc(previewText);
-    var cells = '<td><button type="button" class="tx-btn" data-act="expand-response" data-id="' + esc(person.id) + '">' + (open ? 'Collapse' : 'Open') + '</button> ' +
+    var cells = '<td><button type="button" class="tx-btn" data-act="expand-response" data-id="' + esc(person.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button> ' +
       '<div class="tx-comment" dir="auto">' + comment + '</div></td>';
     if (session.groupColumn) cells += '<td>' + esc(person.group || '') + '</td>';
     if (session.prepared.ratingMeta && session.prepared.ratingMeta.kind !== 'none') cells += '<td>' + esc(rating) + '</td>';
     if (session.taxonomy) cells += '<td>' + esc(themes.join(', ') || (person.answered ? 'No theme assigned' : 'Unanswered')) + '</td>';
-    cells += '<td><button type="button" class="tx-btn" data-act="trace" data-row="' + person.excelRow + '">Row ' + person.excelRow + '</button></td>';
+    cells += '<td><button type="button" class="tx-btn" data-act="trace" data-row="' + person.excelRow + '">' + person.excelRow + '</button></td>';
     return '<tr' + (active ? ' style="outline:1px solid #38bdf8"' : '') + '>' + cells + '</tr>';
   }
 
@@ -1329,6 +1421,10 @@
     document.querySelectorAll('[data-act]').forEach(function (node) {
       node.onclick = function () { act(node.getAttribute('data-act'), node); };
     });
+    var groupLeftBox = qs('txGroupLeft');
+    if (groupLeftBox) groupLeftBox.onchange = function () { groupLeft = groupLeftBox.value; render(); };
+    var groupRightBox = qs('txGroupRight');
+    if (groupRightBox) groupRightBox.onchange = function () { groupRight = groupRightBox.value; render(); };
     var groupCol = qs('txGroupCol');
     if (groupCol) groupCol.onchange = function () {
       ST.setGroupColumn(session, groupCol.value || null);
@@ -1482,6 +1578,7 @@
     if (name === 'merge-terms') {
       var merged = ST.mergeTerms(session, session.selection.termKeys, qs('txMergeLabel') ? qs('txMergeLabel').value : '');
       statusNote = merged.ok ? ('Merged into ' + merged.label + '. A respondent is counted once. Overlapping spans are not added twice.') : merged.error;
+      if (merged.ok) mergeOpen = false;
       render();
       return;
     }
@@ -1491,7 +1588,27 @@
       render();
       return;
     }
-    if (name === 'open-word-responses') { view = 'responses'; responseMode = 'matching'; responsePage = 0; render(); return; }
+    if (name === 'open-word-responses') { returnView = view; view = 'responses'; responseMode = 'matching'; responsePage = 0; render(); return; }
+    if (name === 'open-merge') { mergeOpen = true; render(); return; }
+    if (name === 'cancel-merge') { mergeOpen = false; render(); return; }
+    if (name === 'show-matching') { responseMode = 'matching'; responsePage = 0; render(); return; }
+    if (name === 'return-view') { var back = returnView || 'words'; returnView = ''; showView(back); return; }
+    if (name === 'open-theme-responses') {
+      ST.selectTheme(session, node.getAttribute('data-id'));
+      returnView = 'themes';
+      view = 'responses';
+      responseMode = 'matching';
+      responsePage = 0;
+      render();
+      return;
+    }
+    if (name === 'restore-selected') {
+      (session.selection.termKeys || []).forEach(function (key) { ST.restoreTerm(session, key); });
+      ST.clearSelection(session);
+      statusNote = 'Selected terms restored.';
+      render();
+      return;
+    }
     if (name === 'insight') { requestInsight(node.getAttribute('data-kind')); return; }
     if (name === 'refresh-insights') { refreshInsights(); return; }
     if (name === 'insight-link') {

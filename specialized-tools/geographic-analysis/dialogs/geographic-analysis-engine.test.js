@@ -17,6 +17,7 @@ function usCatalog() {
     { 'hc-key': 'us-ca', 'hc-a2': 'CA', 'postal-code': 'CA', name: 'California', type: 'State' },
     { 'hc-key': 'us-or', 'hc-a2': 'OR', 'postal-code': 'OR', name: 'Oregon', type: 'State' },
     { 'hc-key': 'us-tx', 'hc-a2': 'TX', 'postal-code': 'TX', name: 'Texas', type: 'State' },
+    { 'hc-key': 'us-wa', 'hc-a2': 'WA', 'postal-code': 'WA', name: 'Washington', type: 'State' },
     { 'hc-key': 'us-dc', 'hc-a2': 'DC', 'postal-code': 'DC', name: 'District of Columbia', type: 'Federal District' }
   ]), 'us');
 }
@@ -31,27 +32,37 @@ function worldCatalog() {
 
 function acceptanceTable() {
   return {
-    address: 'States!A1:B7',
-    headers: ['State', 'Value'],
+    address: 'Orders!A1:C5',
+    headers: ['State', 'Sales', 'Cost'],
     rows: [
-      ['CA', 10],
-      ['California', 20],
-      ['CA', ''],
-      ['OR', 0],
-      ['unknown', 50],
-      ['', 8]
+      ['CA', 100, 60],
+      ['California', 900, 810],
+      ['CA', '', 20],
+      ['OR', 0, 0]
     ]
   };
 }
 
-function acceptanceAssignment(extra) {
+function salesAssignment(extra) {
   return Object.assign({
     layerId: 'us',
     geography: 'State',
-    statistic: 'count',
-    measure: 'Value',
-    group: '',
-    acknowledged: true
+    mode: 'single',
+    statistic: 'sum',
+    measure: 'Sales',
+    group: ''
+  }, extra || {});
+}
+
+function marginAssignment(extra) {
+  return Object.assign({
+    layerId: 'us',
+    geography: 'State',
+    mode: 'calculated',
+    measureName: 'Margin',
+    format: 'percentage',
+    expression: '(SUM(c1)-SUM(c2))/SUM(c1)',
+    group: ''
   }, extra || {});
 }
 
@@ -71,74 +82,76 @@ function realTopo(name) {
 }
 
 describe('Geographic Analysis matching and summaries', function () {
-  test('acceptance A matches 4 of 6 US rows and summarizes CA and OR', function () {
+  test('acceptance Sales gives CA sum 1000, N 2, mean 500 and OR N 1', function () {
     var catalog = usCatalog();
     var table = acceptanceTable();
-    var matched = Engine.matchRows(table, acceptanceAssignment(), catalog, null);
+    var matched = Engine.matchRows(table, salesAssignment(), catalog, null);
     expect(matched.counts.matched).toBe(4);
-    expect(matched.total).toBe(6);
-    expect(Engine.formatMatchPercent(matched.counts.matched, matched.total)).toBe('66.7%');
+    expect(matched.total).toBe(4);
+    expect(Engine.formatMatchPercent(matched.counts.matched, matched.total)).toBe('100.0%');
     expect(matched.areaCount).toBe(2);
-    expect(matched.counts.unknown).toBe(1);
-    expect(matched.counts.blank).toBe(1);
     expect(matched.records[0].sourceRow).toBe(2);
     expect(matched.records[0].match.id).toBe('us-ca');
     expect(matched.records[1].match.id).toBe('us-ca');
 
-    var snapshot = Engine.buildSnapshot(table, acceptanceAssignment(), catalog, null);
+    var snapshot = Engine.buildSnapshot(table, salesAssignment(), catalog, null);
     expect(snapshot.ok).toBe(true);
     expect(Object.isFrozen(snapshot)).toBe(true);
 
-    var counts = Engine.viewModel(snapshot, { statistic: 'count' });
-    var california = area(counts, 'us-ca');
-    var oregon = area(counts, 'us-or');
-    var texas = area(counts, 'us-tx');
-    expect(california.count).toBe(3);
+    var sums = Engine.viewModel(snapshot, {});
+    var california = area(sums, 'us-ca');
+    var oregon = area(sums, 'us-or');
+    var texas = area(sums, 'us-tx');
+    expect(california.value).toBe(1000);
     expect(california.validN).toBe(2);
+    expect(california.mean).toBe(500);
     expect(california.missing).toBe(1);
-    expect(california.sum).toBe(30);
-    expect(california.mean).toBe(15);
-    expect(california.median).toBe(15);
-    expect(oregon.value).toBe(1);
-    expect(oregon.status).toBe('value');
+    expect(oregon.validN).toBe(1);
+    expect(oregon.value).toBe(0);
+    expect(oregon.status).toBe('zero');
     expect(texas.status).toBe('absent');
     expect(texas.value).toBe(null);
 
-    var sums = Engine.viewModel(snapshot, { statistic: 'sum' });
-    expect(area(sums, 'us-ca').value).toBe(30);
-    expect(area(sums, 'us-or').value).toBe(0);
-    expect(area(sums, 'us-or').status).toBe('zero');
-    expect(area(sums, 'us-tx').status).toBe('absent');
+    var counts = Engine.viewModel(Engine.buildSnapshot(table, salesAssignment({ statistic: 'n' }), catalog, null), {});
+    expect(area(counts, 'us-ca').value).toBe(2);
+    expect(area(counts, 'us-or').value).toBe(1);
 
-    var means = Engine.viewModel(snapshot, { statistic: 'mean' });
-    expect(area(means, 'us-ca').value).toBe(15);
+    var means = Engine.viewModel(Engine.buildSnapshot(table, salesAssignment({ statistic: 'mean' }), catalog, null), {});
+    expect(area(means, 'us-ca').value).toBe(500);
     expect(area(means, 'us-or').value).toBe(0);
-
-    var medians = Engine.viewModel(snapshot, { statistic: 'median' });
-    expect(area(medians, 'us-ca').value).toBe(15);
-    expect(area(medians, 'us-or').value).toBe(0);
-    expect(counts.joinBy).toEqual(['hc-key', 'areaKey']);
+    expect(sums.joinBy).toEqual(['hc-key', 'areaKey']);
   });
 
-  test('acceptance B filters to the CA blank row and recovers A', function () {
+  test('acceptance Margin uses two complete CA records and leaves OR unavailable', function () {
     var catalog = usCatalog();
-    var snapshot = Engine.buildSnapshot(acceptanceTable(), acceptanceAssignment({ statistic: 'mean' }), catalog, null);
-    var filtered = Engine.viewModel(snapshot, { statistic: 'mean', onlySourceRows: [4] });
-    var california = area(filtered, 'us-ca');
-    expect(california.count).toBe(1);
-    expect(california.validN).toBe(0);
-    expect(california.missing).toBe(1);
-    expect(california.mean).toBe(null);
-    expect(california.value).toBe(null);
-    expect(california.status).toBe('missing');
-    expect(filtered.matchedRows).toBe(1);
+    var table = acceptanceTable();
+    var snapshot = Engine.buildSnapshot(table, marginAssignment(), catalog, null);
+    expect(snapshot.ok).toBe(true);
+    var view = Engine.viewModel(snapshot, {});
+    var california = area(view, 'us-ca');
+    var oregon = area(view, 'us-or');
+    expect(california.validN).toBe(2);
+    expect(california.omitted).toBe(1);
+    expect(california.value).toBe(0.13);
+    expect(california.status).toBe('value');
+    expect(oregon.status).toBe('unavailable');
+    expect(oregon.reason).toBe('Zero denominator');
+    expect(oregon.value).toBe(null);
+    var rowAverage = ((100 - 60) / 100 + (900 - 810) / 900) / 2;
+    expect(california.value).not.toBe(rowAverage);
+    expect(view.total).toBe(0.13);
+  });
 
-    var restored = Engine.viewModel(snapshot, { statistic: 'mean' });
-    expect(area(restored, 'us-ca').count).toBe(3);
-    expect(area(restored, 'us-ca').validN).toBe(2);
-    expect(area(restored, 'us-ca').mean).toBe(15);
-    expect(area(restored, 'us-or').value).toBe(0);
-    expect(restored.matchedRows).toBe(4);
+  test('geography alone, nonnumeric fields, unresolved layers, and invalid formulas cannot run', function () {
+    var catalog = usCatalog();
+    var table = acceptanceTable();
+    expect(Engine.canRun(table, { layerId: 'us', geography: 'State', mode: 'single' }, catalog, null).ok).toBe(false);
+    expect(Engine.canRun(table, salesAssignment({ measure: 'State' }), catalog, null).ok).toBe(false);
+    expect(Engine.canRun(table, salesAssignment({ layerId: '' }), catalog, null).ok).toBe(false);
+    expect(Engine.canRun(table, marginAssignment({ expression: 'Sales-Cost' }), catalog, null).ok).toBe(false);
+    expect(Engine.canRun(table, marginAssignment({ expression: 'SUM(c1)+eval(1)' }), catalog, null).ok).toBe(false);
+    expect(Engine.parseExpression('SUM(c9)', table.headers).ok).toBe(false);
+    expect(Engine.numericColumns(table, 'State')).toEqual(['Sales', 'Cost']);
   });
 
   test('median averages the middle pair and keeps a single observation', function () {
@@ -148,15 +161,30 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(Engine.median([])).toBe(null);
     expect(Engine.mean([10, 20])).toBe(15);
     expect(Engine.sum([10, 20])).toBe(30);
+    expect(Engine.min([4, -2, 9])).toBe(-2);
+    expect(Engine.max([4, -2, 9])).toBe(9);
   });
 
-  test('partial matches stay blocked until exclusions are acknowledged', function () {
+  test('unresolved rows stay blocked until they are corrected or excluded', function () {
     var catalog = usCatalog();
-    var blocked = Engine.canRun(acceptanceTable(), acceptanceAssignment({ acknowledged: false }), catalog, null);
+    var table = {
+      address: 'States!A1:B4',
+      headers: ['State', 'Sales'],
+      rows: [['CA', 10], ['unknown', 50], ['', 8]]
+    };
+    var assignment = salesAssignment();
+    var blocked = Engine.canRun(table, assignment, catalog, null);
     expect(blocked.ok).toBe(false);
-    expect(blocked.reason).toMatch(/Acknowledge/);
-    var allowed = Engine.canRun(acceptanceTable(), acceptanceAssignment({ acknowledged: true }), catalog, null);
+    expect(blocked.reason).toMatch(/Correct or exclude/);
+    var corrections = {};
+    corrections[Engine.correctionScope(table.address, 'us')] = {
+      unknown: { action: 'exclude' },
+      '': { action: 'exclude' }
+    };
+    var allowed = Engine.canRun(table, assignment, catalog, corrections);
     expect(allowed.ok).toBe(true);
+    expect(allowed.matched.counts.excluded).toBe(2);
+    expect(allowed.matched.counts.matched).toBe(1);
   });
 
   test('ambiguous aliases require review and unsupported input cannot run', function () {
@@ -168,10 +196,10 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(catalog.ambiguous.springfield).toEqual(['us-aa', 'us-bb']);
     var table = {
       address: 'Places!A1:B3',
-      headers: ['State', 'Value'],
+      headers: ['State', 'Sales'],
       rows: [['Springfield', 4], ['CA', 2]]
     };
-    var assignment = acceptanceAssignment({ acknowledged: true });
+    var assignment = salesAssignment();
     var matched = Engine.matchRows(table, assignment, catalog, null);
     expect(matched.counts.ambiguous).toBe(1);
     expect(matched.records[0].match.status).toBe('ambiguous');
@@ -187,18 +215,18 @@ describe('Geographic Analysis matching and summaries', function () {
 
     var cities = {
       address: 'Cities!A1:B3',
-      headers: ['City', 'Value'],
+      headers: ['City', 'Sales'],
       rows: [['Seattle', 1], ['Portland', 2]]
     };
-    var world = worldCatalog();
     var cityRun = Engine.canRun(cities, {
       layerId: 'world',
       geography: 'City',
-      statistic: 'count',
-      acknowledged: true
-    }, world, null);
+      mode: 'single',
+      statistic: 'sum',
+      measure: 'Sales'
+    }, worldCatalog(), null);
     expect(cityRun.ok).toBe(false);
-    expect(cityRun.reason).toMatch(/No rows match/);
+    expect(cityRun.reason).toMatch(/Correct or exclude|Keep at least one/);
   });
 
   test('leading zeros stay in the key and do not match a shorter code', function () {
@@ -218,7 +246,7 @@ describe('Geographic Analysis matching and summaries', function () {
 
     var tied = Engine.suggestRoles({
       address: 'Codes!A1:B2',
-      headers: ['Code', 'Value'],
+      headers: ['Code', 'Sales'],
       rows: [['CA', 1]]
     }, catalogs);
     expect(tied.ambiguous).toBe(true);
@@ -239,52 +267,85 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(Engine.matchToken(world, 'Canada').id).toBe('ca');
     expect(us.joinBy).toEqual(['hc-key', 'areaKey']);
     expect(us.copyrightShort).toBe('Natural Earth');
-    var snapshot = Engine.buildSnapshot(acceptanceTable(), acceptanceAssignment(), us, null);
-    var view = Engine.viewModel(snapshot, { statistic: 'sum' });
+    var snapshot = Engine.buildSnapshot(acceptanceTable(), salesAssignment(), us, null);
+    var view = Engine.viewModel(snapshot, {});
     var points = Engine.seriesPoints(view);
     expect(points.length).toBe(51);
-    expect(points.filter(function (point) { return point.areaKey === 'us-ca'; })[0].value).toBe(30);
+    expect(points.filter(function (point) { return point.areaKey === 'us-ca'; })[0].value).toBe(1000);
     expect(points.filter(function (point) { return point.areaKey === 'us-or'; })[0].value).toBe(0);
     expect(points.filter(function (point) { return point.areaKey === 'us-tx'; })[0].value).toBe(null);
   });
 
   test('corrections stay scoped to the range and layer', function () {
     var catalog = usCatalog();
-    var table = acceptanceTable();
+    var table = {
+      address: 'States!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['CA', 10], ['unknown', 50]]
+    };
     var corrections = {};
     corrections[Engine.correctionScope(table.address, 'us')] = {
       unknown: { action: 'map', areaKey: 'us-tx' }
     };
-    var matched = Engine.matchRows(table, acceptanceAssignment(), catalog, corrections);
-    expect(matched.counts.matched).toBe(5);
-    expect(matched.records[4].match.id).toBe('us-tx');
-    var other = Engine.matchRows(table, acceptanceAssignment({ layerId: 'world' }), worldCatalog(), corrections);
-    expect(other.records[4].match.status).toBe('unknown');
+    var matched = Engine.matchRows(table, salesAssignment(), catalog, corrections);
+    expect(matched.counts.matched).toBe(2);
+    expect(matched.records[1].match.id).toBe('us-tx');
+    var other = Engine.matchRows(table, salesAssignment({ layerId: 'world' }), worldCatalog(), corrections);
+    expect(other.records[1].match.status).toBe('unknown');
   });
 
-  test('empty groups and missing numeric text stay distinct from zero', function () {
+  test('empty groups, missing numbers, negative results, and a constant map stay distinct', function () {
     var catalog = usCatalog();
     var table = {
-      address: 'Groups!A1:C4',
-      headers: ['State', 'Value', 'Region'],
-      rows: [['CA', 0, 'West'], ['OR', 'n/a', 'East'], ['CA', 4, 'West']]
+      address: 'Groups!A1:D5',
+      headers: ['State', 'Sales', 'Cost', 'Region'],
+      rows: [['CA', 0, 4, 'West'], ['OR', 'n/a', 1, 'East'], ['CA', 4, 1, 'West'], ['WA', 5, 5, 'West']]
     };
-    var snapshot = Engine.buildSnapshot(table, acceptanceAssignment({
+    var snapshot = Engine.buildSnapshot(table, salesAssignment({
       statistic: 'mean',
-      group: 'Region',
-      acknowledged: true
+      group: 'Region'
     }), catalog, null);
-    var west = Engine.viewModel(snapshot, { statistic: 'mean', group: 'West' });
+    var west = Engine.viewModel(snapshot, { group: 'West' });
     expect(area(west, 'us-ca').value).toBe(2);
     expect(area(west, 'us-ca').validN).toBe(2);
-    var east = Engine.viewModel(snapshot, { statistic: 'mean', group: 'East' });
+    var east = Engine.viewModel(snapshot, { group: 'East' });
     expect(area(east, 'us-or').status).toBe('missing');
+    expect(area(east, 'us-or').validN).toBe(0);
     expect(area(east, 'us-or').value).toBe(null);
-    var none = Engine.viewModel(snapshot, { statistic: 'mean', group: 'North' });
+    var none = Engine.viewModel(snapshot, { group: 'North' });
     expect(none.empty).toBe(true);
     expect(Engine.parseNumeric('1,5').ok).toBe(false);
     expect(Engine.parseNumeric(0).value).toBe(0);
-    expect(Engine.groupColumns(acceptanceTable(), 'State', '')).toEqual([]);
-    expect(Engine.groupColumns(table, 'State', 'Value')).toEqual(['Region']);
+
+    var diff = Engine.buildSnapshot(table, {
+      layerId: 'us',
+      geography: 'State',
+      mode: 'calculated',
+      measureName: 'Gap',
+      format: 'number',
+      expression: 'SUM(c1)-SUM(c2)'
+    }, catalog, null);
+    var gap = Engine.viewModel(diff, {});
+    expect(area(gap, 'us-ca').value).toBe(-1);
+    expect(gap.scale.min).toBe(-1);
+
+    var constant = Engine.buildSnapshot({
+      address: 'Flat!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['CA', 7], ['OR', 7]]
+    }, salesAssignment(), catalog, null);
+    expect(Engine.viewModel(constant, {}).scale.kind).toBe('constant');
+    expect(Engine.replyIsCurrent(3, 3)).toBe(true);
+    expect(Engine.replyIsCurrent(3, 4)).toBe(false);
+  });
+
+  test('the run payload keeps selected fields, row ids, and verified keys', function () {
+    var payload = Engine.selectedPayload(acceptanceTable(), salesAssignment(), usCatalog(), null);
+    expect(payload.ok).toBe(true);
+    expect(payload.headers).toEqual(['State', 'Sales']);
+    expect(payload.rowIds).toEqual([2, 3, 4, 5]);
+    expect(payload.keys).toEqual(['us-ca', 'us-ca', 'us-ca', 'us-or']);
+    expect(payload.formula).toBe('Sum(Sales)');
+    expect(payload.rows[2][1]).toBe('');
   });
 });

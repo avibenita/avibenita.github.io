@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Geographic Analysis</title>
   <script>
-    if (!/(?:^|[?&])(?:embed|demo|browser)=1(?:&|$)/.test(window.location.search || '')) {
+    if (!/(?:^|[?&])(?:embed|demo|browser|run)=1(?:&|$)/.test(window.location.search || '')) {
       document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"><\/scr' + 'ipt>');
     }
   </script>
@@ -19,7 +19,7 @@
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
   <script src="../shared/number-format.js?v=20261221pct1"></script>
   <script src="../shared-header.js?v=20261215core1"></script>
-  <script src="geographic-analysis-engine.js?v=20261226geo2"></script>
+  <script src="geographic-analysis-engine.js?v=20261227geo3"></script>
   <script src="../map-charts/vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="../map-charts/vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="../map-charts/vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -28,28 +28,13 @@
     body { background: var(--surface-0, #0E141B); color: var(--text-primary, #e8eef6); font-family: "Segoe UI", Tahoma, sans-serif; }
     .geo-shell { display: flex; flex-direction: column; min-height: 0; height: 100%; }
     #header-container { flex: 0 0 auto; }
-    body.geo-config #header-container { display: none !important; }
-    #view-setup, #view-results { flex: 1 1 auto; min-height: 0; }
-    #view-setup { overflow: auto; }
-    #view-results[hidden], #view-setup[hidden], [hidden] { display: none !important; }
+    #view-wait, #view-results { flex: 1 1 auto; min-height: 0; }
+    #view-results[hidden], #view-wait[hidden], [hidden] { display: none !important; }
     #view-results:not([hidden]) { display: flex; flex-direction: column; }
-    .geo-actions, .geo-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-    .geo-actions { padding: 10px 12px 0; }
-    .geo-fields, .geo-review { padding: 0 12px; }
-    .geo-fields { margin-top: 12px; }
-    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 140px; flex: 1 1 160px; color: var(--text-secondary, rgba(255,255,255,.75)); }
-    select, button { font: inherit; }
-    select { min-height: 34px; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.32); background: var(--surface-0, #1b2430); color: inherit; }
-    .geo-review { margin: 12px; padding: 12px; border-radius: 10px; background: var(--surface-1, #242C37); border: 1px solid rgba(255,255,255,.14); }
-    #match-summary { margin: 0; font-weight: 650; }
-    #range-summary, .geo-note { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary, rgba(255,255,255,.72)); }
-    .geo-table-wrap { overflow: auto; max-height: 220px; margin-top: 8px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.1); }
-    th { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
-    .cfg-footer { display: flex; gap: 8px; align-items: center; padding: 12px; flex-wrap: wrap; }
-    #run { margin-left: auto; background: #0E8A8A; color: #042028; border-color: transparent; font-weight: 750; }
-    #run:disabled { opacity: .45; cursor: default; }
+    #view-wait { display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .geo-wait-card { max-width: 520px; padding: 20px; border-radius: 10px; background: var(--surface-1, #242C37); border: 1px solid rgba(255,255,255,.14); }
+    .geo-wait-card h1 { margin: 0 0 8px; font-size: 1.2em; }
+    .geo-wait-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary, rgba(255,255,255,.78)); }
     .geo-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
     .geo-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
     #geo-encoding { margin: 0; flex: 1 1 240px; font-size: 12px; line-height: 1.3; color: var(--text-secondary, rgba(255,255,255,.78)); }
@@ -76,7 +61,7 @@
     #geo-info { margin: 0; padding: 8px 10px; font-size: 13px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
     #empty-state { padding: 16px; }
     button:focus-visible, select:focus-visible { outline: 2px solid #78c8ff; outline-offset: 2px; }
-    html[data-theme="light"] .geo-review,
+    html[data-theme="light"] .geo-wait-card,
     html[data-theme="light"] .geo-stage,
     html[data-theme="light"] .geo-list,
     html[data-theme="light"] .geo-toolbar { background: #fff; color: #0D2137; border-color: rgba(13,33,55,.12); }
@@ -84,10 +69,9 @@
     html[data-theme="light"] .geo-row.is-selected { color: #9a3412; }
     html[data-theme="light"] #geo-info { border-top-color: #e2e8f0; }
     html[data-theme="light"] .geo-row.is-hover { background: rgba(14,138,138,.1); border-color: #0E8A8A; }
-    html[data-theme="light"] td, html[data-theme="light"] th { border-bottom-color: #e2e8f0; }
     html[data-theme="light"] .geo-swatch { border-color: rgba(13,33,55,.25); }
     html[data-theme="light"] #geo-legend { border-left-color: rgba(13,33,55,.12); }
-    html[data-theme="light"] #geo-encoding { color: #4A5D70; }
+    html[data-theme="light"] #geo-encoding, html[data-theme="light"] .geo-wait-card p { color: #4A5D70; }
     @media (max-width: 860px) {
       .geo-layout { flex-direction: column; }
       .geo-list { max-height: 280px; }
@@ -96,79 +80,19 @@
     }
   </style>
 </head>
-<body class="geo-config sb-page">
+<body class="sb-page">
   <div class="geo-shell">
     <div id="header-container"></div>
-    <section id="view-setup" class="cfg-shell" aria-labelledby="setup-title">
-      <h2 id="setup-title" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Input</h2>
-      <header class="cfg-header">
-        <div class="cfg-header-icon"><i class="fa-solid fa-map" aria-hidden="true"></i></div>
-        <span class="cfg-header-title">Geographic Analysis</span>
-        <button type="button" class="cfg-theme-toggle" id="cfgThemeToggle" title="Toggle theme">
-          <span class="cfg-toggle-icon">&#x1F319;</span>
-          <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
-          <span class="cfg-toggle-label">Dark</span>
-        </button>
-      </header>
-      <div class="geo-actions">
-        <button type="button" class="cfg-btn" id="use-range">Use selected range</button>
-        <button type="button" class="cfg-btn" id="try-demo">Try demo</button>
-        <button type="button" class="cfg-btn" id="retry-layer" hidden>Retry map</button>
-      </div>
-      <p id="range-summary" class="geo-note" style="padding:8px 12px 0;">No range is loaded.</p>
-      <p id="progress" class="geo-note" style="padding:0 12px;" hidden>Loading map boundaries…</p>
-      <div class="geo-fields">
-        <label class="field">Map
-          <select id="map"></select>
-        </label>
-        <label class="field">Geography
-          <select id="geography"></select>
-        </label>
-        <label class="field">Summarize by
-          <select id="statistic"></select>
-        </label>
-        <label class="field" id="measure-field" hidden>Numeric column
-          <select id="measure"></select>
-        </label>
-        <label class="field">By group
-          <select id="group"></select>
-        </label>
-      </div>
-      <div class="geo-review">
-        <p id="match-summary">Choose a Geography column.</p>
-        <p id="suggest-note" class="geo-note"></p>
-        <div class="geo-actions" style="padding:8px 0 0;">
-          <button type="button" class="cfg-btn" id="review-open">Review</button>
-        </div>
-        <div id="review-panel" hidden>
-          <div class="geo-table-wrap">
-            <table>
-              <thead><tr><th>Value</th><th>Status</th><th>Rows</th><th>Source rows</th><th>Action</th></tr></thead>
-              <tbody id="review-body"></tbody>
-            </table>
-          </div>
-        </div>
-        <label class="geo-note" id="ack-wrap" hidden>
-          <input type="checkbox" id="ack" /> Exclude unmatched records
-        </label>
-      </div>
-      <div class="geo-table-wrap" style="margin:0 12px;">
-        <table>
-          <thead id="source-head"></thead>
-          <tbody id="source-body"></tbody>
-        </table>
-      </div>
-      <div class="cfg-footer">
-        <button type="button" class="cfg-btn" id="run" disabled>Run analysis</button>
+    <section id="view-wait">
+      <div class="geo-wait-card">
+        <h1>Geographic Analysis</h1>
+        <p>Open Geographic Analysis from the Excel task pane, choose one Geography field and one numeric measure, then Run. This page shows results only.</p>
       </div>
     </section>
     <section id="view-results" hidden>
       <div class="geo-toolbar">
         <button type="button" class="cfg-btn" id="edit-input">Edit inputs</button>
-        <label>Statistic
-          <select id="result-statistic"></select>
-        </label>
-        <label>Group
+        <label id="group-wrap">Group
           <select id="result-group"></select>
         </label>
         <p id="geo-encoding"></p>
@@ -193,17 +117,13 @@
   <script>
 (function () {
   var Engine = window.StatisticoGeographicAnalysis;
-  var table = null;
+  var snapshot = null;
   var catalogs = {};
   var topologies = {};
-  var corrections = {};
-  var snapshot = null;
   var chart = null;
   var chartMapId = '';
   var selectedId = null;
-  var rangeGeneration = 0;
-  var geometryGeneration = {};
-  var reviewGeneration = 0;
+  var runGeneration = 0;
   var currentView = null;
   var filterRows = null;
 
@@ -215,15 +135,8 @@
       }
     } catch (err) {}
   }
-  function standaloneHost() {
-    return /(?:^|[?&])(?:demo|browser)=1(?:&|$)/.test(window.location.search || '') ||
-      !(window.Office && Office.context && Office.context.ui);
-  }
   function geometryUrl(mapId) {
     var file = mapId === 'world' ? 'world.topo.json' : 'us-all.topo.json';
-    if (/\/specialized-tools\/geographic-analysis\//.test(location.pathname || '')) {
-      return '../map-charts/mapdata/' + file;
-    }
     return '../map-charts/mapdata/' + file;
   }
   function themeName() {
@@ -234,76 +147,40 @@
       ? { low: '#e8fbf7', high: '#075a5a', neg: '#c2410c', mid: '#f8fafc', pos: '#0369a1', missing: '#D7E2EC', border: '#91A5B8', absent: '#D7E2EC', measureMissing: '#ffa578' }
       : { low: '#071c22', high: '#d6fff6', neg: '#ffa578', mid: '#242C37', pos: '#78c8ff', missing: '#5b6d86', border: '#a4bbce', absent: '#5b6d86', measureMissing: '#ffa578' };
   }
-  function formatValue(value, statistic) {
-    if (value == null || !Number.isFinite(value)) return '—';
+  function formatValue(value) {
+    if (value == null || !Number.isFinite(value)) return 'Unavailable';
     var fmt = window.StatisticoNumberFormat;
-    if (statistic === 'count') {
+    if (snapshot && snapshot.format === 'percentage') {
+      return fmt ? fmt.formatPercent({ value: value, unit: 'fraction' }) : ((value * 100).toFixed(1) + '%');
+    }
+    if (snapshot && snapshot.statistic === 'n') {
       return fmt ? fmt.formatNumber({ value: value, role: 'count' }) : String(value);
     }
     return fmt ? fmt.formatNumber({ value: value, role: 'measurement' }) : String(value);
   }
-  function fillSelect(select, values, selected, blankLabel) {
+  function fillSelect(select, values, selected) {
     select.textContent = '';
-    if (blankLabel) {
-      var blank = document.createElement('option');
-      blank.value = '';
-      blank.textContent = blankLabel;
-      select.appendChild(blank);
-    }
     values.forEach(function (value) {
       var option = document.createElement('option');
-      option.value = value.id != null ? value.id : value;
-      option.textContent = value.label != null ? value.label : value;
+      option.value = value;
+      option.textContent = value;
       select.appendChild(option);
     });
     if (selected != null) select.value = selected;
   }
-  function fillMaps() {
-    fillSelect(el('map'), [
-      { id: 'us', label: 'US states' },
-      { id: 'world', label: 'World countries' }
-    ], 'us');
-    fillSelect(el('statistic'), Engine.STATISTICS, 'count');
-    fillSelect(el('result-statistic'), Engine.STATISTICS, 'count');
-  }
-  function readAssignment() {
-    return {
-      layerId: el('map').value,
-      geography: el('geography').value,
-      statistic: el('statistic').value || 'count',
-      measure: el('measure').value,
-      group: el('group').value,
-      acknowledged: !!el('ack').checked
-    };
-  }
-  function currentCorrections() {
-    return corrections;
-  }
-  function showSetup() {
-    document.body.classList.add('geo-config');
-    el('view-setup').hidden = false;
+  function showWait(message) {
+    el('view-wait').hidden = false;
     el('view-results').hidden = true;
+    if (message) el('view-wait').querySelector('p').textContent = message;
   }
   function showResults() {
-    document.body.classList.remove('geo-config');
-    el('view-setup').hidden = true;
+    el('view-wait').hidden = true;
     el('view-results').hidden = false;
-    fillSelect(el('result-statistic'), Engine.STATISTICS, snapshot.statistic || 'count');
     fillResultGroups();
     selectedId = null;
     filterRows = null;
-    draw(false);
+    draw();
     if (chart && chart.reflow) chart.reflow();
-  }
-  function fillColumns() {
-    var headers = (table && table.headers) || [];
-    fillSelect(el('geography'), headers, el('geography').value || '');
-    var statistic = el('statistic').value || 'count';
-    el('measure-field').hidden = statistic === 'count';
-    var measures = table ? Engine.numericColumns(table, el('geography').value) : [];
-    fillSelect(el('measure'), measures, el('measure').value || measures[0] || '');
-    var groups = table ? Engine.groupColumns(table, el('geography').value, statistic === 'count' ? '' : el('measure').value) : [];
-    fillSelect(el('group'), groups, el('group').value || '', 'All');
   }
   function fillResultGroups() {
     var values = ['All'];
@@ -316,189 +193,20 @@
       });
     }
     fillSelect(el('result-group'), values, 'All');
-  }
-  function paintSource() {
-    var head = el('source-head');
-    var body = el('source-body');
-    head.textContent = '';
-    body.textContent = '';
-    if (!table) return;
-    var hr = document.createElement('tr');
-    var rowHead = document.createElement('th');
-    rowHead.textContent = 'Row';
-    hr.appendChild(rowHead);
-    table.headers.forEach(function (header) {
-      var th = document.createElement('th');
-      th.textContent = header;
-      hr.appendChild(th);
-    });
-    head.appendChild(hr);
-    var start = Engine.headerRowNumber(table.address) + 1;
-    table.rows.forEach(function (row, index) {
-      var tr = document.createElement('tr');
-      var td = document.createElement('td');
-      td.textContent = String(start + index);
-      tr.appendChild(td);
-      table.headers.forEach(function (_, column) {
-        var cell = document.createElement('td');
-        cell.textContent = Engine.originalText(row[column]);
-        tr.appendChild(cell);
-      });
-      body.appendChild(tr);
-    });
-  }
-  function paintReview(matched) {
-    var summary = el('match-summary');
-    var run = el('run');
-    if (!table) {
-      summary.textContent = 'Load a worksheet range first.';
-      run.disabled = true;
-      return;
-    }
-    if (!matched) {
-      summary.textContent = 'The map layer is not loaded.';
-      run.disabled = true;
-      return;
-    }
-    var pct = Engine.formatMatchPercent(matched.counts.matched, matched.total);
-    summary.textContent = matched.counts.matched + ' of ' + matched.total + ' matched (' + pct + ') · ' +
-      matched.areaCount + ' areas · ' + matched.counts.unknown + ' unknown · ' +
-      matched.counts.blank + ' blank · ' + matched.counts.ambiguous + ' ambiguous';
-    var unmatched = matched.counts.blank + matched.counts.unknown + matched.counts.ambiguous;
-    el('ack-wrap').hidden = !unmatched;
-    if (!unmatched) el('ack').checked = false;
-    var gate = Engine.canRun(table, readAssignment(), catalogs[el('map').value], currentCorrections());
-    run.disabled = !gate.ok;
-    var items = Engine.reviewItems(matched);
-    var body = el('review-body');
-    body.textContent = '';
-    items.forEach(function (item) {
-      var tr = document.createElement('tr');
-      [item.raw || '(blank)', item.status, String(item.frequency), item.sourceRows.join(', ')].forEach(function (text) {
-        var td = document.createElement('td');
-        td.textContent = text;
-        tr.appendChild(td);
-      });
-      var action = document.createElement('td');
-      var select = document.createElement('select');
-      select.setAttribute('aria-label', 'Map or exclude ' + (item.raw || 'blank'));
-      var keep = document.createElement('option');
-      keep.value = '';
-      keep.textContent = 'Review';
-      select.appendChild(keep);
-      var exclude = document.createElement('option');
-      exclude.value = 'exclude';
-      exclude.textContent = 'Exclude';
-      select.appendChild(exclude);
-      var catalog = catalogs[el('map').value];
-      (catalog && catalog.features || []).forEach(function (feature) {
-        var option = document.createElement('option');
-        option.value = feature.id;
-        option.textContent = feature.name;
-        select.appendChild(option);
-      });
-      select.addEventListener('change', function () {
-        var scope = Engine.correctionScope(table.address, el('map').value);
-        if (!corrections[scope]) corrections[scope] = {};
-        if (!select.value) delete corrections[scope][item.key];
-        else if (select.value === 'exclude') corrections[scope][item.key] = { action: 'exclude' };
-        else corrections[scope][item.key] = { action: 'map', areaKey: select.value };
-        refreshReview();
-      });
-      action.appendChild(select);
-      tr.appendChild(action);
-      body.appendChild(tr);
-    });
+    el('group-wrap').hidden = !snapshot || !snapshot.group;
   }
   function loadGeometry(mapId) {
-    var preset = Engine.PRESETS[mapId];
-    if (!preset) return Promise.resolve(null);
     if (catalogs[mapId] && topologies[mapId]) return Promise.resolve(catalogs[mapId]);
-    geometryGeneration[mapId] = (geometryGeneration[mapId] || 0) + 1;
-    var generation = geometryGeneration[mapId];
-    el('progress').hidden = false;
-    el('retry-layer').hidden = true;
     return fetch(geometryUrl(mapId), { credentials: 'omit' }).then(function (response) {
       if (!response.ok) throw new Error('status ' + response.status);
       return response.json();
     }).then(function (topology) {
-      if (!Engine.replyIsCurrent(generation, geometryGeneration[mapId])) return null;
       var catalog = Engine.catalogFromTopology(topology, mapId);
       if (!catalog.ok) throw new Error(catalog.message || 'map');
       catalogs[mapId] = catalog;
       topologies[mapId] = topology;
-      el('progress').hidden = true;
       return catalog;
-    }).catch(function () {
-      if (!Engine.replyIsCurrent(generation, geometryGeneration[mapId])) return null;
-      el('progress').hidden = true;
-      el('retry-layer').hidden = false;
-      el('match-summary').textContent = Engine.geometryFailure(preset).message;
-      return null;
     });
-  }
-  function refreshReview() {
-    var generation = ++reviewGeneration;
-    fillColumns();
-    paintSource();
-    if (!table) {
-      paintReview(null);
-      return;
-    }
-    el('range-summary').textContent = (table.address || 'Range') + ' · ' + table.rows.length + ' records';
-    Promise.all([loadGeometry('us'), loadGeometry('world')]).then(function () {
-      if (generation !== reviewGeneration) return;
-      var suggestion = Engine.suggestRoles(table, catalogs);
-      if (!el('geography').value && suggestion.ok) {
-        el('map').value = suggestion.layerId;
-        fillColumns();
-        el('geography').value = suggestion.geography;
-        fillColumns();
-      }
-      if (suggestion.ambiguous) {
-        el('suggest-note').textContent = 'Map or Geography is tied. Choose both before running.';
-      } else if (suggestion.ok) {
-        el('suggest-note').textContent = 'Suggested ' + Engine.PRESETS[suggestion.layerId].label + ' and ' + suggestion.geography + '.';
-      } else {
-        el('suggest-note').textContent = suggestion.reason || '';
-      }
-      var catalog = catalogs[el('map').value];
-      if (!catalog) {
-        paintReview(null);
-        return;
-      }
-      if (!el('geography').value) {
-        el('match-summary').textContent = 'Choose a Geography column.';
-        el('run').disabled = true;
-        return;
-      }
-      paintReview(Engine.matchRows(table, readAssignment(), catalog, currentCorrections()));
-    });
-  }
-  function applyTable(next, assignment) {
-    rangeGeneration += 1;
-    table = next;
-    snapshot = null;
-    corrections = {};
-    selectedId = null;
-    filterRows = null;
-    if (chart) { chart.destroy(); chart = null; chartMapId = ''; }
-    showSetup();
-    fillColumns();
-    if (assignment) {
-      if (assignment.layerId) el('map').value = assignment.layerId;
-      fillColumns();
-      if (assignment.geography) el('geography').value = assignment.geography;
-      if (assignment.statistic) el('statistic').value = assignment.statistic;
-      fillColumns();
-      if (assignment.measure) el('measure').value = assignment.measure;
-      if (assignment.group) el('group').value = assignment.group;
-      el('ack').checked = !!assignment.acknowledged;
-    } else {
-      el('geography').value = '';
-      el('ack').checked = false;
-    }
-    refreshReview();
   }
   function paintBorders() {
     if (!chart || !chart.series || !chart.series[0]) return;
@@ -516,7 +224,7 @@
     host.textContent = '';
     var title = document.createElement('p');
     title.className = 'geo-legend-title';
-    title.textContent = el('result-statistic').selectedOptions[0].textContent;
+    title.textContent = snapshot.measureName || snapshot.measure;
     host.appendChild(title);
     var palette = colors();
     if (view.scale.kind === 'constant') {
@@ -525,7 +233,7 @@
       swatch.style.background = palette.high;
       host.appendChild(swatch);
       var label = document.createElement('b');
-      label.textContent = formatValue(view.scale.min, view.statistic);
+      label.textContent = formatValue(view.scale.min);
       host.appendChild(label);
     } else if (view.scale.kind === 'sequential' || view.scale.kind === 'diverging') {
       var wrap = document.createElement('div');
@@ -540,7 +248,7 @@
         var tick = document.createElement('span');
         tick.className = 'geo-gradient-label';
         tick.style.top = pair[1];
-        tick.textContent = formatValue(pair[0], view.statistic);
+        tick.textContent = formatValue(pair[0]);
         wrap.appendChild(tick);
       });
       host.appendChild(wrap);
@@ -552,7 +260,7 @@
     host.appendChild(absent);
     var missing = document.createElement('div');
     missing.className = 'geo-missing';
-    missing.innerHTML = '<span class="geo-swatch"></span><span>Missing measure</span>';
+    missing.innerHTML = '<span class="geo-swatch"></span><span>Unavailable</span>';
     missing.querySelector('.geo-swatch').style.background = palette.measureMissing;
     host.appendChild(missing);
   }
@@ -567,7 +275,9 @@
       button.setAttribute('role', 'option');
       button.innerHTML = '<span></span><b></b>';
       button.firstChild.textContent = area.name;
-      button.lastChild.textContent = formatValue(area.value, view.statistic);
+      button.lastChild.textContent = area.status === 'unavailable' || area.status === 'missing'
+        ? 'Unavailable'
+        : formatValue(area.value);
       button.addEventListener('click', function () { pin(area.areaKey); });
       host.appendChild(button);
     });
@@ -583,9 +293,10 @@
       info.textContent = 'Select an area on the map or in the ranking to inspect its records.';
       return;
     }
-    var lines = [area.name + ' · ' + formatValue(area.value, view.statistic) + ' · n ' + area.validN];
+    var shown = area.status === 'unavailable' || area.status === 'missing' ? (area.reason || 'Unavailable') : formatValue(area.value);
+    var lines = [area.name + ' · ' + shown + ' · n ' + area.validN + (area.omitted ? ' · omitted ' + area.omitted : '')];
     area.records.forEach(function (record) {
-      lines.push('Row ' + record.sourceRow + ' · ' + (record.raw || '(blank)') + (record.valueMissing ? '' : ' · ' + record.value));
+      lines.push('Row ' + record.sourceRow + ' · ' + (record.raw || '(blank)'));
     });
     info.textContent = '';
     var clear = document.createElement('button');
@@ -603,7 +314,7 @@
   function chartOptions(view, topology) {
     var palette = colors();
     var data = Engine.seriesPoints(view).map(function (point) {
-      if (point.status === 'missing') point.color = palette.measureMissing;
+      if (point.status === 'missing' || point.status === 'unavailable') point.color = palette.measureMissing;
       return point;
     });
     var colorAxis = { minColor: palette.low, maxColor: palette.high };
@@ -631,8 +342,10 @@
           var point = this.point;
           var area = view.areas.filter(function (item) { return item.areaKey === point.areaKey; })[0];
           if (!area || area.status === 'absent') return point.name + ': no records';
-          if (area.status === 'missing') return point.name + ': missing measure · n 0';
-          return point.name + ': ' + formatValue(area.value, view.statistic) + ' · n ' + area.validN;
+          if (area.status === 'missing' || area.status === 'unavailable') {
+            return point.name + ': ' + (area.reason || 'unavailable') + ' · n ' + area.validN;
+          }
+          return point.name + ': ' + formatValue(area.value) + ' · n ' + area.validN;
         }
       },
       plotOptions: {
@@ -660,7 +373,7 @@
       },
       series: [{
         type: 'map',
-        name: el('result-statistic').selectedOptions[0].textContent,
+        name: snapshot.measureName || snapshot.measure,
         data: data,
         joinBy: view.joinBy
       }]
@@ -668,17 +381,18 @@
   }
   function draw() {
     if (!snapshot || !snapshot.ok) return;
-    var statistic = el('result-statistic').value || 'count';
     var group = el('result-group').value || 'All';
-    var view = Engine.viewModel(snapshot, { statistic: statistic, group: group, onlySourceRows: filterRows });
+    var view = Engine.viewModel(snapshot, { group: group, onlySourceRows: filterRows });
     currentView = view;
     var excluded = (snapshot.exclusions || []).map(function (item) {
       var label = item.raw ? item.raw : 'blank';
       return label + ' (' + item.status + ')';
     }).join(', ');
-    el('geo-encoding').textContent = (Engine.STATISTICS.filter(function (item) { return item.id === statistic; })[0] || {}).label +
-      (statistic === 'count' ? '' : ' of ' + snapshot.measure) +
-      ' · ' + view.matchedRows + ' matched rows · ' + view.areaCount + ' areas' +
+    el('geo-encoding').textContent = (snapshot.measureName || snapshot.measure) +
+      ' · ' + (snapshot.formula || '') +
+      (snapshot.format === 'percentage' ? ' · %' : '') +
+      ' · ' + view.matchedRows + ' matched rows · n ' + (view.totalN || 0) +
+      (view.totalOmitted ? ' · omitted ' + view.totalOmitted : '') +
       (excluded ? ' · excluded ' + excluded : '');
     if (view.empty) {
       el('empty-state').hidden = false;
@@ -692,10 +406,15 @@
     renderInfo(view);
     el('geo-notes').textContent = '';
     var note = document.createElement('p');
-    note.textContent = statistic === 'count'
-      ? 'Counts are totals of matched records, not population rates.'
+    note.textContent = snapshot.mode === 'calculated'
+      ? 'Calculated measures use complete rows across the referenced fields, then evaluate the formula once.'
       : 'Summaries use finite numeric observations, including zeros.';
     el('geo-notes').appendChild(note);
+    if (view.total != null && snapshot.mode === 'calculated') {
+      var total = document.createElement('p');
+      total.textContent = 'Pooled ' + (snapshot.measureName || 'measure') + ': ' + formatValue(view.total);
+      el('geo-notes').appendChild(total);
+    }
     if (typeof Highcharts === 'undefined' || typeof Highcharts.mapChart !== 'function') return;
     var topology = topologies[snapshot.layerId];
     var rebuild = !chart || chartMapId !== snapshot.layerId;
@@ -717,94 +436,44 @@
     else selectedId = id;
     draw();
   }
-  function runAnalysis() {
-    var assignment = readAssignment();
-    var generation = reviewGeneration;
-    loadGeometry(assignment.layerId).then(function (catalog) {
-      if (generation !== reviewGeneration) return;
-      if (!catalog) return;
-      var next = Engine.buildSnapshot(table, assignment, catalog, currentCorrections());
+  function applyRun(payload) {
+    if (!payload) return;
+    if (payload.generation != null && payload.generation < runGeneration) return;
+    if (payload.generation != null) runGeneration = payload.generation;
+    var table = payload.table || {
+      address: payload.address,
+      headers: payload.headers,
+      rows: payload.rows
+    };
+    var assignment = payload.assignment || payload;
+    loadGeometry(assignment.layerId || payload.layerId).then(function (catalog) {
+      if (payload.generation != null && payload.generation !== runGeneration) return;
+      var next = Engine.buildSnapshot(table, assignment, catalog, payload.corrections || null);
       if (!next.ok) {
-        el('match-summary').textContent = next.reason;
+        showWait(next.reason || 'The analysis could not be rebuilt.');
         return;
       }
       snapshot = next;
       showResults();
+    }).catch(function () {
+      showWait(Engine.geometryFailure(Engine.PRESETS[assignment.layerId]).message + ' Retry from the task pane.');
     });
-  }
-  function loadDemo() {
-    applyTable(Engine.demoTable(), Engine.demoAssignment());
   }
   function onParentMessage(arg) {
     var message;
     try { message = JSON.parse(arg.message || '{}'); } catch (err) { return; }
-    var generation = rangeGeneration;
-    if (message.type === 'GEO_ANALYSIS_DATA') {
-      var payload = message.payload || {};
-      if (payload.source === 'demo' && payload.headers && payload.rows) {
-        applyTable({
-          source: 'demo',
-          address: payload.address || Engine.demoTable().address,
-          headers: payload.headers,
-          rows: payload.rows
-        }, payload.assignment || Engine.demoAssignment());
-        return;
-      }
-      if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
-        table = null;
-        snapshot = null;
-        showSetup();
-        el('match-summary').textContent = 'No worksheet range is loaded. Use selected range, or try the demo.';
-        el('run').disabled = true;
-        return;
-      }
-      if (!Engine.replyIsCurrent(generation, rangeGeneration) && generation !== rangeGeneration) return;
-      applyTable({
-        source: 'excel',
-        address: payload.address || '',
-        headers: payload.headers,
-        rows: payload.rows || []
-      }, payload.assignment || null);
-      return;
-    }
-    if (message.type === 'GEO_ANALYSIS_ERROR' || message.type === 'INPUT_RANGE_ERROR') {
-      el('match-summary').textContent = message.message || 'The worksheet range could not be read.';
-    }
+    if (message.type === 'GEO_ANALYSIS_RUN') applyRun(message.payload || {});
   }
   function boot() {
     document.body.classList.add('sb-page');
-    fillMaps();
     if (window.StatisticoHeader && typeof StatisticoHeader.init === 'function') {
       StatisticoHeader.init('geo-results', 'Map', 0, 'geographic-analysis');
     }
-    el('use-range').addEventListener('click', function () {
-      if (standaloneHost()) {
-        el('match-summary').textContent = 'Use selected range is available in Excel. This browser is showing the demo.';
-        return;
+    el('edit-input').addEventListener('click', function () {
+      post({ action: 'editInput' });
+      if (!(window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent)) {
+        window.close();
       }
-      post({ action: 'useSelection', assignment: readAssignment() });
-    });
-    el('try-demo').addEventListener('click', loadDemo);
-    el('retry-layer').addEventListener('click', function () {
-      catalogs = {};
-      topologies = {};
-      refreshReview();
-    });
-    el('review-open').addEventListener('click', function () {
-      el('review-panel').hidden = !el('review-panel').hidden;
-    });
-    ['map', 'geography', 'statistic', 'measure', 'group'].forEach(function (id) {
-      el(id).addEventListener('change', function () {
-        if (id === 'map' || id === 'geography') el('ack').checked = false;
-        refreshReview();
-      });
-    });
-    el('ack').addEventListener('change', refreshReview);
-    el('run').addEventListener('click', runAnalysis);
-    el('edit-input').addEventListener('click', showSetup);
-    el('result-statistic').addEventListener('change', function () {
-      selectedId = null;
-      draw();
     });
     el('result-group').addEventListener('change', function () {
       selectedId = null;
@@ -829,17 +498,19 @@
       if (!el('view-results').hidden) draw();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-    var browserDemo = /(?:^|[?&])(?:demo|browser)=1(?:&|$)/.test(window.location.search || '');
-    if (browserDemo || standaloneHost()) {
-      loadDemo();
+    var stored = null;
+    if (/(?:^|[?&])run=1(?:&|$)/.test(window.location.search || '')) {
+      try { stored = JSON.parse(localStorage.getItem('GEO_ANALYSIS_RUN') || 'null'); } catch (err) { stored = null; }
+    }
+    if (stored) {
+      applyRun(stored);
       return;
     }
-    Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);
-    post({ action: 'ready' });
-    showSetup();
-    setTimeout(function () {
-      if (!table) el('match-summary').textContent = 'No worksheet range arrived. Use selected range, or try the demo.';
-    }, 1800);
+    if (window.Office && Office.context && Office.context.ui && Office.context.ui.addHandlerAsync) {
+      Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);
+      post({ action: 'ready' });
+    }
+    showWait();
   }
   if (typeof Office !== 'undefined' && Office.onReady) Office.onReady(boot);
   else boot();

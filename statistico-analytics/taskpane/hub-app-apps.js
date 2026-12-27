@@ -655,11 +655,11 @@ const TOOLS_CATEGORY_TILES = [
     accentDark: "#0f766e",
     color: "#14b8a6",
     colorDark: "#0f766e",
-    subtitle: "Record counts, sums, means, and medians on US states or world countries",
-    desc: "Match a geography column to US states or world countries, then summarize records by area.",
+    subtitle: "Single-column and calculated measures on US states or world countries",
+    desc: "Match a geography field to US states or world countries, then summarize a numeric measure by area.",
     info: [
       "US states or world countries from one worksheet range, or a built-in demo",
-      "Record count, sum, mean, or median, with an optional group",
+      "Single-column Sum, N, Mean, Median, Min, or Max, or a calculated measure",
       "Worksheet values stay in the session. Only map boundaries are downloaded",
       "Unmatched rows need review. Ambiguous names cannot run until they are mapped or excluded"
     ],
@@ -5445,9 +5445,6 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "map-charts") {
     if (openMapChartsFromHub()) return;
-  }
-  if (id === "geographic-analysis") {
-    if (openGeoAnalysisFromHub()) return;
   }
   if (id === "capability-range") {
     if (openCapabilityFromHub()) return;

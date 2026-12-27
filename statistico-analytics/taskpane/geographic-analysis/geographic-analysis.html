@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+  <title>Geographic Analysis – Statistico-Interactive&trade;</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../../src/shared/css/taskpane-light.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root { --clr: #0f766e; --clr-dark: #115e59; --clr-light: #f0fdfa; --clr-border: #99f6e4; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; color: #1f2937; background: #f3f4f6;
+      display: flex; flex-direction: column; min-height: 100%;
+    }
+    .module-header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: #fff; border-bottom: 2px solid var(--clr-border);
+    }
+    .module-header-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; color: var(--clr-dark); }
+    .back-btn {
+      display: flex; align-items: center; gap: 5px; padding: 4px 10px;
+      background: none; border: 1px solid #e5e7eb; border-radius: 6px;
+      font-size: 12px; color: #6b7280; cursor: pointer;
+    }
+    .taskpane-content { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .section-card { background: #fff; border: 2px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+    .section-label {
+      display: flex; align-items: center; gap: 6px; padding: 7px 12px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px;
+      color: var(--clr-dark); background: var(--clr-light); border-bottom: 1px solid var(--clr-border);
+    }
+    .section-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .radio-row { display: flex; gap: 3px; background: #f3f4f6; border-radius: 7px; padding: 3px; }
+    .radio-row label {
+      flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 6px 3px; border-radius: 5px; font-size: 11.5px; color: #6b7280; cursor: pointer;
+    }
+    .radio-row input { display: none; }
+    .radio-row label.active { background: #fff; color: var(--clr-dark); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #4b5563; }
+    select, input[type=text], button { font: inherit; }
+    select, input[type=text] { width: 100%; min-height: 32px; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+    .range-badge { display: none; padding: 6px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 11px; color: #166534; word-break: break-all; }
+    .range-badge.error { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+    .note { margin: 0; font-size: 12px; color: #4b5563; line-height: 1.4; }
+    .formula { margin: 0; padding: 8px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
+    .review-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .review-table th, .review-table td { padding: 4px 3px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    .run-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 20px; font-size: 13px; font-weight: 700; color: #fff;
+      background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+      border: none; border-radius: 8px; cursor: pointer; width: 100%;
+    }
+    .run-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+    .ghost-btn { padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; }
+    .builder-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .builder-row button { padding: 4px 7px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; font-size: 11px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="module-header">
+    <div class="module-header-title">
+      <i class="fa-solid fa-map-location-dot"></i>
+      Geographic Analysis
+    </div>
+    <button class="back-btn" type="button" id="back-btn">
+      <i class="fa-solid fa-arrow-left"></i> Back
+    </button>
+  </div>
+  <div class="taskpane-content">
+    <div class="section-card">
+      <div class="section-label"><i class="fa-solid fa-table-cells-large"></i> Range</div>
+      <div class="section-body">
+        <div class="radio-row">
+          <label id="lblNamed"><input type="radio" name="rm" value="named"> Named</label>
+          <label id="lblUsed" class="active"><input type="radio" name="rm" value="used" checked> Default</label>
+          <label id="lblSelection"><input type="radio" name="rm" value="selection"> Selected</label>
+        </div>
+        <div id="namedRangePanel" hidden>
+          <select id="namedRangeSelect"><option value="">— Select a named range —</option></select>
+        </div>
+        <div class="range-badge" id="rangeBadge"><span id="rangeBadgeText"></span></div>
+        <button type="button" class="ghost-btn" id="try-demo">Try demo</button>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-label"><i class="fa-solid fa-earth-americas"></i> Geography</div>
+      <div class="section-body">
+        <label class="field">Geography field
+          <select id="geography"></select>
+        </label>
+        <label class="field">Map layer
+          <select id="map"></select>
+        </label>
+        <p class="note" id="match-summary">Load a worksheet range first.</p>
+        <p class="note" id="suggest-note"></p>
+        <p class="note" id="progress" hidden>Loading map boundaries…</p>
+        <button type="button" class="ghost-btn" id="retry-layer" hidden>Retry map</button>
+        <button type="button" class="ghost-btn" id="review-open">Review exceptions</button>
+        <div id="review-panel" hidden>
+          <table class="review-table">
+            <thead><tr><th>Value</th><th>Rows</th><th>Source rows</th><th>Action</th></tr></thead>
+            <tbody id="review-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-label"><i class="fa-solid fa-calculator"></i> Measure</div>
+      <div class="section-body">
+        <div class="radio-row">
+          <label id="lblSingle" class="active"><input type="radio" name="mode" value="single" checked> Single column</label>
+          <label id="lblCalc"><input type="radio" name="mode" value="calculated"> Calculated measure</label>
+        </div>
+        <div id="single-fields">
+          <label class="field">Numeric field
+            <select id="measure"></select>
+          </label>
+          <label class="field">Statistic
+            <select id="statistic"></select>
+          </label>
+        </div>
+        <div id="calc-fields" hidden>
+          <label class="field">First field
+            <select id="calc-a"></select>
+          </label>
+          <label class="field">Second field
+            <select id="calc-b"></select>
+          </label>
+          <label class="field">Preset
+            <select id="preset">
+              <option value="margin">Margin %</option>
+              <option value="difference">Difference</option>
+              <option value="ratio">Ratio</option>
+            </select>
+          </label>
+          <label class="field">Measure name
+            <input type="text" id="measure-name" value="Margin" />
+          </label>
+          <label class="field">Format
+            <select id="measure-format">
+              <option value="percentage">Percentage</option>
+              <option value="number">Number</option>
+            </select>
+          </label>
+          <div class="builder-row" id="builder-tokens"></div>
+          <label class="field">Formula
+            <input type="text" id="expression" />
+          </label>
+          <p class="note">Uses complete rows across the referenced fields in each area.</p>
+        </div>
+        <p class="formula" id="formula-live">Choose a numeric measure.</p>
+        <label class="field">By group
+          <select id="group"></select>
+        </label>
+      </div>
+    </div>
+
+    <button type="button" class="run-btn" id="run" disabled>Run analysis</button>
+    <p class="note" id="run-note">Choose one Geography field and one numeric measure.</p>
+  </div>
+
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="../global-range-store.js?v=20260325a"></script>
+  <script src="../dialog-sizes.js?v=20261221uw78"></script>
+  <script src="../dialog-host.js?v=20261123save"></script>
+  <script src="../../dialogs/shared/column-type.js?v=20260910num1"></script>
+  <script src="../../dialogs/views/shared/number-format.js?v=20261221pct1"></script>
+  <script src="../../dialogs/views/geographic-analysis/geographic-analysis-engine.js?v=20261227geo3"></script>
+  <script src="geographic-analysis-input-panel.js?v=20261227geo3"></script>
+</body>
+</html>

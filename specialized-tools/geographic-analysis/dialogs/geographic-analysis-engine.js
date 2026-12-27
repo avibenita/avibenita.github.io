@@ -3,9 +3,11 @@
  * US states and world countries join on the Highcharts hc-key from the
  * TopoJSON properties. Names and supported codes resolve to that key.
  * Matching never fuzzy-matches and never sends worksheet values to a geocoder.
- * Count uses every matched row. Sum, mean, and median use finite numeric
- * observations, including zeros. Median averages the middle pair for even n.
- * Display rounding happens after the calculation.
+ * Single-column measures use Sum, N, Mean, Median, Min, or Max of finite
+ * numeric observations, including zeros. N counts those valid values.
+ * Calculated measures aggregate each referenced field on complete rows,
+ * then evaluate a restricted expression once. Median averages the middle
+ * pair for even n. Display rounding happens after the calculation.
  */
 (function (root, factory) {
   var api = factory();
@@ -51,11 +53,23 @@
   };
 
   var STATISTICS = [
-    { id: 'count', label: 'Record count' },
     { id: 'sum', label: 'Sum' },
+    { id: 'n', label: 'N' },
     { id: 'mean', label: 'Mean' },
-    { id: 'median', label: 'Median' }
+    { id: 'median', label: 'Median' },
+    { id: 'min', label: 'Min' },
+    { id: 'max', label: 'Max' }
   ];
+
+  var AGGREGATES = ['sum', 'n', 'mean', 'median', 'min', 'max'];
+  var AGGREGATE_LABELS = {
+    sum: 'SUM',
+    n: 'N',
+    mean: 'MEAN',
+    median: 'MEDIAN',
+    min: 'MIN',
+    max: 'MAX'
+  };
 
   function normalizeKey(value) {
     return String(value == null ? '' : value).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -222,6 +236,35 @@
     return total;
   }
 
+  function minValue(values) {
+    if (!values || !values.length) return null;
+    var lowest = values[0];
+    for (var i = 1; i < values.length; i += 1) {
+      if (values[i] < lowest) lowest = values[i];
+    }
+    return lowest;
+  }
+
+  function maxValue(values) {
+    if (!values || !values.length) return null;
+    var highest = values[0];
+    for (var i = 1; i < values.length; i += 1) {
+      if (values[i] > highest) highest = values[i];
+    }
+    return highest;
+  }
+
+  function aggregateValues(values, statistic) {
+    if (statistic === 'n') return values ? values.length : 0;
+    if (!values || !values.length) return null;
+    if (statistic === 'sum') return sum(values);
+    if (statistic === 'mean') return mean(values);
+    if (statistic === 'median') return median(values);
+    if (statistic === 'min') return minValue(values);
+    if (statistic === 'max') return maxValue(values);
+    return null;
+  }
+
   function formatMatchPercent(matched, total) {
     var points = total ? (matched / total) * 100 : 0;
     var formatter = typeof globalThis !== 'undefined' ? globalThis.StatisticoNumberFormat : null;
@@ -277,6 +320,20 @@
       if (String(headers[i]) === wanted) return i;
     }
     return -1;
+  }
+
+  function columnId(index) {
+    return 'c' + index;
+  }
+
+  function columnIndexFromId(id) {
+    var match = /^c(\d+)$/.exec(String(id || ''));
+    return match ? Number(match[1]) : -1;
+  }
+
+  function headerId(headers, name) {
+    var index = columnIndex(headers, name);
+    return index < 0 ? '' : columnId(index);
   }
 
   function scoreColumn(rows, column, catalog) {
@@ -351,25 +408,32 @@
     };
   }
 
+  function columnFiniteCount(table, column) {
+    var rows = (table && table.rows) || [];
+    var finite = 0;
+    rows.forEach(function (row) {
+      if (parseNumeric(row && row[column]).ok) finite += 1;
+    });
+    return finite;
+  }
+
   function numericColumns(table, geography) {
     var headers = (table && table.headers) || [];
-    var rows = (table && table.rows) || [];
     return headers.filter(function (header, column) {
       if (String(header) === String(geography || '')) return false;
-      var finite = 0;
-      rows.forEach(function (row) {
-        if (parseNumeric(row && row[column]).ok) finite += 1;
-      });
-      return finite > 0;
+      return columnFiniteCount(table, column) > 0;
     }).map(String);
   }
 
-  function groupColumns(table, geography, measure) {
+  function groupColumns(table, geography, measureNames) {
     var headers = (table && table.headers) || [];
     var rows = (table && table.rows) || [];
+    var blocked = {};
+    blocked[String(geography || '')] = true;
+    (measureNames || []).forEach(function (name) { blocked[String(name)] = true; });
     return headers.filter(function (header, column) {
       var name = String(header);
-      if (name === String(geography || '') || name === String(measure || '')) return false;
+      if (blocked[name]) return false;
       var labels = 0;
       var numeric = 0;
       rows.forEach(function (row) {
@@ -382,11 +446,212 @@
     }).map(String);
   }
 
+  function tokenize(text) {
+    var source = String(text || '');
+    var tokens = [];
+    var i = 0;
+    while (i < source.length) {
+      var ch = source.charAt(i);
+      if (/\s/.test(ch)) {
+        i += 1;
+        continue;
+      }
+      if (ch === '−') {
+        tokens.push({ type: '-' });
+        i += 1;
+        continue;
+      }
+      if (ch === '×') {
+        tokens.push({ type: '*' });
+        i += 1;
+        continue;
+      }
+      if (ch === '÷') {
+        tokens.push({ type: '/' });
+        i += 1;
+        continue;
+      }
+      if ('+-*/(),'.indexOf(ch) >= 0) {
+        tokens.push({ type: ch });
+        i += 1;
+        continue;
+      }
+      if (/[0-9.]/.test(ch)) {
+        var j = i;
+        while (j < source.length && /[0-9.]/.test(source.charAt(j))) j += 1;
+        var raw = source.slice(i, j);
+        if (!/^\d+(\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) {
+          return { ok: false, reason: 'Malformed expression' };
+        }
+        var number = Number(raw);
+        if (!Number.isFinite(number)) return { ok: false, reason: 'Malformed expression' };
+        tokens.push({ type: 'number', value: number });
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(ch)) {
+        var k = i;
+        while (k < source.length && /[A-Za-z0-9_]/.test(source.charAt(k))) k += 1;
+        tokens.push({ type: 'id', value: source.slice(i, k) });
+        i = k;
+        continue;
+      }
+      return { ok: false, reason: 'Unsafe or malformed expression' };
+    }
+    return { ok: true, tokens: tokens };
+  }
+
+  function collectColumns(node, into) {
+    var found = into || {};
+    if (!node) return found;
+    if (node.type === 'agg') found[node.columnId] = true;
+    collectColumns(node.left, found);
+    collectColumns(node.right, found);
+    collectColumns(node.expr, found);
+    return found;
+  }
+
+  function resolveColumnId(token, headers) {
+    if (columnIndexFromId(token) >= 0 && columnIndexFromId(token) < headers.length) return token;
+    var index = columnIndex(headers, token);
+    return index < 0 ? '' : columnId(index);
+  }
+
+  function parseExpression(text, headers) {
+    var names = headers || [];
+    var tokenized = tokenize(text);
+    if (!tokenized.ok) return tokenized;
+    var tokens = tokenized.tokens;
+    var pos = 0;
+    function peek() { return tokens[pos]; }
+    function eat(type) {
+      var token = peek();
+      if (!token || (type && token.type !== type)) return null;
+      pos += 1;
+      return token;
+    }
+    function parsePrimary() {
+      var token = peek();
+      if (!token) return { ok: false, reason: 'Malformed expression' };
+      if (token.type === 'number') {
+        pos += 1;
+        return { ok: true, node: { type: 'const', value: token.value } };
+      }
+      if (token.type === '-') {
+        pos += 1;
+        var inner = parsePrimary();
+        if (!inner.ok) return inner;
+        return { ok: true, node: { type: 'neg', expr: inner.node } };
+      }
+      if (token.type === '(') {
+        pos += 1;
+        var grouped = parseAdd();
+        if (!grouped.ok) return grouped;
+        if (!eat(')')) return { ok: false, reason: 'Malformed expression' };
+        return grouped;
+      }
+      if (token.type === 'id') {
+        var fn = String(token.value || '').toLowerCase();
+        if (AGGREGATES.indexOf(fn) < 0) {
+          return { ok: false, reason: 'Unaggregated or unknown field' };
+        }
+        pos += 1;
+        if (!eat('(')) return { ok: false, reason: 'Malformed expression' };
+        var field = eat('id');
+        if (!field) return { ok: false, reason: 'Malformed expression' };
+        var id = resolveColumnId(field.value, names);
+        if (!id) return { ok: false, reason: 'Unknown field' };
+        if (!eat(')')) return { ok: false, reason: 'Malformed expression' };
+        return { ok: true, node: { type: 'agg', fn: fn, columnId: id } };
+      }
+      return { ok: false, reason: 'Malformed expression' };
+    }
+    function parseMul() {
+      var left = parsePrimary();
+      if (!left.ok) return left;
+      while (peek() && (peek().type === '*' || peek().type === '/')) {
+        var op = peek().type;
+        pos += 1;
+        var right = parsePrimary();
+        if (!right.ok) return right;
+        left = { ok: true, node: { type: 'bin', op: op, left: left.node, right: right.node } };
+      }
+      return left;
+    }
+    function parseAdd() {
+      var left = parseMul();
+      if (!left.ok) return left;
+      while (peek() && (peek().type === '+' || peek().type === '-')) {
+        var op = peek().type;
+        pos += 1;
+        var right = parseMul();
+        if (!right.ok) return right;
+        left = { ok: true, node: { type: 'bin', op: op, left: left.node, right: right.node } };
+      }
+      return left;
+    }
+    var tree = parseAdd();
+    if (!tree.ok) return tree;
+    if (pos !== tokens.length) return { ok: false, reason: 'Malformed expression' };
+    var columns = Object.keys(collectColumns(tree.node));
+    return { ok: true, tree: tree.node, columns: columns, expression: String(text || '') };
+  }
+
+  function formulaLabel(node, headers) {
+    if (!node) return '';
+    if (node.type === 'const') return String(node.value);
+    if (node.type === 'neg') return '−' + formulaLabel(node.expr, headers);
+    if (node.type === 'agg') {
+      var index = columnIndexFromId(node.columnId);
+      var name = index >= 0 && headers && headers[index] != null ? String(headers[index]) : node.columnId;
+      return (AGGREGATE_LABELS[node.fn] || node.fn.toUpperCase()) + '(' + name + ')';
+    }
+    if (node.type === 'bin') {
+      var symbol = node.op === '*' ? ' × ' : node.op === '/' ? ' ÷ ' : node.op === '-' ? ' − ' : ' + ';
+      return '(' + formulaLabel(node.left, headers) + symbol + formulaLabel(node.right, headers) + ')';
+    }
+    return '';
+  }
+
+  function presetExpression(preset, firstId, secondId) {
+    if (!firstId || !secondId || firstId === secondId) return '';
+    if (preset === 'difference') return 'SUM(' + firstId + ')-SUM(' + secondId + ')';
+    if (preset === 'ratio') return 'SUM(' + firstId + ')/SUM(' + secondId + ')';
+    return '(SUM(' + firstId + ')-SUM(' + secondId + '))/SUM(' + firstId + ')';
+  }
+
+  function measureMode(assignment) {
+    return assignment && assignment.mode === 'calculated' ? 'calculated' : 'single';
+  }
+
+  function measureStatistic(assignment) {
+    var statistic = assignment && assignment.statistic;
+    if (STATISTICS.some(function (item) { return item.id === statistic; })) return statistic;
+    return 'sum';
+  }
+
+  function referencedColumns(table, assignment) {
+    var headers = (table && table.headers) || [];
+    if (measureMode(assignment) === 'single') {
+      var id = headerId(headers, assignment && assignment.measure);
+      return id ? [id] : [];
+    }
+    var parsed = parseExpression(assignment && assignment.expression, headers);
+    return parsed.ok ? parsed.columns : [];
+  }
+
+  function referencedNames(table, assignment) {
+    var headers = (table && table.headers) || [];
+    return referencedColumns(table, assignment).map(function (id) {
+      var index = columnIndexFromId(id);
+      return index >= 0 ? String(headers[index]) : id;
+    });
+  }
+
   function matchRows(table, assignment, catalog, corrections) {
     var headers = (table && table.headers) || [];
     var rows = (table && table.rows) || [];
     var geoIndex = columnIndex(headers, assignment && assignment.geography);
-    var measureIndex = columnIndex(headers, assignment && assignment.measure);
     var groupIndex = columnIndex(headers, assignment && assignment.group);
     var start = headerRowNumber(table && table.address) + 1;
     var records = [];
@@ -403,14 +668,17 @@
       } else if (counts[match.status] != null) {
         counts[match.status] += 1;
       }
-      var numeric = measureIndex >= 0 ? parseNumeric(row && row[measureIndex]) : { ok: false, missing: true };
+      var values = {};
+      headers.forEach(function (_, column) {
+        var parsed = parseNumeric(row && row[column]);
+        values[columnId(column)] = parsed.ok ? parsed.value : null;
+      });
       records.push({
         sourceRow: start + index,
         index: index,
         raw: raw,
         match: match,
-        value: numeric.ok ? numeric.value : null,
-        valueMissing: !numeric.ok,
+        values: values,
         group: groupIndex >= 0 ? originalText(row && row[groupIndex]) : '',
         cells: (row || []).slice()
       });
@@ -452,6 +720,49 @@
     return (counts.blank || 0) + (counts.unknown || 0) + (counts.ambiguous || 0);
   }
 
+  function validateMeasure(table, assignment) {
+    var headers = (table && table.headers) || [];
+    var geography = assignment && assignment.geography;
+    var mode = measureMode(assignment);
+    if (mode === 'single') {
+      if (!assignment.measure || columnIndex(headers, assignment.measure) < 0) {
+        return { ok: false, reason: 'Choose one numeric field.' };
+      }
+      if (String(assignment.measure) === String(geography || '')) {
+        return { ok: false, reason: 'The Geography field cannot be the measure.' };
+      }
+      if (numericColumns(table, geography).indexOf(String(assignment.measure)) < 0) {
+        return { ok: false, reason: 'The selected field has no usable numbers.' };
+      }
+      return { ok: true, mode: 'single', statistic: measureStatistic(assignment), columns: [headerId(headers, assignment.measure)] };
+    }
+    var parsed = parseExpression(assignment && assignment.expression, headers);
+    if (!parsed.ok) return parsed;
+    if (parsed.columns.length < 2) {
+      return { ok: false, reason: 'A calculated measure needs at least two distinct numeric columns.' };
+    }
+    var geoId = headerId(headers, geography);
+    var usable = numericColumns(table, geography);
+    for (var i = 0; i < parsed.columns.length; i += 1) {
+      var index = columnIndexFromId(parsed.columns[i]);
+      var name = index >= 0 ? String(headers[index]) : '';
+      if (!name || parsed.columns[i] === geoId || usable.indexOf(name) < 0) {
+        return { ok: false, reason: 'Calculated measures can use only usable numeric fields.' };
+      }
+    }
+    return {
+      ok: true,
+      mode: 'calculated',
+      statistic: 'calculated',
+      columns: parsed.columns,
+      tree: parsed.tree,
+      expression: parsed.expression,
+      formula: formulaLabel(parsed.tree, headers),
+      format: assignment.format === 'percentage' ? 'percentage' : 'number',
+      name: assignment.measureName || 'Calculated measure'
+    };
+  }
+
   function canRun(table, assignment, catalog, corrections) {
     if (!table || !table.headers || !table.headers.length) {
       return { ok: false, reason: 'Load a worksheet range first.' };
@@ -463,25 +774,26 @@
       return { ok: false, reason: 'The map layer is not loaded.' };
     }
     if (!assignment.geography || columnIndex(table.headers, assignment.geography) < 0) {
-      return { ok: false, reason: 'Choose a Geography column.' };
+      return { ok: false, reason: 'Choose one Geography field.' };
     }
-    var statistic = assignment.statistic || 'count';
-    if (statistic !== 'count') {
-      if (!assignment.measure || columnIndex(table.headers, assignment.measure) < 0) {
-        return { ok: false, reason: 'Sum, Mean, and Median need a numeric column.' };
-      }
-    }
+    var measure = validateMeasure(table, assignment);
+    if (!measure.ok) return { ok: false, reason: measure.reason };
     var matched = matchRows(table, assignment, catalog, corrections);
+    if (unmatchedCount(matched.counts)) {
+      return { ok: false, reason: 'Correct or exclude unresolved geography values.', matched: matched };
+    }
     if (!matched.counts.matched) {
-      return { ok: false, reason: 'No rows match this map layer.', matched: matched };
+      return { ok: false, reason: 'Keep at least one matched row.', matched: matched };
     }
-    if (matched.counts.ambiguous) {
-      return { ok: false, reason: 'Ambiguous geography values need review.', matched: matched };
+    var snapshot = assembleSnapshot(table, assignment, catalog, matched, measure);
+    var view = viewModel(snapshot, {});
+    var ranking = view.ranking || [];
+    if (!ranking.length || ranking.every(function (area) {
+      return area.status === 'missing' || area.status === 'unavailable';
+    })) {
+      return { ok: false, reason: 'Every area is unavailable for this measure.', matched: matched };
     }
-    if (unmatchedCount(matched.counts) && !assignment.acknowledged) {
-      return { ok: false, reason: 'Acknowledge excluded rows before running.', matched: matched };
-    }
-    return { ok: true, reason: '', matched: matched };
+    return { ok: true, reason: '', matched: matched, measure: measure };
   }
 
   function freeze(value) {
@@ -490,20 +802,25 @@
     return Object.freeze(value);
   }
 
-  function buildSnapshot(table, assignment, catalog, corrections) {
-    var gate = canRun(table, assignment, catalog, corrections);
-    if (!gate.ok) return { ok: false, reason: gate.reason, matched: gate.matched || null };
-    var matched = gate.matched;
-    var snapshot = {
+  function assembleSnapshot(table, assignment, catalog, matched, measure) {
+    return {
       ok: true,
       address: table.address || '',
       headers: (table.headers || []).slice(),
       layerId: assignment.layerId,
       geography: assignment.geography,
-      statistic: assignment.statistic || 'count',
-      measure: assignment.measure || '',
+      mode: measure.mode,
+      statistic: measure.statistic,
+      measure: measure.mode === 'single' ? assignment.measure : (measure.name || 'Calculated measure'),
+      measureName: measure.mode === 'single' ? assignment.measure : (measure.name || 'Calculated measure'),
+      format: measure.mode === 'calculated' ? measure.format : 'number',
+      expression: measure.expression || '',
+      formula: measure.mode === 'single'
+        ? ((STATISTICS.filter(function (item) { return item.id === measure.statistic; })[0] || {}).label || 'Sum') + '(' + assignment.measure + ')'
+        : measure.formula,
+      tree: measure.tree || null,
+      columns: (measure.columns || []).slice(),
       group: assignment.group || '',
-      acknowledged: !!assignment.acknowledged,
       joinBy: (catalog.joinBy || PRESETS[assignment.layerId].joinBy).slice(),
       features: catalog.features.map(function (feature) {
         return { id: feature.id, name: feature.name };
@@ -517,7 +834,50 @@
       copyrightShort: catalog.copyrightShort || '',
       copyrightUrl: catalog.copyrightUrl || ''
     };
-    return freeze(snapshot);
+  }
+
+  function buildSnapshot(table, assignment, catalog, corrections) {
+    var gate = canRun(table, assignment, catalog, corrections);
+    if (!gate.ok) return { ok: false, reason: gate.reason, matched: gate.matched || null };
+    return freeze(assembleSnapshot(table, assignment, catalog, gate.matched, gate.measure));
+  }
+
+  function selectedPayload(table, assignment, catalog, corrections) {
+    var snapshot = buildSnapshot(table, assignment, catalog, corrections);
+    if (!snapshot.ok) return snapshot;
+    var headers = table.headers || [];
+    var keep = {};
+    keep[columnIndex(headers, assignment.geography)] = true;
+    (snapshot.columns || []).forEach(function (id) {
+      keep[columnIndexFromId(id)] = true;
+    });
+    if (assignment.group) keep[columnIndex(headers, assignment.group)] = true;
+    var indexes = Object.keys(keep).map(Number).filter(function (index) { return index >= 0; }).sort(function (a, b) { return a - b; });
+    var selectedHeaders = indexes.map(function (index) { return headers[index]; });
+    var retained = (snapshot.records || []).filter(function (record) { return record.match.status === 'matched'; });
+    return {
+      ok: true,
+      address: snapshot.address,
+      headers: selectedHeaders,
+      rows: retained.map(function (record) {
+        return indexes.map(function (index) { return record.cells[index]; });
+      }),
+      rowIds: retained.map(function (record) { return record.sourceRow; }),
+      keys: retained.map(function (record) { return record.match.id; }),
+      layerId: snapshot.layerId,
+      geography: snapshot.geography,
+      mode: snapshot.mode,
+      statistic: snapshot.statistic,
+      measure: snapshot.measure,
+      measureName: snapshot.measureName,
+      format: snapshot.format,
+      expression: snapshot.expression,
+      formula: snapshot.formula,
+      group: snapshot.group,
+      features: snapshot.features,
+      exclusions: snapshot.exclusions,
+      filter: { group: 'All' }
+    };
   }
 
   function recordsInView(snapshot, options) {
@@ -535,36 +895,163 @@
     return rows;
   }
 
-  function areaSummary(records, statistic) {
+  function finiteColumnValues(records, columnIdValue) {
     var values = [];
-    var missing = 0;
     records.forEach(function (record) {
-      if (record.valueMissing || record.value == null || !Number.isFinite(record.value)) missing += 1;
-      else values.push(record.value);
+      var value = record.values && record.values[columnIdValue];
+      if (value != null && Number.isFinite(value)) values.push(value);
     });
+    return values;
+  }
+
+  function completeRecords(records, columns) {
+    return records.filter(function (record) {
+      return columns.every(function (id) {
+        var value = record.values && record.values[id];
+        return value != null && Number.isFinite(value);
+      });
+    });
+  }
+
+  function evaluateTree(node, aggregates) {
+    if (!node) return { ok: false, reason: 'Malformed expression' };
+    if (node.type === 'const') return { ok: true, value: node.value };
+    if (node.type === 'neg') {
+      var inner = evaluateTree(node.expr, aggregates);
+      if (!inner.ok) return inner;
+      return { ok: true, value: -inner.value };
+    }
+    if (node.type === 'agg') {
+      var bag = aggregates[node.columnId];
+      if (!bag) return { ok: false, reason: 'Unknown field' };
+      var value = bag[node.fn];
+      if (node.fn === 'n') return { ok: true, value: bag.n };
+      if (value == null || !Number.isFinite(value)) return { ok: false, reason: 'Unavailable aggregate' };
+      return { ok: true, value: value };
+    }
+    if (node.type === 'bin') {
+      var left = evaluateTree(node.left, aggregates);
+      if (!left.ok) return left;
+      var right = evaluateTree(node.right, aggregates);
+      if (!right.ok) return right;
+      if (node.op === '/' && right.value === 0) return { ok: false, reason: 'Zero denominator' };
+      var result = node.op === '+' ? left.value + right.value
+        : node.op === '-' ? left.value - right.value
+        : node.op === '*' ? left.value * right.value
+        : left.value / right.value;
+      if (!Number.isFinite(result)) return { ok: false, reason: 'Nonfinite result' };
+      return { ok: true, value: result };
+    }
+    return { ok: false, reason: 'Malformed expression' };
+  }
+
+  function fieldAggregates(records, columns) {
+    var aggregates = {};
+    columns.forEach(function (id) {
+      var values = finiteColumnValues(records, id);
+      aggregates[id] = {
+        n: values.length,
+        sum: sum(values),
+        mean: mean(values),
+        median: median(values),
+        min: minValue(values),
+        max: maxValue(values)
+      };
+    });
+    return aggregates;
+  }
+
+  function areaSummary(records, snapshot) {
     var count = records.length;
-    var validN = values.length;
-    var total = sum(values);
-    var avg = mean(values);
-    var mid = median(values);
-    var value = null;
-    if (statistic === 'count') value = count;
-    else if (statistic === 'sum') value = total;
-    else if (statistic === 'mean') value = avg;
-    else if (statistic === 'median') value = mid;
+    if (!count) {
+      return {
+        count: 0,
+        validN: 0,
+        omitted: 0,
+        missing: 0,
+        sum: null,
+        mean: null,
+        median: null,
+        min: null,
+        max: null,
+        value: null,
+        status: 'absent',
+        reason: ''
+      };
+    }
+    if (snapshot.mode === 'calculated') {
+      var complete = completeRecords(records, snapshot.columns || []);
+      var omitted = count - complete.length;
+      if (!complete.length) {
+        return {
+          count: count,
+          validN: 0,
+          omitted: omitted,
+          missing: omitted,
+          sum: null,
+          mean: null,
+          median: null,
+          min: null,
+          max: null,
+          value: null,
+          status: 'unavailable',
+          reason: 'No complete rows'
+        };
+      }
+      var evaluated = evaluateTree(snapshot.tree, fieldAggregates(complete, snapshot.columns || []));
+      if (!evaluated.ok) {
+        return {
+          count: count,
+          validN: complete.length,
+          omitted: omitted,
+          missing: omitted,
+          sum: null,
+          mean: null,
+          median: null,
+          min: null,
+          max: null,
+          value: null,
+          status: 'unavailable',
+          reason: evaluated.reason
+        };
+      }
+      return {
+        count: count,
+        validN: complete.length,
+        omitted: omitted,
+        missing: omitted,
+        sum: null,
+        mean: null,
+        median: null,
+        min: null,
+        max: null,
+        value: evaluated.value,
+        status: evaluated.value === 0 ? 'zero' : 'value',
+        reason: ''
+      };
+    }
+    var column = (snapshot.columns || [])[0];
+    var values = finiteColumnValues(records, column);
+    var missing = count - values.length;
+    var statistic = snapshot.statistic || 'sum';
+    var value = aggregateValues(values, statistic);
     var status = 'value';
-    if (!count) status = 'absent';
-    else if (statistic !== 'count' && value == null) status = 'missing';
+    if (statistic === 'n') status = value === 0 ? 'zero' : 'value';
+    else if (value == null) status = 'missing';
     else if (value === 0) status = 'zero';
     return {
       count: count,
-      validN: validN,
+      validN: values.length,
+      omitted: missing,
       missing: missing,
-      sum: total,
-      mean: avg,
-      median: mid,
+      sum: sum(values),
+      mean: mean(values),
+      median: median(values),
+      min: minValue(values),
+      max: maxValue(values),
       value: value,
-      status: status
+      status: status,
+      reason: value == null && statistic !== 'n' ? 'No valid numbers' : ''
     };
   }
 
@@ -588,20 +1075,21 @@
   function viewModel(snapshot, options) {
     if (!snapshot || !snapshot.ok) return { ok: false, reason: 'No analysis snapshot.' };
     var opts = options || {};
-    var statistic = opts.statistic || snapshot.statistic || 'count';
     var rows = recordsInView(snapshot, opts);
     var matched = rows.filter(function (record) { return record.match.status === 'matched'; });
     if (!matched.length) {
       return {
         ok: true,
         empty: true,
-        statistic: statistic,
+        statistic: snapshot.statistic,
+        mode: snapshot.mode,
         group: opts.group || 'All',
         areas: [],
         ranking: [],
         matchedRows: 0,
         areaCount: 0,
-        scale: { kind: 'empty', min: null, max: null }
+        scale: { kind: 'empty', min: null, max: null },
+        total: null
       };
     }
     var grouped = {};
@@ -612,28 +1100,23 @@
     });
     var areas = snapshot.features.map(function (feature) {
       var records = grouped[feature.id] || [];
-      var summary = records.length ? areaSummary(records, statistic) : {
-        count: 0,
-        validN: 0,
-        missing: 0,
-        sum: null,
-        mean: null,
-        median: null,
-        value: null,
-        status: 'absent'
-      };
+      var summary = areaSummary(records, snapshot);
       return {
         areaKey: feature.id,
         name: feature.name,
         records: records,
         count: summary.count,
         validN: summary.validN,
+        omitted: summary.omitted,
         missing: summary.missing,
         sum: summary.sum,
         mean: summary.mean,
         median: summary.median,
+        min: summary.min,
+        max: summary.max,
         value: summary.value,
-        status: summary.status
+        status: summary.status,
+        reason: summary.reason
       };
     });
     var ranking = areas.filter(function (area) { return area.status !== 'absent'; }).slice().sort(function (a, b) {
@@ -645,20 +1128,27 @@
       if (bv !== av) return bv - av;
       return a.name < b.name ? -1 : 1;
     });
-    var scaleValues = ranking.map(function (area) { return area.value; });
+    var pooled = areaSummary(matched, snapshot);
     return {
       ok: true,
       empty: false,
-      statistic: statistic,
+      statistic: snapshot.statistic,
+      mode: snapshot.mode,
       group: opts.group || 'All',
       measure: snapshot.measure,
+      measureName: snapshot.measureName,
+      format: snapshot.format,
+      formula: snapshot.formula,
       areas: areas,
       ranking: ranking,
       matchedRows: matched.length,
       areaCount: ranking.length,
       excluded: unmatchedCount(snapshot.counts) + (snapshot.counts.excluded || 0),
-      scale: scaleFor(scaleValues),
-      joinBy: snapshot.joinBy.slice()
+      scale: scaleFor(ranking.map(function (area) { return area.value; })),
+      joinBy: snapshot.joinBy.slice(),
+      total: pooled.value,
+      totalN: pooled.validN,
+      totalOmitted: pooled.omitted
     };
   }
 
@@ -671,9 +1161,9 @@
         count: area.count,
         status: area.status
       };
-      if (area.status === 'absent' || area.status === 'missing') point.value = null;
+      if (area.status === 'absent' || area.status === 'missing' || area.status === 'unavailable') point.value = null;
       else point.value = area.value;
-      if (area.status === 'missing') point.colorKey = 'missing';
+      if (area.status === 'missing' || area.status === 'unavailable') point.colorKey = 'missing';
       return point;
     });
   }
@@ -681,15 +1171,15 @@
   function demoTable() {
     return {
       source: 'demo',
-      address: 'States!A1:B7',
-      headers: ['State', 'Value'],
+      address: 'Orders!A1:C7',
+      headers: ['State', 'Sales', 'Cost'],
       rows: [
-        ['CA', 10],
-        ['California', 20],
-        ['CA', ''],
-        ['OR', 0],
-        ['unknown', 50],
-        ['', 8]
+        ['CA', 100, 60],
+        ['California', 900, 810],
+        ['OR', 0, 0],
+        ['WA', 400, 280],
+        ['WA', 100, 70],
+        ['CA', '', 20]
       ]
     };
   }
@@ -698,10 +1188,10 @@
     return {
       layerId: 'us',
       geography: 'State',
-      statistic: 'count',
-      measure: 'Value',
-      group: '',
-      acknowledged: true
+      mode: 'single',
+      statistic: 'sum',
+      measure: 'Sales',
+      group: ''
     };
   }
 
@@ -729,15 +1219,24 @@
     median: median,
     mean: mean,
     sum: sum,
+    min: minValue,
+    max: maxValue,
     formatMatchPercent: formatMatchPercent,
     correctionScope: correctionScope,
     suggestRoles: suggestRoles,
     numericColumns: numericColumns,
     groupColumns: groupColumns,
+    columnId: columnId,
+    headerId: headerId,
+    parseExpression: parseExpression,
+    formulaLabel: formulaLabel,
+    presetExpression: presetExpression,
     matchRows: matchRows,
     reviewItems: reviewItems,
+    validateMeasure: validateMeasure,
     canRun: canRun,
     buildSnapshot: buildSnapshot,
+    selectedPayload: selectedPayload,
     viewModel: viewModel,
     seriesPoints: seriesPoints,
     demoTable: demoTable,

@@ -2,6 +2,12 @@
  * Navigation Template - Inline approach (no fetch required)
  */
 
+function isHomePage() {
+  const currentPath = window.location.pathname.replace(/\\/g, '/');
+  const currentFile = currentPath.split('/').pop() || 'index.html';
+  return currentFile === 'index.html' || currentFile === '' || currentPath === '/' || currentPath.endsWith('/Statistico-Website/');
+}
+
 // Navigation links - dynamically adjusted based on page location
 function getNavLinks() {
   return {
@@ -2265,6 +2271,12 @@ body:has(.sticky-nav.nav-mode-mobile) {
   padding-top: 74px;
 }
 
+.nav-explore-short { display: none; }
+@media (max-width: 1360px) {
+  html[data-home-nav="explore"] .nav-explore-full { display: none; }
+  html[data-home-nav="explore"] .nav-explore-short { display: inline; }
+}
+
 @media (max-width: 1360px) {
   footer#contact .footer-grid {
     grid-template-columns: 1fr;
@@ -2516,6 +2528,30 @@ const FOOTER_TEMPLATE = `
     navPlaceholder.innerHTML = NAV_TEMPLATE;
     initializeNavigation();
     initializeThemeToggle();
+    if (isHomePage()) {
+      document.documentElement.setAttribute('data-home-nav', 'explore');
+      const exploreLink = document.getElementById('link-explore');
+      if (exploreLink) {
+        exploreLink.setAttribute('aria-label', 'Explore Statistico');
+        ['link-why', 'link-why-more'].forEach(id => {
+          const link = document.getElementById(id);
+          if (!link) return;
+          link.hidden = true;
+          link.style.display = 'none';
+          const item = link.closest('li');
+          if (item) {
+            item.hidden = true;
+            item.style.display = 'none';
+          }
+        });
+        const textNode = Array.from(exploreLink.childNodes).find(node => node.nodeType === 3 && node.textContent.trim());
+        if (textNode) {
+          const label = document.createElement('span');
+          label.innerHTML = '<span class="nav-explore-full">Explore Statistico</span><span class="nav-explore-short">Explore</span>';
+          textNode.replaceWith(label);
+        }
+      }
+    }
   }
 
   // Visual hierarchy trail on product + content pages
@@ -2544,6 +2580,10 @@ const FOOTER_TEMPLATE = `
     if (footerCalculatorsLink) footerCalculatorsLink.href = links.calculators;
     if (footerExploreLink) footerExploreLink.href = links.explore;
     if (footerWhyLink) footerWhyLink.href = links.why;
+    if (footerWhyLink && isHomePage()) {
+      footerWhyLink.hidden = true;
+      footerWhyLink.style.display = 'none';
+    }
     if (footerHowLink) footerHowLink.href = links.how;
     if (footerWorkflowsLink) footerWorkflowsLink.href = links.workflows;
     if (footerFaqLink) footerFaqLink.href = links.faq;

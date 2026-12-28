@@ -38,82 +38,52 @@ const NAV_TEMPLATE = `
       <!-- Products lead — logo is the Home return -->
       <li class="nav-item nav-item--products-group">
         <div class="nav-products" id="nav-products">
-          <span class="nav-products-label">Products</span>
-          <div class="nav-products-row" id="nav-products-row">
-            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Core statistical analysis" aria-label="Core statistical analysis">
+          <div class="nav-products-row" id="nav-products-row" role="group" aria-label="Products">
+            <a href="/Statistico-Website/index-Analytics.html" class="nav-link nav-link--product" data-page="analytics" id="link-analytics" title="Core statistical analysis">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="2.5" y1="13" x2="13.5" y2="13"/>
                 <rect x="3" y="8" width="2.5" height="5" rx="0.4"/>
                 <rect x="7" y="5" width="2.5" height="8" rx="0.4"/>
                 <rect x="11" y="2" width="2.5" height="11" rx="0.4"/>
               </svg>
-              <span class="nav-product-label"><span>Core statistical</span><span>analysis</span></span>
+              <span class="nav-product-label">Analytics</span>
             </a>
-            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Calculators &amp; study planning" aria-label="Calculators &amp; study planning">
+            <a href="/Statistico-Website/index-Calculators.html" class="nav-link nav-link--product" data-page="calculators" id="link-calculators" title="Calculators &amp; study planning">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="2" width="12" height="12" rx="2"/>
                 <line x1="5" y1="5" x2="11" y2="5"/><line x1="5" y1="8" x2="11" y2="8"/>
                 <line x1="5" y1="11" x2="8" y2="11"/>
               </svg>
-              <span class="nav-product-label"><span>Calculators &amp;</span><span>study planning</span></span>
+              <span class="nav-product-label">Calculators</span>
             </a>
-            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Specialized applications" aria-label="Specialized applications">
+            <a href="/Statistico-Website/index-specialized-applications.html" class="nav-link nav-link--product" data-page="addins" id="link-addins" title="Specialized applications">
               <svg class="nav-product-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.2 6.3h11.6V13a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V6.3z"/>
                 <path d="M2.2 6.3V5.2c0-.66.54-1.2 1.2-1.2h9.2c.66 0 1.2.54 1.2 1.2v1.1"/>
                 <path d="M6.1 4V2.85a1.9 1.9 0 0 1 3.8 0V4"/>
                 <path d="M6.6 9.4h2.8"/>
               </svg>
-              <span class="nav-product-label"><span>Specialized</span><span>applications</span></span>
+              <span class="nav-product-label">Specialized</span>
             </a>
           </div>
         </div>
       </li>
 
       <li class="nav-item nav-item--sep-left">
-        <a href="/Statistico-Website/why-another-package.html" class="nav-link nav-link--secondary" data-page="why" id="link-why">
-          A change in paradigm
-        </a>
-      </li>
-      <li class="nav-item">
-        <a href="/Statistico-Website/explore.html" class="nav-link nav-link--secondary" data-page="explore" id="link-explore">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="5.2"/>
-            <polygon points="8,4.4 8.7,7.3 11.6,8 8.7,8.7 8,11.6 7.3,8.7 4.4,8 7.3,7.3"/>
-          </svg>
-          Explore All
-        </a>
-      </li>
-      <li class="nav-item nav-item--overflow">
-        <a href="/Statistico-Website/how-it-works.html" class="nav-link nav-link--secondary" data-page="how" id="link-how">
-          How It Works
-        </a>
-      </li>
-      <li class="nav-item nav-item--overflow">
-        <a href="/Statistico-Website/faq.html" class="nav-link nav-link--secondary" data-page="faq" id="link-faq">
-          FAQ
-        </a>
-      </li>
-      <li class="nav-item nav-item--overflow">
-        <a href="/Statistico-Website/contact.html" class="nav-link nav-link--secondary" data-page="contact" id="link-contact">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="1" y="3" width="14" height="10" rx="1.5"/>
-            <polyline points="1,4 8,9 15,4"/>
-          </svg>
-          Contact
-        </a>
+        <a href="/Statistico-Website/explore.html" class="nav-link nav-link--secondary" data-page="explore" id="link-explore">Explore All</a>
       </li>
       <li class="nav-item nav-item--more" id="navMoreItem">
         <button type="button" class="nav-link nav-link--secondary nav-more-btn" id="navMoreBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="navMoreMenu">
-          More
+          Resources
           <svg class="nav-more-caret" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="3.5,6 8,10.5 12.5,6"/>
           </svg>
         </button>
-        <ul class="nav-more-menu" id="navMoreMenu" role="menu" hidden>
-          <li role="none"><a role="menuitem" href="/Statistico-Website/how-it-works.html" class="nav-more-link" data-page="how" id="link-how-more">How It Works</a></li>
-          <li role="none"><a role="menuitem" href="/Statistico-Website/faq.html" class="nav-more-link" data-page="faq" id="link-faq-more">FAQ</a></li>
-          <li role="none"><a role="menuitem" href="/Statistico-Website/contact.html" class="nav-more-link" data-page="contact" id="link-contact-more">Contact</a></li>
+        <ul class="nav-more-menu" id="navMoreMenu" role="menu" aria-labelledby="navMoreBtn" inert>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/why-another-package.html" class="nav-more-link" data-page="why" id="link-why">A change in paradigm</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/how-it-works.html" class="nav-more-link" data-page="how" id="link-how">How It Works</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/faq.html" class="nav-more-link" data-page="faq" id="link-faq">FAQ</a></li>
+          <li role="none"><a role="menuitem" href="/Statistico-Website/contact.html" class="nav-more-link" data-page="contact" id="link-contact">Contact</a></li>
         </ul>
       </li>
 
@@ -211,6 +181,8 @@ const NAV_STYLE = `
   padding: 8px 20px 8px 14px;
   min-height: 92px;
   box-sizing: border-box;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .nav-logo {
@@ -290,27 +262,38 @@ const NAV_STYLE = `
   flex: 1;
   flex-wrap: nowrap;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .nav-item {
   position: relative;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .nav-item--more {
-  display: none;
+  display: flex;
+  align-items: center;
   position: relative;
+  z-index: 1000;
 }
 
 .nav-more-btn {
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
 }
 
-.nav-more-caret {
+.nav-more-btn .nav-more-caret {
   width: 12px;
   height: 12px;
-  transition: transform 0.18s ease;
+  transition: transform 0.2s ease;
+}
+
+.nav-more-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .nav-item--more[data-open="true"] .nav-more-caret {
@@ -319,54 +302,70 @@ const NAV_STYLE = `
 
 .nav-more-menu {
   position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 196px;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 216px;
   margin: 0;
-  padding: 8px;
+  padding: 6px;
   list-style: none;
-  background: #183B46;
-  border: 1px solid rgba(255,255,255,0.12);
+  background: #163743;
+  border: 1px solid rgba(255,255,255,0.14);
   border-radius: 12px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--site-shadow-xl);
   z-index: 210;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
 }
 
-.nav-more-menu[hidden] {
-  display: none;
+.nav-item--more[data-open="true"] .nav-more-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s;
 }
 
 .nav-more-link {
   display: flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 38px;
   padding: 8px 12px;
   border-radius: 8px;
-  color: #ffffff;
+  color: var(--site-text-primary);
   text-decoration: none;
-  font-weight: 700;
-  font-size: 0.95rem;
+  font-weight: 600;
+  font-size: 0.94rem;
   white-space: nowrap;
+  transition: background 0.15s ease;
 }
 
 .nav-more-link:hover,
 .nav-more-link:focus-visible {
   background: rgba(255, 255, 255, 0.08);
+  filter: none;
   outline: none;
 }
 
+.nav-more-link:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(120, 200, 255, 0.9);
+}
+
 .nav-more-link.active {
-  background: rgba(120, 200, 255, 0.12);
+  background: rgba(120, 200, 255, 0.16);
+  color: rgb(170, 220, 255);
 }
 
 :root[data-theme="light"] .nav-more-menu {
-  background: #f4fafb;
-  border-color: rgba(15, 23, 42, 0.12);
+  background: var(--site-surface-1);
+  border-color: var(--site-border);
   box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
 }
 
 :root[data-theme="light"] .nav-more-link {
-  color: #0b1220;
+  color: var(--site-text-primary);
 }
 
 :root[data-theme="light"] .nav-more-link:hover,
@@ -374,13 +373,21 @@ const NAV_STYLE = `
   background: rgba(15, 23, 42, 0.06);
 }
 
-.sticky-nav.nav-mode-compact .nav-item--overflow {
-  display: none;
+:root[data-theme="light"] .nav-more-link:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(29, 78, 216, 0.7);
 }
 
-.sticky-nav.nav-mode-compact .nav-item--more {
-  display: flex;
-  align-items: center;
+:root[data-theme="light"] .nav-more-link.active {
+  background: #d5e6fb;
+  color: #1e3a8a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-more-menu,
+  .nav-item--more[data-open="true"] .nav-more-menu,
+  .nav-more-btn .nav-more-caret {
+    transition: none;
+  }
 }
 
 .sticky-nav .theme-toggle {
@@ -410,8 +417,8 @@ const NAV_STYLE = `
 }
 
 .sticky-nav.nav-tight .nav-item--sep-left {
-  margin-left: 10px;
-  padding-left: 8px;
+  margin-left: 12px;
+  padding-left: 12px;
 }
 
 .sticky-nav.nav-tight .nav-link,
@@ -451,45 +458,31 @@ const NAV_STYLE = `
   border-left: none;
   display: flex;
   align-items: center;
-  margin-right: 8px;
+  margin-right: 0;
 }
 
 .nav-products {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
-}
-
-.nav-products-label {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(198, 230, 255, 0.98);
-  line-height: 1;
-  padding-left: 3px;
-}
-
-:root[data-theme="light"] .nav-products-label {
-  color: rgba(29, 78, 216, 0.9);
+  align-items: center;
 }
 
 .nav-products-row {
   display: flex;
-  gap: 4px;
+  flex-wrap: nowrap;
+  gap: 2px;
   align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
-  box-shadow: none;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(6, 20, 28, 0.32);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
 }
 
 :root[data-theme="light"] .nav-products-row {
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--site-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .nav-products-row .nav-link--product,
@@ -497,46 +490,34 @@ const NAV_STYLE = `
   border: 1px solid transparent !important;
   background: transparent !important;
   box-shadow: none !important;
-  border-radius: 8px;
+  border-radius: 999px;
   position: relative;
-  min-height: 46px;
-  padding: 9px 15px;
-  font-size: 1.02rem;
-  font-weight: 650;
+  min-height: 38px;
+  padding: 7px 16px;
+  font-size: 0.96rem;
+  font-weight: 600;
   color: #ffffff;
   box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .nav-products-row .nav-link--product:not(:first-child),
 .nav-products-row .nav-link--product-lite:not(:first-child) {
   margin-left: 0;
-  padding-left: 15px;
-  border-left: none !important;
-}
-
-:root[data-theme="light"] .nav-products-row .nav-link--product:not(:first-child),
-:root[data-theme="light"] .nav-products-row .nav-link--product-lite:not(:first-child) {
-  border-left: none !important;
-}
-
-.nav-products-row .nav-link--product,
-.nav-products-row .nav-link--product-lite {
-  align-items: center;
-  gap: 8px;
 }
 
 .nav-product-label {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: inline;
   line-height: 1.15;
   white-space: nowrap;
   text-align: left;
 }
 
 .nav-products-row .nav-product-icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   display: block;
   color: #ffffff;
@@ -566,17 +547,26 @@ const NAV_STYLE = `
 
 /* Separator before secondary nav cluster */
 .nav-item--sep-left {
-  margin-left: 32px;
+  margin-left: 18px;
   padding-left: 18px;
   border-left: none;
   position: relative;
 }
 
-:root[data-theme="light"] .nav-item--sep-left {
-  border-left-color: rgba(15,23,42,0.14);
+.nav-item--sep-left::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 24px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.2);
 }
 
-.nav-item--sep-left::before { display: none; }
+:root[data-theme="light"] .nav-item--sep-left::before {
+  background: rgba(15, 23, 42, 0.18);
+}
 
 /* Hidden items (About) — kept in DOM for link wiring */
 .nav-item--hidden {
@@ -605,11 +595,12 @@ const NAV_STYLE = `
 }
 
 .nav-link--secondary {
-  min-height: 44px;
+  min-height: 40px;
   padding: 8px 12px;
   gap: 7px;
-  font-size: 1.02rem;
-  font-weight: 700;
+  font-size: 0.96rem;
+  font-weight: 600;
+  border-radius: 999px;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff;
   opacity: 1;
@@ -712,6 +703,20 @@ const NAV_STYLE = `
 :root[data-theme="light"] .nav-link--secondary {
   color: #0b1220 !important;
   -webkit-text-fill-color: #0b1220;
+}
+
+:root[data-theme="light"] .nav-link--secondary svg {
+  color: #0b1220;
+  stroke: #0b1220;
+}
+
+:root[data-theme="light"] .nav-more-btn[aria-expanded="true"] {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.nav-link--secondary.active::after {
+  left: 12px;
+  right: 12px;
 }
 
 :root[data-theme="light"] .nav-link--secondary:hover {
@@ -1129,8 +1134,8 @@ const NAV_STYLE = `
 }
 
 .sticky-nav.scrolled .nav-link {
-  min-height: 40px;
-  border-radius: 13px;
+  min-height: 36px;
+  border-radius: 999px;
 }
 
 .sticky-nav.scrolled .nav-logo {
@@ -2070,20 +2075,20 @@ footer#contact .footer-section a.linkedin-profile-btn {
 
   .nav-products-row .nav-link--product,
   .nav-products-row .nav-link--product-lite {
-    min-height: 40px;
-    padding: 7px 10px;
-    font-size: 0.9rem;
+    min-height: 36px;
+    padding: 6px 14px;
+    font-size: 0.92rem;
   }
 
   .nav-link--secondary {
-    min-height: 40px;
-    padding: 6px 8px;
-    font-size: 0.88rem;
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 0.92rem;
   }
 
   .nav-item--sep-left {
-    margin-left: 12px;
-    padding-left: 12px;
+    margin-left: 16px;
+    padding-left: 16px;
   }
 
   .theme-toggle-label {
@@ -2107,6 +2112,10 @@ footer#contact .footer-section a.linkedin-profile-btn {
 
 .sticky-nav.nav-mode-mobile .nav-menu {
   position: fixed;
+  z-index: 1000;
+  max-height: calc(100vh - 74px);
+  overflow-y: auto;
+  box-sizing: border-box;
   top: 74px;
   left: 0;
   right: 0;
@@ -2146,6 +2155,8 @@ footer#contact .footer-section a.linkedin-profile-btn {
 
 .sticky-nav.nav-mode-mobile .nav-item {
   width: 100%;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .sticky-nav.nav-mode-mobile .nav-item--product-start,
@@ -2172,31 +2183,27 @@ footer#contact .footer-section a.linkedin-profile-btn {
   align-items: center;
 }
 
-.sticky-nav.nav-mode-mobile .nav-products-label {
-  text-align: center;
-  padding-left: 0;
-  margin-bottom: 2px;
-}
-
 .sticky-nav.nav-mode-mobile .nav-products-row {
   flex-direction: column;
+  align-items: stretch;
   width: 100%;
   gap: 4px;
+  padding: 6px;
+  border-radius: 16px;
+  box-sizing: border-box;
 }
 
 .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product:not(:first-child),
 .sticky-nav.nav-mode-mobile .nav-products-row .nav-link--product-lite:not(:first-child) {
   margin-left: 0;
   padding-left: 16px;
-  border-left: none;
-  border-top: 1px solid rgba(255,255,255,0.08);
-  padding-top: 12px;
-  margin-top: 2px;
 }
 
 .sticky-nav.nav-mode-mobile .nav-products-row > .nav-link {
   width: 100%;
   min-height: 44px;
+  margin-bottom: 0;
+  border-radius: 12px;
   padding: 12px 16px;
   font-size: 1rem;
   justify-content: center;
@@ -2213,7 +2220,15 @@ footer#contact .footer-section a.linkedin-profile-btn {
   border-left: none;
   border-top: 1px solid rgba(255,255,255,0.1);
   padding-top: 10px;
-  margin-top: 6px;
+  margin-top: 12px;
+}
+
+.sticky-nav.nav-mode-mobile .nav-item--sep-left::before {
+  display: none;
+}
+
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-item--sep-left {
+  border-top-color: var(--site-border);
 }
 
 .sticky-nav.nav-mode-mobile .nav-link {
@@ -2230,11 +2245,30 @@ footer#contact .footer-section a.linkedin-profile-btn {
 }
 
 .sticky-nav.nav-mode-mobile .nav-item--more {
-  display: none;
+  display: flex;
 }
 
-.sticky-nav.nav-mode-mobile .nav-item--overflow {
+.sticky-nav.nav-mode-mobile .nav-more-menu {
+  position: static;
+  display: none;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  box-shadow: none;
+  background: rgba(255,255,255,0.05);
+  transform: none;
+}
+
+:root[data-theme="light"] .sticky-nav.nav-mode-mobile .nav-more-menu {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.sticky-nav.nav-mode-mobile .nav-item--more[data-open="true"] .nav-more-menu {
   display: block;
+}
+
+.sticky-nav.nav-mode-mobile .nav-more-link {
+  justify-content: center;
 }
 
 /* Mobile: flatten dropdown inline */
@@ -2625,7 +2659,14 @@ const FOOTER_TEMPLATE = `
       if (!moreItem || !moreBtn || !moreMenu) return;
       moreItem.removeAttribute('data-open');
       moreBtn.setAttribute('aria-expanded', 'false');
-      moreMenu.hidden = true;
+      moreMenu.inert = true;
+    }
+
+    function openMoreMenu() {
+      if (!moreItem || !moreBtn || !moreMenu) return;
+      moreMenu.inert = false;
+      moreItem.setAttribute('data-open', 'true');
+      moreBtn.setAttribute('aria-expanded', 'true');
     }
 
     function closeMobileMenu() {
@@ -2638,7 +2679,6 @@ const FOOTER_TEMPLATE = `
       stickyNav.classList.remove('nav-mode-full', 'nav-mode-compact', 'nav-mode-mobile');
       stickyNav.classList.add('nav-mode-' + mode);
       if (mode !== 'mobile') closeMobileMenu();
-      if (mode !== 'compact') closeMoreMenu();
     }
 
     function headerRowFits() {
@@ -2688,11 +2728,10 @@ const FOOTER_TEMPLATE = `
       fittingHeader = true;
       try {
         stickyNav.classList.add('nav-measuring');
+        const wasMobile = stickyNav.classList.contains('nav-mode-mobile');
         const attempts = [
           ['full', false],
           ['full', true],
-          ['compact', false],
-          ['compact', true],
           ['mobile', true]
         ];
         let mode = 'mobile';
@@ -2709,6 +2748,7 @@ const FOOTER_TEMPLATE = `
         stickyNav.classList.remove('nav-measuring');
         stickyNav.classList.toggle('nav-tight', tight);
         setNavMode(mode);
+        if (wasMobile !== (mode === 'mobile')) closeMoreMenu();
       } finally {
         stickyNav.classList.remove('nav-measuring');
         fittingHeader = false;
@@ -2744,21 +2784,19 @@ const FOOTER_TEMPLATE = `
       const open = navMenu.classList.toggle('active');
       mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       mobileToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      if (!open) closeMoreMenu();
     });
 
     if (moreBtn && moreMenu && moreItem) {
+      const moreItems = function() {
+        return Array.prototype.slice.call(moreMenu.querySelectorAll('[role="menuitem"]'));
+      };
       moreBtn.addEventListener('click', function() {
-        const open = moreItem.getAttribute('data-open') === 'true';
-        if (open) {
-          closeMoreMenu();
-        } else {
-          moreItem.setAttribute('data-open', 'true');
-          moreBtn.setAttribute('aria-expanded', 'true');
-          moreMenu.hidden = false;
-        }
+        if (moreItem.getAttribute('data-open') === 'true') closeMoreMenu();
+        else openMoreMenu();
       });
       moreMenu.addEventListener('keydown', function(e) {
-        const items = Array.prototype.slice.call(moreMenu.querySelectorAll('[role="menuitem"]'));
+        const items = moreItems();
         const index = items.indexOf(document.activeElement);
         if (e.key === 'ArrowDown') {
           e.preventDefault();
@@ -2775,22 +2813,28 @@ const FOOTER_TEMPLATE = `
         }
       });
       moreBtn.addEventListener('keydown', function(e) {
-        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
-          if (moreItem.getAttribute('data-open') !== 'true') {
-            e.preventDefault();
-            moreBtn.click();
-            const first = moreMenu.querySelector('[role="menuitem"]');
-            if (first) first.focus();
-          }
+        const isOpen = moreItem.getAttribute('data-open') === 'true';
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (!isOpen && (e.key === 'Enter' || e.key === ' '))) {
+          e.preventDefault();
+          openMoreMenu();
+          const items = moreItems();
+          const target = e.key === 'ArrowUp' ? items[items.length - 1] : items[0];
+          if (target) target.focus();
         }
+      });
+      moreItem.addEventListener('focusout', function(e) {
+        if (e.relatedTarget && !moreItem.contains(e.relatedTarget)) closeMoreMenu();
       });
       document.addEventListener('click', function(e) {
         if (!moreItem.contains(e.target)) closeMoreMenu();
       });
+      window.addEventListener('blur', closeMoreMenu);
       document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
+          const wasOpen = moreItem.getAttribute('data-open') === 'true';
           closeMoreMenu();
-          closeMobileMenu();
+          if (wasOpen) moreBtn.focus();
+          else closeMobileMenu();
         }
       });
     }
@@ -2885,6 +2929,12 @@ const FOOTER_TEMPLATE = `
         link.classList.add('active');
       }
     });
+
+    const resourcesBtn = document.getElementById('navMoreBtn');
+    const resourcesMenu = document.getElementById('navMoreMenu');
+    if (resourcesBtn && resourcesMenu && resourcesMenu.querySelector('.nav-more-link.active')) {
+      resourcesBtn.classList.add('active');
+    }
   }
 
 })();

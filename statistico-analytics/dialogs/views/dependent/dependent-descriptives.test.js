@@ -52,7 +52,7 @@ describe('Paired Descriptives', () => {
     const html = fs.readFileSync(path.join(__dirname, 'dependent-results.html'), 'utf8');
     const kplus = fs.readFileSync(path.join(__dirname, 'dependent-results-kplus.html'), 'utf8');
     expect(html).toMatch(/id="depDescWorkspace"/);
-    expect(html).toMatch(/dependent-descriptives\.js\?v=20261220share/);
+    expect(html).toMatch(/dependent-descriptives\.js\?v=20261228zero/);
     expect(html).toMatch(/function renderDependentDescriptives/);
     expect(kplus).toMatch(/id="depDescWorkspace"/);
     expect(kplus).toMatch(/function renderDependentDescriptives/);

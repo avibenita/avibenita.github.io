@@ -89,6 +89,16 @@
     return out;
   }
 
+  function describeChange(values) {
+    var stats = shared.describe(values);
+    var constant = values.length > 1 && values.every(function (v) { return v === values[0]; });
+    if (constant || !(stats.se > 0)) {
+      stats.ciLow = NaN;
+      stats.ciHigh = NaN;
+    }
+    return stats;
+  }
+
   function createWorkspace(host) {
     host = host || {};
     var state = { mode: 'condition', subjectId: null, fromIdx: 0, toIdx: null };
@@ -140,7 +150,7 @@
 
       var cases = conditionCases(data);
       var change = contrastReady ? changeValues(data, state.fromIdx, state.toIdx) : [];
-      var changeStats = shared.describe(change.map(function (c) { return c.y; }));
+      var changeStats = describeChange(change.map(function (c) { return c.y; }));
       var selected = data.subjects.filter(function (s) { return s.id === state.subjectId; })[0] || null;
       var completeLabel = two ? 'Complete pairs' : 'Complete cases';
 
@@ -349,6 +359,7 @@
     collectPairs: collectPairs,
     conditionCases: conditionCases,
     changeValues: changeValues,
+    describeChange: describeChange,
     createWorkspace: createWorkspace
   };
 });

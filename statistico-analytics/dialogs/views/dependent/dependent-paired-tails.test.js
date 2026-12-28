@@ -44,10 +44,7 @@ describe("paired difference tails", () => {
     expect(reversed.p).toBeCloseTo(forward.p, 10);
   });
 
-  test("zero mean differences stay t = 0, while constant nonzero differences are unavailable", () => {
-    const zero = pairedFromDiffs([0, 0, 0], "two-sided");
-    expect(zero.t).toBe(0);
-    expect(zero.p).toBe(1);
+  test("constant differences are unavailable and a singleton keeps its difference", () => {
     const flat = pairedFromDiffs([1, 1, 1], "two-sided");
     expect(Number.isNaN(flat.t)).toBe(true);
     expect(Number.isNaN(flat.p)).toBe(true);

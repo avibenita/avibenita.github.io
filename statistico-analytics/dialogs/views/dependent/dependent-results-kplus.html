@@ -32,7 +32,7 @@
   <script src="../shared-header.js?v=20261222center"></script>
   <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
   <script src="../shared/group-descriptives.js?v=20261220share"></script>
-  <script src="dependent-descriptives.js?v=20261220share"></script>
+  <script src="dependent-descriptives.js?v=20261228zero"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
   <script src="../shared-power-analysis.js?v=20261205dep"></script>
@@ -3072,7 +3072,8 @@
 
     function posthocSigMatrixLabel(adjP) {
       const p = parseMaybeNumber(adjP);
-      if (!isFinite(p) || p >= 0.05) return { text: 'NS', cls: 'sig-ns' };
+      if (!isFinite(p)) return { text: 'N/A', cls: 'sig-ns' };
+      if (p >= 0.05) return { text: 'NS', cls: 'sig-ns' };
       if (p < 0.001) return { text: '***', cls: 'sig-star' };
       if (p < 0.01) return { text: '**', cls: 'sig-star' };
       return { text: '*', cls: 'sig-star' };
@@ -3108,20 +3109,31 @@
       if (isNonParam && !isFinite(effectSize)) {
         effectSize = NaN;
       }
+      const unavailable = !isNonParam && posthocInferenceUnavailable(r);
       return {
         comparison: r.comparison || '',
         timepoint1: r.timepoint1 || '',
         timepoint2: r.timepoint2 || '',
-        statistic: r.statistic,
-        rawP: parseMaybeNumber(r.rawP),
-        adjP: parseMaybeNumber(r.adjP),
+        statistic: unavailable ? NaN : r.statistic,
+        rawP: unavailable ? NaN : parseMaybeNumber(r.rawP),
+        adjP: unavailable ? NaN : parseMaybeNumber(r.adjP),
         estimate: isFinite(estimate) ? estimate : (isNonParam ? NaN : parseMaybeNumber(r.estimate)),
         medianDiff: medianDiff,
         effectSize: effectSize,
-        ciLower: parseMaybeNumber(r.ciLower),
-        ciUpper: parseMaybeNumber(r.ciUpper),
-        significant: isFinite(parseMaybeNumber(r.adjP)) && parseMaybeNumber(r.adjP) < currentAlpha()
+        ciLower: unavailable ? NaN : parseMaybeNumber(r.ciLower),
+        ciUpper: unavailable ? NaN : parseMaybeNumber(r.ciUpper),
+        unavailable: unavailable,
+        reason: unavailable ? (r.reason || 'The t statistic is unavailable.') : '',
+        significant: !unavailable && isFinite(parseMaybeNumber(r.adjP)) && parseMaybeNumber(r.adjP) < currentAlpha()
       };
+    }
+
+    function posthocInferenceUnavailable(r) {
+      return !!r && (r.available === false || !isFinite(parseMaybeNumber(r.rawP)));
+    }
+
+    function posthocPText(p) {
+      return isFinite(parseMaybeNumber(p)) ? fmtP(p) : 'Not available';
     }
 
     function posthocDiffMagnitude(row, isNonParam) {
@@ -3195,7 +3207,7 @@
           } else {
             const cell = lookup[rowTp + '||' + colTp];
             const label = cell ? posthocSigMatrixLabel(cell.adjP) : { text: '—', cls: 'sig-ns' };
-            html += '<td class="' + label.cls + '" title="' + (cell ? (cell.comparison + ', adj p = ' + fmtP(cell.adjP)) : '') + '">' + label.text + '</td>';
+            html += '<td class="' + label.cls + '" title="' + (cell ? (cell.comparison + ', adj p = ' + posthocPText(cell.adjP) + (cell.reason ? '. ' + cell.reason : '')) : '') + '">' + label.text + '</td>';
           }
         });
         html += '</tr>';
@@ -3220,11 +3232,17 @@
       if (refFilter) {
         summary = 'Showing comparisons involving reference timepoint <strong>' + refFilter + '</strong>. ';
       }
-      if (sigRows.length === 0) {
+      const missingRows = rows.filter(function(r) { return !isFinite(parseMaybeNumber(r.adjP)); });
+      if (missingRows.length === rows.length) {
+        summary = 'Pairwise inference is unavailable for ' + (rows.length === 1 ? 'this comparison.' : 'these comparisons.');
+      } else if (sigRows.length === 0) {
         summary = 'No pairwise comparison remained significant after ' + correctionName + ' correction.';
       } else {
         summary = sigRows.length + ' of ' + rows.length + ' comparison' + (rows.length === 1 ? '' : 's') +
           ' remained significant after ' + correctionName + ' correction.';
+      }
+      if (missingRows.length && missingRows.length < rows.length) {
+        summary += ' ' + missingRows.length + ' comparison' + (missingRows.length === 1 ? ' is' : 's are') + ' unavailable.';
       }
       const ranked = rows.slice().sort(function(a, b) {
         return posthocDiffMagnitude(b, isNonParam) - posthocDiffMagnitude(a, isNonParam);
@@ -3238,7 +3256,8 @@
         } else {
           summary += '<br>Mean Difference = ' + fmtOrNA(top.estimate);
         }
-        summary += '<br>Adjusted p = ' + fmtP(top.adjP);
+        summary += '<br>Adjusted p = ' + posthocPText(top.adjP);
+        if (top.reason) summary += '<br>' + top.reason;
       }
       if (isExploratory) {
         summary = '<span style="color:#fbbf24;font-weight:600;">Exploratory mode:</span> no significant overall time effect detected. ' + summary;
@@ -3431,6 +3450,9 @@
         } else if (posthocSortColumn === 'ci') {
           valA = a.ciUpper - a.ciLower; valB = b.ciUpper - b.ciLower;
         }
+        const okA = isFinite(parseMaybeNumber(valA));
+        const okB = isFinite(parseMaybeNumber(valB));
+        if (!okA || !okB) return okA === okB ? 0 : (okA ? -1 : 1);
         return posthocSortAsc ? (valA - valB) : (valB - valA);
       });
       
@@ -3487,12 +3509,12 @@
           tr.appendChild(td);
 
           td = document.createElement("td");
-          td.textContent = fmt(r.statistic);
+          td.textContent = (r.statistic === Infinity || r.statistic === -Infinity) ? fmt(r.statistic) : fmtOrNA(r.statistic);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
 
           td = document.createElement("td");
-          td.textContent = fmtP(r.adjP);
+          td.textContent = posthocPText(r.adjP);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
 
@@ -3501,18 +3523,19 @@
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
         } else {
+          if (r.reason) tr.title = r.reason;
           td = document.createElement("td");
-          td.textContent = fmt(r.statistic);
+          td.textContent = fmtOrNA(r.statistic);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
 
           td = document.createElement("td");
-          td.textContent = fmtP(r.rawP);
+          td.textContent = posthocPText(r.rawP);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
 
           td = document.createElement("td");
-          td.textContent = fmtP(r.adjP);
+          td.textContent = posthocPText(r.adjP);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
 
@@ -3525,7 +3548,7 @@
           if (isFinite(r.ciLower) && isFinite(r.ciUpper)) {
             td.textContent = "[" + fmt(r.ciLower) + ", " + fmt(r.ciUpper) + "]";
           } else {
-            td.textContent = "-";
+            td.textContent = r.unavailable ? "Not available" : "-";
           }
           td.style.fontFamily = "monospace";
           td.style.fontSize = "10px";
@@ -3539,6 +3562,8 @@
           td.textContent = 'Yes';
           td.style.color = '#4ade80';
           td.style.fontWeight = '700';
+        } else if (!isFinite(parseMaybeNumber(r.adjP))) {
+          td.textContent = 'N/A';
         } else {
           td.textContent = 'No';
         }
@@ -3736,7 +3761,9 @@
       var intervalText = (isFinite(shown.ciLower) && isFinite(shown.ciUpper))
         ? ("Interval [" + fmt(shown.ciLower) + ", " + fmt(shown.ciUpper) + "]. Direction is " + names[0] + " minus " + names[1] + ".")
         : "Interval unavailable for this effect estimator.";
-      stat.textContent = estimateLabel + " = " + fmt(shown.estimate) + ". Adjusted p = " + fmtP(row.adjP) + ". " + intervalText;
+      stat.textContent = row.unavailable
+        ? estimateLabel + " = " + fmt(shown.estimate) + ". Inference and interval unavailable. " + row.reason
+        : estimateLabel + " = " + fmt(shown.estimate) + ". Adjusted p = " + posthocPText(row.adjP) + ". " + intervalText;
       note.textContent = (a.length && b.length) ? "" : "The distribution plot needs the original observations for these timepoints.";
       drawPairSpread(spread, names[0], a, names[1], b);
       drawPairContrast(contrast, shown, contrastLimit(allRows));
@@ -7467,10 +7494,25 @@
         pair_count: pairwiseData.length,
         truncated: pairwiseData.length > 6,
         rows: pairwiseData.slice(0, 6).map(pw => {
-          const rawP = parseMaybeNumber(pw.rawP);
-          const adjP = parseMaybeNumber(pw.adjP);
-          const ciLow = parseMaybeNumber(pw.ciLower);
-          const ciHigh = parseMaybeNumber(pw.ciUpper);
+          const unavailable = !isNonparametric && posthocInferenceUnavailable(pw);
+          const rawP = unavailable ? NaN : parseMaybeNumber(pw.rawP);
+          const adjP = unavailable ? NaN : parseMaybeNumber(pw.adjP);
+          const ciLow = unavailable ? NaN : parseMaybeNumber(pw.ciLower);
+          const ciHigh = unavailable ? NaN : parseMaybeNumber(pw.ciUpper);
+          if (unavailable) {
+            return {
+              comparison: pw.comparison || `${pw.group1 || pw.groupA || 'A'} vs ${pw.group2 || pw.groupB || 'B'}`,
+              available: false,
+              reason: pw.reason || "The t statistic is unavailable.",
+              estimate: { type: "mean_difference", value: isFinite(parseMaybeNumber(pw.estimate)) ? parseMaybeNumber(pw.estimate) : null },
+              ci95: { low: null, high: null, estimand: "unavailable", coverage: null },
+              statistic: { type: "t", df: isFinite(parseMaybeNumber(pw.df)) ? parseMaybeNumber(pw.df) : null, value: null },
+              raw_p: null,
+              adj_p: null,
+              effect_size: { name: "dz", value: null },
+              significant: null
+            };
+          }
           return {
             comparison: pw.comparison || `${pw.group1 || pw.groupA || 'A'} vs ${pw.group2 || pw.groupB || 'B'}`,
             estimate: { 
@@ -7504,6 +7546,13 @@
           "Post-hoc comparisons can be performed using the Pairwise tab in the results dialog." : 
           `${pairwiseData.filter(p => isFinite(parseMaybeNumber(p.adjP)) && parseMaybeNumber(p.adjP) < analysisAlpha).length} of ${pairwiseData.length} comparisons have an adjusted p-value below alpha ${analysisAlpha} after ${posthocBundle.correction || 'Holm'} adjustment.`
       };
+      const unavailablePairs = pairwiseData.filter(p => !isFinite(parseMaybeNumber(p.adjP)) || (!isNonparametric && posthocInferenceUnavailable(p))).length;
+      if (unavailablePairs > 0) {
+        posthocData.unavailable_count = unavailablePairs;
+        posthocData.note = unavailablePairs === pairwiseData.length
+          ? "Pairwise inference is unavailable for every comparison. Report only descriptive differences."
+          : posthocData.note + ` ${unavailablePairs} comparison${unavailablePairs === 1 ? ' is' : 's are'} unavailable.`;
+      }
       
       // Power with cautions
       const powerData = {
@@ -7629,6 +7678,7 @@ STRUCTURE (integrate naturally, don't use section headers):
    - For each significant comparison, report: comparison name, adjusted p-value (adj_p), mean difference (estimate.value), 95% CI, and effect size
    - IMPORTANT: Use adj_p field for significance, NOT raw_p
    - If no rows have significant=true, say "Pairwise comparisons were conducted but none reached significance after [p_adjust] correction"
+   - If posthoc.unavailable_count is present, say how many comparisons are unavailable and give the reason from rows with available=false. Do not infer a statistic, p-value, confidence interval, or decision for those rows. If every comparison is unavailable, say pairwise inference is unavailable.
 6. Power: State observed power and sample size recommendation for future studies with cautions
 7. Conclusion: One clear sentence summarizing the finding
 

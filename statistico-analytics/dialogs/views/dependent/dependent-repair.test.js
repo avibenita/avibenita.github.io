@@ -145,6 +145,95 @@ describe("paired/repeated repair contracts", () => {
     close(scaled.W, m.W, 1e-8);
   });
 
+  test("all-zero paired differences have no t inference for any alternative", () => {
+    const inputs = [
+      [[1, 2, 3], [1, 2, 3]],
+      [[5, 5, 5, 5], [5, 5, 5, 5]],
+      [[0, 0, 0], [0, 0, 0]]
+    ];
+    ["two-sided", "less", "greater"].forEach((alt) => {
+      inputs.forEach(([a, b]) => {
+        const res = sandbox.computePairedT(a, b, alt, 0.95);
+        expect(res.available).toBe(false);
+        expect(res.diff).toBe(0);
+        expect(res.df).toBe(a.length - 1);
+        [res.t, res.p, res.ciLow, res.ciHigh].forEach((v) => expect(Number.isNaN(v)).toBe(true));
+        expect(res.reason).toMatch(/All paired differences are 0/);
+
+        const bundle = sandbox.buildDependentBundle(["A", "B"], a.map((v, i) => [v, b[i]]), {
+          compareMode: "two-vars", groupA: "A", groupB: "B", hypothesis: alt, confidence: 0.95
+        });
+        expect(bundle.explore.completePairs).toBe(a.length);
+        expect(bundle.results.meanDiff).toBe(0);
+        expect(bundle.results.pairedAvailable).toBe(false);
+        expect(bundle.results.pairedReason).toBe(res.reason);
+        expect(Number.isNaN(bundle.results.pairedT)).toBe(true);
+        expect(Number.isNaN(bundle.results.pairedP)).toBe(true);
+        expect(Number.isNaN(bundle.results.ciLow)).toBe(true);
+        expect(Number.isNaN(bundle.results.ciHigh)).toBe(true);
+        expect(bundle.report.apaPaired).toMatch(/unavailable/);
+        expect(bundle.report.apaPaired).toContain("n = " + a.length);
+      });
+    });
+  });
+
+  test("nonconstant differences with a zero mean keep a valid t of 0", () => {
+    const expectedP = { "two-sided": 1, less: 0.5, greater: 0.5 };
+    Object.keys(expectedP).forEach((alt) => {
+      const res = sandbox.computePairedT([-1, 0, 1], [0, 0, 0], alt, 0.95);
+      expect(res.available).toBe(true);
+      expect(res.t).toBe(0);
+      expect(res.df).toBe(2);
+      expect(res.p).toBe(expectedP[alt]);
+      close(res.ciLow, -2.4841377117503298, 1e-9);
+      close(res.ciHigh, 2.4841377117503298, 1e-9);
+    });
+  });
+
+  test("identical occasions leave pairwise t inference unavailable without erasing other pairs", () => {
+    const names = ["A", "B", "C"];
+    const same = [[1, 1, 1], [2, 2, 2], [4, 4, 4], [7, 7, 7]];
+    const flat = Array.from({ length: 6 }, () => [3, 3, 3]);
+    const mixed = [[1, 1, 3], [2, 2, 5], [4, 4, 4], [7, 7, 11], [3, 3, 6]];
+    ["none", "holm", "bonferroni", "bh"].forEach((correction) => {
+      [same, flat].forEach((rows) => {
+        const post = sandbox.computeRMPostHocComparisons(rows, names, rows.length, 3, "parametric", "paired", correction);
+        expect(post.rows).toHaveLength(3);
+        post.rows.forEach((row) => {
+          expect(row.available).toBe(false);
+          expect(row.estimate).toBe(0);
+          expect(row.reason).toMatch(/All paired differences are 0/);
+          [row.statistic, row.rawP, row.adjP, row.ciLower, row.ciUpper, row.effectSize].forEach((v) => expect(Number.isNaN(v)).toBe(true));
+        });
+      });
+      const post = sandbox.computeRMPostHocComparisons(mixed, names, mixed.length, 3, "parametric", "paired", correction);
+      const ab = post.rows.find((row) => row.comparison === "A vs B");
+      const others = post.rows.filter((row) => row !== ab);
+      expect(ab.available).toBe(false);
+      expect(Number.isNaN(ab.adjP)).toBe(true);
+      const raw = others[0].rawP;
+      expect(others[1].rawP).toBe(raw);
+      const expected = correction === "none" || correction === "bh" ? raw : Math.min(1, raw * 2);
+      others.forEach((row) => close(row.adjP, expected, 1e-12));
+    });
+    const adj = sandbox.holmAdjust([0.01, NaN, 0.04]);
+    close(adj[0], 0.02, 1e-12);
+    expect(Number.isNaN(adj[1])).toBe(true);
+    close(adj[2], 0.04, 1e-12);
+  });
+
+  test("descriptive change intervals are unavailable for constant changes", () => {
+    const desc = require("./dependent-descriptives.js");
+    const zero = desc.describeChange([0, 0, 0]);
+    expect(zero.n).toBe(3);
+    expect(zero.mean).toBe(0);
+    expect(Number.isNaN(zero.ciLow)).toBe(true);
+    expect(Number.isNaN(zero.ciHigh)).toBe(true);
+    const valid = desc.describeChange([-1, 0, 1]);
+    close(valid.ciLow, -2.4841377117503298, 1e-6);
+    close(valid.ciHigh, 2.4841377117503298, 1e-6);
+  });
+
   test("Spearman and Kendall use tie-aware coefficients", () => {
     const x = [1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10];
     const y = [2, 1, 3, 3, 5, 4, 6, 8, 7, 9, 11, 10];

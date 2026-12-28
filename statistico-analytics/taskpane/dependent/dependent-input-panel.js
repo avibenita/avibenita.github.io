@@ -225,19 +225,20 @@ function computePairedT(a, b, alt, confidence) {
   const df = n - 1;
   const level = Number(confidence);
   const conf = isFinite(level) && level > 0 && level < 1 ? level : 0.95;
-  if (!(se > 0)) {
-    if (m === 0) {
-      return { t: 0, df: df, p: 1, diff: 0, ciLow: 0, ciHigh: 0, available: true, reason: "" };
-    }
+  const constant = diffs.every(function (d) { return d === diffs[0]; });
+  if (constant || !(se > 0)) {
+    const diff = constant ? (diffs[0] === 0 ? 0 : diffs[0]) : m;
     return {
       t: NaN,
       df: df,
       p: NaN,
-      diff: m,
+      diff: diff,
       ciLow: NaN,
       ciHigh: NaN,
       available: false,
-      reason: "The paired differences are constant and nonzero, so the t statistic is unavailable."
+      reason: diff === 0
+        ? "All paired differences are 0, so the t statistic is unavailable."
+        : "The paired differences are constant and nonzero, so the t statistic is unavailable."
     };
   }
   const t = m / se;
@@ -272,10 +273,16 @@ function computeWilcoxon(a, b, alt) {
   return { w: NaN, p: NaN, z: NaN, n: 0, rankBiserial: NaN };
 }
 
+function hasProbability(p) {
+  return typeof p === "number" && isFinite(p);
+}
+
 function holmAdjust(rawPs) {
-  const indexed = (rawPs || []).map(function (p, i) { return { p: p, i: i }; });
+  const values = rawPs || [];
+  const adj = values.map(function () { return NaN; });
+  // Unavailable tests stay unavailable and are left out of the family, as in R p.adjust.
+  const indexed = values.map(function (p, i) { return { p: p, i: i }; }).filter(function (row) { return hasProbability(row.p); });
   indexed.sort(function (a, b) { return a.p - b.p; });
-  const adj = new Array(indexed.length);
   const m = indexed.length;
   for (let idx = 0; idx < m; idx++) {
     let value = Math.min(1, indexed[idx].p * (m - idx));
@@ -766,6 +773,8 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
       if (diffs.length === 0) continue;
       
       let statistic, pRaw, estimate, ciLower, ciUpper, effectSize, medianDiffVal, dfVal;
+      let available = true;
+      let reason = "";
       
       if (useConover || useNemenyi) {
         continue;
@@ -794,6 +803,8 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
         estimate = meanDiff;
         medianDiffVal = median(diffs);
         dfVal = paired.df;
+        available = paired.available !== false;
+        reason = paired.reason || "";
       }
       
       // Format comparison label for RM (use "Time" terminology)
@@ -812,7 +823,9 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
         ciLower: ciLower,
         ciUpper: ciUpper,
         effectSize: effectSize,
-        df: dfVal
+        df: dfVal,
+        available: available,
+        reason: reason
       });
   }
 
@@ -864,14 +877,20 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
     comparisons.forEach(function (comp, idx) { comp.adjP = adjusted[idx]; });
   } else if (posthocCorrection === "bonferroni") {
     // Bonferroni correction (simple)
-    const numComparisons = comparisons.length;
+    const numComparisons = comparisons.filter(comp => hasProbability(comp.rawP)).length;
     comparisons.forEach(comp => {
-      comp.adjP = Math.min(1, comp.rawP * numComparisons);
+      comp.adjP = hasProbability(comp.rawP) ? Math.min(1, comp.rawP * numComparisons) : NaN;
     });
   } else if (posthocCorrection === "bh") {
     // Benjamini-Hochberg (FDR) correction
-    comparisons.sort((a, b) => a.rawP - b.rawP);
-    const numComparisons = comparisons.length;
+    comparisons.sort((a, b) => {
+      const aOk = hasProbability(a.rawP);
+      const bOk = hasProbability(b.rawP);
+      if (aOk && bOk) return a.rawP - b.rawP;
+      return aOk === bOk ? 0 : (aOk ? -1 : 1);
+    });
+    const numComparisons = comparisons.filter(comp => hasProbability(comp.rawP)).length;
+    for (let idx = numComparisons; idx < comparisons.length; idx++) comparisons[idx].adjP = NaN;
     for (let idx = numComparisons - 1; idx >= 0; idx--) {
       const rank = idx + 1;
       comparisons[idx].adjP = Math.min(1, comparisons[idx].rawP * numComparisons / rank);
@@ -1256,7 +1275,7 @@ function buildDependentBundle(headers, rows, spec) {
     report: {
       apaPaired: isFinite(paired.t) && isFinite(paired.p)
         ? `Paired t-test (${alt}) for mean(${(spec.groupALabel || spec.groupA || "A")} − ${(spec.groupBLabel || spec.groupB || "B")}), t(${paired.df})=${paired.t.toFixed(2)}, p=${paired.p < 0.001 ? "< 0.001" : paired.p.toFixed(4)}. The confidence interval is two-sided.`
-        : `Paired t-test (${alt}) is unavailable. ${paired.reason || ""}`.trim(),
+        : `Paired t-test (${alt}) is unavailable. ${paired.reason || ""}${isFinite(paired.diff) ? ` Descriptive mean difference = ${paired.diff.toFixed(2)} (n = ${completePairs}).` : ""}`.trim(),
       apaWilcoxon: isFinite(wilcoxon.w) && isFinite(wilcoxon.p)
         ? `Wilcoxon signed-rank test (${alt}), W=${wilcoxon.w.toFixed(2)}, p=${wilcoxon.p < 0.001 ? "< 0.001" : wilcoxon.p.toFixed(4)}. Asymptotic normal tail, zeros excluded, tie-corrected variance, no continuity correction.`
         : `Wilcoxon signed-rank test (${alt}) is unavailable.`

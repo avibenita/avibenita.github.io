@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
   <script src="../shared/group-descriptives.js?v=20261220share"></script>
   <script src="dependent-distributions.js?v=20261228repair"></script>
-  <script src="dependent-descriptives.js?v=20261220share"></script>
+  <script src="dependent-descriptives.js?v=20261228zero"></script>
 
   <script src="../../../src/shared/js/ai-config.js?v=20260429a"></script>
   <style>
@@ -898,17 +898,17 @@
         }
         return;
       }
-      const pairedP = parseMaybeNumber(r.pairedP);
+      const pairedDown = pairedInferenceUnavailable(r);
+      const pairedP = pairedDown ? NaN : parseMaybeNumber(r.pairedP);
       const wilcoxP = parseMaybeNumber(r.wilcoxonP);
-      const welchSig = (isFinite(pairedP) ? pairedP : parseMaybeNumber(r.welchP)) < alpha;
-      const mwSig = (isFinite(wilcoxP) ? wilcoxP : parseMaybeNumber(r.mwP)) < alpha;
       const primaryParametric = primaryFramework !== "nonparametric";
 
       // Determine primary p-value and decision
       let primaryP = 0;
       if (primaryParametric) {
         const chosen = currentPrimaryTest || "paired";
-        if (chosen === "paired" || isFinite(pairedP)) primaryP = r.pairedP;
+        if (pairedDown) primaryP = NaN;
+        else if (chosen === "paired" || isFinite(pairedP)) primaryP = r.pairedP;
         else if (chosen === "student") primaryP = r.studentP;
         else if (chosen === "permutation") primaryP = r.permutationP;
         else primaryP = r.welchP;
@@ -919,8 +919,16 @@
       // Set decision
       const pVal = parseMaybeNumber(primaryP);
       const decisionEl = document.getElementById("resDecision");
+      if (window.StatisticoViewReadings && window.dependentUnavailableReading) {
+        window.StatisticoViewReadings.set("dependent-results", []);
+        window.dependentUnavailableReading = false;
+      }
       if (!isFinite(pVal)) {
         setText("resDecision", "Unavailable");
+        if (pairedDown && window.StatisticoViewReadings) {
+          window.StatisticoViewReadings.set("dependent-results", ["Paired inference is unavailable. " + (r.pairedReason || "The t statistic is unavailable.") + " No hypothesis decision is reported."]);
+          window.dependentUnavailableReading = true;
+        }
         if (decisionEl) {
           decisionEl.style.color = "#fbbf24";
           decisionEl.style.background = "rgba(251,191,36,.12)";
@@ -959,9 +967,15 @@
         }
         
         setText("resPrimaryTest", "Paired t-test");
-        setText("resPrimaryStat", isFinite(firstFinite(r.pairedT, r.welchT)) ? ("t(" + fmt(firstFinite(r.pairedDf, r.welchDf)) + ") = " + fmt(firstFinite(r.pairedT, r.welchT))) : (r.pairedReason || "t unavailable"));
-        setText("resPrimaryP", fmtP(firstFinite(r.pairedP, r.welchP)));
-        setText("resPrimaryEstimate", isFinite(parseMaybeNumber(r.meanDiff)) ? (fmt(r.meanDiff) + " [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]") : "Mean difference unavailable");
+        if (pairedDown) {
+          setText("resPrimaryStat", r.pairedReason || "t unavailable");
+          setText("resPrimaryP", "Unavailable");
+          setText("resPrimaryEstimate", isFinite(parseMaybeNumber(r.meanDiff)) ? (fmt(r.meanDiff) + " (CI unavailable)") : "Mean difference unavailable");
+        } else {
+          setText("resPrimaryStat", isFinite(firstFinite(r.pairedT, r.welchT)) ? ("t(" + fmt(firstFinite(r.pairedDf, r.welchDf)) + ") = " + fmt(firstFinite(r.pairedT, r.welchT))) : (r.pairedReason || "t unavailable"));
+          setText("resPrimaryP", fmtP(firstFinite(r.pairedP, r.welchP)));
+          setText("resPrimaryEstimate", isFinite(parseMaybeNumber(r.meanDiff)) ? (fmt(r.meanDiff) + " [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]") : "Mean difference unavailable");
+        }
         
         // Effect size
         const hedgesG = parseMaybeNumber(fx.hedgesG);
@@ -973,17 +987,17 @@
           else if (absG < 0.8) effectLabel = " (medium)";
           else effectLabel = " (large)";
         }
-        setText("resEffectSize", fmt(fx.hedgesG) + effectLabel);
+        setText("resEffectSize", pairedDown && !isFinite(hedgesG) ? "Unavailable" : fmt(fx.hedgesG) + effectLabel);
         
         setText("resSecondaryTest", "Wilcoxon signed-rank (rank-based)");
         setText("resSecondaryStat", "W = " + fmt(firstFinite(r.wilcoxonW, r.w)));
-        setText("resSecondaryP", fmtP(firstFinite(r.wilcoxonP, r.p)));
+        setText("resSecondaryP", pairedDown && !isFinite(wilcoxP) ? "Unavailable" : fmtP(firstFinite(r.wilcoxonP, r.p)));
         setText("resRankBiserial", fmt(fx.rankBiserial));
       } else {
         setText("resTestRationale", "Non-parametric test for paired ordinal/skewed data");
         setText("resPrimaryTest", "Wilcoxon signed-rank");
         setText("resPrimaryStat", "W = " + fmt(firstFinite(r.wilcoxonW, r.w)));
-        setText("resPrimaryP", fmtP(firstFinite(r.wilcoxonP, r.p)));
+        setText("resPrimaryP", pairedDown && !isFinite(wilcoxP) ? "Unavailable" : fmtP(firstFinite(r.wilcoxonP, r.p)));
         setText("resPrimaryEstimate", isFinite(parseMaybeNumber(r.medianDiff)) ? ("Median change = " + fmt(r.medianDiff)) : "Median change unavailable");
         const rankBis = parseMaybeNumber(fx.rankBiserial);
         let rbLabel = "";
@@ -994,10 +1008,15 @@
           else if (absRb < 0.5) rbLabel = " (medium)";
           else rbLabel = " (large)";
         }
-        setText("resEffectSize", fmt(fx.rankBiserial) + rbLabel);
+        setText("resEffectSize", pairedDown && !isFinite(rankBis) ? "Unavailable" : fmt(fx.rankBiserial) + rbLabel);
         setText("resSecondaryTest", "Paired t-test (parametric)");
-        setText("resSecondaryStat", isFinite(firstFinite(r.pairedT, r.welchT)) ? ("t(" + fmt(firstFinite(r.pairedDf, r.welchDf)) + ") = " + fmt(firstFinite(r.pairedT, r.welchT))) : (r.pairedReason || "t unavailable"));
-        setText("resSecondaryP", fmtP(firstFinite(r.pairedP, r.welchP)));
+        if (pairedDown) {
+          setText("resSecondaryStat", r.pairedReason || "t unavailable");
+          setText("resSecondaryP", "Unavailable");
+        } else {
+          setText("resSecondaryStat", isFinite(firstFinite(r.pairedT, r.welchT)) ? ("t(" + fmt(firstFinite(r.pairedDf, r.welchDf)) + ") = " + fmt(firstFinite(r.pairedT, r.welchT))) : (r.pairedReason || "t unavailable"));
+          setText("resSecondaryP", fmtP(firstFinite(r.pairedP, r.welchP)));
+        }
         setText("resRankBiserial", fmt(fx.rankBiserial) + rbLabel);
       }
 
@@ -1005,6 +1024,12 @@
     }
     function tailName(alt){
       return alt === "less" ? "less" : alt === "greater" ? "greater" : "two-sided";
+    }
+    function pairedInferenceUnavailable(r){
+      if (!r) return false;
+      if (r.pairedAvailable === false) return true;
+      if (r.pairedAvailable === true) return !isFinite(parseMaybeNumber(r.pairedT)) || !isFinite(parseMaybeNumber(r.pairedP));
+      return false;
     }
     function decisionText(p, alpha){
       if (!isFinite(p)) return "unavailable";
@@ -1026,8 +1051,17 @@
       var wilcoxonNText = isFinite(wilcoxonN) ? String(Math.round(wilcoxonN)) : nText;
       var signN = parseMaybeNumber(r.signPositive) + parseMaybeNumber(r.signNegative);
       var signNText = isFinite(signN) ? String(Math.round(signN)) : "—";
-      add("Paired t · Mean difference · " + tailName(alt) + " · n = " + nText + " · t(" + fmt(r.pairedDf) + ") = " + fmt(r.pairedT) + " · " + fmtP(r.pairedP) + " · Hedges g = " + fmt(fx.hedgesG) + " · " + decisionText(parseMaybeNumber(r.pairedP), alpha));
-      add("Wilcoxon signed-rank · Signed ranks · " + tailName(alt) + " · n = " + wilcoxonNText + " · W = " + fmt(r.wilcoxonW) + " · " + fmtP(r.wilcoxonP) + " · Rank-biserial r = " + fmt(fx.rankBiserial) + " · " + decisionText(parseMaybeNumber(r.wilcoxonP), alpha) + " · Asymptotic normal tail, zeros excluded, midranks, tie-corrected variance, no continuity correction.");
+      var pairedDown = pairedInferenceUnavailable(r);
+      if (pairedDown) {
+        add("Paired t · Mean difference · " + tailName(alt) + " · n = " + nText + (isFinite(parseMaybeNumber(r.meanDiff)) ? " · mean difference = " + fmt(r.meanDiff) : "") + " · Unavailable · " + (r.pairedReason || "The t statistic is unavailable."));
+      } else {
+        add("Paired t · Mean difference · " + tailName(alt) + " · n = " + nText + " · t(" + fmt(r.pairedDf) + ") = " + fmt(r.pairedT) + " · " + fmtP(r.pairedP) + " · Hedges g = " + fmt(fx.hedgesG) + " · " + decisionText(parseMaybeNumber(r.pairedP), alpha));
+      }
+      if (pairedDown && !isFinite(parseMaybeNumber(r.wilcoxonP))) {
+        add("Wilcoxon signed-rank · Signed ranks · " + tailName(alt) + " · n = " + wilcoxonNText + " · Unavailable · No usable nonzero differences.");
+      } else {
+        add("Wilcoxon signed-rank · Signed ranks · " + tailName(alt) + " · n = " + wilcoxonNText + " · W = " + fmt(r.wilcoxonW) + " · " + fmtP(r.wilcoxonP) + " · Rank-biserial r = " + fmt(fx.rankBiserial) + " · " + decisionText(parseMaybeNumber(r.wilcoxonP), alpha) + " · Asymptotic normal tail, zeros excluded, midranks, tie-corrected variance, no continuity correction.");
+      }
       if (isFinite(parseMaybeNumber(r.signP))) {
         add("Sign test · Positive vs negative differences · " + tailName(alt) + " · n = " + signNText + " · " + fmt(r.signPositive) + " positive, " + fmt(r.signNegative) + " negative, " + fmt(r.signZero) + " zero excluded · " + fmtP(r.signP) + " · " + decisionText(parseMaybeNumber(r.signP), alpha));
       } else {
@@ -1127,7 +1161,16 @@
       renderPosthoc(r.posthoc || {}, s.compareMode || "two-vars");
       setText("efG", fmt(fx.hedgesG)); setText("efDelta", fmt(fx.cliffsDelta)); setText("efRrb", fmt(fx.rankBiserial)); setText("efPs", fmt(fx.probabilitySuperiority));
       setText("powNote", p.note); setText("powEndpoint", p.suggestedEndpoint); setText("powVal", fmt(p.placeholderPower));
-      if (isFinite(parseMaybeNumber(r.pairedT))) {
+      if (pairedInferenceUnavailable(r)) {
+        if (!isFinite(parseMaybeNumber(fx.hedgesG))) setText("efG", "Unavailable");
+        if (!isFinite(parseMaybeNumber(fx.rankBiserial))) setText("efRrb", "Unavailable");
+        var pairsText = isFinite(parseMaybeNumber(e.completePairs)) ? " (n = " + Math.round(parseMaybeNumber(e.completePairs)) + ")" : "";
+        var diffText = isFinite(parseMaybeNumber(r.meanDiff)) ? " Descriptive mean difference = " + fmt(r.meanDiff) + pairsText + "." : "";
+        setText("repWelch", "Paired t (" + tailName(s.hypothesis || "two-sided") + ") is unavailable. " + (r.pairedReason || "The t statistic is unavailable.") + diffText + " No confidence interval or decision is reported.");
+        setText("repMw", isFinite(parseMaybeNumber(r.wilcoxonP))
+          ? "Wilcoxon signed-rank (" + tailName(s.hypothesis || "two-sided") + "): W=" + fmt(r.wilcoxonW) + ", p " + fmtP(r.wilcoxonP) + "."
+          : "Wilcoxon signed-rank (" + tailName(s.hypothesis || "two-sided") + ") is unavailable.");
+      } else if (isFinite(parseMaybeNumber(r.pairedT))) {
         setText("repWelch", "Paired t (" + tailName(s.hypothesis || "two-sided") + "): t(" + fmt(r.pairedDf) + ")=" + fmt(r.pairedT) + ", p " + fmtP(r.pairedP) + ", mean diff " + fmt(r.meanDiff) + " [" + fmt(r.ciLow) + ", " + fmt(r.ciHigh) + "]. The interval is two-sided.");
         setText("repMw", "Wilcoxon signed-rank (" + tailName(s.hypothesis || "two-sided") + "): W=" + fmt(r.wilcoxonW) + ", p " + fmtP(r.wilcoxonP) + ".");
       } else {
@@ -1644,7 +1687,7 @@
         const payload = buildAIPayload();
         console.log('AI Payload:', payload);
         
-        const systemPrompt = `You are a statistical expert. Provide a concise, professional summary of the paired samples t-test/Wilcoxon signed-rank analysis results. Format p-values as "p < .001" when p < 0.001. Include means for both time points and the mean change. Include assumption test results (normality of differences). Use APA style where appropriate.`;
+        const systemPrompt = `You are a statistical expert. Provide a concise, professional summary of the paired samples t-test/Wilcoxon signed-rank analysis results. Format p-values as "p < .001" when p < 0.001. Include means for both time points and the mean change. Include assumption test results (normality of differences). Use APA style where appropriate. If a test is marked available=false, state that it is unavailable and give its reason; do not infer a statistic, p-value, confidence interval, or decision for it.`;
         
         const userPrompt = `Summarize this 2-group comparison analysis:\n\n${JSON.stringify(payload, null, 2)}\n\nProvide a brief, clear summary highlighting: 1) group descriptives, 2) assumption tests, 3) primary test result, 4) effect size, 5) interpretation.`;
         
@@ -1718,6 +1761,7 @@
       const a = b.assumptions || {};
       const r = b.results || {};
       const fx = b.effects || {};
+      const pairedDown = pairedInferenceUnavailable(r);
       
       return {
         design: {
@@ -1749,7 +1793,20 @@
           recommendation: a.recommendation
         },
         results: {
-          parametric: {
+          parametric: pairedDown ? {
+            paired: {
+              available: false,
+              reason: r.pairedReason || "The t statistic is unavailable.",
+              t: null,
+              df: isFinite(parseMaybeNumber(r.pairedDf)) ? parseMaybeNumber(r.pairedDf) : null,
+              p: null,
+              decision: null
+            },
+            meanDiff: isFinite(parseMaybeNumber(r.meanDiff)) ? parseMaybeNumber(r.meanDiff) : null,
+            ciLow: null,
+            ciHigh: null,
+            note: "Paired t inference is unavailable. Report the mean difference only as a descriptive value. Do not report a t statistic, p-value, confidence interval, or hypothesis decision."
+          } : {
             paired: {
               t: firstFinite(r.pairedT, r.welchT),
               df: firstFinite(r.pairedDf, r.welchDf),
@@ -1760,7 +1817,11 @@
             ciHigh: r.ciHigh
           },
           nonparametric: {
-            wilcoxon: {
+            wilcoxon: pairedDown && !isFinite(parseMaybeNumber(r.wilcoxonP)) ? {
+              available: false,
+              w: isFinite(parseMaybeNumber(r.wilcoxonW)) ? parseMaybeNumber(r.wilcoxonW) : null,
+              p: null
+            } : {
               w: firstFinite(r.wilcoxonW, r.u),
               p: firstFinite(r.wilcoxonP, r.mwP)
             }

@@ -25,11 +25,11 @@
   const seq = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
   const svg = (s, b = '0 0 360 150') => '<svg viewBox="' + b + '" aria-hidden="true">' + s + '</svg>';
   const familyIds = ['explore-summarize', 'multivariate-exploration', 'compare-groups', 'model-outcomes', 'data-reporting'];
-  const iconVer = '2026-12-26-icons-v2';
+  const iconVer = '2026-12-28-motion';
   const iconRoot = './assets/core-icons/';
 
-  function familySrc(id) {
-    const still = reduced.matches;
+  function familySrc(id, active) {
+    const still = !active || reduced.matches;
     return iconRoot + (still ? 'static/families/' + id + '-static.svg' : 'animated/families/' + id + '.svg') + '?v=' + iconVer;
   }
 
@@ -241,10 +241,56 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   names.forEach((name, f) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.innerHTML = '<img src="' + familySrc(familyIds[f]) + '" alt="" width="96" height="74" decoding="async"><span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
+    button.innerHTML = '<img src="' + familySrc(familyIds[f], false) + '" alt="" width="96" height="74" decoding="async"><span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
     button.onclick = () => { select(f, last[f]); if (innerWidth <= 740) $('lower').scrollIntoView({ block: 'nearest' }); };
     $('cards').append(button);
   });
+
+  function syncFamilyIcons() {
+    Array.from($('cards').children).forEach((button, f) => {
+      const img = button.querySelector('img');
+      const src = familySrc(familyIds[f], f === family);
+      if (img && img.getAttribute('src') !== src) img.src = src;
+    });
+  }
+
+  const motionCache = new Map();
+  const motionLoads = new Map();
+
+  function loadMotion(id, priority) {
+    if (motionCache.has(id)) return Promise.resolve(motionCache.get(id));
+    if (motionLoads.has(id)) return motionLoads.get(id);
+    const load = fetch(moduleSrc(id, false), { priority }).then((response) => {
+      if (!response.ok) throw new Error('Illustration unavailable');
+      return response.text();
+    }).then((text) => {
+      const template = document.createElement('template');
+      template.innerHTML = trustedSvg(text);
+      const illustration = template.content.querySelector('svg');
+      const firstAnimation = illustration?.querySelector('animate, animateMotion, animateTransform');
+      if (!firstAnimation || typeof illustration.pauseAnimations !== 'function') throw new Error('Illustration cannot animate');
+      motionCache.set(id, illustration);
+      return illustration;
+    }).finally(() => motionLoads.delete(id));
+    motionLoads.set(id, load);
+    return load;
+  }
+
+  function mountMotion(source) {
+    const illustration = source.cloneNode(true);
+    motionArt.querySelector('img').hidden = true;
+    motionFallback.hidden = true;
+    motionArt.append(illustration);
+    illustration.setCurrentTime(0);
+    illustration.unpauseAnimations();
+  }
+
+  function prefetchMotion() {
+    if (reduced.matches) return;
+    familyIds.forEach((id) => { new Image().src = familySrc(id, true); });
+    const queue = groups[family].concat(groups.flat()).map((row) => row[1]);
+    [...new Set(queue)].reduce((chain, id) => chain.then(() => loadMotion(id, 'low').catch(() => {})), Promise.resolve());
+  }
 
   function cancelMotionLoad() {
     motionRequest?.abort();
@@ -272,27 +318,15 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     motionArt.replaceChildren(still, motionFallback);
     still.src = moduleSrc(id, true);
     wantsMotion = !paused && !reduced.matches;
+    if (wantsMotion) loadMotion(id, 'high').catch(() => {});
   }
 
   async function startMotion(id, controller) {
     const { signal } = controller;
     try {
-      // Give the new selection and still image a chance to paint before loading motion.
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const source = await loadMotion(id, 'high');
       if (signal.aborted) return;
-      const response = await fetch(moduleSrc(id, false), { signal, priority: 'low' });
-      if (!response.ok) throw new Error('Illustration unavailable');
-      const markup = trustedSvg(await response.text());
-      if (signal.aborted) return;
-
-      const template = document.createElement('template');
-      template.innerHTML = markup;
-      const illustration = template.content.querySelector('svg');
-      const firstAnimation = illustration?.querySelector('animate, animateMotion, animateTransform');
-      if (!firstAnimation || typeof illustration.pauseAnimations !== 'function') throw new Error('Illustration cannot animate');
-      motionArt.querySelector('img').hidden = true;
-      motionFallback.hidden = true;
-      motionArt.append(illustration);
+      mountMotion(source);
     } catch {
       if (!signal.aborted) {
         wantsMotion = false;
@@ -317,6 +351,9 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
       illustration?.pauseAnimations();
     } else if (illustration) {
       illustration.unpauseAnimations();
+    } else if (motionCache.has(current)) {
+      cancelMotionLoad();
+      mountMotion(motionCache.get(current));
     } else if (!motionRequest) {
       motionRequest = new AbortController();
       startMotion(current, motionRequest);
@@ -331,6 +368,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     }
     const name = moduleName(id);
     Array.from($('cards').children).forEach((el, k) => el.setAttribute('aria-pressed', String(k === family)));
+    syncFamilyIcons();
     $('modules').replaceChildren(...groups[family].map((row, n) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -517,20 +555,24 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   window.addEventListener('resize', () => wire());
   document.addEventListener('visibilitychange', syncMotion);
   new IntersectionObserver(([entry]) => {
-    motionVisible = entry.intersectionRatio >= 0.15;
+    motionVisible = entry.isIntersecting;
     syncMotion();
-  }, { threshold: 0.15 }).observe(motion);
+  }, { rootMargin: '120px 0px' }).observe(motion);
   reduced.addEventListener('change', () => {
-    Array.from($('cards').children).forEach((button, f) => {
-      const img = button.querySelector('img');
-      if (img) img.src = familySrc(familyIds[f]);
-    });
+    syncFamilyIcons();
     if (reduced.matches) {
       wantsMotion = false;
       showStill();
+    } else {
+      wantsMotion = !paused;
+      prefetchMotion();
     }
     syncMotion();
   });
+  const motionBox = motion.getBoundingClientRect();
+  motionVisible = motionBox.bottom > -120 && motionBox.top < innerHeight + 120;
   route();
+  if (document.readyState === 'complete') setTimeout(prefetchMotion, 0);
+  else window.addEventListener('load', () => setTimeout(prefetchMotion, 0), { once: true });
   window.StatisticoCoreDirectory = { explore, openFilm, select, current: () => current };
 })();

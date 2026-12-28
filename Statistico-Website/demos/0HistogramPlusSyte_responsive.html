@@ -199,6 +199,116 @@
       transition: opacity .2s ease, transform .2s ease;
     }
 
+
+    /* Home-Minimal embed chrome */
+    html:has(body.embedded-hero),
+    body.embedded-hero {
+      background: #101e2f;
+      color: #e8eef6;
+    }
+    html[data-theme="light"] body.embedded-hero {
+      background: #ffffff;
+      color: #0D2137;
+    }
+    body.embedded-hero #histogram-panel,
+    body.embedded-hero #histogram-panel .panel-body {
+      background: transparent !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    body.embedded-hero #histogram-panel .panel-heading {
+      background: transparent !important;
+      border-bottom: 1px solid #2b3d50;
+    }
+    html[data-theme="light"] body.embedded-hero #histogram-panel .panel-heading {
+      border-bottom-color: rgba(13, 33, 55, 0.12);
+    }
+    body.embedded-hero .range-block {
+      background: transparent;
+    }
+    body.embedded-hero #histogram,
+    body.embedded-hero #histogram svg {
+      background: transparent;
+      overflow: visible;
+    }
+    body.embedded-hero .range-compare table {
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    body.embedded-hero .range-compare th,
+    body.embedded-hero .range-compare td {
+      text-align: right;
+      background: transparent !important;
+      background-color: transparent !important;
+      border: 0;
+      border-bottom: 1px solid #293a4c;
+      font-variant-numeric: tabular-nums;
+    }
+    body.embedded-hero .range-compare tbody th {
+      color: #e8eef6;
+    }
+    html[data-theme="light"] body.embedded-hero .range-compare tbody th {
+      color: #0D2137;
+    }
+    @media (max-width: 520px) {
+      body.embedded-hero .bin-range-label {
+        font-size: 8px;
+        transform-box: fill-box;
+        transform-origin: center top;
+      }
+      body.embedded-hero #histogram svg {
+        overflow: visible;
+      }
+    }
+    body.embedded-hero .range-compare th:first-child,
+    body.embedded-hero .range-compare td:first-child {
+      text-align: left;
+    }
+    body.embedded-hero .range-compare thead th {
+      background: transparent;
+      color: #afc1d2;
+    }
+    html[data-theme="light"] body.embedded-hero .range-compare th,
+    html[data-theme="light"] body.embedded-hero .range-compare td {
+      border-bottom-color: rgba(13, 33, 55, 0.12);
+    }
+    html[data-theme="light"] body.embedded-hero .range-compare thead th {
+      color: #3e5870;
+    }
+    body.embedded-hero .reset-button,
+    body.embedded-hero #resetLambda {
+      background: transparent;
+      color: #97dbf9;
+      border: 1px solid #355064;
+      border-radius: 7px;
+      font-weight: 600;
+    }
+    body.embedded-hero .reset-button:hover,
+    body.embedded-hero #resetLambda:hover {
+      background: transparent;
+      color: #ffffff;
+      border-color: #4d6a84;
+    }
+    html[data-theme="light"] body.embedded-hero .reset-button,
+    html[data-theme="light"] body.embedded-hero #resetLambda {
+      color: #0e6f8a;
+      border-color: rgba(13, 33, 55, 0.22);
+    }
+    body.embedded-hero .explore-transforms {
+      border-radius: 7px;
+    }
+    body.embedded-hero.show-transforms .transform-card {
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid #2b3d50;
+      border-radius: 0;
+    }
+    html[data-theme="light"] body.embedded-hero.show-transforms .transform-card {
+      border-bottom-color: rgba(13, 33, 55, 0.12);
+    }
     .range-question {
       margin: 0 0 8px;
       color: var(--text-primary);
@@ -2045,20 +2155,21 @@ function updateHistogram(data, numBins, showNormalDist) {
             .attr("stroke", "#ddd");
         
         // Add bin range labels with the current angle
-histogram.forEach(bin => {
+histogram.forEach((bin, index) => {
     const midpoint = x(bin.x0) + (x(bin.x1) - x(bin.x0)) / 2;
+    const embedNarrow = isHeroEmbed && document.getElementById("histogram") && document.getElementById("histogram").clientWidth < 360;
+    if (embedNarrow && index !== 0 && index !== histogram.length - 1 && index !== Math.floor((histogram.length - 1) / 2)) return;
 
-    let labelAngle = 0; // Fixed at 17 degrees
-    // Calculate the vertical position based on angle
-    const yPos = labelAngle === 0 ? 20 : 10;
+    let labelAngle = 0;
+    const yPos = 20;
     
     xAxis.append("text")
         .attr("class", "bin-range-label")
-        .attr("x", midpoint)
+        .attr("x", embedNarrow && index === histogram.length - 1 ? x(bin.x1) : (embedNarrow && index === 0 ? x(bin.x0) : midpoint))
         .attr("y", yPos)
         .attr("transform", `rotate(${labelAngle}, ${midpoint}, ${yPos})`)
-        .style("text-anchor", labelAngle === 0 ? "middle" : "start")
-        .text(`${bin.x0.toFixed(1)}-${bin.x1.toFixed(1)}`);
+        .style("text-anchor", embedNarrow && index === 0 ? "start" : (embedNarrow && index === histogram.length - 1 ? "end" : "middle"))
+        .text(embedNarrow ? (index === histogram.length - 1 ? bin.x1.toFixed(1) : bin.x0.toFixed(1)) : `${bin.x0.toFixed(1)}-${bin.x1.toFixed(1)}`);
 });
         
         // Create color scale matching overall theme - softer colors

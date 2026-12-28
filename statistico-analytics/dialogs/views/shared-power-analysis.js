@@ -1347,7 +1347,7 @@
       if ((!isFinite(effect) || effect < 0) && isFinite(cohenF) && cohenF > 0) effect = cohenF * cohenF / (1 + cohenF * cohenF);
     }
     if (!n || n < 2 || !k || k < 2 || !isFinite(cohenF) || cohenF <= 0) return null;
-    var corr = (explore.correlationMatrix) || {};
+    var corr = (explore.pearsonCorrelationMatrix) || (explore.correlationMatrix) || {};
     var rho = parseFloat(corr.avgR);
     if (!isFinite(rho) && Array.isArray(corr.correlations)) {
       var rs = corr.correlations.map(function (c) { return parseFloat(c && c.r); }).filter(function (r) { return isFinite(r); });

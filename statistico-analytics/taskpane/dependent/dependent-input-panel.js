@@ -108,21 +108,28 @@ function sendDialogData() {
 }
 
 function parseNum(v) {
-  if (v === null || v === undefined || v === "") return NaN;
+  if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.parseMissingValue) {
+    return StatisticoDependentDist.parseMissingValue(v);
+  }
+  if (v === null || v === undefined) return NaN;
   const s = String(v).trim().replace(",", ".");
+  if (!s) return NaN;
   const n = Number(s);
   return isFinite(n) ? n : NaN;
 }
 
-function mean(a) { return a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); }
+function mean(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN; }
 function variance(a) {
-  if (a.length < 2) return 0;
+  if (a.length < 2) return NaN;
   const m = mean(a);
   let s = 0;
   for (let i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m);
   return s / (a.length - 1);
 }
-function sd(a) { return Math.sqrt(Math.max(0, variance(a))); }
+function sd(a) {
+  const v = variance(a);
+  return isFinite(v) ? Math.sqrt(Math.max(0, v)) : NaN;
+}
 function median(a) {
   const s = a.slice().sort((x, y) => x - y);
   if (!s.length) return NaN;
@@ -210,103 +217,59 @@ function computePairedT(a, b, alt, confidence) {
     if (isFinite(d)) diffs.push(d);
   }
   const n = diffs.length;
-  if (n < 2) return { t: NaN, df: 0, p: NaN, diff: NaN, ciLow: NaN, ciHigh: NaN };
+  if (n < 1) return { t: NaN, df: 0, p: NaN, diff: NaN, ciLow: NaN, ciHigh: NaN, available: false, reason: "Need at least one complete pair." };
+  if (n < 2) return { t: NaN, df: 0, p: NaN, diff: diffs[0], ciLow: NaN, ciHigh: NaN, available: false, reason: "Need at least two complete pairs." };
   const m = mean(diffs);
   const s = sd(diffs);
-  const se = s / Math.sqrt(n);
-  const t = se > 0 ? m / se : 0;
+  const se = isFinite(s) ? s / Math.sqrt(n) : NaN;
   const df = n - 1;
-  const pTwo = se > 0 ? twoSidedStudentP(t, df) : 1;
+  const level = Number(confidence);
+  const conf = isFinite(level) && level > 0 && level < 1 ? level : 0.95;
+  if (!(se > 0)) {
+    if (m === 0) {
+      return { t: 0, df: df, p: 1, diff: 0, ciLow: 0, ciHigh: 0, available: true, reason: "" };
+    }
+    return {
+      t: NaN,
+      df: df,
+      p: NaN,
+      diff: m,
+      ciLow: NaN,
+      ciHigh: NaN,
+      available: false,
+      reason: "The paired differences are constant and nonzero, so the t statistic is unavailable."
+    };
+  }
+  const t = m / se;
+  const pTwo = twoSidedStudentP(t, df);
   let p = pTwo;
   if (alt === "greater") p = t >= 0 ? pTwo / 2 : 1 - pTwo / 2;
   if (alt === "less") p = t <= 0 ? pTwo / 2 : 1 - pTwo / 2;
-  const level = Number(confidence);
-  const conf = isFinite(level) && level > 0 && level < 1 ? level : 0.95;
-  const half = se > 0 ? studentTCritical(df, 1 - conf) * se : 0;
+  const half = studentTCritical(df, 1 - conf) * se;
   return {
     t: t,
     df: df,
     p: Math.max(0, Math.min(1, p)),
     diff: m,
     ciLow: m - half,
-    ciHigh: m + half
+    ciHigh: m + half,
+    available: true,
+    reason: ""
   };
-}
-
-function binomProbHalf(k, n) {
-  if (k < 0 || k > n) return 0;
-  let coeff = 1;
-  for (let i = 1; i <= k; i++) coeff = coeff * (n - k + i) / i;
-  return coeff / Math.pow(2, n);
 }
 
 function computeSignTest(a, b, alt) {
-  let positive = 0, negative = 0, zero = 0;
-  const minLen = Math.min(a.length, b.length);
-  for (let i = 0; i < minLen; i++) {
-    const d = a[i] - b[i];
-    if (!isFinite(d)) continue;
-    if (d > 0) positive++;
-    else if (d < 0) negative++;
-    else zero++;
+  if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.signTest) {
+    return StatisticoDependentDist.signTest(a, b, alt);
   }
-  const n = positive + negative;
-  if (n < 1) return { positive: positive, negative: negative, zero: zero, p: NaN, note: "No nonzero differences." };
-  let p = 0;
-  if (alt === "greater") {
-    for (let k = positive; k <= n; k++) p += binomProbHalf(k, n);
-  } else if (alt === "less") {
-    for (let k = 0; k <= positive; k++) p += binomProbHalf(k, n);
-  } else {
-    const observed = binomProbHalf(positive, n);
-    for (let k = 0; k <= n; k++) {
-      const pk = binomProbHalf(k, n);
-      if (pk <= observed + 1e-12) p += pk;
-    }
-  }
-  return { positive: positive, negative: negative, zero: zero, n: n, p: Math.max(0, Math.min(1, p)), note: "" };
+  return { positive: 0, negative: 0, zero: 0, n: 0, p: NaN, note: "Sign-test calculator did not load." };
 }
 
 function computeWilcoxon(a, b, alt) {
-  // Compute Wilcoxon signed-rank test
-  const diffs = [];
-  const minLen = Math.min(a.length, b.length);
-  for (let i = 0; i < minLen; i++) {
-    const d = a[i] - b[i];
-    if (isFinite(d) && d !== 0) diffs.push(d);
+  if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.wilcoxonSignedRank) {
+    return StatisticoDependentDist.wilcoxonSignedRank(a, b, alt);
   }
-  const n = diffs.length;
-  if (n < 2) return { w: NaN, p: NaN };
-  const ranked = diffs.map((d, i) => ({ d: Math.abs(d), sign: d > 0 ? 1 : -1, i }));
-  ranked.sort((x, y) => x.d - y.d);
-  let rank = 1;
-  for (let i = 0; i < ranked.length; i++) {
-    let j = i;
-    while (j < ranked.length - 1 && ranked[j + 1].d === ranked[j].d) j++;
-    const avgRank = (rank + (rank + (j - i))) / 2;
-    for (let k = i; k <= j; k++) ranked[k].rank = avgRank;
-    rank += (j - i + 1);
-    i = j;
-  }
-  let wPlus = 0;
-  ranked.forEach(r => { if (r.sign > 0) wPlus += r.rank; });
-  const mu = n * (n + 1) / 4;
-  const sigma = Math.sqrt(n * (n + 1) * (2 * n + 1) / 24);
-  const z = sigma > 0 ? (wPlus - mu) / sigma : 0;
-  const erf = (x) => {
-    const sign = x < 0 ? -1 : 1;
-    const ax = Math.abs(x);
-    const t = 1 / (1 + 0.3275911 * ax);
-    const y = 1 - (((((1.061405429 * t + -1.453152027) * t + 1.421413741) * t + -0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax));
-    return sign * y;
-  };
-  const normalCdf = (z) => 0.5 * (1 + erf(z / Math.sqrt(2)));
-  let p = 2 * (1 - normalCdf(Math.abs(z)));
-  if (alt === "greater") p = 1 - normalCdf(z);
-  if (alt === "less") p = normalCdf(z);
-  const rankTotal = n * (n + 1) / 2;
-  const rankBiserial = rankTotal > 0 ? (2 * wPlus / rankTotal) - 1 : NaN;
-  return { w: wPlus, p: Math.max(0, Math.min(1, p)), rankBiserial: rankBiserial, n: n };
+  return { w: NaN, p: NaN, z: NaN, n: 0, rankBiserial: NaN };
 }
 
 function holmAdjust(rawPs) {
@@ -351,13 +314,23 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
   console.log(`Total rows: ${totalRows}, Complete cases: ${n}, Missing: ${missingCount} (${missingPct.toFixed(1)}%)`);
   
   if (n < 2 || k < 2) {
+    const groupMeansSmall = groupData.map(g => g.length ? mean(g) : NaN);
+    const groupSDsSmall = groupData.map(g => g.length ? sd(g) : NaN);
+    const groupMediansSmall = groupData.map(g => g.length ? median(g) : NaN);
     return {
       totalN: n,
       totalRows: totalRows,
       missingCount: missingCount,
       missingPct: missingPct,
-      grandMean: NaN,
-      omnibus: {},
+      grandMean: n ? mean(completeCases.flat()) : NaN,
+      omnibus: {
+        N: n,
+        k: k,
+        levels: selectedColumns,
+        anovaF: NaN,
+        anovaP: NaN,
+        anovaUnavailableReason: "Need at least two complete subjects."
+      },
       assumptions: {},
       effects: {},
       consistency: "Insufficient data"
@@ -419,13 +392,22 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
   // Mean squares
   const msBetween = dfBetween > 0 ? ssBetween / dfBetween : 0;
   const msSubjects = dfSubjects > 0 ? ssSubjects / dfSubjects : 0;
-  const msError = dfError > 0 ? ssError / dfError : 0;
-  
-  // F-statistic
-  const fStat = msError > 0 ? msBetween / msError : 0;
-  
-  // Approximate p-value using F-distribution approximation
-  const pValue = approximateFTest(fStat, dfBetween, dfError);
+  const msError = dfError > 0 ? ssError / dfError : NaN;
+  const ssScale = Math.max(Math.abs(ssTotal), Math.abs(ssBetween), Math.abs(ssError), 1e-300);
+  const residualDegenerate = !(ssError > 0) || !(msError > 0);
+  let fStat = NaN;
+  let pValue = NaN;
+  let fReason = "";
+  if (!residualDegenerate) {
+    fStat = msBetween / msError;
+    pValue = approximateFTest(fStat, dfBetween, dfError);
+  } else if (msBetween > 1e-14 * ssScale) {
+    fStat = Infinity;
+    pValue = 0;
+    fReason = "Residual variation is numerically zero, so F is unbounded.";
+  } else {
+    fReason = "Occasion means and residuals are both constant, so RM-ANOVA inference is unavailable.";
+  }
   
   // Effect sizes for RM-ANOVA
   // Eta squared (total effect)
@@ -443,13 +425,15 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
   const omegaSquared = ssTotal > 0 ? (ssBetween - dfBetween * msError) / (ssTotal + msError) : 0;
   
   // Cohen's f from partial eta squared (FIXED: was computing incorrectly)
-  const cohenF = partialEtaSquared < 1 ? Math.sqrt(partialEtaSquared / (1 - partialEtaSquared)) : 0;
+  const cohenF = partialEtaSquared < 1
+    ? Math.sqrt(partialEtaSquared / (1 - partialEtaSquared))
+    : (partialEtaSquared >= 1 && ssBetween > 0 ? Infinity : NaN);
   
   // Friedman test (nonparametric alternative)
   const friedman = computeFriedmanTest(completeCases, k, n, selectedColumns);
   
   // Kendall's W (effect size for Friedman) - Coefficient of concordance
-  const kendallW = friedman.W || 0;
+  const kendallW = isFinite(friedman.kendallW) ? friedman.kendallW : NaN;
   
   // Correlation matrix (within-subject consistency)
   const correlationMatrix = computeCorrelationMatrix(completeCases, k);
@@ -458,21 +442,20 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
   const sphericity = computeMauchlySphericity(completeCases, k, n);
   
   // Apply sphericity corrections to F-test if violated
-  let fStatCorrected = fStat;
   let dfBetweenCorrected = dfBetween;
   let dfErrorCorrected = dfError;
+  let dfBetweenHF = dfBetween;
+  let dfErrorHF = dfError;
   let pValueGG = pValue;
   let pValueHF = pValue;
-  
-  if (!sphericity.sphericityMet && k >= 3) {
-    // Greenhouse-Geisser correction
+  if (k >= 3 && isFinite(sphericity.epsilonGG) && isFinite(fStat)) {
     dfBetweenCorrected = dfBetween * sphericity.epsilonGG;
     dfErrorCorrected = dfError * sphericity.epsilonGG;
     pValueGG = approximateFTest(fStat, dfBetweenCorrected, dfErrorCorrected);
-    
-    // Huynh-Feldt correction
-    const dfBetweenHF = dfBetween * sphericity.epsilonHF;
-    const dfErrorHF = dfError * sphericity.epsilonHF;
+  }
+  if (k >= 3 && isFinite(sphericity.epsilonHF) && isFinite(fStat)) {
+    dfBetweenHF = dfBetween * sphericity.epsilonHF;
+    dfErrorHF = dfError * sphericity.epsilonHF;
     pValueHF = approximateFTest(fStat, dfBetweenHF, dfErrorHF);
   }
   
@@ -512,6 +495,9 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
       anovaPHF: pValueHF,
       anovaDf1GG: dfBetweenCorrected,
       anovaDf2GG: dfErrorCorrected,
+      anovaDf1HF: dfBetweenHF,
+      anovaDf2HF: dfErrorHF,
+      anovaUnavailableReason: fReason,
       // Sum of Squares (proper RM decomposition)
       anovaSSTime: ssBetween,      // SS for Time (treatment)
       anovaSSSubjects: ssSubjects,  // SS for Subjects (between-subject variation)
@@ -572,64 +558,29 @@ function computeRepeatedMeasuresANOVA(headers, rows, selectedColumns, primaryFra
 }
 
 function approximateFTest(f, df1, df2) {
-  if (typeof StatisticoDependentDist === 'undefined') return NaN;
-  return StatisticoDependentDist.fUpperTail(f, df1, df2);
+  if (typeof StatisticoDependentDist !== 'undefined' && StatisticoDependentDist.fUpperTail) {
+    return StatisticoDependentDist.fUpperTail(f, df1, df2);
+  }
+  if (!(df1 > 0) || !(df2 > 0) || !isFinite(f)) return f === Infinity && df1 > 0 && df2 > 0 ? 0 : NaN;
+  if (!(f > 0)) return 1;
+  return regularizedBeta(df2 / 2, df1 / 2, df2 / (df2 + df1 * f));
 }
 
 function computeFriedmanTest(completeCases, k, n, levelNames) {
-  // Friedman test: nonparametric alternative to repeated measures ANOVA
-  // Rank each row independently
-  const rankedData = completeCases.map(row => {
-    const indexed = row.map((val, idx) => ({ val, idx }));
-    indexed.sort((a, b) => a.val - b.val);
-    const ranks = new Array(k);
-    for (let i = 0; i < k; i++) {
-      ranks[indexed[i].idx] = i + 1;
-    }
-    return ranks;
-  });
-  
-  // Sum of ranks for each condition
-  const rankSums = new Array(k).fill(0);
-  rankedData.forEach(ranks => {
-    ranks.forEach((rank, j) => {
-      rankSums[j] += rank;
-    });
-  });
-  
-  // Mean ranks
-  const meanRanks = {};
-  rankSums.forEach((sum, j) => {
-    const name = (Array.isArray(levelNames) && levelNames[j]) ? levelNames[j] : ("Timepoint " + (j + 1));
-    meanRanks[name] = sum / n;
-  });
-  
-  // Friedman test statistic (Chi-square)
-  const sumOfSquaredRankSums = rankSums.reduce((acc, rs) => acc + rs * rs, 0);
-  const chiSquare = (12 / (n * k * (k + 1))) * sumOfSquaredRankSums - 3 * n * (k + 1);
-  
-  // Approximate p-value using chi-square distribution
-  const df = k - 1;
-  const p = approximateChiSquareTest(chiSquare, df);
-  
-  // Kendall's W (Coefficient of Concordance) - effect size for Friedman
-  // W ranges from 0 (no agreement) to 1 (perfect agreement)
-  const kendallW = chiSquare / (n * (k - 1));
-  
-  // Legacy effect sizes for Friedman
-  const epsilonSquared = chiSquare / (n * (k - 1));
-  const etaSquaredH = chiSquare / (n * k - 1);
-  
-  return { 
-    H: chiSquare,  // Use consistent naming (this is chi-square, not H)
-    chiSquare: chiSquare,
-    df, 
-    p, 
-    meanRanks, 
-    W: kendallW,  // Kendall's W
-    kendallW: kendallW,
-    epsilonSquared, 
-    etaSquaredH 
+  if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.friedman) {
+    return StatisticoDependentDist.friedman(completeCases, levelNames);
+  }
+  return {
+    H: NaN,
+    chiSquare: NaN,
+    df: k - 1,
+    p: NaN,
+    meanRanks: {},
+    W: NaN,
+    kendallW: NaN,
+    epsilonSquared: NaN,
+    etaSquaredH: NaN,
+    reason: "Friedman calculator did not load."
   };
 }
 
@@ -814,53 +765,35 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
       
       if (diffs.length === 0) continue;
       
-      let statistic, pRaw, estimate, ciLower, ciUpper, effectSize, medianDiffVal;
+      let statistic, pRaw, estimate, ciLower, ciUpper, effectSize, medianDiffVal, dfVal;
       
-      if (useWilcoxon) {
-        // WILCOXON SIGNED-RANK TEST
+      if (useConover || useNemenyi) {
+        continue;
+      } else if (useWilcoxon) {
         const wilcoxonResult = computeWilcoxon(time1, time2, "two-sided");
-        statistic = wilcoxonResult.w;
-        pRaw = wilcoxonResult.p;
-        
-        // Convert W to Z approximation for large samples
-        const nPairs = diffs.length;
-        const expectedW = nPairs * (nPairs + 1) / 4;
-        const varianceW = nPairs * (nPairs + 1) * (2 * nPairs + 1) / 24;
-        const zStat = (statistic - expectedW) / Math.sqrt(varianceW);
-        
-        // Effect size r = Z / sqrt(N) for Wilcoxon
-        const effectSizeR = Math.abs(zStat) / Math.sqrt(nPairs);
         const medianDiff = median(diffs);
-
         estimate = medianDiff;
-        statistic = zStat;
+        statistic = wilcoxonResult.z;
+        pRaw = wilcoxonResult.p;
         ciLower = NaN;
         ciUpper = NaN;
-        effectSize = effectSizeR;
+        effectSize = isFinite(wilcoxonResult.z) && wilcoxonResult.n > 0 ? Math.abs(wilcoxonResult.z) / Math.sqrt(wilcoxonResult.n) : NaN;
         medianDiffVal = medianDiff;
+        dfVal = NaN;
       } else {
-        // PAIRED T-TEST (PARAMETRIC)
-        const meanDiff = mean(diffs);
+        const paired = computePairedT(time1, time2, "two-sided", 0.95);
+        const meanDiff = paired.diff;
         const sdDiff = sd(diffs);
-        const seDiff = sdDiff / Math.sqrt(diffs.length);
-        
-        // Paired t-statistic
-        const tStat = seDiff > 0 ? meanDiff / seDiff : 0;
-        const df = diffs.length - 1;
-        pRaw = df > 0 && seDiff > 0 ? twoSidedStudentP(tStat, df) : NaN;
-        
-        // Two-sided 95% interval from the Student t critical value
-        const tCrit = df > 0 ? studentTCritical(df, 0.05) : NaN;
-        ciLower = isFinite(tCrit) ? meanDiff - tCrit * seDiff : NaN;
-        ciUpper = isFinite(tCrit) ? meanDiff + tCrit * seDiff : NaN;
-        
-        // Cohen's d for paired samples
-        const cohenD = sdDiff > 0 ? Math.abs(meanDiff / sdDiff) : 0;
-        
-        statistic = tStat;
-        estimate = meanDiff; // Mean difference
-        effectSize = cohenD;
+        statistic = paired.t;
+        pRaw = paired.p;
+        ciLower = paired.ciLow;
+        ciUpper = paired.ciHigh;
+        effectSize = isFinite(sdDiff) && sdDiff > 0 && isFinite(meanDiff)
+          ? Math.abs(meanDiff / sdDiff)
+          : (isFinite(meanDiff) && meanDiff !== 0 && sdDiff === 0 ? Infinity : NaN);
+        estimate = meanDiff;
         medianDiffVal = median(diffs);
+        dfVal = paired.df;
       }
       
       // Format comparison label for RM (use "Time" terminology)
@@ -878,7 +811,50 @@ function computeRMPostHocComparisons(completeCases, timepointNames, n, k, primar
         adjP: pRaw, // Will be updated with correction
         ciLower: ciLower,
         ciUpper: ciUpper,
-        effectSize: effectSize
+        effectSize: effectSize,
+        df: dfVal
+      });
+  }
+
+  if (useConover || useNemenyi) {
+    const rankPosthoc = useConover
+      ? (typeof StatisticoDependentDist !== "undefined" ? StatisticoDependentDist.conoverAllPairs(completeCases) : null)
+      : (typeof StatisticoDependentDist !== "undefined" ? StatisticoDependentDist.nemenyiAllPairs(completeCases) : null);
+    const rankPairs = rankPosthoc && rankPosthoc.pairs && rankPosthoc.pairs.length
+      ? rankPosthoc.pairs
+      : pairsToCompare.map(function (pair) {
+          const diffs = completeCases.map(function (row) { return row[pair[0]] - row[pair[1]]; });
+          return {
+            i: pair[0],
+            j: pair[1],
+            statistic: NaN,
+            rawP: NaN,
+            df: NaN,
+            estimate: mean(diffs),
+            medianDiff: median(diffs),
+            ciLower: NaN,
+            ciUpper: NaN,
+            effectSize: NaN
+          };
+        });
+    rankPairs.forEach(function (pair) {
+        if (posthocMethod === "paired-baseline" && pair.i !== 0) return;
+        const label1 = timepointNames[pair.i].replace(/^(Group|Var|Column)/, "Time");
+        const label2 = timepointNames[pair.j].replace(/^(Group|Var|Column)/, "Time");
+        comparisons.push({
+          comparison: label1 + " vs " + label2,
+          timepoint1: timepointNames[pair.i],
+          timepoint2: timepointNames[pair.j],
+          estimate: pair.estimate,
+          medianDiff: pair.medianDiff,
+          statistic: pair.statistic,
+          rawP: pair.rawP,
+          adjP: pair.rawP,
+          ciLower: NaN,
+          ciUpper: NaN,
+          effectSize: NaN,
+          df: pair.df
+        });
       });
   }
   
@@ -1060,7 +1036,7 @@ function computeCorrelationMatrix(completeCases, k) {
       }
       
       const denominator = Math.sqrt(sum1Sq * sum2Sq);
-      const r = denominator > 0 ? numerator / denominator : 0;
+      const r = denominator > 0 ? numerator / denominator : NaN;
       
       correlations.push({
         time1: i,
@@ -1072,10 +1048,10 @@ function computeCorrelationMatrix(completeCases, k) {
   }
   
   // Summary statistics
-  const rValues = correlations.map(c => c.r);
-  const avgR = rValues.length > 0 ? rValues.reduce((a, b) => a + b, 0) / rValues.length : 0;
-  const minR = rValues.length > 0 ? Math.min(...rValues) : 0;
-  const maxR = rValues.length > 0 ? Math.max(...rValues) : 0;
+  const rValues = correlations.map(c => c.r).filter(r => isFinite(r));
+  const avgR = rValues.length > 0 ? rValues.reduce((a, b) => a + b, 0) / rValues.length : NaN;
+  const minR = rValues.length > 0 ? Math.min(...rValues) : NaN;
+  const maxR = rValues.length > 0 ? Math.max(...rValues) : NaN;
   
   // Compound symmetry check (are correlations similar?)
   const range = maxR - minR;
@@ -1150,6 +1126,7 @@ function buildDependentBundle(headers, rows, spec) {
         missingCount: rmResults.missingCount,
         missingPct:   rmResults.missingPct,
         correlationMatrix: rmResults.correlationMatrix,
+        pearsonCorrelationMatrix: rmResults.correlationMatrix,
         kplusSummary: {
           variableCount: selectedColumns.length,
           totalN: rmResults.totalN,
@@ -1201,9 +1178,15 @@ function buildDependentBundle(headers, rows, spec) {
   const sign = computeSignTest(t1, t2, alt);
   
   const n1 = t1.length, n2 = t2.length;
-  const sp = Math.sqrt((((Math.max(0, n1 - 1)) * variance(t1)) + ((Math.max(0, n2 - 1)) * variance(t2))) / Math.max(1, n1 + n2 - 2));
-  const d = sp > 0 ? (mean(t1) - mean(t2)) / sp : 0;
-  const g = d * (1 - (3 / Math.max(1, (4 * (n1 + n2) - 9))));
+  const v1 = variance(t1);
+  const v2 = variance(t2);
+  const sp = (isFinite(v1) && isFinite(v2) && n1 + n2 > 2)
+    ? Math.sqrt((((Math.max(0, n1 - 1)) * v1) + ((Math.max(0, n2 - 1)) * v2)) / Math.max(1, n1 + n2 - 2))
+    : NaN;
+  const d = sp > 0 ? (mean(t1) - mean(t2)) / sp : NaN;
+  const g = isFinite(d) ? d * (1 - (3 / Math.max(1, (4 * (n1 + n2) - 9)))) : NaN;
+  const diffsPaired = t1.map(function (v, i) { return v - t2[i]; }).filter(function (dlt) { return isFinite(dlt); });
+  const medianDiff = median(diffsPaired);
   
   return {
     setup: {
@@ -1249,11 +1232,17 @@ function buildDependentBundle(headers, rows, spec) {
       pairedDf: paired.df,
       pairedP: paired.p,
       meanDiff: paired.diff,
+      medianDiff: medianDiff,
       ciLow: paired.ciLow,
       ciHigh: paired.ciHigh,
+      pairedAvailable: paired.available !== false,
+      pairedReason: paired.reason || "",
       wilcoxonW: wilcoxon.w,
       wilcoxonP: wilcoxon.p,
       wilcoxonN: wilcoxon.n,
+      wilcoxonZ: wilcoxon.z,
+      wilcoxonMethod: "asymptotic-normal",
+      wilcoxonContinuity: false,
       signPositive: sign.positive,
       signNegative: sign.negative,
       signZero: sign.zero,
@@ -1265,8 +1254,12 @@ function buildDependentBundle(headers, rows, spec) {
       rankBiserial: wilcoxon.rankBiserial
     },
     report: {
-      apaPaired: `Paired t-test (${alt}) for mean(${(spec.groupALabel || spec.groupA || "A")} − ${(spec.groupBLabel || spec.groupB || "B")}), t(${paired.df})=${paired.t.toFixed(2)}, p=${paired.p < 0.001 ? "< 0.001" : paired.p.toFixed(4)}. The confidence interval is two-sided.`,
-      apaWilcoxon: `Wilcoxon signed-rank test (${alt}), W=${wilcoxon.w.toFixed(2)}, p=${wilcoxon.p < 0.001 ? "< 0.001" : wilcoxon.p.toFixed(4)}. Asymptotic normal tail.`
+      apaPaired: isFinite(paired.t) && isFinite(paired.p)
+        ? `Paired t-test (${alt}) for mean(${(spec.groupALabel || spec.groupA || "A")} − ${(spec.groupBLabel || spec.groupB || "B")}), t(${paired.df})=${paired.t.toFixed(2)}, p=${paired.p < 0.001 ? "< 0.001" : paired.p.toFixed(4)}. The confidence interval is two-sided.`
+        : `Paired t-test (${alt}) is unavailable. ${paired.reason || ""}`.trim(),
+      apaWilcoxon: isFinite(wilcoxon.w) && isFinite(wilcoxon.p)
+        ? `Wilcoxon signed-rank test (${alt}), W=${wilcoxon.w.toFixed(2)}, p=${wilcoxon.p < 0.001 ? "< 0.001" : wilcoxon.p.toFixed(4)}. Asymptotic normal tail, zeros excluded, tie-corrected variance, no continuity correction.`
+        : `Wilcoxon signed-rank test (${alt}) is unavailable.`
     }
   };
 }

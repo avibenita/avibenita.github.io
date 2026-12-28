@@ -339,6 +339,7 @@
     var detail = $("omnibusDetailBody");
     snap = {
       detail: detail ? detail.innerHTML : "",
+      test: textOf("resPrimaryTest"),
       stat: textOf("resPrimaryStat"),
       p: textOf("resPrimaryP"),
       effect: textOf("resEffectSize"),
@@ -362,6 +363,7 @@
     if (!snap) return;
     var detail = $("omnibusDetailBody");
     if (detail) detail.innerHTML = snap.detail;
+    setText("resPrimaryTest", snap.test);
     setText("resPrimaryStat", snap.stat);
     setText("resPrimaryP", snap.p);
     setText("resEffectSize", snap.effect);
@@ -409,7 +411,31 @@
 
   function renderWhatIf() {
     var fit = localFit();
-    if (!fit) return;
+    if (!fit) {
+      var retained = 0;
+      if (typeof subjects === "function") {
+        retained = subjects().filter(function (s) { return !excluded.has(s.id); }).length;
+      }
+      var reason = "What-if inference is unavailable: " + retained + " complete subject" + (retained === 1 ? " remains." : "s remain.");
+      setText("resPrimaryTest", "What-if unavailable");
+      setText("resPrimaryStat", "—");
+      setText("resPrimaryP", "—");
+      setText("resEffectSize", "—");
+      setText("asMauchlyW", "—");
+      setText("asMauchlyP", "—");
+      setText("asEpsilonGG", "—");
+      setText("asEpsilonHF", "—");
+      var verdict = typeof $ === "function" ? $("asMauchlyVerdict") : null;
+      if (verdict) {
+        verdict.textContent = reason;
+        verdict.style.color = "#fbbf24";
+      }
+      var reco = typeof $ === "function" ? $("asRecoText") : null;
+      if (reco) reco.textContent = reason;
+      var host = typeof $ === "function" ? $("omnibusDetailBody") : null;
+      if (host) host.innerHTML = "<p class=\"play-link\">" + reason + "</p>";
+      return;
+    }
     var names = columns();
     var useGg = ggOn && fit.sphere;
     var df1 = useGg ? fit.anova.dfTime * fit.sphere.epsilonGG : fit.anova.dfTime;

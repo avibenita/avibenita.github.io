@@ -18,12 +18,12 @@
   <script src="https://code.highcharts.com/highcharts.js"></script>
   <script src="https://code.highcharts.com/highcharts-more.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
-  <script src="dependent-distributions.js?v=20261218tail"></script>
+  <script src="dependent-distributions.js?v=20261228repair"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet"/>
   <script src="../../shared/shapiro-wilk.js?v=20261221nf1"></script>
   <script src="../../shared/lilliefors.js?v=20261221nf1"></script>
   <script src="../../shared/cramer-von-mises.js?v=20261222cvm1"></script>
-  <script src="../../shared/uni-normality-tests.js?v=20261222cvm1"></script>
+  <script src="../../shared/uni-normality-tests.js?v=20261228repair"></script>
   <script src="../../shared/uni-normality-dashboard.js?v=20261222cvm1"></script>
 
   <!-- Shared Header -->
@@ -1910,7 +1910,8 @@
       // This function kept for compatibility but doesn't need to do anything
     }
     
-    function parseMaybeNumber(v){ if(v===undefined||v===null) return NaN; const n=Number(String(v).replace(",",".")); return isFinite(n)?n:NaN; }
+    function parseMaybeNumber(v){ if(v===undefined||v===null) return NaN; const s=String(v).trim(); if(!s) return NaN; const n=Number(s.replace(",",".")); return isFinite(n)?n:NaN; }
+    function currentAlpha(){ const n=parseMaybeNumber((document.getElementById('setAlpha')||{value:'0.05'}).value); return isFinite(n)&&n>0&&n<1?n:0.05; }
     function fmt(v){ const n=parseMaybeNumber(v); if(!isFinite(n)) return v==null?"...":String(v); if(globalDecimalPrecision==="auto"){ if(Math.abs(n)<1&&n!==0) return n.toFixed(4); return n.toFixed(2);} return n.toFixed(parseInt(globalDecimalPrecision,10)); }
     function fmtP(v){ const n=parseMaybeNumber(v); if(!isFinite(n)) return v==null?"...":String(v); if(n < 0.001) return "< .001"; return globalDecimalPrecision === "auto" ? n.toFixed(4) : n.toFixed(Math.max(3, parseInt(globalDecimalPrecision,10))); }
     function setPrimaryP(p){
@@ -1950,7 +1951,7 @@
         if (idx.every(function(i){ return i >= 0; })) {
           var cases = [];
           for (var r = 1; r < raw.length; r++) {
-            var row = idx.map(function(i){ return parseMaybeNumber(raw[r][i]); });
+            var row = idx.map(function(i){ return parseMaybeNumber(raw[r] && raw[r][i]); });
             if (row.every(function(v){ return isFinite(v); })) cases.push(row);
           }
           var m = D.mauchly(cases);
@@ -1961,6 +1962,14 @@
             var phf = isFinite(m.epsilonHF) ? D.fUpperTail(f, d1 * m.epsilonHF, d2 * m.epsilonHF) : NaN;
             if (isFinite(pgg)) ob.anovaPGG = pgg;
             if (isFinite(phf)) ob.anovaPHF = phf;
+            if (isFinite(m.epsilonGG)) {
+              ob.anovaDf1GG = d1 * m.epsilonGG;
+              ob.anovaDf2GG = d2 * m.epsilonGG;
+            }
+            if (isFinite(m.epsilonHF)) {
+              ob.anovaDf1HF = d1 * m.epsilonHF;
+              ob.anovaDf2HF = d2 * m.epsilonHF;
+            }
           }
         }
       }
@@ -3096,15 +3105,8 @@
       if (!isFinite(medianDiff) && r.timepoint1 && r.timepoint2) {
         medianDiff = computePairwiseMedianDiff(r.timepoint1, r.timepoint2);
       }
-      if (isNonParam) {
-        if (!isFinite(effectSize)) {
-          if (isFinite(parseMaybeNumber(r.effectSize))) {
-            effectSize = parseMaybeNumber(r.effectSize);
-          } else if (!isFinite(parseMaybeNumber(r.medianDiff)) && isFinite(estimate)) {
-            effectSize = estimate;
-            estimate = NaN;
-          }
-        }
+      if (isNonParam && !isFinite(effectSize)) {
+        effectSize = NaN;
       }
       return {
         comparison: r.comparison || '',
@@ -3118,7 +3120,7 @@
         effectSize: effectSize,
         ciLower: parseMaybeNumber(r.ciLower),
         ciUpper: parseMaybeNumber(r.ciUpper),
-        significant: parseMaybeNumber(r.adjP) < 0.05
+        significant: isFinite(parseMaybeNumber(r.adjP)) && parseMaybeNumber(r.adjP) < currentAlpha()
       };
     }
 
@@ -3213,7 +3215,7 @@
         syncPosthocInsightsRow();
         return;
       }
-      const sigRows = rows.filter(function(r) { return parseMaybeNumber(r.adjP) < 0.05; });
+      const sigRows = rows.filter(function(r) { return isFinite(parseMaybeNumber(r.adjP)) && parseMaybeNumber(r.adjP) < currentAlpha(); });
       let summary = '';
       if (refFilter) {
         summary = 'Showing comparisons involving reference timepoint <strong>' + refFilter + '</strong>. ';
@@ -3286,11 +3288,12 @@
         headingTitle.innerHTML = headingPrefix + ' (' + methodLabel + ')' + headingExploratoryNote;
       }
       const tableHeader = document.querySelector("#posthocTable thead tr");
+      const rankStatLabel = currentMethod === "conover" ? "t" : currentMethod === "nemenyi" ? "q" : "Z";
       if (tableHeader && isNonParam) {
         tableHeader.innerHTML = `
           <th style="cursor:pointer;" onclick="sortPosthocTable('comparison')">Comparison</th>
           <th style="cursor:pointer;" onclick="sortPosthocTable('median')">Median Difference</th>
-          <th style="cursor:pointer;" onclick="sortPosthocTable('statistic')">Z</th>
+          <th style="cursor:pointer;" onclick="sortPosthocTable('statistic')">${rankStatLabel}</th>
           <th style="cursor:pointer;" onclick="sortPosthocTable('adjp')">Adj p</th>
           <th style="cursor:pointer;" onclick="sortPosthocTable('effectsize')">Effect size r</th>
           <th style="text-align:center;">Sig</th>
@@ -3367,20 +3370,7 @@
       
       // Store data globally for sorting/filtering
       posthocData = rows.map(function(r) {
-        let ciLower = parseMaybeNumber(r.ciLower);
-        let ciUpper = parseMaybeNumber(r.ciUpper);
-        if (!isFinite(ciLower) || !isFinite(ciUpper)) {
-          const est = parseMaybeNumber(r.estimate);
-          const t = Math.abs(parseMaybeNumber(r.statistic));
-          if (isFinite(est) && isFinite(t) && t > 0) {
-            const se = Math.abs(est / t);
-            const dfGuess = Math.max(1, ((lastBundle && lastBundle.explore && lastBundle.explore.kplusSummary && lastBundle.explore.kplusSummary.totalN) || 2) - 1);
-            const tCrit = typeof studentTCritical === "function" ? studentTCritical(dfGuess, 0.05) : 2.0;
-            ciLower = est - tCrit * se;
-            ciUpper = est + tCrit * se;
-          }
-        }
-        return enrichPosthocRow(Object.assign({}, r, { ciLower: ciLower, ciUpper: ciUpper }), isNonParam);
+        return enrichPosthocRow(r, isNonParam);
       });
 
       posthocTimepoints = getPosthocTimepoints(rows);
@@ -3437,7 +3427,7 @@
         } else if (posthocSortColumn === 'median') {
           valA = Math.abs(a.medianDiff ?? a.estimate); valB = Math.abs(b.medianDiff ?? b.estimate);
         } else if (posthocSortColumn === 'effectsize') {
-          valA = a.effectSize ?? a.estimate; valB = b.effectSize ?? b.estimate;
+          valA = a.effectSize; valB = b.effectSize;
         } else if (posthocSortColumn === 'ci') {
           valA = a.ciUpper - a.ciLower; valB = b.ciUpper - b.ciLower;
         }
@@ -3507,7 +3497,7 @@
           tr.appendChild(td);
 
           td = document.createElement("td");
-          td.textContent = fmtOrNA(isFinite(r.effectSize) ? r.effectSize : r.estimate);
+          td.textContent = fmtOrNA(r.effectSize);
           td.style.fontFamily = "monospace";
           tr.appendChild(td);
         } else {
@@ -4355,7 +4345,7 @@
     const DEPENDENT_MODULE_URL = 'https://dependent-module-625149856249.us-central1.run.app';
 
     function getPowerContext(omnibus, explore) {
-      const corrMatrix = (explore || {}).correlationMatrix || {};
+      const corrMatrix = (explore || {}).pearsonCorrelationMatrix || (explore || {}).correlationMatrix || {};
       let avgR = parseMaybeNumber(corrMatrix.avgR);
       if (!isFinite(avgR) && Array.isArray(corrMatrix.correlations)) {
         const rs = corrMatrix.correlations
@@ -5475,7 +5465,7 @@
       dataRows.forEach((row, rowIdx) => {
         const values = selectedCols.map(col => {
           const idx = headers.indexOf(col);
-          return idx >= 0 ? parseFloat(row[idx]) : NaN;
+          return idx >= 0 ? parseMaybeNumber(row[idx]) : NaN;
         });
         if (values.every(v => isFinite(v))) trajectories.push({ id: rowIdx + 1, values: values });
       });
@@ -6003,7 +5993,12 @@
       const rebuilt = rebuildPairMatrix(timepoints);
       if (rebuilt) {
         corrMatrix = rebuilt;
-        if (lastBundle && lastBundle.explore) lastBundle.explore.correlationMatrix = corrMatrix;
+        if (lastBundle && lastBundle.explore) {
+          lastBundle.explore.correlationMatrix = corrMatrix;
+          if (!lastBundle.explore.pearsonCorrelationMatrix || (corrMatrix && corrMatrix.type !== 'spearman' && corrMatrix.type !== 'kendall')) {
+            lastBundle.explore.pearsonCorrelationMatrix = corrMatrix;
+          }
+        }
       }
 
       const correlations = corrMatrix.correlations || [];
@@ -6029,8 +6024,8 @@
       if (ix < 0 || iy < 0) return [];
       const out = [];
       window.dependentRangeData.slice(1).forEach((row, rowIdx) => {
-        const x = parseFloat(row[ix]);
-        const y = parseFloat(row[iy]);
+        const x = parseMaybeNumber(row[ix]);
+        const y = parseMaybeNumber(row[iy]);
         if (isFinite(x) && isFinite(y)) out.push({ id: rowIdx + 1, x: x, y: y, d: y - x });
       });
       return out;
@@ -6965,7 +6960,7 @@
       dataRows.forEach(row => {
         const values = selectedCols.map(col => {
           const idx = headers.indexOf(col);
-          return idx >= 0 ? parseFloat(row[idx]) : NaN;
+          return idx >= 0 ? parseMaybeNumber(row[idx]) : NaN;
         });
         if (values.every(v => isFinite(v))) {
           completeCases.push(values);
@@ -6977,6 +6972,9 @@
       
       // Update explore object with new correlations
       if (lastBundle.explore) {
+        if (!lastBundle.explore.pearsonCorrelationMatrix) {
+          lastBundle.explore.pearsonCorrelationMatrix = lastBundle.explore.correlationMatrix;
+        }
         lastBundle.explore.correlationMatrix = newCorrMatrix;
       }
       
@@ -7011,7 +7009,7 @@
       }
       
       const denominator = Math.sqrt(sumXSq * sumYSq);
-      const r = denominator > 0 ? numerator / denominator : 0;
+      const r = denominator > 0 ? numerator / denominator : NaN;
       
       // Compute p-value using t-distribution approximation
       const t = Math.abs(r) * Math.sqrt((n - 2) / Math.max(1e-10, 1 - r * r));
@@ -7022,57 +7020,17 @@
     
     // Spearman rank correlation
     function spearmanCorrelation(x, y) {
-      const n = x.length;
-      if (n !== y.length || n < 2) return { r: NaN, p: NaN };
-      
-      // Convert to ranks
-      const xRanks = getRanks(x);
-      const yRanks = getRanks(y);
-      
-      // Compute Pearson on ranks
-      return pearsonCorrelation(xRanks, yRanks);
+      if (window.StatisticoDependentDist && StatisticoDependentDist.spearmanCorrelation) {
+        return StatisticoDependentDist.spearmanCorrelation(x, y);
+      }
+      return { r: NaN, p: NaN };
     }
     
-    // Kendall tau correlation
     function kendallCorrelation(x, y) {
-      const n = x.length;
-      if (n !== y.length || n < 2) return { r: NaN, p: NaN };
-      
-      let concordant = 0;
-      let discordant = 0;
-      
-      for (let i = 0; i < n - 1; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const signX = Math.sign(x[j] - x[i]);
-          const signY = Math.sign(y[j] - y[i]);
-          
-          if (signX * signY > 0) {
-            concordant++;
-          } else if (signX * signY < 0) {
-            discordant++;
-          }
-        }
+      if (window.StatisticoDependentDist && StatisticoDependentDist.kendallCorrelation) {
+        return StatisticoDependentDist.kendallCorrelation(x, y);
       }
-      
-      const tau = (concordant - discordant) / (0.5 * n * (n - 1));
-      
-      // Approximate p-value for Kendall's tau
-      const z = Math.abs(tau) * Math.sqrt((9 * n * (n - 1)) / (2 * (2 * n + 5)));
-      const p = 2 * (1 - normalCDF(z));
-      
-      return { r: tau, p };
-    }
-    
-    // Helper: Convert values to ranks
-    function getRanks(arr) {
-      const indexed = arr.map((val, idx) => ({ val, idx }));
-      indexed.sort((a, b) => a.val - b.val);
-      
-      const ranks = new Array(arr.length);
-      for (let i = 0; i < indexed.length; i++) {
-        ranks[indexed[i].idx] = i + 1;
-      }
-      return ranks;
+      return { r: NaN, p: NaN };
     }
     
     // Helper: Normal CDF approximation
@@ -7395,28 +7353,30 @@
           name: setup.groupColumn || "Time", 
           levels: setup.selectedColumns || []
         },
-        n_subjects: omnibus.n || descriptives.by_level[0]?.n || 0,
+        n_subjects: parseMaybeNumber(omnibus.N || omnibus.n || descriptives.by_level[0]?.n),
         missing: {
-          exists: false,
+          exists: parseMaybeNumber(explore.missingCount) > 0,
           handling: "listwise_deletion",
-          complete_cases_n: omnibus.n || descriptives.by_level[0]?.n || 0,
-          excluded_subjects_n: 0,
-          notes: ""
+          complete_cases_n: parseMaybeNumber(omnibus.N || explore.kplusSummary && explore.kplusSummary.totalN),
+          excluded_subjects_n: parseMaybeNumber(explore.missingCount) || 0,
+          notes: parseMaybeNumber(explore.missingCount) > 0 ? "Listwise deletion of incomplete subjects." : ""
         }
       };
       
       // Assumptions with notes
+      const sphericity = omnibus.sphericity || assumptions.sphericity || {};
       const assumptionsData = {
         sphericity: {
           test: "Mauchly",
-          W: omnibus.mauchlyW,
-          p: omnibus.mauchlyP,
-          violated: omnibus.mauchlyP < analysisAlpha,
+          W: sphericity.W,
+          p: sphericity.p,
+          violated: isFinite(parseMaybeNumber(sphericity.p)) ? parseMaybeNumber(sphericity.p) < analysisAlpha : null,
           epsilons: {
-            GG: omnibus.ggEpsilon,
-            HF: omnibus.hfEpsilon
+            GG: sphericity.epsilonGG,
+            HF: sphericity.epsilonHF
           },
-          correction_applied: omnibus.mauchlyP < analysisAlpha ? "GG or HF recommended" : "none"
+          correction_applied: isFinite(parseMaybeNumber(sphericity.p)) && parseMaybeNumber(sphericity.p) < analysisAlpha ? "GG or HF recommended" : "none",
+          calibration: sphericity.calibration || "R stats::mauchly.test second-order"
         },
         notes_for_user: [
           "If sphericity is violated, report GG/HF-corrected results.",
@@ -7439,9 +7399,11 @@
           p: omnibus.anovaP
         },
         sphericity_reporting: {
-          reported_as: omnibus.mauchlyP < analysisAlpha ? "corrected" : "uncorrected",
-          gg_corrected: omnibus.mauchlyP < analysisAlpha ? omnibus.anovaFGG : null,
-          hf_corrected: omnibus.mauchlyP < analysisAlpha ? omnibus.anovaFHF : null
+          reported_as: isFinite(parseMaybeNumber(sphericity.p)) && parseMaybeNumber(sphericity.p) < analysisAlpha ? "corrected" : "uncorrected",
+          gg_corrected: omnibus.anovaPGG,
+          hf_corrected: omnibus.anovaPHF,
+          gg_df1: omnibus.anovaDf1GG,
+          gg_df2: omnibus.anovaDf2GG
         }
       };
       
@@ -7451,8 +7413,8 @@
         statistic: {
           type: "chi_square",
           df: omnibus.anovaDf1,
-          value: omnibus.friedmanChiSquare || omnibus.kwH,
-          p: omnibus.kwP || omnibus.friedmanP
+          value: isFinite(parseMaybeNumber(omnibus.friedmanChiSquare)) ? omnibus.friedmanChiSquare : omnibus.kwH,
+          p: isFinite(parseMaybeNumber(omnibus.friedmanP)) ? omnibus.friedmanP : omnibus.kwP
         },
         effect_size: {
           name: "Kendalls_W",
@@ -7500,35 +7462,39 @@
       const posthocData = {
         enabled: posthocBundle.enabled !== false && pairwiseData.length > 0,
         family: "paired",
-        method: isNonparametric ? "wilcoxon_signed_rank" : "paired_t_tests",
+        method: posthocBundle.method || (isNonparametric ? "wilcoxon_signed_rank" : "paired_t_tests"),
         p_adjust: posthocBundle.correction || "Holm",
+        pair_count: pairwiseData.length,
+        truncated: pairwiseData.length > 6,
         rows: pairwiseData.slice(0, 6).map(pw => {
-          // Map actual field names to schema format
-          const rawP = pw.rawP || pw.pRaw || pw.p_raw || pw.pValue || 0;
-          const adjP = pw.adjP || pw.p || pw.p_adj || pw.pAdjusted || rawP;
-          
+          const rawP = parseMaybeNumber(pw.rawP);
+          const adjP = parseMaybeNumber(pw.adjP);
+          const ciLow = parseMaybeNumber(pw.ciLower);
+          const ciHigh = parseMaybeNumber(pw.ciUpper);
           return {
             comparison: pw.comparison || `${pw.group1 || pw.groupA || 'A'} vs ${pw.group2 || pw.groupB || 'B'}`,
             estimate: { 
               type: isNonparametric ? "median_difference" : "mean_difference", 
-              value: pw.estimate || pw.meanDiff || pw.diff || 0
+              value: parseMaybeNumber(pw.estimate)
             },
             ci95: { 
-              low: pw.ciLow || pw.ci_lower || pw.lower || 0, 
-              high: pw.ciHigh || pw.ci_upper || pw.upper || 0
+              low: isFinite(ciLow) ? ciLow : null, 
+              high: isFinite(ciHigh) ? ciHigh : null,
+              estimand: isNonparametric ? "unavailable" : "mean_difference",
+              coverage: isNonparametric ? null : "unadjusted_95"
             },
             statistic: { 
-              type: isNonparametric ? "W" : "t", 
-              df: isNonparametric ? null : (pw.df || 0), 
-              value: pw.statistic || pw.tStat || pw.t || pw.W || 0
+              type: isNonparametric ? (posthocBundle.method || "rank") : "t", 
+              df: isFinite(parseMaybeNumber(pw.df)) ? parseMaybeNumber(pw.df) : null, 
+              value: parseMaybeNumber(pw.statistic)
             },
-            raw_p: rawP,
-            adj_p: adjP,
+            raw_p: isFinite(rawP) ? rawP : null,
+            adj_p: isFinite(adjP) ? adjP : null,
             effect_size: { 
               name: isNonparametric ? "rank_biserial" : "dz", 
-              value: pw.cohenDz || pw.dz || pw.effectSize || pw.rankBiserial || 0
+              value: isFinite(parseMaybeNumber(pw.effectSize)) ? parseMaybeNumber(pw.effectSize) : null
             },
-            significant: adjP < analysisAlpha
+            significant: isFinite(adjP) && adjP < analysisAlpha
           };
         }),
         display_rules: {
@@ -7536,7 +7502,7 @@
         },
         note: pairwiseData.length === 0 ? 
           "Post-hoc comparisons can be performed using the Pairwise tab in the results dialog." : 
-          `${pairwiseData.filter(p => (p.p || p.p_adj || 1) < analysisAlpha).length} of ${pairwiseData.length} comparisons have an adjusted p-value below alpha ${analysisAlpha} after ${pairwiseData[0]?.adjustment || 'Holm'} adjustment.`
+          `${pairwiseData.filter(p => isFinite(parseMaybeNumber(p.adjP)) && parseMaybeNumber(p.adjP) < analysisAlpha).length} of ${pairwiseData.length} comparisons have an adjusted p-value below alpha ${analysisAlpha} after ${posthocBundle.correction || 'Holm'} adjustment.`
       };
       
       // Power with cautions
@@ -8260,7 +8226,7 @@ TONE: Professional, precise, but accessible to researchers in applied fields.`
       else document.addEventListener('DOMContentLoaded', start);
     })();
   </script>
-  <script src="dependent-play-math.js?v=20261203a"></script>
-  <script src="dependent-play.js?v=20261205power"></script>
+  <script src="dependent-play-math.js?v=20261228repair"></script>
+  <script src="dependent-play.js?v=20261228repair"></script>
 </body>
 </html>

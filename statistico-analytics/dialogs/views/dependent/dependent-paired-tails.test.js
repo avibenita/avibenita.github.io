@@ -4,8 +4,9 @@ const path = require("path");
 const vm = require("vm");
 
 const panelPath = path.join(__dirname, "../../../taskpane/dependent/dependent-input-panel.js");
+const dist = require("./dependent-distributions.js");
 const source = fs.readFileSync(panelPath, "utf8");
-const sandbox = { console, Math, Number, Array, Object, JSON, isFinite, parseFloat, parseInt };
+const sandbox = { console, Math, Number, Array, Object, JSON, isFinite, parseFloat, parseInt, StatisticoDependentDist: dist };
 sandbox.window = sandbox;
 sandbox.document = { getElementById() { return null; }, addEventListener() {} };
 sandbox.Office = { context: { ui: {} } };
@@ -43,13 +44,18 @@ describe("paired difference tails", () => {
     expect(reversed.p).toBeCloseTo(forward.p, 10);
   });
 
-  test("zero variance and a single pair stay unavailable or non-significant without inventing a tail", () => {
+  test("zero mean differences stay t = 0, while constant nonzero differences are unavailable", () => {
+    const zero = pairedFromDiffs([0, 0, 0], "two-sided");
+    expect(zero.t).toBe(0);
+    expect(zero.p).toBe(1);
     const flat = pairedFromDiffs([1, 1, 1], "two-sided");
-    expect(flat.t).toBe(0);
-    expect(flat.p).toBe(1);
+    expect(Number.isNaN(flat.t)).toBe(true);
+    expect(Number.isNaN(flat.p)).toBe(true);
+    expect(flat.diff).toBe(1);
     const one = sandbox.computePairedT([1], [0], "two-sided", 0.95);
     expect(one.df).toBe(0);
     expect(Number.isNaN(one.p)).toBe(true);
+    expect(one.diff).toBe(1);
   });
 
   test("sign test excludes the zero and matches the binomial tails", () => {

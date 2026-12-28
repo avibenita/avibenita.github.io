@@ -193,13 +193,18 @@ def _calculate_required_sample_size_rm(
         return 0
 
     target_power = max(0.50, min(0.99, target_power))
-    n_min, n_max = 2, 2000
+    n_floor = 2
+    while n_floor < 30:
+        df1, df2 = _rm_df(n_floor, num_timepoints, epsilon, power_method, num_groups)
+        if df1 > 0 and df2 >= 1:
+            break
+        n_floor += 1
+    n_cap = 20000
 
-    for _ in range(max_iterations):
-        n = (n_min + n_max) // 2
-        power = _power_at_cohen_f_rm(
+    def _power(n_value: int) -> float:
+        return _power_at_cohen_f_rm(
             effect_size_f,
-            n,
+            n_value,
             num_timepoints,
             alpha,
             rho,
@@ -208,15 +213,27 @@ def _calculate_required_sample_size_rm(
             num_groups,
         )
 
-        if abs(power - target_power) < 0.005:
-            return n
-
-        if power < target_power:
-            n_min = n + 1
+    if _power(n_floor) >= target_power:
+        return n_floor
+    lo, hi = n_floor, n_floor
+    while hi < n_cap and _power(hi) < target_power:
+        nxt = min(n_cap, hi * 2)
+        if nxt == hi:
+            break
+        hi = nxt
+    if _power(hi) < target_power:
+        return 0
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if _power(mid) >= target_power:
+            hi = mid
         else:
-            n_max = n - 1
-
-    return n_max if n_max >= 2 else 2
+            lo = mid
+    if hi > n_floor and _power(hi - 1) >= target_power:
+        hi -= 1
+        while hi > n_floor and _power(hi - 1) >= target_power:
+            hi -= 1
+    return hi
 
 
 def _calculate_required_sample_size_rm_anova(

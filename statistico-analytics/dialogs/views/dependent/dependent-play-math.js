@@ -17,12 +17,15 @@
   }
 
   function fUpperTail(f, df1, df2) {
+    if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.fUpperTail) {
+      return StatisticoDependentDist.fUpperTail(f, df1, df2);
+    }
     if (f === Infinity && isFinite(df1) && isFinite(df2) && df1 > 0 && df2 > 0) return 0;
     if (!isFinite(f) || !isFinite(df1) || !isFinite(df2) || df1 <= 0 || df2 <= 0) return NaN;
     if (f <= 0) return 1;
-    var x = (df1 * f) / (df1 * f + df2);
-    var cdf = regBeta(df1 / 2, df2 / 2, x);
-    return isFinite(cdf) ? Math.max(0, Math.min(1, 1 - cdf)) : NaN;
+    var x = df2 / (df2 + df1 * f);
+    var tail = regBeta(df2 / 2, df1 / 2, x);
+    return isFinite(tail) ? Math.max(0, Math.min(1, tail)) : NaN;
   }
 
   function regBeta(a, b, x) {
@@ -119,7 +122,10 @@
       if (!rows[i] || rows[i].length !== k) return null;
       var line = [];
       for (var j = 0; j < k; j++) {
-        var v = Number(rows[i][j]);
+        var raw = rows[i][j];
+        var v = (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.parseMissingValue)
+          ? StatisticoDependentDist.parseMissingValue(raw)
+          : (raw === null || raw === undefined || String(raw).trim() === "" ? NaN : Number(raw));
         if (!isFinite(v)) return null;
         line.push(v);
       }
@@ -166,15 +172,22 @@
         ssTotal += dt * dt;
       }
     }
-    var ssError = ssTotal - ssTime - ssSub;
-    if (ssError < 0 && ssError > -1e-8) ssError = 0;
+    var ssError = 0;
+    for (var re = 0; re < n; re++) {
+      for (var ce = 0; ce < k; ce++) {
+        var resid = y[re][ce] - occasion[ce] - subject[re] + grand;
+        ssError += resid * resid;
+      }
+    }
+    if (ssError < 0 && ssError > -1e-12 * Math.max(1, ssTotal)) ssError = 0;
     var dfTime = k - 1;
     var dfSub = n - 1;
     var dfError = dfTime * dfSub;
     var msTime = ssTime / dfTime;
     var msSub = dfSub > 0 ? ssSub / dfSub : NaN;
     var msError = dfError > 0 ? ssError / dfError : NaN;
-    var F = msError > 1e-12 ? msTime / msError : (msTime > 0 ? Infinity : NaN);
+    var scale = Math.max(Math.abs(ssTotal), Math.abs(ssTime), Math.abs(ssError), 1e-300);
+    var F = msError > 0 ? msTime / msError : (msTime > 0 ? Infinity : NaN);
     var p = fUpperTail(F, dfTime, dfError);
     var partialEta = (ssTime + ssError) > 0 ? ssTime / (ssTime + ssError) : NaN;
     var cohenF = isFinite(partialEta) && partialEta > 0 && partialEta < 1 ? Math.sqrt(partialEta / (1 - partialEta)) : (partialEta >= 1 ? Infinity : 0);
@@ -286,7 +299,9 @@
       for (var r = col + 1; r < n; r++) {
         if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
       }
-      if (Math.abs(A[pivot][col]) < 1e-14) return 0;
+      var scale = 0;
+      for (var si = 0; si < n; si++) for (var sj = 0; sj < n; sj++) scale = Math.max(scale, Math.abs(M[si][sj]));
+      if (!(Math.abs(A[pivot][col]) > (scale > 0 ? 1e-12 * scale : 0))) return 0;
       if (pivot !== col) {
         var tmp = A[col];
         A[col] = A[pivot];
@@ -317,6 +332,11 @@
     var factor = 1 - (2 * q * q + q + 2) / (6 * q * (n - 1));
     var chi2 = isFinite(W) && W > 0 ? -(n - 1) * factor * Math.log(Math.max(W, 1e-15)) : Infinity;
     var p = df > 0 ? chiSquareUpper(chi2, df) : 1;
+    if (q > 2 && isFinite(chi2) && isFinite(factor) && factor !== 0) {
+      var w2 = (q + 2) * (q - 1) * (q - 2) * (2 * q * q * q + 6 * q * q + 3 * q + 2) / (288 * Math.pow((n - 1) * q * factor, 2));
+      var pr2 = chiSquareUpper(chi2, df + 4);
+      if (isFinite(p) && isFinite(pr2) && isFinite(w2)) p = Math.max(0, Math.min(1, p + w2 * (pr2 - p)));
+    }
     var fro = frobenius2(M);
     var gg = fro > 0 ? (tr * tr) / (q * fro) : 1;
     var lower = 1 / q;
@@ -339,6 +359,20 @@
   function mauchly(rows) {
     var y = asMatrix(rows);
     if (!y) return null;
+    if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.mauchly) {
+      var m = StatisticoDependentDist.mauchly(y);
+      if (!m) return null;
+      return {
+        W: m.W,
+        chi2: m.chiSq,
+        df: m.df,
+        p: m.p,
+        epsilonGG: m.epsilonGG,
+        epsilonHF: m.epsilonHF,
+        met: m.sphericityMet,
+        singular: m.singular
+      };
+    }
     return sphericityFromCovariance(covariance(y), y.length);
   }
 
@@ -364,21 +398,46 @@
   function friedman(rows) {
     var y = asMatrix(rows);
     if (!y) return null;
+    if (typeof StatisticoDependentDist !== "undefined" && StatisticoDependentDist.friedman) {
+      var shared = StatisticoDependentDist.friedman(y);
+      return {
+        n: y.length,
+        k: y[0].length,
+        chi2: shared.chiSquare,
+        df: shared.df,
+        p: shared.p,
+        kendallW: shared.kendallW,
+        meanRanks: Object.keys(shared.meanRanks || {}).map(function (key) { return shared.meanRanks[key]; }),
+        available: shared.available,
+        reason: shared.reason || ""
+      };
+    }
     var n = y.length;
     var k = y[0].length;
     var rankSum = [];
+    var ties = 0;
     for (var j = 0; j < k; j++) rankSum[j] = 0;
     for (var i = 0; i < n; i++) {
       var ranks = rankRow(y[i]);
-      for (var c = 0; c < k; c++) rankSum[c] += ranks[c];
+      var counts = {};
+      for (var c = 0; c < k; c++) {
+        rankSum[c] += ranks[c];
+        counts[y[i][c]] = (counts[y[i][c]] || 0) + 1;
+      }
+      Object.keys(counts).forEach(function (key) {
+        var t = counts[key];
+        if (t > 1) ties += t * t * t - t;
+      });
     }
     var sumSq = 0;
     for (var t = 0; t < k; t++) sumSq += rankSum[t] * rankSum[t];
-    var chi2 = (12 / (n * k * (k + 1))) * sumSq - 3 * n * (k + 1);
+    var raw = (12 / (n * k * (k + 1))) * sumSq - 3 * n * (k + 1);
+    var denom = 1 - ties / (n * k * (k * k - 1));
+    var chi2 = denom > 0 ? raw / denom : NaN;
     if (chi2 < 0 && chi2 > -1e-8) chi2 = 0;
     var df = k - 1;
-    var p = chiSquareUpper(chi2, df);
-    var W = n * df > 0 ? chi2 / (n * df) : NaN;
+    var p = isFinite(chi2) ? chiSquareUpper(chi2, df) : NaN;
+    var W = n * df > 0 && isFinite(chi2) ? chi2 / (n * df) : NaN;
     return {
       n: n,
       k: k,
@@ -386,7 +445,9 @@
       df: df,
       p: p,
       kendallW: W,
-      meanRanks: rankSum.map(function (s) { return s / n; })
+      meanRanks: rankSum.map(function (s) { return s / n; }),
+      available: isFinite(chi2),
+      reason: isFinite(chi2) ? "" : "Every subject has identical occasion values, so Friedman inference is unavailable."
     };
   }
 

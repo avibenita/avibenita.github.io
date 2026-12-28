@@ -1516,12 +1516,12 @@
           'X, Y, and bubble size must be numeric. A row missing any of those three numbers is left out of the chart.',
           'Colour works best as a few shared groups, such as Region. A name that is unique on every row belongs in Labels, not in Colour.',
           'Labels are optional. Country, store, or study names are typical. The chart can run without them.',
-          'Load demo data uses the built-in store table: unit price, promotion hours, and units sold. It does not read the worksheet until you return to your data or change the range.'
+          'Load demo data uses the built-in country table: GDP, life expectancy, population, region, and country. It does not read the worksheet until you return to your data or change the range.'
         ]
       }),
       section('use', 'How to use it', {
         items: [
-          'Open Multivariable Visualisation. Confirm the range, or choose Change range. Load demo data if you want the built-in store sample.',
+          'Open Multivariable Visualisation. Confirm the range, or choose Change range. Load demo data if you want the built-in country sample.',
           'Drag one numeric column to X position, one to Y position, and one to Bubble size. Run Analysis stays unavailable until those three roles are filled.',
           'Save this Configuration if you want to reopen the same roles later. Saved configs lists the configurations already stored for this module.',
           'Run Analysis. The results open on the quadrant chart for those three columns.',

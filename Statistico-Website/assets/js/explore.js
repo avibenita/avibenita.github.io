@@ -32,7 +32,12 @@
     'chi square': 'contingency',
     crosstab: 'contingency',
     ezpaste: 'ezpaste paste powerpoint',
-    'split index': 'split index drivers'
+    'split index': 'split index drivers',
+    'gage r&r': 'gage rr',
+    'gage': 'gage rr',
+    map: 'geographic analysis map',
+    taylor: 'taylor diagram',
+    'open ended': 'survey text explorer'
   };
 
   var STOP = {

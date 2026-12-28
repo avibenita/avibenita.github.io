@@ -3127,13 +3127,6 @@ function resolveTrailCrumbs() {
     ];
   }
 
-  if (file === 'explore.html') {
-    return [
-      { label: 'Statistico', href: links.home },
-      { label: 'Explore Statistico' }
-    ];
-  }
-
   if (file === 'why-another-package.html') {
     return [
       { label: 'Statistico', href: links.home },

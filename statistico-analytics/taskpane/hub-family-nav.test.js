@@ -43,7 +43,7 @@ describe("family home catalog", () => {
       "quality", "survey", "utilities"
     ]);
     expect(model.sections[2].families[2].moduleIds).toEqual([
-      "taylor", "multivariable", "ezpaste-open", "map-charts", "geographic-analysis"
+      "taylor", "multivariable", "ezpaste-open", "geographic-analysis"
     ]);
     expect(model.sections[0].families[0].moduleIds).toEqual([
       "univariate", "correlations"
@@ -176,8 +176,9 @@ describe("family home markup", () => {
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
     expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-Bubble Charts<"));
     expect(html.indexOf(">702-Bubble Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
-    expect(html.indexOf(">703-EzPaste<sup>TM</sup>")).toBeLessThan(html.indexOf(">704-Map Charts<"));
-    expect(html.indexOf(">704-Map Charts<")).toBeLessThan(html.indexOf(">705-Geographic Analysis<"));
+    expect(html.indexOf(">703-EzPaste<sup>TM</sup>")).toBeLessThan(html.indexOf(">704-Geographic Analysis<"));
+    expect(html).not.toContain("Map Charts");
+    expect(html).not.toContain("705-Geographic Analysis");
   });
 
   test("a module hover title adds the catalog purpose", () => {

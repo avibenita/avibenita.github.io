@@ -18,9 +18,11 @@
   <script src="../../../statistico-analytics/dialogs/views/shared/vendor/highcharts/highcharts-more.js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/vendor/highcharts/highcharts-3d.js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/vendor/highcharts/modules/exporting.js"></script>
-  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261122glass" />
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261222center" />
+  <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide" />
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261120ctrl1"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261228mvguide"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261228mvguide" id="statistico-module-guide-js"></script>
   <script src="mv-sample-data.js?v=20260816mv3"></script>
   <style>
     :root {
@@ -36,6 +38,16 @@
       --panel-w: 300px;
     }
     html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    html[data-theme="light"] {
+      --surface-0: #E8EEF4;
+      --surface-1: #FFFFFF;
+      --surface-2: #FFFFFF;
+      --border: rgba(23, 56, 75, 0.14);
+      --accent: #0E8A8A;
+      --text-primary: #0D2137;
+      --text-secondary: #1e3a5f;
+      --text-muted: #4b6278;
+    }
     html[data-hub-embed="1"] .chart-row,
     html[data-hub-embed="1"] .chart-wrap { min-height: 0; }
     body {
@@ -63,6 +75,7 @@
       flex: 1; text-align: center; min-width: 0; padding: 0 8px;
       display: flex; flex-direction: column; gap: 1px;
     }
+    #chartTitleBlock[hidden] { display: none !important; }
     .mv-chart-title {
       font-family: 'Montserrat', 'Segoe UI', sans-serif;
       font-size: 22px;
@@ -241,7 +254,13 @@
     .seg button.active { background: rgba(56,189,248,.2); color: var(--accent); }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
 
-    .main { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    .sb-body.panel {
+      flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto;
+      background: transparent; border-right: 0; height: auto; max-height: none;
+    }
+    .mv-chart-switch { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 4px; }
+    .mv-chart-switch .sb-item { width: 100%; }
     .status-line {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       font-size: 12px; color: var(--text-secondary);
@@ -432,29 +451,27 @@
     .mv-style-desc { font-size: 10px; color: #94a3b8; line-height: 1.3; }
   </style>
 </head>
-<body>
-  <header class="mv-topbar">
-    <div class="mv-module-frame">
-      <div class="mv-module-kicker">Statistico</div>
-      <div class="mv-module-name">Multivariable Visualisation</div>
+<body data-statistico-module="multivariable">
+  <div class="mv-topbar-title" id="chartTitleBlock" hidden>
+    <div class="mv-chart-title" id="chartTitle">Quadrant chart</div>
+    <div class="mv-chart-sub" id="chartSubtitle"></div>
+    <div class="mv-chart-detail" id="chartDetail"></div>
+  </div>
+  <nav class="sb-nav" id="sidebarNav">
+    <div class="sb-logo">
+      <div class="sb-logo-icon" data-statistico-brand-logo></div>
     </div>
-    <div class="mv-topbar-title" id="chartTitleBlock">
-      <div class="mv-chart-title" id="chartTitle">Quadrant chart</div>
-      <div class="mv-chart-sub" id="chartSubtitle"></div>
-      <div class="mv-chart-detail" id="chartDetail"></div>
+    <div class="sb-header">
+      <i class="fa-solid fa-bars-staggered sb-menu-icon"></i>
+      <span class="sb-menu-title">Menu</span>
     </div>
-    <div class="mode-tabs">
-      <button class="mode-tab active" data-mode="quadrant" type="button"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Quadrant</button>
-      <button class="mode-tab" data-mode="bubble" type="button"><i class="fa-solid fa-circle" aria-hidden="true"></i> Bubble</button>
-      <button class="mode-tab" data-mode="true3d" type="button"><i class="fa-solid fa-cube" aria-hidden="true"></i> 3D scatter</button>
-    </div>
-    <div class="top-actions">
-      <button class="top-btn" id="btnReset" type="button" title="Restore the chart to how it looked when it first loaded"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset</button>
-    </div>
-  </header>
-
-  <div class="shell" id="appShell" style="display:none;">
-    <aside class="panel">
+    <div class="sb-body panel" id="appShell">
+      <div class="mv-chart-switch">
+        <button class="sb-item active" data-mode="quadrant" type="button"><i class="fa-solid fa-table-cells-large sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Quadrant</span></button>
+        <button class="sb-item" data-mode="bubble" type="button"><i class="fa-solid fa-circle sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Bubble</span></button>
+        <button class="sb-item" data-mode="true3d" type="button"><i class="fa-solid fa-cube sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">3D scatter</span></button>
+        <button class="sb-item" id="btnReset" type="button" title="Restore the chart to how it looked when it first loaded"><i class="fa-solid fa-rotate-left sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Reset</span></button>
+      </div>
       <div class="panel-body">
       <div class="acc" id="accVars">
         <button class="acc-h" type="button" data-acc="accVars">Variables <i class="fa-solid fa-chevron-down chev"></i></button>
@@ -696,43 +713,12 @@
         </div>
       </div>
       </div>
-      <div class="mv-utils" id="mvUtils">
-        <div class="sb-ai-section-wrap" id="sbAiSection">
-          <button class="sb-ai-sidebar-pill" id="sbAiBtn" type="button"
-                  title="Generate an AI-assisted interpretation of this visualisation.">
-            <i class="st-ai-icon" aria-hidden="true"></i>
-            <span>Analyze all results</span>
-            <sup class="sb-ai-sup sb-ai-sup--all">ALL</sup>
-          </button>
-        </div>
-        <div class="sb-bottom sb-output-tools" id="sbUtilities">
-          <button type="button" class="sb-output-tools-toggle" id="sbOutputToolsToggle"
-                  aria-expanded="false"
-                  title="Export Report, Change style, and Send feedback">
-            <i class="fa-solid fa-screwdriver-wrench sb-bottom-icon"></i>
-            <span class="sb-bottom-label">Output &amp; Tools</span>
-            <i class="fa-solid fa-chevron-right sb-collapse-chevron" aria-hidden="true"></i>
-          </button>
-          <div class="sb-output-tools-body" id="sbOutputToolsBody" hidden>
-            <button class="sb-bottom-btn sb-bottom-btn--html" id="btnSaveHtml" type="button" title="Export full analysis as HTML, PDF, or Word">
-              <i class="fa-solid fa-file-export"></i>
-              <span class="sb-item-label">Export Report</span>
-            </button>
-            <button class="sb-bottom-btn sb-bottom-btn--tpl" id="btnTemplates" type="button" title="Change the live chart colors and texture">
-              <i class="fa-solid fa-swatchbook"></i>
-              <span class="sb-item-label">Change style</span>
-            </button>
-            <button type="button" class="sb-bottom-btn sb-bottom-btn--feedback" id="sbFeedbackLink"
-              title="Send feedback about this analysis">
-              <i class="fa-solid fa-comment" aria-hidden="true"></i>
-              <span class="sb-item-label">Send feedback</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </aside>
+    </div>
+  </nav>
 
-    <main class="main">
+  <div class="right-col">
+    <div id="header-container"></div>
+    <main class="main" id="mvMain" style="display:none;">
       <div class="status-line" id="statusStrip"></div>
       <div class="map-warn" id="mapWarn" role="status"></div>
       <div class="chart-row">
@@ -743,8 +729,8 @@
         <aside class="size-legend" id="sizeLegend"></aside>
       </div>
     </main>
+    <div class="waiting" id="waiting"><i class="fa-solid fa-spinner fa-spin"></i> Waiting for data...</div>
   </div>
-  <div class="waiting" id="waiting"><i class="fa-solid fa-spinner fa-spin"></i> Waiting for data...</div>
   <div class="mv-style-overlay" id="mvStyleOverlay">
     <div class="mv-style-dialog" role="dialog" aria-labelledby="mvStyleTitle">
       <div class="mv-style-head">
@@ -1049,7 +1035,7 @@
     syncTrue3dUi();
 
     document.getElementById("waiting").style.display = "none";
-    document.getElementById("appShell").style.display = "grid";
+    document.getElementById("mvMain").style.display = "flex";
     syncModeTabs();
     syncQuadVisibility();
     buildRoleMap();
@@ -1841,7 +1827,7 @@
     bind: function () {
       var self = this;
       var png = document.getElementById("btnSavePng");
-      var html = document.getElementById("btnSaveHtml");
+      var html = document.getElementById("btnSaveHtml") || document.getElementById("sbExportHtmlBtn");
       var style = document.getElementById("btnTemplates");
       var overlay = document.getElementById("mvStyleOverlay");
       var close = document.getElementById("mvStyleClose");
@@ -1849,6 +1835,16 @@
       var toolsBox = document.getElementById("sbUtilities");
       var toolsBody = document.getElementById("sbOutputToolsBody");
       var aiBtn = document.getElementById("sbAiBtn");
+      if (toolsBody && !document.getElementById("btnTemplates")) {
+        var styleBtn = document.createElement("button");
+        styleBtn.type = "button";
+        styleBtn.className = "sb-bottom-btn sb-bottom-btn--tpl";
+        styleBtn.id = "btnTemplates";
+        styleBtn.title = "Change the live chart colors and texture";
+        styleBtn.innerHTML = '<i class="fa-solid fa-swatchbook"></i><span class="sb-item-label">Change style</span>';
+        toolsBody.insertBefore(styleBtn, toolsBody.firstChild);
+        style = styleBtn;
+      }
       if (png) png.onclick = function () { self.savePng(); };
       if (html) html.onclick = function () { self.saveHtml(); };
       var feedback = document.getElementById("sbFeedbackLink");
@@ -1862,24 +1858,7 @@
           if (e.target === overlay) self.closeStyle();
         };
       }
-      if (toolsToggle && toolsBox && toolsBody) {
-        toolsToggle.addEventListener("click", function () {
-          var open = !toolsBox.classList.contains("is-open");
-          toolsBox.classList.toggle("is-open", open);
-          toolsToggle.setAttribute("aria-expanded", open ? "true" : "false");
-          if (open) toolsBody.removeAttribute("hidden");
-          else toolsBody.setAttribute("hidden", "");
-          layoutPanels();
-          if (open) {
-            var panel = document.querySelector(".panel");
-            requestAnimationFrame(function () {
-              if (toolsBox.scrollIntoView) toolsBox.scrollIntoView({ block: "nearest", inline: "nearest" });
-              if (panel) panel.scrollTop = panel.scrollHeight;
-            });
-          }
-        });
-      }
-      if (aiBtn) {
+      if (aiBtn && typeof aiBtn.onclick !== "function" && !aiBtn.getAttribute("onclick")) {
         aiBtn.onclick = function () { self.interpretAi(); };
       }
       this.applyCss(this.template(state.templateId));
@@ -2300,6 +2279,13 @@
     if (titleEl) titleEl.textContent = heading.title;
     if (subEl) subEl.textContent = heading.subtitle;
     if (detailEl) detailEl.textContent = heading.detail;
+    if (window.StatisticoHeader) {
+      StatisticoHeader.currentView = getMvInsightMode() === "true3d" ? "multivariable-true3d" : getMvInsightMode() === "bubble" ? "multivariable-bubble" : "multivariable-quadrant";
+      if (typeof StatisticoHeader.updateTitle === "function") StatisticoHeader.updateTitle(heading.title);
+      if (typeof StatisticoHeader.updateVariable === "function") {
+        StatisticoHeader.updateVariable(heading.subtitle, records.length);
+      }
+    }
     var restoreEl = document.getElementById("restoreGroups");
     if (restoreEl) {
       restoreEl.onclick = function (e) {
@@ -2312,8 +2298,10 @@
   }
 
   function syncModeTabs() {
-    document.querySelectorAll(".mode-tab").forEach(function (t) {
-      t.classList.toggle("active", t.dataset.mode === state.mode);
+    document.querySelectorAll(".mv-chart-switch [data-mode]").forEach(function (t) {
+      var on = t.dataset.mode === state.mode;
+      t.classList.toggle("active", on);
+      t.classList.toggle("is-active", on);
     });
   }
 
@@ -2991,14 +2979,15 @@
     var root = document.querySelector(".panel");
     var panel = document.querySelector(".panel-body") || root;
     if (!panel) return;
-    var utils = document.getElementById("mvUtils");
+    var utils = document.getElementById("sbNavFooter");
     var open = Array.prototype.slice.call(panel.querySelectorAll(".acc.open:not(.hidden-mode)"));
     var closed = Array.prototype.slice.call(panel.querySelectorAll(".acc:not(.open):not(.hidden-mode)"));
     var gap = 8;
     var pad = 20;
     var closedH = 0;
     closed.forEach(function (el) { closedH += el.offsetHeight || 36; });
-    var footerH = utils ? utils.getBoundingClientRect().height : 0;
+    var footerInside = !!(root && utils && root.contains(utils));
+    var footerH = footerInside ? utils.getBoundingClientRect().height : 0;
     var shellH = root ? root.clientHeight : panel.clientHeight;
     var avail = Math.max(120, shellH - footerH - pad - closedH - gap * Math.max(0, open.length + closed.length - 1));
     var each = open.length ? Math.floor(avail / open.length) : avail;
@@ -3105,7 +3094,7 @@
       });
     });
 
-    document.querySelectorAll(".mode-tab").forEach(function (tab) {
+    document.querySelectorAll(".mv-chart-switch [data-mode]").forEach(function (tab) {
       tab.addEventListener("click", function () {
         state.mode = tab.dataset.mode;
         if (ensureZForTrue3d()) buildRoleMap();
@@ -3239,6 +3228,25 @@
     syncTrue3dUi();
   }
 
+  function initSharedChrome() {
+    if (!window.StatisticoHeader || typeof StatisticoHeader.init !== "function") return;
+    StatisticoHeader.init("multivariable-quadrant", "", 0, "multivariable");
+    StatisticoHeader.registerActions({
+      getData: function () {
+        var headers = (run && run.headers) || [];
+        var rows = records.map(function (r) { return r.__raw; });
+        return { headers: headers, allRows: rows, usedRows: rows, address: (run && run.address) || "", notice: "Showing the rows used by this chart." };
+      },
+      exportHtml: function () { MvUtils.saveHtml(); },
+      moduleName: "Save multivariable visualisation"
+    });
+    if (typeof StatisticoHeader.initSidebarPage === "function") StatisticoHeader.initSidebarPage();
+    if (window.StatisticoBrandLogo && typeof StatisticoBrandLogo.mountAll === "function") {
+      StatisticoBrandLogo.mountAll(document);
+    }
+  }
+
+  initSharedChrome();
   bindControls();
 
   var gotData = false;

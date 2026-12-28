@@ -1492,6 +1492,105 @@
     ]
   };
 
+  const multivariable = {
+    title: 'Multivariable visualisation',
+    lead: 'Multivariable visualisation places each row on a chart so several columns can be read together — for example, GDP and life expectancy for countries, with population as bubble size and region as colour. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each row becomes one bubble or one 3D point. X and Y set the position. Bubble size is a third numeric column. Colour can mark a group or a numeric scale. A label column names the point.',
+          'Quadrant splits the plane with two divider lines. Bubble keeps the same axes without those regions. 3D scatter adds a Z axis. Switching the view does not change the rows.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want to see how two numeric columns sit together, and whether a third column changes the size of each case.',
+          'You want groups to show as colours, and names to show on or beside the points.',
+          'You want a four-region reading of the same two axes, using a median, mean, centre, or a cut you type.',
+          'You want to rotate three numeric columns before you decide that a pattern is only in X and Y.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per observation. The header row holds the column names.',
+          'X, Y, and bubble size must be numeric. A row missing any of those three numbers is left out of the chart.',
+          'Colour works best as a few shared groups, such as Region. A name that is unique on every row belongs in Labels, not in Colour.',
+          'Labels are optional. Country, store, or study names are typical. The chart can run without them.',
+          'Load demo data uses the built-in store table: unit price, promotion hours, and units sold. It does not read the worksheet until you return to your data or change the range.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Open Multivariable Visualisation. Confirm the range, or choose Change range. Load demo data if you want the built-in store sample.',
+          'Drag one numeric column to X position, one to Y position, and one to Bubble size. Run Analysis stays unavailable until those three roles are filled.',
+          'Save this Configuration if you want to reopen the same roles later. Saved configs lists the configurations already stored for this module.',
+          'Run Analysis. The results open on the quadrant chart for those three columns.',
+          'Open Variables to change X, Y, size, colour, or labels. Colour and labels are set here, not on the setup screen.',
+          'Use the chart-type controls to switch among Quadrant, Bubble, and 3D scatter. Reset restores the chart to the state it had when the results first opened.',
+          'On Quadrant, open Quadrants to set each divider to Median, Mean, Center, or Custom, and to name the four regions.',
+          'Open Axes to change titles, scales, and tick labels. Open Bubbles to set size by area or width, the size scale, and opacity.',
+          'Open Labels to show names, choose which points are labelled, and set the font size. Find locates a label. Drag a label to nudge it. Double-click restores that label.',
+          'Click a bubble to inspect it. Ctrl+click adds another bubble to the selection. On a grouped chart, click a legend entry to focus that group, Ctrl+click to hide it, and double-click to show only that group.',
+          'On 3D scatter, map Z in Variables, then drag the plot to rotate it.',
+          'Analyze all results writes a reading of the current chart. Output & Tools exports the report, changes the chart style, or sends feedback. The ? beside the module name opens this guide again.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'The chart reads the assigned columns and draws one mark per complete row. Position comes from X and Y. Size comes from the size column, by area or by width. Colour is either a category palette or a numeric scale.',
+          'Quadrant dividers are computed from the points currently on the chart: the median, the mean, the midpoint of the axis range, or the value you type. A point’s region is the side of both lines it falls on.',
+          'The status line reports the point count, the series count, and the current size and colour roles. Hidden groups stay in the data.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'A larger bubble means a larger value of the size column. It is not a count of rows.',
+            'Area is the default size encoding. Width exaggerates large values relative to area.',
+            'A quadrant name describes position relative to the dividers. High is not a practical threshold unless you set one.',
+            '3D distance on the screen depends on the viewing angle. Rotate before you treat two points as close or far.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A quadrant, bubble, or 3D chart of the assigned columns, with optional colour and labels.',
+          'A selected-point reading, and a count of points in each quadrant when that view is open.',
+          'An interpretation of the current chart from Analyze all results.',
+          'An exported report of the chart, and a restyled preview from Change style.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'The chart describes the rows that have numbers for X, Y, and size. It does not impute missing values.',
+          'A visual trend is not a correlation coefficient and not a regression fit.',
+          'Quadrant lines are a display rule. They are not a significance test and not a cluster solution.',
+          'Putting a unique ID in Colour creates one series per row. Use Labels for those names.',
+          'Hiding a group removes it from the picture. It does not remove those rows from the analysis data.',
+          'The demo table is a fixed sample. It is not the worksheet until you return to your data.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'One numeric column, and the question is its distribution: univariate analysis.',
+          'Two numeric columns, and the question is the strength of association: correlation.',
+          'A numeric outcome and one or more predictors: regression.',
+          'A formal comparison of groups on a numeric outcome: independent samples, or ANOVA.',
+          'A map of places rather than a bubble chart: geographic analysis or map charts.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The views are descriptive charts. They do not apply survey weights, and they do not estimate a multivariable model.'
+        ],
+        items: [
+          'Bubble size by area or by width follows the usual spreadsheet bubble-chart encodings.',
+          'Quadrant dividers use the sample median, the sample mean, the axis midpoint, or a typed cut.',
+          'Friendly, M. (2009), Milestones in the history of thematic cartography, for the history of statistical graphics that combine position, size, and colour.'
+        ]
+      })
+    ]
+  };
+
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;')
@@ -1532,7 +1631,8 @@
       'meta-analysis': metaAnalysis,
       power: power,
       capability: capability,
-      'gage-rr': gageRr
+      'gage-rr': gageRr,
+      multivariable: multivariable
     },
     _moduleOverride: null,
     _activeModule: 'univariate',

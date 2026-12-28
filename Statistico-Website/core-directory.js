@@ -29,7 +29,8 @@
   const iconRoot = './assets/core-icons/';
 
   function familySrc(id) {
-    return iconRoot + 'static/families/' + id + '-static.svg?v=' + iconVer;
+    const still = reduced.matches;
+    return iconRoot + (still ? 'static/families/' + id + '-static.svg' : 'animated/families/' + id + '.svg') + '?v=' + iconVer;
   }
 
   function moduleSrc(id, still) {
@@ -39,7 +40,7 @@
   function trustedSvg(text) {
     const trimmed = String(text || '').trim();
     if (!trimmed.startsWith('<svg') || /<script/i.test(trimmed) || /\son[a-z]+\s*=/i.test(trimmed)) return '';
-    return trimmed.replace('<svg ', '<svg aria-hidden="true" ').replaceAll('repeatCount="indefinite"', 'repeatCount="1"');
+    return trimmed.replace('<svg ', '<svg aria-hidden="true" ');
   }
 
   root.innerHTML = `
@@ -240,7 +241,7 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
   names.forEach((name, f) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.innerHTML = '<img src="' + familySrc(familyIds[f]) + '" alt="" width="96" height="74" loading="lazy" decoding="async"><span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
+    button.innerHTML = '<img src="' + familySrc(familyIds[f]) + '" alt="" width="96" height="74" decoding="async"><span>' + name.replace(' & ', ' &amp;<br>').replace('Model outcomes', 'Model<br>outcomes').replace('Multivariate exploration', 'Multivariate<br>exploration') + '</span>';
     button.onclick = () => { select(f, last[f]); if (innerWidth <= 740) $('lower').scrollIntoView({ block: 'nearest' }); };
     $('cards').append(button);
   });
@@ -289,12 +290,6 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
       const illustration = template.content.querySelector('svg');
       const firstAnimation = illustration?.querySelector('animate, animateMotion, animateTransform');
       if (!firstAnimation || typeof illustration.pauseAnimations !== 'function') throw new Error('Illustration cannot animate');
-      firstAnimation.addEventListener('endEvent', () => {
-        if (illustration.parentNode !== motionArt) return;
-        wantsMotion = false;
-        showStill();
-        syncMotion();
-      }, { once: true });
       motionArt.querySelector('img').hidden = true;
       motionFallback.hidden = true;
       motionArt.append(illustration);
@@ -526,6 +521,10 @@ dialog::backdrop{background:#040f1bdd;backdrop-filter:blur(6px)}
     syncMotion();
   }, { threshold: 0.15 }).observe(motion);
   reduced.addEventListener('change', () => {
+    Array.from($('cards').children).forEach((button, f) => {
+      const img = button.querySelector('img');
+      if (img) img.src = familySrc(familyIds[f]);
+    });
     if (reduced.matches) {
       wantsMotion = false;
       showStill();

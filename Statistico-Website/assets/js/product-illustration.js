@@ -55,13 +55,8 @@
         { strokeDashoffset: length, opacity: 0 },
         { strokeDashoffset: 0, opacity: 1, offset: 0.72 },
         { strokeDashoffset: 0, opacity: 0 }
-      ], { duration: 1450, easing: 'ease-out' });
+      ], { duration: 1450, easing: 'ease-out', iterations: Infinity });
       run = { animation, highlight };
-      animation.onfinish = () => {
-        wantsMotion = false;
-        clearMotion();
-        sync();
-      };
     }
 
     function sync() {

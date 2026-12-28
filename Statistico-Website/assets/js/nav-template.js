@@ -74,9 +74,9 @@ const NAV_TEMPLATE = `
       </li>
       <li class="nav-item nav-item--more" id="navMoreItem">
         <button type="button" class="nav-link nav-link--secondary nav-more-btn" id="navMoreBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="navMoreMenu">
-          Resources
-          <svg class="nav-more-caret" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="3.5,6 8,10.5 12.5,6"/>
+          <span class="nav-more-label">Resources</span>
+          <svg class="nav-more-caret" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3.5,5.75 8,10.25 12.5,5.75"/>
           </svg>
         </button>
         <ul class="nav-more-menu" id="navMoreMenu" role="menu" aria-labelledby="navMoreBtn" inert>
@@ -286,9 +286,25 @@ const NAV_STYLE = `
   white-space: nowrap;
 }
 
+.nav-link.nav-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+}
+
+.nav-more-label {
+  display: block;
+  line-height: 1;
+}
+
 .nav-more-btn .nav-more-caret {
+  display: block;
+  flex: 0 0 auto;
+  align-self: center;
   width: 12px;
   height: 12px;
+  transform-origin: 50% 50%;
   transition: transform 0.2s ease;
 }
 
@@ -308,10 +324,12 @@ const NAV_STYLE = `
   margin: 0;
   padding: 6px;
   list-style: none;
-  background: #163743;
-  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(20, 50, 61, 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.18);
   border-radius: 12px;
-  box-shadow: var(--site-shadow-xl);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
   z-index: 210;
   opacity: 0;
   visibility: hidden;
@@ -359,9 +377,9 @@ const NAV_STYLE = `
 }
 
 :root[data-theme="light"] .nav-more-menu {
-  background: var(--site-surface-1);
-  border-color: var(--site-border);
-  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 
 :root[data-theme="light"] .nav-more-link {
@@ -472,17 +490,17 @@ const NAV_STYLE = `
   gap: 2px;
   align-items: center;
   padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(176, 224, 255, 0.32);
   border-radius: 999px;
-  background: rgba(6, 20, 28, 0.32);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  background: rgba(4, 16, 24, 0.48);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28), 0 1px 0 rgba(255, 255, 255, 0.05);
   white-space: nowrap;
 }
 
 :root[data-theme="light"] .nav-products-row {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: var(--site-border);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.22);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
 
 .nav-products-row .nav-link--product,
@@ -2255,6 +2273,8 @@ footer#contact .footer-section a.linkedin-profile-btn {
   min-width: 0;
   box-sizing: border-box;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   background: rgba(255,255,255,0.05);
   transform: none;
 }

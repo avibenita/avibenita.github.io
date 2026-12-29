@@ -13,11 +13,17 @@ test('geography and measure are assigned by dragging into drop areas', () => {
   expect(html).toMatch(/data-zone="measure"/);
   expect(html).not.toMatch(/name="geography"/);
   expect(html).not.toMatch(/geo-var-head/);
-  expect(html).toMatch(/geographic-analysis-input\.js\?v=20261229geo10/);
+  expect(html).toMatch(/geographic-analysis-input\.js\?v=20261229geo11/);
   expect(html).toMatch(/overflow-y:\s*auto/);
   expect(html).toMatch(/\.geo-assign \{[\s\S]*overflow:\s*hidden/);
+  expect(html).toMatch(/geo-match-row/);
+  expect(html).not.toMatch(/Aggregates are computed in each area/);
+  expect(html).toMatch(/id="expression"[\s\S]*id="builder-tokens"/);
+  expect(html).toMatch(/\.geo-input-stack label \{[^}]*flex:\s*0 0 auto/);
   expect(js).toMatch(/assignToZone/);
   expect(js).toMatch(/draggable = !assigned/);
+  expect(js).toMatch(/matched \+ '\/' \+ matched\.total \+ ' matched/);
+  expect(js).not.toMatch(/examples\.join/);
   expect(js).not.toMatch(/radio\.type = 'radio'/);
   expect(js).not.toMatch(/check\.type = 'checkbox'/);
 });

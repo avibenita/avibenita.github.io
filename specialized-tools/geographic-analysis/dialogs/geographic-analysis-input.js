@@ -422,6 +422,7 @@
     single.hidden = currentMode() !== 'single';
     calc.hidden = currentMode() !== 'calculated';
     if (currentMode() === 'calculated') paintBuilderTokens();
+    el('formula-live').hidden = currentMode() === 'calculated';
     paintFormula();
   }
   function paintFormula() {
@@ -446,26 +447,28 @@
       return;
     }
     host.hidden = false;
-    var note = document.createElement('p');
-    note.className = 'geo-note';
     var sample = '';
     (score.layers || []).forEach(function (layer) {
       if (!sample && layer.samples && layer.samples[0]) sample = layer.samples[0].split(' → ')[0];
     });
-    if (score.ambiguous) {
-      note.textContent = sample
-        ? sample + ' can mean ' + score.layers.map(function (layer) {
-          return (layer.samples && layer.samples[0] ? layer.samples[0].split(' → ')[1] : layer.label);
-        }).join(' or ') + '. Choose the map.'
-        : 'More than one map matches these values. Choose the map.';
-    } else if (score.codeOnly) {
-      note.textContent = 'These values are codes. Confirm the map.';
-    } else if (score.mixedLevels) {
-      note.textContent = 'These values mix map levels. Confirm the map.';
-    } else {
-      note.textContent = 'Detected map. You can choose another map.';
+    if (needsLayerConfirm && !layerConfirmed) {
+      var note = document.createElement('p');
+      note.className = 'geo-note';
+      if (score.ambiguous) {
+        note.textContent = sample
+          ? sample + ' can mean ' + score.layers.map(function (layer) {
+            return (layer.samples && layer.samples[0] ? layer.samples[0].split(' → ')[1] : layer.label);
+          }).join(' or ') + '. Choose the map.'
+          : 'More than one map matches these values. Choose the map.';
+      } else if (score.codeOnly) {
+        note.textContent = 'These values are codes. Confirm the map.';
+      } else if (score.mixedLevels) {
+        note.textContent = 'These values mix map levels. Confirm the map.';
+      } else {
+        note.textContent = 'Confirm the map.';
+      }
+      host.appendChild(note);
     }
-    host.appendChild(note);
     var select = document.createElement('select');
     select.id = 'layer-pick';
     select.setAttribute('aria-label', 'Choose map');
@@ -476,7 +479,7 @@
     score.layers.forEach(function (layer) {
       var option = document.createElement('option');
       option.value = layer.layerId;
-      option.textContent = layer.label + (layer.samples && layer.samples[0] ? ' · ' + layer.samples[0] : '');
+      option.textContent = layer.label;
       select.appendChild(option);
     });
     if (layerId) select.value = layerId;
@@ -730,14 +733,7 @@
       var matched = Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections);
       geographyFingerprint = Engine.geographyFingerprint(table, currentAssignment());
       var unresolved = Engine.reviewItems(matched).length;
-      var examples = [];
-      matched.records.forEach(function (record) {
-        if (record.match.status !== 'matched') return;
-        var sample = record.raw + ' → ' + record.match.name;
-        if (examples.indexOf(sample) < 0 && examples.length < 3) examples.push(sample);
-      });
       var summary = Engine.PRESETS[layerId].label +
-        (examples.length ? ' · ' + examples.join(', ') : '') +
         ' · ' + matched.counts.matched + '/' + matched.total + ' matched · ' + matched.areaCount + ' areas';
       if (!matched.counts.matched && unresolved === matched.total) {
         summary = 'No locations recognized in ' + headerName(geoIndex) + '.';

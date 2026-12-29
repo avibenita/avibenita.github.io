@@ -322,6 +322,33 @@
     return -1;
   }
 
+  function assignedIndex(table, assignment, nameKey, indexKey) {
+    var headers = (table && table.headers) || [];
+    var index = assignment && assignment[indexKey];
+    if (index != null && index !== '' && Number(index) >= 0 && Number(index) < headers.length) {
+      return Number(index);
+    }
+    return columnIndex(headers, assignment && assignment[nameKey]);
+  }
+
+  function columnLetter(address, index) {
+    var local = String(address || '');
+    var bang = local.lastIndexOf('!');
+    if (bang >= 0) local = local.slice(bang + 1);
+    var match = local.match(/\$?([A-Za-z]+)/);
+    var start = (match ? match[1] : 'A').toUpperCase();
+    var number = 0;
+    for (var i = 0; i < start.length; i += 1) number = number * 26 + (start.charCodeAt(i) - 64);
+    number += Number(index) || 0;
+    var letters = '';
+    while (number > 0) {
+      var rem = (number - 1) % 26;
+      letters = String.fromCharCode(65 + rem) + letters;
+      number = Math.floor((number - 1) / 26);
+    }
+    return letters || 'A';
+  }
+
   function columnId(index) {
     return 'c' + index;
   }
@@ -417,12 +444,60 @@
     return finite;
   }
 
-  function numericColumns(table, geography) {
+  function numericColumns(table, geography, geographyIndex) {
     var headers = (table && table.headers) || [];
+    var blocked = geographyIndex != null && geographyIndex !== '' ? Number(geographyIndex) : columnIndex(headers, geography);
     return headers.filter(function (header, column) {
-      if (String(header) === String(geography || '')) return false;
+      if (column === blocked) return false;
       return columnFiniteCount(table, column) > 0;
     }).map(String);
+  }
+
+  function scoreSelectedGeography(table, column, catalogs) {
+    var rows = (table && table.rows) || [];
+    var layers = [];
+    Object.keys(PRESETS).forEach(function (layerId) {
+      var catalog = catalogs && catalogs[layerId];
+      if (!catalog || !catalog.ok) return;
+      var matchedRows = 0;
+      var areas = {};
+      var samples = [];
+      rows.forEach(function (row) {
+        var raw = originalText(row && row[column]);
+        var match = matchToken(catalog, raw);
+        if (match.status === 'matched') {
+          matchedRows += 1;
+          areas[match.id] = match.name;
+          if (samples.length < 3 && samples.indexOf(raw + ' → ' + match.name) < 0) {
+            samples.push(raw + ' → ' + match.name);
+          }
+        }
+      });
+      layers.push({
+        layerId: layerId,
+        label: PRESETS[layerId].label,
+        matchedRows: matchedRows,
+        areaCount: Object.keys(areas).length,
+        complete: rows.length > 0 && matchedRows === rows.length,
+        samples: samples
+      });
+    });
+    var complete = layers.filter(function (layer) { return layer.complete; });
+    var partial = layers.filter(function (layer) { return layer.matchedRows > 0; });
+    if (complete.length === 1) {
+      return { ok: true, ambiguous: false, layerId: complete[0].layerId, layers: layers, best: complete[0] };
+    }
+    if (complete.length > 1) {
+      return { ok: false, ambiguous: true, layerId: '', layers: complete, best: null };
+    }
+    if (!partial.length) {
+      return { ok: false, ambiguous: false, none: true, layerId: '', layers: layers, best: null };
+    }
+    partial.sort(function (a, b) { return b.matchedRows - a.matchedRows; });
+    if (partial.length > 1 && partial[0].matchedRows === partial[1].matchedRows) {
+      return { ok: false, ambiguous: true, layerId: '', layers: partial, best: null };
+    }
+    return { ok: false, ambiguous: false, partial: true, layerId: partial[0].layerId, layers: layers, best: partial[0] };
   }
 
   function groupColumns(table, geography, measureNames) {
@@ -633,8 +708,8 @@
   function referencedColumns(table, assignment) {
     var headers = (table && table.headers) || [];
     if (measureMode(assignment) === 'single') {
-      var id = headerId(headers, assignment && assignment.measure);
-      return id ? [id] : [];
+      var measureIndex = assignedIndex(table, assignment, 'measure', 'measureIndex');
+      return measureIndex >= 0 ? [columnId(measureIndex)] : [];
     }
     var parsed = parseExpression(assignment && assignment.expression, headers);
     return parsed.ok ? parsed.columns : [];
@@ -651,8 +726,8 @@
   function matchRows(table, assignment, catalog, corrections) {
     var headers = (table && table.headers) || [];
     var rows = (table && table.rows) || [];
-    var geoIndex = columnIndex(headers, assignment && assignment.geography);
-    var groupIndex = columnIndex(headers, assignment && assignment.group);
+    var geoIndex = assignedIndex(table, assignment, 'geography', 'geographyIndex');
+    var groupIndex = assignedIndex(table, assignment, 'group', 'groupIndex');
     var start = headerRowNumber(table && table.address) + 1;
     var records = [];
     var counts = { matched: 0, blank: 0, unknown: 0, ambiguous: 0, excluded: 0 };
@@ -700,6 +775,7 @@
       if (!groups[key]) {
         groups[key] = {
           status: status,
+          reason: record.match.reason || status,
           raw: record.raw,
           key: normalizeKey(record.raw),
           frequency: 0,
@@ -725,29 +801,37 @@
     var geography = assignment && assignment.geography;
     var mode = measureMode(assignment);
     if (mode === 'single') {
-      if (!assignment.measure || columnIndex(headers, assignment.measure) < 0) {
+      var measureIndex = assignedIndex(table, assignment, 'measure', 'measureIndex');
+      if (measureIndex < 0) {
         return { ok: false, reason: 'Choose one numeric field.' };
       }
-      if (String(assignment.measure) === String(geography || '')) {
+      var geoIndex = assignedIndex(table, assignment, 'geography', 'geographyIndex');
+      if (measureIndex === geoIndex) {
         return { ok: false, reason: 'The Geography field cannot be the measure.' };
       }
-      if (numericColumns(table, geography).indexOf(String(assignment.measure)) < 0) {
+      if (columnFiniteCount(table, measureIndex) < 1) {
         return { ok: false, reason: 'The selected field has no usable numbers.' };
       }
-      return { ok: true, mode: 'single', statistic: measureStatistic(assignment), columns: [headerId(headers, assignment.measure)] };
+      return { ok: true, mode: 'single', statistic: measureStatistic(assignment), columns: [columnId(measureIndex)] };
+    }
+    if (!assignment || !String(assignment.expression || '').trim()) {
+      return { ok: false, reason: 'Choose a calculation.' };
     }
     var parsed = parseExpression(assignment && assignment.expression, headers);
     if (!parsed.ok) return parsed;
     if (parsed.columns.length < 2) {
       return { ok: false, reason: 'A calculated measure needs at least two distinct numeric columns.' };
     }
-    var geoId = headerId(headers, geography);
-    var usable = numericColumns(table, geography);
+    var geoIndex = assignedIndex(table, assignment, 'geography', 'geographyIndex');
+    var geoId = geoIndex >= 0 ? columnId(geoIndex) : headerId(headers, geography);
+    var checked = assignment && assignment.checkedIds;
     for (var i = 0; i < parsed.columns.length; i += 1) {
       var index = columnIndexFromId(parsed.columns[i]);
-      var name = index >= 0 ? String(headers[index]) : '';
-      if (!name || parsed.columns[i] === geoId || usable.indexOf(name) < 0) {
+      if (index < 0 || parsed.columns[i] === geoId || columnFiniteCount(table, index) < 1) {
         return { ok: false, reason: 'Calculated measures can use only usable numeric fields.' };
+      }
+      if (checked && checked.length && checked.indexOf(parsed.columns[i]) < 0) {
+        return { ok: false, reason: 'Use only the checked measure fields.' };
       }
     }
     return {
@@ -773,7 +857,7 @@
     if (!catalog || !catalog.ok) {
       return { ok: false, reason: 'The map layer is not loaded.' };
     }
-    if (!assignment.geography || columnIndex(table.headers, assignment.geography) < 0) {
+    if (assignedIndex(table, assignment, 'geography', 'geographyIndex') < 0) {
       return { ok: false, reason: 'Choose one Geography field.' };
     }
     var measure = validateMeasure(table, assignment);
@@ -847,11 +931,12 @@
     if (!snapshot.ok) return snapshot;
     var headers = table.headers || [];
     var keep = {};
-    keep[columnIndex(headers, assignment.geography)] = true;
+    keep[assignedIndex(table, assignment, 'geography', 'geographyIndex')] = true;
     (snapshot.columns || []).forEach(function (id) {
       keep[columnIndexFromId(id)] = true;
     });
-    if (assignment.group) keep[columnIndex(headers, assignment.group)] = true;
+    var groupIndex = assignedIndex(table, assignment, 'group', 'groupIndex');
+    if (groupIndex >= 0) keep[groupIndex] = true;
     var indexes = Object.keys(keep).map(Number).filter(function (index) { return index >= 0; }).sort(function (a, b) { return a - b; });
     var selectedHeaders = indexes.map(function (index) { return headers[index]; });
     var retained = (snapshot.records || []).filter(function (record) { return record.match.status === 'matched'; });
@@ -1176,10 +1261,10 @@
       rows: [
         ['CA', 100, 60],
         ['California', 900, 810],
-        ['OR', 0, 0],
-        ['WA', 400, 280],
-        ['WA', 100, 70],
-        ['CA', '', 20]
+        ['Oregon', 0, 0],
+        ['OR', 20, 12],
+        ['Washington', 50, 30],
+        ['WA', 70, 40]
       ]
     };
   }
@@ -1228,6 +1313,9 @@
     groupColumns: groupColumns,
     columnId: columnId,
     headerId: headerId,
+    columnLetter: columnLetter,
+    assignedIndex: assignedIndex,
+    scoreSelectedGeography: scoreSelectedGeography,
     parseExpression: parseExpression,
     formulaLabel: formulaLabel,
     presetExpression: presetExpression,

@@ -339,6 +339,88 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(Engine.replyIsCurrent(3, 4)).toBe(false);
   });
 
+  test('v3 Orders fixture matches US states and keeps California sales and margin', function () {
+    var us = Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us');
+    var world = Engine.catalogFromTopology(realTopo('world.topo.json'), 'world');
+    var table = Engine.demoTable();
+    expect(table.headers).toEqual(['State', 'Sales', 'Cost']);
+    expect(table.rows).toHaveLength(6);
+    expect(Engine.columnLetter(table.address, 0)).toBe('A');
+    expect(Engine.columnLetter(table.address, 2)).toBe('C');
+    var score = Engine.scoreSelectedGeography(table, 0, { us: us, world: world });
+    expect(score.ok).toBe(true);
+    expect(score.layerId).toBe('us');
+    expect(score.best.matchedRows).toBe(6);
+    expect(score.best.areaCount).toBe(3);
+    var sales = Engine.viewModel(Engine.buildSnapshot(table, salesAssignment({
+      geographyIndex: 0,
+      measureIndex: 1
+    }), us, null), {});
+    expect(area(sales, 'us-ca').value).toBe(1000);
+    var margin = Engine.viewModel(Engine.buildSnapshot(table, marginAssignment({
+      geographyIndex: 0,
+      checkedIds: ['c1', 'c2']
+    }), us, null), {});
+    expect(area(margin, 'us-ca').value).toBe(0.13);
+
+    var renamed = {
+      address: table.address,
+      headers: ['X', 'Sales', 'Cost'],
+      rows: table.rows
+    };
+    var renamedScore = Engine.scoreSelectedGeography(renamed, 0, { us: us, world: world });
+    expect(renamedScore.layerId).toBe('us');
+    expect(renamedScore.best.matchedRows).toBe(6);
+
+    var unknown = {
+      address: table.address,
+      headers: table.headers,
+      rows: table.rows.map(function (row, index) {
+        return index === 5 ? ['Atlantis', row[1], row[2]] : row.slice();
+      })
+    };
+    var partial = Engine.scoreSelectedGeography(unknown, 0, { us: us, world: world });
+    expect(partial.partial).toBe(true);
+    expect(partial.best.matchedRows).toBe(5);
+    expect(Engine.canRun(unknown, salesAssignment(), us, null).ok).toBe(false);
+
+    var arbitrary = {
+      address: 'Orders!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['Narnia', 1], ['Atlantis', 2]]
+    };
+    expect(Engine.scoreSelectedGeography(arbitrary, 0, { us: us, world: world }).none).toBe(true);
+
+    var codes = {
+      address: 'Codes!A1:B2',
+      headers: ['Code', 'Sales'],
+      rows: [['CA', 1]]
+    };
+    var tied = Engine.scoreSelectedGeography(codes, 0, { us: us, world: world });
+    expect(tied.ambiguous).toBe(true);
+    expect(Engine.matchToken(us, 'CA').name).toBe('California');
+    expect(Engine.matchToken(world, 'CA').name).toBe('Canada');
+
+    var numeric = {
+      address: 'Fips!A1:B2',
+      headers: ['Code', 'Sales'],
+      rows: [['06', 1], ['41', 2]]
+    };
+    expect(Engine.scoreSelectedGeography(numeric, 0, { us: us, world: world }).none).toBe(true);
+
+    var duplicates = {
+      address: 'Dup!A1:C3',
+      headers: ['State', 'State', 'Sales'],
+      rows: [['CA', 'Oregon', 10], ['WA', 'Washington', 20]]
+    };
+    expect(Engine.matchRows(duplicates, salesAssignment({
+      geography: 'State',
+      geographyIndex: 1,
+      measure: 'Sales',
+      measureIndex: 2
+    }), us, null).records[0].match.id).toBe('us-or');
+  });
+
   test('the run payload keeps selected fields, row ids, and verified keys', function () {
     var payload = Engine.selectedPayload(acceptanceTable(), salesAssignment(), usCatalog(), null);
     expect(payload.ok).toBe(true);

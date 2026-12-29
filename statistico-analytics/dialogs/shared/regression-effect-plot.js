@@ -25,7 +25,12 @@
           kind: col.kind || 'numeric',
           factor: col.factor || null,
           level: col.level != null ? String(col.level) : null,
-          factors: col.factors || null
+          factors: col.factors || null,
+          source: col.source || null,
+          fn: col.fn || null,
+          center: col.center,
+          scale: col.scale,
+          power: col.power
         };
       });
     }
@@ -156,6 +161,9 @@
     if (term.kind === 'numeric') {
       return { mode: 'numeric', name: term.name, index: term.index };
     }
+    if ((term.kind === 'scaled' || term.kind === 'power' || term.kind === 'transform') && term.source) {
+      return { mode: 'numeric', name: term.source, index: term.index };
+    }
     var fallback = term.name || ('X' + ((term.index || 0) + 1));
     return { mode: 'column', name: fallback, index: term.index };
   }
@@ -165,12 +173,24 @@
     var numbers = numericValues || {};
     var levels = factorLevels || {};
     var means = columnMeans || [];
+    var host = typeof globalThis !== 'undefined' ? globalThis : this;
+    var surface = host && host.StatisticoRegressionInteractive;
+    var inputs = {};
+    Object.keys(numbers || {}).forEach(function (key) { inputs[key] = numbers[key]; });
+    Object.keys(levels || {}).forEach(function (key) { inputs[key] = levels[key]; });
     (terms || []).forEach(function (term) {
       if (term.kind === 'numeric') {
         var value = Number(numbers[term.name]);
         x.push(Number.isFinite(value) ? value : 0);
       } else if (term.kind === 'dummy') {
         x.push(String(levels[term.factor]) === String(term.level) ? 1 : 0);
+      } else if (surface && typeof surface.termValue === 'function' && (term.kind === 'scaled' || term.kind === 'power' || term.kind === 'transform' || term.kind === 'interaction')) {
+        var derived = surface.termValue(term, inputs, 'nan');
+        if (Number.isFinite(derived)) x.push(derived);
+        else {
+          var fallback = Number(means[term.index]);
+          x.push(Number.isFinite(fallback) ? fallback : 0);
+        }
       } else if (term.kind === 'interaction' && term.factors && term.factors.length) {
         var product = 1;
         term.factors.forEach(function (part) {
@@ -251,9 +271,11 @@
     var heldFactors = [];
     var sel = selection || {};
     (terms || []).forEach(function (term) {
-      if (term.kind !== 'numeric') return;
-      if (sel.mode === 'numeric' && term.name === sel.name) return;
-      heldNumerics.push({ name: term.name, value: numericMeans[term.name] });
+      var heldName = term.kind === 'numeric' ? term.name : ((term.kind === 'scaled' || term.kind === 'power' || term.kind === 'transform') ? term.source : null);
+      if (!heldName) return;
+      if (sel.mode === 'numeric' && heldName === sel.name) return;
+      if (heldNumerics.some(function (item) { return item.name === heldName; })) return;
+      heldNumerics.push({ name: heldName, value: numericMeans[heldName] });
     });
     (factors || []).forEach(function (factor) {
       if (sel.mode === 'factor' && factor.name === sel.factor) return;

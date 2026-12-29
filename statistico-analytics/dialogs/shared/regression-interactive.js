@@ -114,6 +114,23 @@
       if (!finite(power)) return NaN;
       return Math.pow(base, power);
     }
+    if (col.kind === 'transform') {
+      var rawTransform = Number(inputs[col.source]);
+      if (!finite(rawTransform)) return NaN;
+      var transformed = rawTransform;
+      if (col.fn === 'log') transformed = rawTransform > 0 ? Math.log(rawTransform) : NaN;
+      else if (col.fn === 'sqrt') transformed = rawTransform >= 0 ? Math.sqrt(rawTransform) : NaN;
+      else if (col.fn === 'reciprocal') transformed = rawTransform !== 0 ? 1 / rawTransform : NaN;
+      else if (col.fn === 'square') transformed = rawTransform * rawTransform;
+      if (!finite(transformed) || Math.abs(transformed) > 1e12) return NaN;
+      var transformCenter = Number(col.center);
+      var transformScale = Number(col.scale);
+      if (!finite(transformCenter)) transformCenter = 0;
+      if (!finite(transformScale) || transformScale === 0) transformScale = 1;
+      var basisValue = (transformed - transformCenter) / transformScale;
+      if (Number(col.power) === 2) return basisValue * basisValue;
+      return basisValue;
+    }
     if (col.kind === 'interaction') {
       var prod = 1;
       var factors = col.factors || [];
@@ -155,12 +172,12 @@
       if (!factor) return;
       if (factor.kind === 'numeric') add(factor.name);
       else if (factor.kind === 'dummy') add(factor.factor);
-      else if (factor.kind === 'scaled' || factor.kind === 'power') add(factor.source);
+      else if (factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform') add(factor.source);
     }
     (columns || []).forEach(function (col) {
       if (col.kind === 'numeric') add(col.name);
       else if (col.kind === 'dummy') add(col.factor);
-      else if (col.kind === 'scaled' || col.kind === 'power') add(col.source);
+      else if (col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') add(col.source);
       (col.factors || []).forEach(addFactor);
     });
     return names;
@@ -322,7 +339,7 @@
     var i;
     for (i = 0; i < cols.length; i++) {
       var col = cols[i];
-      if (col.kind === 'power' && mentionsAxis(col, xName, yName)) return false;
+      if ((col.kind === 'power' || col.kind === 'transform') && mentionsAxis(col, xName, yName)) return false;
       if (col.kind === 'interaction') {
         var hits = 0;
         (col.factors || []).forEach(function (factor) {

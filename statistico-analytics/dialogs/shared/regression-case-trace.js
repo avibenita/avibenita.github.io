@@ -109,7 +109,7 @@
       var col = pending.pop();
       if (!col) return false;
       if (col.kind === 'numeric' && !Number.isFinite(Number(inputs[col.name]))) return false;
-      if ((col.kind === 'scaled' || col.kind === 'power') && !Number.isFinite(Number(inputs[col.source]))) return false;
+      if ((col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') && !Number.isFinite(Number(inputs[col.source]))) return false;
       if (col.kind === 'dummy' && (inputs[col.factor] == null || inputs[col.factor] === '')) return false;
       if (col.kind === 'interaction') pending.push.apply(pending, col.factors || []);
     }
@@ -265,6 +265,23 @@
       return Number.isFinite(num) ? num : NaN;
     }
     if (col.kind === 'dummy') return String(inputs[col.factor]) === String(col.level) ? 1 : 0;
+    if (col.kind === 'transform') {
+      var rawTransform = Number(inputs[col.source]);
+      if (!Number.isFinite(rawTransform)) return NaN;
+      var transformed = rawTransform;
+      if (col.fn === 'log') transformed = rawTransform > 0 ? Math.log(rawTransform) : NaN;
+      else if (col.fn === 'sqrt') transformed = rawTransform >= 0 ? Math.sqrt(rawTransform) : NaN;
+      else if (col.fn === 'reciprocal') transformed = rawTransform !== 0 ? 1 / rawTransform : NaN;
+      else if (col.fn === 'square') transformed = rawTransform * rawTransform;
+      if (!Number.isFinite(transformed) || Math.abs(transformed) > 1e12) return NaN;
+      var transformCenter = Number(col.center);
+      var transformScale = Number(col.scale);
+      if (!Number.isFinite(transformCenter)) transformCenter = 0;
+      if (!Number.isFinite(transformScale) || transformScale === 0) transformScale = 1;
+      var basisValue = (transformed - transformCenter) / transformScale;
+      if (Number(col.power) === 2) return basisValue * basisValue;
+      return basisValue;
+    }
     if (col.kind === 'scaled' || col.kind === 'power') {
       var raw = Number(inputs[col.source]);
       var center = Number(col.center);

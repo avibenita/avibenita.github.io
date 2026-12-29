@@ -130,7 +130,7 @@
       if (!part) return null;
       if (part.kind === 'numeric' && part.name) return String(part.name);
       if (part.kind === 'dummy' && part.factor) return String(part.factor);
-      if ((part.kind === 'scaled' || part.kind === 'power') && part.source) return String(part.source);
+      if ((part.kind === 'scaled' || part.kind === 'power' || part.kind === 'transform') && part.source) return String(part.source);
       return null;
     }
 
@@ -142,12 +142,12 @@
         if (!numeric) return null;
         numeric.mainKeys.push(col.key);
         numeric.columns.push(col);
-      } else if (col.kind === 'scaled' || col.kind === 'power') {
+      } else if (col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') {
         var sourceId = ownerId(col);
         if (!sourceId) return null;
         var source = addMain(sourceId, col.groupLabel || sourceId, 'numeric');
         if (!source) return null;
-        if (col.kind === 'scaled' || !source.mainKeys.length) source.mainKeys.push(col.key);
+        if (col.kind === 'scaled' || col.kind === 'transform' || !source.mainKeys.length) source.mainKeys.push(col.key);
         source.columns.push(col);
       } else if (col.kind === 'dummy') {
         if (!col.factor) return null;

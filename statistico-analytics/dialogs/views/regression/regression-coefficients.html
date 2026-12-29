@@ -31,10 +31,11 @@
   
   <!-- Regression computation library -->
   <script src="../../../src/shared/js/core/regression-compute.js?v=20261223val"></script>
-  <script src="../../shared/regression-case-trace.js?v=20261216retail"></script>
-  <script src="../../shared/regression-predictor-contribution.js?v=20261216retail3"></script>
-  <script src="../../shared/regression-effect-plot.js?v=20261105factor"></script>
-  <script src="../../shared/regression-interactive.js?v=20261216retail"></script>
+  <script src="../../shared/regression-case-trace.js?v=20261229xf"></script>
+  <script src="../../shared/regression-predictor-contribution.js?v=20261229xf"></script>
+  <script src="../../shared/regression-effect-plot.js?v=20261229xf"></script>
+  <script src="../../shared/regression-interactive.js?v=20261229xf"></script>
+  <script src="../../shared/regression-transformations.js?v=20261229xf"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
@@ -54,7 +55,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <link rel="stylesheet" href="../shared/universal-descriptives.css?v=20261221ud1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261222center"></script>
+  <script src="../shared-header.js?v=20261229xf"></script>
   <script src="../shared/number-format.js?v=20261221pct1"></script>
   <script src="../shared/universal-descriptives.js?v=20261221ud1"></script>
   <script src="../shared/outlier-worksheet.js?v=20261222pop3"></script>
@@ -6272,6 +6273,40 @@
       background: rgba(148,163,184,.08);
       color: var(--text-primary);
     }
+
+    #tab-transformations .xf-shell { display:flex; flex-direction:column; gap:12px; padding:12px 14px 16px; min-height:0; }
+    #tab-transformations .xf-controls { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+    #tab-transformations .xf-controls label { display:grid; gap:4px; font-size:14px; color:var(--text-secondary); }
+    #tab-transformations .xf-controls select,
+    #tab-transformations .xf-controls button,
+    #tab-transformations .xf-check { font-size:14px; }
+    #tab-transformations .xf-controls select,
+    #tab-transformations .xf-controls button {
+      border:1px solid var(--border); border-radius:7px; padding:8px 12px;
+      background:var(--surface-2); color:var(--text-primary);
+    }
+    #tab-transformations .xf-controls button.xf-primary { background:#126e90; border-color:#2b9bbf; font-weight:600; }
+    #tab-transformations .xf-controls button:disabled { opacity:.55; cursor:not-allowed; }
+    #tab-transformations .xf-note, #tab-transformations .xf-status { font-size:14px; color:var(--text-muted); margin:0; max-width:72ch; }
+    #tab-transformations .xf-table-wrap { overflow:auto; }
+    #tab-transformations table { width:100%; border-collapse:collapse; font-size:14px; }
+    #tab-transformations th, #tab-transformations td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+    #tab-transformations th { color:var(--text-muted); font-weight:600; }
+    #tab-transformations tr.xf-baseline { background:rgba(120,200,255,.08); }
+    #tab-transformations tr.xf-selected { outline:1px solid rgba(120,200,255,.45); }
+    #tab-transformations tbody tr { cursor:pointer; }
+    #tab-transformations .xf-preview { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface-2); }
+    #tab-transformations .xf-formula { font-family:ui-monospace,Consolas,monospace; font-size:14px; overflow-wrap:anywhere; margin:0 0 8px; }
+    #tab-transformations .xf-plots { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    #tab-transformations .xf-plot { min-height:220px; }
+    #tab-transformations .xf-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+    @media (max-width: 900px) {
+      #tab-transformations .xf-plots { grid-template-columns:1fr; }
+    }
+    @media (min-width: 1680px) {
+      #tab-transformations .xf-note, #tab-transformations .xf-formula { max-width:72ch; }
+      #tab-transformations .xf-plot { min-height:280px; }
+    }
   </style>
 </head>
 <body>
@@ -6879,6 +6914,54 @@
           </div>
         </div>
 
+        <!-- Tab: Transformations -->
+        <div id="tab-transformations" class="tab-content">
+          <div class="tab-panel ix-workspace">
+            <div class="ws-shell">
+              <div class="ws-body">
+                <div class="xf-shell">
+                  <div class="xf-controls">
+                    <label>Numerical predictor
+                      <select id="xfPredictor" aria-label="Numerical predictor"></select>
+                    </label>
+                    <button type="button" class="xf-primary" id="xfCompareBtn">Compare transformations</button>
+                    <label class="xf-check"><input type="checkbox" id="xfEvalCv"/> Evaluate prediction error</label>
+                    <button type="button" id="xfRetryBtn" hidden>Retry</button>
+                  </div>
+                  <p class="xf-note">Outcome unchanged · Other model terms retained · Same analysis rows</p>
+                  <p class="xf-status" id="xfStatus"></p>
+                  <div class="xf-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Transformation</th>
+                          <th>R² ↑</th>
+                          <th>Adjusted R² ↑</th>
+                          <th>CV RMSE ↓</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody id="xfTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="xf-preview" id="xfPreview" hidden>
+                    <p class="xf-formula" id="xfFormula"></p>
+                    <p class="xf-note" id="xfDetail"></p>
+                    <div class="xf-plots">
+                      <div class="xf-plot" id="xfPlotBaseline"></div>
+                      <div class="xf-plot" id="xfPlotCandidate"></div>
+                    </div>
+                    <div class="xf-actions">
+                      <button type="button" class="xf-primary" id="xfApplyBtn">Apply transformation</button>
+                      <button type="button" id="xfUndoBtn">Undo transformation</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab: Diagnostics – Overview -->
         <div id="tab-residuals" class="tab-content">
           <div class="tab-panel ix-workspace">
@@ -7470,6 +7553,7 @@
       if (['results-overview', 'results-detail'].includes(tabName) && navTab === 'model-results') return true;
       if (['pred-overview', 'pred-scenario', 'predictions'].includes(tabName) && navTab === 'predictions') return true;
       if (['viz-partial', 'viz-unique', 'model-viz', 'partial-grid', 'visualization'].includes(tabName) && navTab === 'visualization') return true;
+      if (tabName === 'transformations' && navTab === 'transformations') return true;
       if (['diag-overview', 'diag-plots', 'diag-influence', 'residuals', 'res-plots', 'res-influential', 'diagnostics'].includes(tabName) && navTab === 'diagnostics') return true;
       if ((tabName === 'ancova' || tabName.startsWith('ancova-')) && navTab === 'ancova') return true;
       return false;
@@ -7736,6 +7820,8 @@
         loadCorrelationsTab();
       } else if (tabName === 'descriptive' && !window.descriptiveLoaded) {
         loadDescriptiveTab();
+      } else if (tabName === 'transformations') {
+        renderTransformationsTab();
       } else if (tabName === 'power') {
         refreshRegressionPowerAnalysis();
       } else if (tabName === 'pred-scenario') {
@@ -7821,6 +7907,358 @@
       return false;
     }
 
+    function xfSolver() {
+      return window._regRawComputeOLS || (typeof computeOLS === 'function' ? computeOLS : null);
+    }
+
+    function xfTermValue(col, inputs, missing) {
+      if (window.StatisticoRegressionInteractive && typeof StatisticoRegressionInteractive.termValue === 'function') {
+        return StatisticoRegressionInteractive.termValue(col, inputs, missing);
+      }
+      return NaN;
+    }
+
+    function xfIdentity() {
+      const view = currentIncludedView();
+      const design = window._regFullDesign;
+      if (!view || !design) return '';
+      return [
+        view.y,
+        view.includeIntercept ? '1' : '0',
+        (view.columns || []).map(function (col) { return col.key; }).join('|'),
+        String((design.yVector || []).length),
+        String(window._regFitRevision || 0),
+        window._regAppliedTransform ? window._regAppliedTransform.id : ''
+      ].join('::');
+    }
+
+    function xfAnalysisRows() {
+      const headers = window.regressionHeaders || window.globalRawHeaders || [];
+      const rows = _usedModelRows || [];
+      const design = window._regFullDesign;
+      return { headers: headers, rows: rows, y: design && design.yVector ? design.yVector.slice() : [] };
+    }
+
+    function xfSourceValues(source) {
+      const pack = xfAnalysisRows();
+      const index = pack.headers.indexOf(source);
+      if (index < 0) return [];
+      return pack.rows.map(function (row) { return Number(row[index]); });
+    }
+
+    function xfPredictorLabel(name) {
+      if (window.StatisticoRegressionInteractive && typeof StatisticoRegressionInteractive.fieldLabel === 'function') {
+        return StatisticoRegressionInteractive.fieldLabel(name);
+      }
+      return name;
+    }
+
+    function xfAwaitingRows(source) {
+      const api = window.StatisticoRegressionTransformations;
+      const values = xfSourceValues(source);
+      const view = currentIncludedView();
+      return (api && api.CANDIDATES ? api.CANDIDATES : []).map(function (item) {
+        if (item.id === 'original') return { id: item.id, label: item.label, status: 'Baseline', available: true };
+        if (item.id === 'quadratic') {
+          const columns = view ? view.columns : [];
+          const hasSquare = columns.some(function (col) {
+            const src = col.source || col.name;
+            return src === source && ((col.kind === 'power' && Number(col.power) === 2) || (col.kind === 'transform' && Number(col.power) === 2));
+          });
+          if (hasSquare) return { id: item.id, label: item.label, available: false, status: 'Unavailable — the active model already includes a quadratic term for this predictor.' };
+          return { id: item.id, label: item.label, available: true, status: 'Awaiting comparison' };
+        }
+        const failed = api.domainFailure(item.id, values);
+        if (failed) return { id: item.id, label: item.label, available: false, status: api.domainReason(item.id, failed) };
+        return { id: item.id, label: item.label, available: true, status: 'Awaiting comparison' };
+      });
+    }
+
+    function xfFormatMetric(value, kind) {
+      if (!Number.isFinite(value)) return '—';
+      if (kind === 'percent') return formatRegPercent(value, 'fraction');
+      return formatNumber(value);
+    }
+
+    function renderTransformationsTable(rows, selectedId) {
+      const body = document.getElementById('xfTableBody');
+      if (!body) return;
+      body.innerHTML = (rows || []).map(function (row) {
+        const selected = row.id === selectedId ? ' xf-selected' : '';
+        const baseline = row.id === 'original' ? ' xf-baseline' : '';
+        return '<tr class="' + baseline + selected + '" data-xf-id="' + escapeHtmlText(row.id) + '">' +
+          '<td>' + escapeHtmlText(row.label) + '</td>' +
+          '<td>' + (row.available && Number.isFinite(row.r2) ? xfFormatMetric(row.r2, 'percent') : '—') + '</td>' +
+          '<td>' + (row.available && Number.isFinite(row.adjR2) ? xfFormatMetric(row.adjR2, 'percent') : '—') + '</td>' +
+          '<td>' + (row.available && Number.isFinite(row.cvRmse) ? xfFormatMetric(row.cvRmse) : '—') + '</td>' +
+          '<td>' + escapeHtmlText(row.status || '') + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function xfPlotResiduals(hostId, title, fitted, residuals, xRange, yRange) {
+      const host = document.getElementById(hostId);
+      if (!host || typeof Highcharts === 'undefined') return;
+      const points = [];
+      for (let i = 0; i < (fitted || []).length; i++) {
+        if (Number.isFinite(fitted[i]) && Number.isFinite(residuals[i])) {
+          points.push({ x: fitted[i], y: residuals[i], name: typeof regCaseLabelAt === 'function' ? regCaseLabelAt(i) : String(i + 1), caseKey: typeof regCaseKeyAt === 'function' ? regCaseKeyAt(i) : null });
+        }
+      }
+      Highcharts.chart(host, {
+        chart: { type: 'scatter', backgroundColor: 'transparent', animation: false },
+        title: { text: title, style: { fontSize: '14px' } },
+        xAxis: { title: { text: 'Fitted values' }, min: xRange[0], max: xRange[1] },
+        yAxis: { title: { text: 'Residuals' }, min: yRange[0], max: yRange[1] },
+        legend: { enabled: false },
+        credits: { enabled: false },
+        series: [{ name: 'Fitted residuals', data: points, cursor: 'pointer', point: { events: { click: typeof regCaseClick === 'function' ? regCaseClick : undefined } } }]
+      });
+    }
+
+    function xfRange(values) {
+      const finite = (values || []).filter(Number.isFinite);
+      if (!finite.length) return [0, 1];
+      const min = Math.min.apply(null, finite);
+      const max = Math.max.apply(null, finite);
+      const pad = (max - min) * 0.08 || 1;
+      return [min - pad, max + pad];
+    }
+
+    function renderTransformationPreview(candidate) {
+      const preview = document.getElementById('xfPreview');
+      const state = window._regTransformState;
+      if (!preview || !state || !state.result || !candidate) {
+        if (preview) preview.hidden = true;
+        return;
+      }
+      preview.hidden = false;
+      const baseline = state.result.candidates.find(function (row) { return row.id === 'original'; });
+      document.getElementById('xfFormula').textContent = candidate.formula || '';
+      const nText = 'N = ' + state.result.n;
+      const r2Label = state.result.r2Label || 'R²';
+      const caveat = state.result.candidates.some(function (row) { return Number.isFinite(row.cvRmse); })
+        ? ' Lowest CV RMSE among evaluated candidates is exploratory; the winning score is not an independent final performance estimate.'
+        : '';
+      document.getElementById('xfDetail').textContent = nText + ' · ' + r2Label + ' · fitted residuals on the unchanged outcome.' + caveat;
+      const fitVals = [].concat(baseline && baseline.fitted || [], candidate.fitted || []);
+      const resVals = [].concat(baseline && baseline.residuals || [], candidate.residuals || []);
+      xfPlotResiduals('xfPlotBaseline', 'Current model residuals', baseline && baseline.fitted, baseline && baseline.residuals, xfRange(fitVals), xfRange(resVals));
+      xfPlotResiduals('xfPlotCandidate', 'Candidate residuals', candidate.fitted, candidate.residuals, xfRange(fitVals), xfRange(resVals));
+      const applyBtn = document.getElementById('xfApplyBtn');
+      const undoBtn = document.getElementById('xfUndoBtn');
+      if (applyBtn) applyBtn.disabled = !(candidate.available && candidate.id !== 'original');
+      if (undoBtn) undoBtn.disabled = !window._regTransformUndo;
+    }
+
+    function renderTransformationsTab() {
+      const select = document.getElementById('xfPredictor');
+      const compareBtn = document.getElementById('xfCompareBtn');
+      const status = document.getElementById('xfStatus');
+      const retry = document.getElementById('xfRetryBtn');
+      const view = currentIncludedView();
+      const api = window.StatisticoRegressionTransformations;
+      if (!select || !api) return;
+      const predictors = view ? api.eligiblePredictors(view.columns) : [];
+      const previous = select.value;
+      select.innerHTML = predictors.map(function (name) {
+        return '<option value="' + escapeHtmlText(name) + '">' + escapeHtmlText(xfPredictorLabel(name)) + '</option>';
+      }).join('');
+      if (predictors.indexOf(previous) >= 0) select.value = previous;
+      if (!predictors.length) {
+        if (compareBtn) compareBtn.disabled = true;
+        if (status) status.textContent = 'Add a numerical predictor to compare transformations';
+        renderTransformationsTable([], null);
+        const preview = document.getElementById('xfPreview');
+        if (preview) preview.hidden = true;
+        return;
+      }
+      if (compareBtn) compareBtn.disabled = false;
+      const source = select.value || predictors[0];
+      select.value = source;
+      const identity = xfIdentity();
+      const state = window._regTransformState;
+      if (state && state.identity === identity && state.source === source && state.result) {
+        if (status) status.textContent = state.stale ? 'Previous comparison is stale. Retry to refresh.' : (state.result.r2Label + ' · N = ' + state.result.n);
+        if (retry) retry.hidden = !state.stale;
+        renderTransformationsTable(state.result.candidates, state.selectedId || 'original');
+        const selected = state.result.candidates.find(function (row) { return row.id === (state.selectedId || 'original'); });
+        renderTransformationPreview(selected);
+        return;
+      }
+      if (status) status.textContent = predictors.length ? 'Choose a predictor and compare transformations.' : '';
+      if (retry) retry.hidden = true;
+      renderTransformationsTable(xfAwaitingRows(source), 'original');
+      const preview = document.getElementById('xfPreview');
+      if (preview) preview.hidden = true;
+    }
+
+    function runTransformationCompare() {
+      const api = window.StatisticoRegressionTransformations;
+      const view = currentIncludedView();
+      const select = document.getElementById('xfPredictor');
+      const status = document.getElementById('xfStatus');
+      const compareBtn = document.getElementById('xfCompareBtn');
+      if (!api || !view || !select) return;
+      const source = select.value;
+      const pack = xfAnalysisRows();
+      const token = (window._regTransformToken || 0) + 1;
+      window._regTransformToken = token;
+      const identity = xfIdentity();
+      if (status) status.textContent = 'Comparing transformations…';
+      if (compareBtn) compareBtn.disabled = true;
+      setTimeout(function () {
+        if (window._regTransformToken !== token || xfIdentity() !== identity || (document.getElementById('xfPredictor') || {}).value !== source) return;
+        let result;
+        try {
+          result = api.compare({
+            columns: view.columns,
+            headers: pack.headers,
+            rows: pack.rows,
+            y: pack.y,
+            source: source,
+            yName: view.y,
+            includeIntercept: view.includeIntercept,
+            computeOLS: xfSolver(),
+            termValue: xfTermValue,
+            evaluateCv: !!(document.getElementById('xfEvalCv') && document.getElementById('xfEvalCv').checked),
+            dependentRows: !!(receivedModelSpec && (receivedModelSpec.grouped || receivedModelSpec.ordered || receivedModelSpec.dependentRows))
+          });
+        } catch (err) {
+          result = { ok: false, reason: err && err.message ? err.message : 'The comparison failed.' };
+        }
+        if (window._regTransformToken !== token) return;
+        if (compareBtn) compareBtn.disabled = false;
+        if (!result || !result.ok) {
+          if (window._regTransformState && window._regTransformState.result) {
+            window._regTransformState.stale = true;
+            if (status) status.textContent = (result && result.reason ? result.reason + ' ' : '') + 'Previous comparison is stale.';
+            const retry = document.getElementById('xfRetryBtn');
+            if (retry) retry.hidden = false;
+            renderTransformationsTable(window._regTransformState.result.candidates, window._regTransformState.selectedId);
+          } else if (status) {
+            status.textContent = result && result.reason ? result.reason : 'The comparison failed.';
+          }
+          return;
+        }
+        window._regTransformState = { identity: identity, source: source, result: result, selectedId: 'original', stale: false };
+        renderTransformationsTab();
+      }, 0);
+    }
+
+    function applySelectedTransformation() {
+      const state = window._regTransformState;
+      const design = window._regFullDesign;
+      if (!state || !state.result || !design) return;
+      const candidate = state.result.candidates.find(function (row) { return row.id === state.selectedId; });
+      if (!candidate || !candidate.available || candidate.id === 'original' || !candidate.columns || !candidate.matrix) return;
+      const snapshot = {
+        design: JSON.parse(JSON.stringify(design)),
+        excluded: Array.from(window._regExcluded || []),
+        applied: window._regAppliedTransform || null
+      };
+      try {
+        const columns = candidate.columns.map(function (col, index) {
+          const next = Object.assign({}, col);
+          next.sourceIndex = index;
+          return next;
+        });
+        window._regFullDesign = Object.assign({}, design, {
+          columns: columns,
+          xMatrix: candidate.matrix.map(function (row) { return row.slice(); }),
+          interactions: design.interactions,
+          interactionInfo: design.interactionInfo
+        });
+        window._regExcluded = new Set();
+        window._regAppliedTransform = {
+          id: candidate.id,
+          source: state.source,
+          fn: candidate.id,
+          formula: candidate.formula,
+          columns: columns,
+          modelVersion: xfIdentity(),
+          n: state.result.n,
+          folds: state.result.folds || null,
+          comparisonScope: 'One numerical predictor; other model terms retained; outcome unchanged'
+        };
+        window._regTransformUndo = snapshot;
+        if (!publishIncludedModel()) throw new Error('The transformed model could not be fitted.');
+        window._regTransformState = null;
+        renderTransformationsTab();
+      } catch (err) {
+        window._regFullDesign = snapshot.design;
+        window._regExcluded = new Set(snapshot.excluded);
+        window._regAppliedTransform = snapshot.applied;
+        publishIncludedModel();
+        const status = document.getElementById('xfStatus');
+        if (status) status.textContent = 'Apply failed. The previous model is unchanged. Retry.';
+        const retry = document.getElementById('xfRetryBtn');
+        if (retry) retry.hidden = false;
+      }
+    }
+
+    function undoAppliedTransformation() {
+      const snapshot = window._regTransformUndo;
+      if (!snapshot) return;
+      window._regFullDesign = snapshot.design;
+      window._regExcluded = new Set(snapshot.excluded);
+      window._regAppliedTransform = snapshot.applied;
+      window._regTransformUndo = null;
+      window._regTransformState = null;
+      publishIncludedModel();
+      renderTransformationsTab();
+    }
+
+    function bindTransformationsUi() {
+      const select = document.getElementById('xfPredictor');
+      const compareBtn = document.getElementById('xfCompareBtn');
+      const retry = document.getElementById('xfRetryBtn');
+      const applyBtn = document.getElementById('xfApplyBtn');
+      const undoBtn = document.getElementById('xfUndoBtn');
+      const body = document.getElementById('xfTableBody');
+      const cv = document.getElementById('xfEvalCv');
+      if (select && !select._xfBound) {
+        select._xfBound = true;
+        select.addEventListener('change', function () {
+          window._regTransformToken = (window._regTransformToken || 0) + 1;
+          window._regTransformState = null;
+          renderTransformationsTab();
+        });
+      }
+      if (compareBtn && !compareBtn._xfBound) {
+        compareBtn._xfBound = true;
+        compareBtn.addEventListener('click', runTransformationCompare);
+      }
+      if (retry && !retry._xfBound) {
+        retry._xfBound = true;
+        retry.addEventListener('click', runTransformationCompare);
+      }
+      if (applyBtn && !applyBtn._xfBound) {
+        applyBtn._xfBound = true;
+        applyBtn.addEventListener('click', applySelectedTransformation);
+      }
+      if (undoBtn && !undoBtn._xfBound) {
+        undoBtn._xfBound = true;
+        undoBtn.addEventListener('click', undoAppliedTransformation);
+      }
+      if (cv && !cv._xfBound) {
+        cv._xfBound = true;
+        cv.addEventListener('change', function () {
+          window._regTransformState = null;
+          renderTransformationsTab();
+        });
+      }
+      if (body && !body._xfBound) {
+        body._xfBound = true;
+        body.addEventListener('click', function (event) {
+          const row = event.target.closest('tr[data-xf-id]');
+          if (!row || !window._regTransformState || !window._regTransformState.result) return;
+          window._regTransformState.selectedId = row.getAttribute('data-xf-id');
+          renderTransformationsTab();
+        });
+      }
+    }
+
     // Tab Management
     function switchTab(tabName) {
       console.log('🔄 Switching to tab:', tabName);
@@ -7860,6 +8298,7 @@
         'pred-scenario':     'Predictions \u2013 Scenario Engine',
         'viz-partial':       'Visualization \u2013 Predictor Effects',
         'viz-unique':        'Visualization \u2013 Adjusted Relationships',
+        'transformations':   'Transformations',
         'diag-overview':     'Diagnostics \u2013 Overview',
         'diag-plots':        'Diagnostics \u2013 Residual Plots',
         'diag-influence':    'Diagnostics \u2013 Influence',
@@ -8869,6 +9308,7 @@ ${sectionsHtml}
         document.addEventListener('statistico-decimals-changed', updateDecimalPrecision);
         registerHeaderActions();
         StatisticoHeader.initSidebarPage();
+        bindTransformationsUi();
         const ixNav = document.getElementById('interactionsNavBtn');
         if (ixNav) ixNav.classList.add('disabled');
         const regSidebarMain = document.getElementById('regSidebarMain')
@@ -9022,7 +9462,9 @@ ${sectionsHtml}
             },
             aicConvention: 'R extractAIC(fit)[2]',
             bicConvention: 'R extractAIC(fit, k = log(n))[2]',
-            residualScale: 'Residual / RMSE'
+            residualScale: 'Residual / RMSE',
+            transformation: window._regAppliedTransform || null,
+            comparisonScope: window._regAppliedTransform ? window._regAppliedTransform.comparisonScope : null
           };
 
           const ts   = new Date().toISOString().replace(/[-:T]/g,'').slice(0,15);
@@ -9548,6 +9990,9 @@ ${sectionsHtml}
         if (!_specReady) {
           console.warn('Coefficient inclusion disabled: column map does not match the design matrix.', _columnSpecs.length, _matrixCols);
         }
+        window._regAppliedTransform = null;
+        window._regTransformUndo = null;
+        window._regTransformState = null;
         window._regFullDesign = _specReady ? {
           xMatrix,
           yVector,
@@ -9707,10 +10152,10 @@ ${sectionsHtml}
       }
       columns.forEach(c => {
         if (c.kind === 'numeric') addSlider(c.name);
-        if (c.kind === 'scaled' || c.kind === 'power') addSlider(c.source);
+        if (c.kind === 'scaled' || c.kind === 'power' || c.kind === 'transform') addSlider(c.source);
         (c.factors || []).forEach(function (factor) {
           if (factor.kind === 'numeric') addSlider(factor.name);
-          if (factor.kind === 'scaled' || factor.kind === 'power') addSlider(factor.source);
+          if (factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform') addSlider(factor.source);
         });
         if (c.kind === 'dummy' && c.factor && xc.indexOf(c.factor) === -1) xc.push(c.factor);
       });
@@ -10928,7 +11373,9 @@ ${sectionsHtml}
         fPValue: Number.isFinite(stats.fPValue) ? stats.fPValue : stats.pValue,
         ssModel: Number.isFinite(stats.ssModel) ? stats.ssModel : stats.SSR,
         ssResidual: Number.isFinite(stats.ssResidual) ? stats.ssResidual : stats.SSE,
-        coefficients: coeffs
+        coefficients: coeffs,
+        transformation: window._regAppliedTransform || null,
+        comparisonScope: window._regAppliedTransform ? window._regAppliedTransform.comparisonScope : 'No predictor transformation is applied.'
       };
       
       // Show AI button now that we have results
@@ -11632,9 +12079,11 @@ ${sectionsHtml}
       }
       (columns || []).forEach(function (col) {
         if (col.kind === 'numeric') addName(col.name, 'numeric');
+        if (col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') addName(col.source, 'numeric');
         if (col.kind === 'dummy') addName(col.factor, 'factor');
         (col.factors || []).forEach(function (factor) {
           if (factor.kind === 'numeric') addName(factor.name, 'numeric');
+          if (factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform') addName(factor.source, 'numeric');
           if (factor.kind === 'dummy') addName(factor.factor, 'factor');
         });
       });
@@ -13739,10 +14188,11 @@ ${sectionsHtml}
       const xnVars = (window.globalXnVars || []).slice();
       (window._regActiveColumns || []).forEach(col => {
         const bits = [];
-        if (col.kind === 'numeric') bits.push(col);
+        if (col.kind === 'numeric' || col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') bits.push(col);
         (col.factors || []).forEach(f => bits.push(f));
         bits.forEach(f => {
           if (f.kind === 'numeric' && f.name && xnVars.indexOf(f.name) === -1) xnVars.push(f.name);
+          if ((f.kind === 'scaled' || f.kind === 'power' || f.kind === 'transform') && f.source && xnVars.indexOf(f.source) === -1) xnVars.push(f.source);
         });
       });
       const xcVars = window.globalXcVars || [];
@@ -14062,10 +14512,10 @@ ${sectionsHtml}
       const order = [];
       (window._regActiveColumns || []).forEach(function (col) {
         if (col.kind === 'numeric' && order.indexOf(col.name) < 0) order.push(col.name);
-        if ((col.kind === 'scaled' || col.kind === 'power') && col.source && order.indexOf(col.source) < 0) order.push(col.source);
+        if ((col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') && col.source && order.indexOf(col.source) < 0) order.push(col.source);
         (col.factors || []).forEach(function (factor) {
           if (factor.kind === 'numeric' && factor.name && order.indexOf(factor.name) < 0) order.push(factor.name);
-          if ((factor.kind === 'scaled' || factor.kind === 'power') && factor.source && order.indexOf(factor.source) < 0) order.push(factor.source);
+          if ((factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform') && factor.source && order.indexOf(factor.source) < 0) order.push(factor.source);
         });
       });
       (predictionData.numericVars || []).forEach(function (name) {
@@ -14852,12 +15302,13 @@ ${sectionsHtml}
       const useColumns = Array.isArray(window._regActiveColumns);
       const surfaceApi = window.StatisticoRegressionInteractive;
       const derivedDesign = useColumns && window._regActiveColumns.some(function (col) {
-        return col && (col.kind === 'scaled' || col.kind === 'power' || (col.factors || []).some(function (factor) { return factor && (factor.kind === 'scaled' || factor.kind === 'power'); }));
+        return col && (col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform' || (col.factors || []).some(function (factor) { return factor && (factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform'); }));
       });
       if (useColumns && surfaceApi && typeof surfaceApi.termValue === 'function') {
         if (includeIntercept) xVector.push(1);
         window._regActiveColumns.forEach(function (col) {
           const value = surfaceApi.termValue(col, inputs, 'zero');
+          if (!Number.isFinite(value) && (col.kind === 'transform' || (col.factors || []).some(function (factor) { return factor && factor.kind === 'transform'; }))) return null;
           xVector.push(Number.isFinite(value) ? value : 0);
         });
       } else if (useColumns) {
@@ -18010,7 +18461,20 @@ ${sectionsHtml}
         terms: terms,
         factors: factors,
         colMeans: colMeans,
-        numericMeans: FX.numericValueMap(terms, colMeans),
+        numericMeans: (function () {
+          const means = FX.numericValueMap(terms, colMeans);
+          const headers = window.globalRawHeaders || [];
+          const rows = _usedModelRows || window.globalRawRows || [];
+          (terms || []).forEach(function (term) {
+            const source = term.source;
+            if (!source || means[source] != null) return;
+            const index = headers.indexOf(source);
+            if (index < 0) return;
+            const vals = rows.map(function (row) { return Number(row[index]); }).filter(Number.isFinite);
+            if (vals.length) means[source] = vals.reduce(function (sum, value) { return sum + value; }, 0) / vals.length;
+          });
+          return means;
+        })(),
         incl: !!(dat && (dat.intercept === 1 || dat.intercept === true)),
         yVar: window.globalYVar || 'Y'
       };
@@ -18020,6 +18484,9 @@ ${sectionsHtml}
       const picks = [];
       ctx.terms.forEach(term => {
         if (term.kind === 'numeric') picks.push({ mode: 'numeric', name: term.name, index: term.index });
+        if ((term.kind === 'scaled' || term.kind === 'power' || term.kind === 'transform') && term.source && !picks.some(function (pick) { return pick.mode === 'numeric' && pick.name === term.source; })) {
+          picks.push({ mode: 'numeric', name: term.source, index: term.index });
+        }
       });
       ctx.factors.forEach(factor => {
         picks.push({ mode: 'factor', factor: factor.name, index: -1 });
@@ -18077,7 +18544,11 @@ ${sectionsHtml}
       if (sel.mode === 'factor') {
         return ctx.terms.find(term => term.kind === 'dummy' && term.factor === sel.factor && String(term.level) === String(sel.level)) || null;
       }
-      if (sel.mode === 'numeric') return ctx.terms.find(term => term.kind === 'numeric' && term.name === sel.name) || null;
+      if (sel.mode === 'numeric') {
+        return ctx.terms.find(term => term.kind === 'numeric' && term.name === sel.name)
+          || ctx.terms.find(term => term.source === sel.name)
+          || null;
+      }
       return ctx.terms.find(term => term.index === sel.index) || null;
     }
 
@@ -18439,7 +18910,13 @@ ${sectionsHtml}
     function _mvRenderNumericChart(ctx, focal, xtxInv, tCrit, copy) {
       const dat = ctx.dat;
       const res = ctx.res;
-      const xCol = dat.xMatrix.map(row => row[focal.index]);
+      const sourceName = focal.source || (focal.kind === 'numeric' ? focal.name : null);
+      const headers = window.globalRawHeaders || [];
+      const rawRows = _usedModelRows || window.globalRawRows || [];
+      const sourceIndex = sourceName ? headers.indexOf(sourceName) : -1;
+      const xCol = sourceIndex >= 0
+        ? rawRows.map(function (row) { return Number(row[sourceIndex]); }).filter(Number.isFinite)
+        : dat.xMatrix.map(row => row[focal.index]);
       const xMin = Math.min.apply(null, xCol);
       const xMax = Math.max.apply(null, xCol);
       const levels = ctx.FX.referenceLevelMap(ctx.factors);
@@ -18449,9 +18926,9 @@ ${sectionsHtml}
       for (let s = 0; s <= steps; s++) {
         const x = xMin + (xMax - xMin) * (s / steps);
         let vector;
-        if (focal.kind === 'numeric') {
+        if (focal.kind === 'numeric' || focal.source) {
           const numbers = Object.assign({}, ctx.numericMeans);
-          numbers[focal.name] = x;
+          numbers[focal.source || focal.name] = x;
           vector = ctx.FX.designVector(ctx.incl, ctx.terms, numbers, levels, ctx.colMeans);
         } else {
           const base = ctx.FX.designVector(ctx.incl, ctx.terms, ctx.numericMeans, levels, ctx.colMeans);
@@ -18826,6 +19303,12 @@ ${sectionsHtml}
 
       const xnVars = window.globalXnVars || [];
       if (xnVars.length === 0) { pgErr('No numeric predictors found.'); return; }
+      const activeCols = window._regActiveColumns || [];
+      const derived = activeCols.some(function (col) { return col && (col.kind === 'transform' || col.kind === 'scaled' || col.kind === 'power' || col.kind === 'interaction'); });
+      if (derived || activeCols.length !== xnVars.length) {
+        pgErr('Adjusted relationships are unavailable while the active model uses transformed or derived terms.');
+        return;
+      }
 
       const yVar  = window.globalYVar || 'Y';
       const incl  = dat.intercept === 1 || dat.intercept === true;

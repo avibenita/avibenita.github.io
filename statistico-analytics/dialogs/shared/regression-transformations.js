@@ -1,0 +1,517 @@
+/**
+ * Compare one numerical predictor under a fixed set of transformations.
+ * The outcome stays on its original scale. Rows are never dropped to make a
+ * candidate eligible.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.StatisticoRegressionTransformations = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var CANDIDATES = [
+    { id: 'original', label: 'Original x' },
+    { id: 'log', label: 'Log ln(x)' },
+    { id: 'sqrt', label: 'Square root √x' },
+    { id: 'reciprocal', label: 'Reciprocal 1/x' },
+    { id: 'quadratic', label: 'Quadratic x + x²' }
+  ];
+
+  function finite(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function sourceOf(factor) {
+    if (!factor) return null;
+    if (factor.kind === 'numeric') return factor.name;
+    if (factor.kind === 'scaled' || factor.kind === 'power' || factor.kind === 'transform') return factor.source;
+    return null;
+  }
+
+  function columnDependsOn(col, source) {
+    if (!col || !source) return false;
+    if (sourceOf(col) === source) return true;
+    return (col.factors || []).some(function (factor) { return sourceOf(factor) === source; });
+  }
+
+  function isSquareOf(col, source) {
+    if (!col || sourceOf(col) !== source) return false;
+    if (col.kind === 'power' && Number(col.power) === 2) return true;
+    return col.kind === 'transform' && Number(col.power) === 2;
+  }
+
+  function applyFunction(fn, value) {
+    if (!finite(value)) return NaN;
+    if (fn === 'log') return value > 0 ? Math.log(value) : NaN;
+    if (fn === 'sqrt') return value >= 0 ? Math.sqrt(value) : NaN;
+    if (fn === 'reciprocal') return value !== 0 ? 1 / value : NaN;
+    if (fn === 'square') return value * value;
+    return value;
+  }
+
+  function domainFailure(fn, values) {
+    var bad = 0;
+    for (var i = 0; i < values.length; i++) {
+      var value = values[i];
+      if (!finite(value)) { bad += 1; continue; }
+      if (fn === 'log' && !(value > 0)) bad += 1;
+      else if (fn === 'sqrt' && !(value >= 0)) bad += 1;
+      else if (fn === 'reciprocal' && value === 0) bad += 1;
+    }
+    return bad;
+  }
+
+  function domainReason(fn, count) {
+    if (fn === 'log') return 'Unavailable — ln(x) needs every analysis value above 0 (' + count + ' outside the domain).';
+    if (fn === 'sqrt') return 'Unavailable — √x needs every analysis value at least 0 (' + count + ' outside the domain).';
+    if (fn === 'reciprocal') return 'Unavailable — 1/x needs every analysis value different from 0 (' + count + ' equal to 0).';
+    return 'Unavailable — the transformed values are outside the function domain.';
+  }
+
+  function basisFactor(columns, source) {
+    for (var i = 0; i < columns.length; i++) {
+      var col = columns[i];
+      if (sourceOf(col) === source && col.kind !== 'interaction') return col;
+    }
+    return null;
+  }
+
+  function transformFactor(factor, source, fn, center) {
+    if (sourceOf(factor) !== source) return clone(factor);
+    var power = factor.kind === 'power' ? Number(factor.power) || 1 : (Number(factor.power) === 2 ? 2 : 1);
+    return {
+      kind: 'transform',
+      name: factor.name || source,
+      source: source,
+      fn: fn,
+      power: power,
+      center: center || 0,
+      scale: 1
+    };
+  }
+
+  function rewriteColumn(col, source, fn, center) {
+    if (!columnDependsOn(col, source)) return clone(col);
+    if (col.kind === 'interaction') {
+      var next = clone(col);
+      next.factors = (col.factors || []).map(function (factor) {
+        return transformFactor(factor, source, fn, center);
+      });
+      next.name = next.factors.map(function (factor) {
+        return factor.kind === 'dummy' ? factor.level : factorLabel(factor);
+      }).join(' × ');
+      next.key = next.name;
+      return next;
+    }
+    var rewritten = transformFactor(col, source, fn, center);
+    rewritten.key = col.key;
+    rewritten.name = factorLabel(rewritten);
+    rewritten.groupLabel = col.groupLabel;
+    rewritten.parents = col.parents || [];
+    return rewritten;
+  }
+
+  function factorLabel(factor) {
+    var base = factor.fn === 'log' ? 'ln(' + factor.source + ')'
+      : factor.fn === 'sqrt' ? '√' + factor.source
+      : factor.fn === 'reciprocal' ? '1/' + factor.source
+      : factor.source;
+    if (Number(factor.power) === 2) return '(' + base + ')²';
+    return base;
+  }
+
+  function squareColumn(basis, source) {
+    if (basis && (basis.kind === 'scaled' || basis.kind === 'power')) {
+      return {
+        key: source + '²',
+        name: (basis.name || source) + '²',
+        kind: 'power',
+        source: source,
+        center: basis.center,
+        scale: basis.scale,
+        power: 2,
+        parents: [basis.key || basis.name]
+      };
+    }
+    if (basis && basis.kind === 'transform') {
+      return {
+        key: source + '²',
+        name: '(' + factorLabel(basis) + ')²',
+        kind: 'transform',
+        source: source,
+        fn: basis.fn,
+        power: 2,
+        center: basis.center || 0,
+        scale: basis.scale || 1,
+        parents: [basis.key || basis.name]
+      };
+    }
+    return {
+      key: source + '²',
+      name: source + '²',
+      kind: 'transform',
+      source: source,
+      fn: 'square',
+      power: 1,
+      center: 0,
+      scale: 1,
+      parents: [source]
+    };
+  }
+
+  function squareFactor(basis, source) {
+    var col = squareColumn(basis, source);
+    return {
+      kind: col.kind,
+      name: col.name,
+      source: col.source,
+      center: col.center,
+      scale: col.scale,
+      power: col.power,
+      fn: col.fn
+    };
+  }
+
+  function expandQuadratic(columns, source) {
+    if (columns.some(function (col) { return isSquareOf(col, source); })) {
+      return { ok: false, reason: 'Unavailable — the active model already includes a quadratic term for this predictor.' };
+    }
+    var basis = basisFactor(columns, source);
+    if (!basis) {
+      return { ok: false, reason: 'Unavailable — a quadratic term needs the predictor’s main effect in the active model.' };
+    }
+    var squared = squareColumn(basis, source);
+    var next = [];
+    var insertedSquare = false;
+    columns.forEach(function (col) {
+      next.push(clone(col));
+      if (!insertedSquare && sourceOf(col) === source && col.kind !== 'interaction') {
+        next.push(squared);
+        insertedSquare = true;
+      }
+      if (col.kind !== 'interaction' || !columnDependsOn(col, source)) return;
+      var factors = (col.factors || []).map(function (factor) {
+        return sourceOf(factor) === source ? squareFactor(basis, source) : clone(factor);
+      });
+      var name = factors.map(function (factor) {
+        return factor.kind === 'dummy' ? factor.level : (factor.name || factor.source);
+      }).join(' × ');
+      next.push({
+        key: name,
+        name: name,
+        kind: 'interaction',
+        ixKey: col.ixKey ? col.ixKey + '²' : name,
+        factors: factors,
+        parents: [squared.key].concat(factors.filter(function (factor) { return sourceOf(factor) !== source; }).map(function (factor) { return factor.name || factor.factor; }))
+      });
+    });
+    if (!insertedSquare) next.push(squared);
+    return { ok: true, columns: next };
+  }
+
+  function formulaFor(yName, columns, includeIntercept) {
+    var terms = [];
+    if (includeIntercept) terms.push('1');
+    (columns || []).forEach(function (col) { terms.push(col.name || col.key); });
+    return (yName || 'y') + ' ~ ' + terms.join(' + ');
+  }
+
+  function rowInputs(headers, row) {
+    var inputs = {};
+    (headers || []).forEach(function (header, index) { inputs[header] = row[index]; });
+    return inputs;
+  }
+
+  function columnValue(col, inputs, termValue) {
+    return termValue(col, inputs, 'nan');
+  }
+
+  function designMatrix(columns, headers, rows, termValue) {
+    var matrix = [];
+    for (var i = 0; i < rows.length; i++) {
+      var inputs = rowInputs(headers, rows[i]);
+      var designRow = [];
+      for (var c = 0; c < columns.length; c++) {
+        var value = columnValue(columns[c], inputs, termValue);
+        if (!finite(value)) return null;
+        if (Math.abs(value) > 1e12) return null;
+        designRow.push(value);
+      }
+      matrix.push(designRow);
+    }
+    return matrix;
+  }
+
+  function centerTransformed(columns, matrix, includeIntercept) {
+    if (!includeIntercept || !matrix || !matrix.length) return { columns: columns, matrix: matrix, centers: {} };
+    var centers = {};
+    var nextCols = columns.map(clone);
+    var nextMatrix = matrix.map(function (row) { return row.slice(); });
+    for (var c = 0; c < nextCols.length; c++) {
+      if (nextCols[c].kind !== 'transform' || Number(nextCols[c].power) === 2 || nextCols[c].fn === 'square') continue;
+      var sum = 0;
+      for (var r = 0; r < nextMatrix.length; r++) sum += nextMatrix[r][c];
+      var center = sum / nextMatrix.length;
+      centers[nextCols[c].key] = center;
+      nextCols[c].center = center;
+      for (var i = 0; i < nextMatrix.length; i++) nextMatrix[i][c] -= center;
+    }
+    return { columns: nextCols, matrix: nextMatrix, centers: centers };
+  }
+
+  function scoreFit(fit, includeIntercept) {
+    if (!fit || !finite(fit.R2) || !finite(fit.RMSE)) {
+      return { ok: false, reason: 'Unavailable — the candidate fit did not return finite scores.' };
+    }
+    if (!(fit.df > 0)) {
+      return { ok: false, reason: 'Unavailable — residual degrees of freedom are not positive.' };
+    }
+    var adjusted = finite(fit.R2_adj) ? fit.R2_adj : null;
+    if (!includeIntercept) adjusted = null;
+    return {
+      ok: true,
+      n: fit.n,
+      r2: fit.R2,
+      adjR2: adjusted,
+      rmse: fit.RMSE,
+      df: fit.df,
+      fitted: fit.Y_fit ? fit.Y_fit.slice() : [],
+      residuals: fit.residuals ? fit.residuals.slice() : []
+    };
+  }
+
+  function mulberry32(seed) {
+    var state = seed >>> 0;
+    return function () {
+      state |= 0;
+      state = state + 0x6D2B79F5 | 0;
+      var t = Math.imul(state ^ state >>> 15, 1 | state);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function foldAssignment(n, folds, seed) {
+    var order = [];
+    for (var i = 0; i < n; i++) order.push(i);
+    var rand = mulberry32(seed);
+    for (var j = n - 1; j > 0; j--) {
+      var k = Math.floor(rand() * (j + 1));
+      var swap = order[j];
+      order[j] = order[k];
+      order[k] = swap;
+    }
+    var assignment = new Array(n);
+    for (var p = 0; p < n; p++) assignment[order[p]] = p % folds;
+    return assignment;
+  }
+
+  function fitColumns(columns, headers, rows, y, includeIntercept, computeOLS, termValue, center) {
+    var matrix = designMatrix(columns, headers, rows, termValue);
+    if (!matrix) return { ok: false, reason: 'Unavailable — a transformed value is not finite on the analysis rows.' };
+    var prepared = center ? centerTransformed(columns, matrix, includeIntercept) : { columns: columns, matrix: matrix };
+    var constant = prepared.matrix.length && prepared.columns.some(function (_col, index) {
+      var first = prepared.matrix[0][index];
+      return prepared.matrix.every(function (row) { return row[index] === first; });
+    });
+    if (constant && prepared.columns.length) {
+      return { ok: false, reason: 'Unavailable — a candidate column is constant on the analysis rows.' };
+    }
+    try {
+      var fit = computeOLS(prepared.matrix, y, includeIntercept, 0.05);
+      if (!fit || !Array.isArray(fit.coefficients) || fit.coefficients.some(function (coef) { return !finite(coef); })) {
+        return { ok: false, reason: 'Unavailable — the candidate fit is numerically unstable.' };
+      }
+      var scored = scoreFit(fit, includeIntercept);
+      if (!scored.ok) return scored;
+      scored.rmse = Math.sqrt(fit.residuals.reduce(function (sum, residual) { return sum + residual * residual; }, 0) / fit.n);
+      scored.columns = prepared.columns;
+      scored.matrix = prepared.matrix;
+      scored.fit = fit;
+      return scored;
+    } catch (err) {
+      return { ok: false, reason: 'Unavailable — ' + (err && err.message ? err.message : 'the candidate could not be fitted.') };
+    }
+  }
+
+  function crossValidatedRmse(candidate, headers, rows, y, includeIntercept, computeOLS, termValue, folds) {
+    var n = y.length;
+    if (n < 30) return { ok: false, reason: 'Unavailable — cross-validation needs at least 30 analysis rows.' };
+    var assignment = folds || foldAssignment(n, 5, 42);
+    var sse = 0;
+    var counted = 0;
+    for (var fold = 0; fold < 5; fold++) {
+      var trainRows = [];
+      var trainY = [];
+      var testIndex = [];
+      for (var i = 0; i < n; i++) {
+        if (assignment[i] === fold) testIndex.push(i);
+        else {
+          trainRows.push(rows[i]);
+          trainY.push(y[i]);
+        }
+      }
+      var trained = fitColumns(candidate.columns, headers, trainRows, trainY, includeIntercept, computeOLS, termValue, true);
+      if (!trained.ok || !(trained.df > 0)) {
+        return { ok: false, reason: 'Unavailable — a training fold could not support this candidate.' };
+      }
+      for (var t = 0; t < testIndex.length; t++) {
+        var inputs = rowInputs(headers, rows[testIndex[t]]);
+        var yhat = 0;
+        if (includeIntercept) yhat += trained.fit.coefficients[0];
+        for (var c = 0; c < trained.columns.length; c++) {
+          var value = termValue(trained.columns[c], inputs, 'nan');
+          if (!finite(value)) return { ok: false, reason: 'Unavailable — a held-out row is outside the transformation domain.' };
+          yhat += value * trained.fit.coefficients[c + (includeIntercept ? 1 : 0)];
+        }
+        var err = y[testIndex[t]] - yhat;
+        sse += err * err;
+        counted += 1;
+      }
+    }
+    if (counted !== n) return { ok: false, reason: 'Unavailable — cross-validation did not predict every analysis row once.' };
+    return { ok: true, rmse: Math.sqrt(sse / n), folds: assignment };
+  }
+
+  function eligiblePredictors(columns) {
+    var names = [];
+    var seen = {};
+    function add(name) {
+      if (!name || seen[name]) return;
+      seen[name] = true;
+      names.push(name);
+    }
+    (columns || []).forEach(function (col) {
+      if (col.kind === 'numeric') add(col.name);
+      else if (col.kind === 'scaled' || col.kind === 'power' || col.kind === 'transform') add(col.source);
+      (col.factors || []).forEach(function (factor) { add(sourceOf(factor)); });
+    });
+    return names;
+  }
+
+  function sourceValues(headers, rows, source) {
+    var index = (headers || []).indexOf(source);
+    if (index < 0) return null;
+    return rows.map(function (row) { return Number(row[index]); });
+  }
+
+  function compare(spec) {
+    spec = spec || {};
+    var columns = (spec.columns || []).map(clone);
+    var headers = spec.headers || [];
+    var rows = spec.rows || [];
+    var y = spec.y || [];
+    var source = spec.source;
+    var includeIntercept = spec.includeIntercept !== false;
+    var computeOLS = spec.computeOLS;
+    var termValue = spec.termValue;
+    if (!source || !columns.length || !rows.length || rows.length !== y.length || typeof computeOLS !== 'function' || typeof termValue !== 'function') {
+      return { ok: false, reason: 'The active model is not ready for a transformation comparison.' };
+    }
+    var values = sourceValues(headers, rows, source);
+    if (!values) return { ok: false, reason: 'The selected predictor is not in the analysis rows.' };
+
+    var yMean = y.reduce(function (sum, value) { return sum + value; }, 0) / y.length;
+    var sst = y.reduce(function (sum, value) { return sum + Math.pow(value - yMean, 2); }, 0);
+    if (!(sst > 0)) {
+      return { ok: false, reason: 'Unavailable — outcome has no variation', n: y.length };
+    }
+    var baselineFit = fitColumns(columns, headers, rows, y, includeIntercept, computeOLS, termValue, false);
+    if (!baselineFit.ok) return { ok: false, reason: baselineFit.reason };
+
+    var folds = spec.evaluateCv ? foldAssignment(y.length, 5, 42) : null;
+    var candidates = CANDIDATES.map(function (item) {
+      if (item.id === 'original') {
+        var original = {
+          id: item.id,
+          label: item.label,
+          status: 'Baseline',
+          available: true,
+          n: baselineFit.n,
+          r2: baselineFit.r2,
+          adjR2: includeIntercept ? baselineFit.adjR2 : null,
+          rmse: baselineFit.rmse,
+          formula: formulaFor(spec.yName, columns, includeIntercept),
+          columns: columns,
+          fitted: baselineFit.fitted,
+          residuals: baselineFit.residuals,
+          r2Label: includeIntercept ? 'Centered R²' : 'Uncentered R²'
+        };
+        if (spec.evaluateCv) {
+          var baseCv = spec.dependentRows
+            ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
+            : crossValidatedRmse(original, headers, rows, y, includeIntercept, computeOLS, termValue, folds);
+          original.cvRmse = baseCv.ok ? baseCv.rmse : null;
+          original.cvReason = baseCv.ok ? '' : baseCv.reason;
+        }
+        return original;
+      }
+
+      var built;
+      if (item.id === 'quadratic') built = expandQuadratic(columns, source);
+      else {
+        var failed = domainFailure(item.id, values);
+        if (failed) return { id: item.id, label: item.label, available: false, status: domainReason(item.id, failed), n: y.length };
+        built = {
+          ok: true,
+          columns: columns.map(function (col) { return rewriteColumn(col, source, item.id, 0); })
+        };
+      }
+      if (!built.ok) return { id: item.id, label: item.label, available: false, status: built.reason, n: y.length };
+
+      var fitted = fitColumns(built.columns, headers, rows, y, includeIntercept, computeOLS, termValue, true);
+      if (!fitted.ok) return { id: item.id, label: item.label, available: false, status: fitted.reason, n: y.length };
+      var row = {
+        id: item.id,
+        label: item.label,
+        status: 'Available',
+        available: true,
+        n: fitted.n,
+        r2: fitted.r2,
+        adjR2: includeIntercept ? fitted.adjR2 : null,
+        rmse: fitted.rmse,
+        formula: formulaFor(spec.yName, fitted.columns, includeIntercept),
+        columns: fitted.columns,
+        matrix: fitted.matrix,
+        fitted: fitted.fitted,
+        residuals: fitted.residuals,
+        r2Label: includeIntercept ? 'Centered R²' : 'Uncentered R²'
+      };
+      if (spec.evaluateCv) {
+        var cv = spec.dependentRows
+          ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
+          : crossValidatedRmse({ columns: built.columns }, headers, rows, y, includeIntercept, computeOLS, termValue, folds);
+        row.cvRmse = cv.ok ? cv.rmse : null;
+        row.cvReason = cv.ok ? '' : cv.reason;
+        if (!cv.ok) row.status = cv.reason;
+      }
+      return row;
+    });
+
+    return {
+      ok: true,
+      n: y.length,
+      source: source,
+      includeIntercept: includeIntercept,
+      r2Label: includeIntercept ? 'Centered R²' : 'Uncentered R²',
+      folds: folds,
+      candidates: candidates
+    };
+  }
+
+  return {
+    CANDIDATES: CANDIDATES,
+    compare: compare,
+    eligiblePredictors: eligiblePredictors,
+    foldAssignment: foldAssignment,
+    applyFunction: applyFunction,
+    formulaFor: formulaFor,
+    domainFailure: domainFailure,
+    domainReason: domainReason
+  };
+});

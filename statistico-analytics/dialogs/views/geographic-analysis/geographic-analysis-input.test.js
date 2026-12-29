@@ -1,4 +1,5 @@
 /** @jest-environment node */
+// Pages rebuilds this public folder from specialized-tools, so both copies stay identical.
 const fs = require('fs');
 const path = require('path');
 

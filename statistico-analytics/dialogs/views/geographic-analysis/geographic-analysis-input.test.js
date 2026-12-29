@@ -1,0 +1,19 @@
+/** @jest-environment node */
+const fs = require('fs');
+const path = require('path');
+
+const html = fs.readFileSync(path.join(__dirname, 'geographic-analysis-input.html'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, 'geographic-analysis-input.js'), 'utf8');
+
+test('geography and measure are assigned by dragging into drop areas', () => {
+  expect(html).toMatch(/id="zoneGeography"/);
+  expect(html).toMatch(/id="zoneMeasure"/);
+  expect(html).toMatch(/data-zone="geography"/);
+  expect(html).toMatch(/data-zone="measure"/);
+  expect(html).not.toMatch(/name="geography"/);
+  expect(html).not.toMatch(/geo-var-head/);
+  expect(js).toMatch(/assignToZone/);
+  expect(js).toMatch(/draggable = !assigned/);
+  expect(js).not.toMatch(/radio\.type = 'radio'/);
+  expect(js).not.toMatch(/check\.type = 'checkbox'/);
+});

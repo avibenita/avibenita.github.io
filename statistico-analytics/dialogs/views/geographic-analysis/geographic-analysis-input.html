@@ -12,7 +12,7 @@
   <script src="../shared-config.js?v=20261217tip"></script>
   <script src="../../shared/column-type.js?v=20260910num1"></script>
   <script src="../shared/number-format.js?v=20261221pct1"></script>
-  <script src="geographic-analysis-engine.js?v=20261229geo7"></script>
+  <script src="geographic-analysis-engine.js?v=20261229geo8"></script>
   <style>
     html, body { height: 100%; margin: 0; max-width: 100%; overflow-x: hidden; }
     .cfg-shell { height: 100%; max-width: 100%; }
@@ -29,19 +29,35 @@
     .builder-row button { font-size: 11px; padding: 4px 7px; }
     .reg-vars-header { display: flex; align-items: center; gap: 8px; }
     .reg-vars-title { font-size: 12px; font-weight: 700; color: var(--cfg-text); }
+    .geo-assign { display: flex; flex-wrap: wrap; gap: 8px; min-height: 0; }
+    .geo-assign .reg-vars-box { flex: 1 1 180px; }
+    .geo-zones { flex: 1 1 180px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .reg-vars-box {
       flex: 1 1 0; min-height: 120px; overflow-y: auto;
       border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface);
     }
-    .geo-var-head, .reg-var-row {
-      display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px; align-items: center; gap: 6px;
-      padding: 5px 8px; border-bottom: 1px solid var(--cfg-border);
+    .reg-var-row {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 8px; border-bottom: 1px solid var(--cfg-border); cursor: grab;
     }
-    .geo-var-head { font-size: 11px; font-weight: 700; color: var(--cfg-text2); background: var(--cfg-surface2, var(--cfg-surface)); }
-    .geo-var-head span:nth-child(2), .geo-var-head span:nth-child(3),
-    .reg-var-row .geo-role { display: flex; justify-content: center; }
     .reg-var-row:last-child { border-bottom: none; }
     .reg-var-row:hover { background: var(--cfg-tbl-hover, rgba(255,255,255,.04)); }
+    .reg-var-row.used { opacity: .55; cursor: default; }
+    .reg-var-row.selected { outline: 1px solid #0E8A8A; outline-offset: -1px; }
+    .reg-var-row.dragging { opacity: .45; }
+    .reg-zone-card { border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); overflow: hidden; }
+    .reg-zone-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--cfg-border); }
+    .reg-zone-head .zone-label { font-size: 12px; font-weight: 700; color: var(--cfg-text); }
+    .reg-zone-body {
+      min-height: 54px; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start;
+    }
+    .reg-zone-body.drag-over { background: rgba(14,138,138,.12); }
+    .reg-zone-placeholder { width: 100%; text-align: center; font-size: 12px; font-style: italic; color: var(--cfg-text3); padding: 8px 0; }
+    .reg-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 8px;
+      border-radius: 20px; font-size: 12px; font-weight: 600; border: 1px solid #0E8A8A; color: var(--cfg-text);
+    }
+    .reg-chip-x { background: none; border: none; cursor: pointer; padding: 0 1px; font-size: 13px; color: inherit; line-height: 1; }
     .reg-var-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .reg-var-icon {
       width: 16px; height: 16px; border-radius: 4px;
@@ -54,7 +70,6 @@
     .reg-var-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .reg-var-name { font-size: 12px; font-weight: 600; color: var(--cfg-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .reg-var-stats { font-size: 9.5px; color: var(--cfg-text3); line-height: 1.2; }
-    .geo-role input { width: 16px; height: 16px; accent-color: #0E8A8A; }
     .geo-status { margin: 0; padding: 8px; border: 1px solid var(--cfg-border); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; }
     .geo-layer-choice { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .geo-layer-choice select, .geo-more select { width: 100%; max-width: 100%; }
@@ -65,8 +80,8 @@
     .geo-options { display: flex; flex-direction: column; gap: 8px; }
     .cfg-footer { flex: 0 0 auto; }
     [hidden] { display: none !important; }
-    @media (max-width: 360px) {
-      .geo-var-head, .reg-var-row { grid-template-columns: minmax(0, 1fr) 64px 64px; }
+    @media (max-width: 420px) {
+      .geo-assign { flex-direction: column; }
     }
   </style>
 </head>
@@ -104,12 +119,23 @@
       <div class="reg-vars-header">
         <span class="reg-vars-title">Variables</span>
       </div>
-      <div class="geo-var-head" aria-hidden="true">
-        <span>Variable</span>
-        <span>Geography</span>
-        <span>Measure</span>
+      <div class="geo-assign">
+        <div class="reg-vars-box" id="variablesListBox" role="list"></div>
+        <div class="geo-zones">
+          <div class="reg-zone-card">
+            <div class="reg-zone-head"><span class="zone-label">Geography</span></div>
+            <div class="reg-zone-body drop-zone" data-zone="geography" id="zoneGeography">
+              <div class="reg-zone-placeholder">Drag one location field here</div>
+            </div>
+          </div>
+          <div class="reg-zone-card">
+            <div class="reg-zone-head"><span class="zone-label">Measure</span></div>
+            <div class="reg-zone-body drop-zone" data-zone="measure" id="zoneMeasure">
+              <div class="reg-zone-placeholder">Drag one or more numeric fields here</div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="reg-vars-box" id="variablesListBox" role="list"></div>
 
       <p class="geo-status" id="match-summary" aria-live="polite">Choose one Geography field.</p>
       <div id="layer-choice" class="geo-layer-choice" hidden></div>
@@ -179,6 +205,6 @@
       <button class="cfg-btn run" id="run" disabled><i class="fa-solid fa-play"></i> Run Analysis</button>
     </div>
   </div>
-  <script src="geographic-analysis-input.js?v=20261229geo7"></script>
+  <script src="geographic-analysis-input.js?v=20261229geo8"></script>
 </body>
 </html>

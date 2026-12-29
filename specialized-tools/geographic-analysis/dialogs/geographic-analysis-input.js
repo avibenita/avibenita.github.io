@@ -19,6 +19,9 @@
   var pendingRun = false;
   var geographyFingerprint = '';
   var referenceLayerTouched = false;
+  var selectedIndex = -1;
+  var draggedIndex = -1;
+  var zonesBound = false;
 
   function el(id) { return document.getElementById(id); }
   function post(message) {
@@ -123,25 +126,141 @@
   function fillMaps() {
     fillSelect(el('statistic'), Engine.STATISTICS, 'sum');
   }
+  function variableLabel(index) {
+    var name = headerName(index);
+    if (duplicateHeader(index)) name += ' · ' + Engine.columnId(index);
+    return name;
+  }
+  function isAssigned(index) {
+    return index === geoIndex || measureIndexes.indexOf(index) >= 0;
+  }
+  function paintChip(zone, index, onRemove) {
+    var chip = document.createElement('span');
+    chip.className = 'reg-chip';
+    chip.textContent = variableLabel(index);
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'reg-chip-x';
+    remove.setAttribute('aria-label', 'Remove ' + variableLabel(index));
+    remove.textContent = '×';
+    remove.addEventListener('click', function (event) {
+      event.stopPropagation();
+      onRemove();
+    });
+    chip.appendChild(remove);
+    zone.appendChild(chip);
+  }
+  function paintZones() {
+    var geography = el('zoneGeography');
+    var measure = el('zoneMeasure');
+    if (!geography || !measure) return;
+    geography.textContent = '';
+    measure.textContent = '';
+    if (geoIndex >= 0) {
+      paintChip(geography, geoIndex, function () {
+        geoIndex = -1;
+        layerId = '';
+        layerConfirmed = false;
+        needsLayerConfirm = false;
+        corrections = {};
+        refreshReview();
+      });
+    } else {
+      geography.innerHTML = '<div class="reg-zone-placeholder">Drag one location field here</div>';
+    }
+    if (measureIndexes.length) {
+      measureIndexes.forEach(function (index) {
+        paintChip(measure, index, function () { toggleMeasure(index, false); });
+      });
+    } else {
+      measure.innerHTML = '<div class="reg-zone-placeholder">Drag one or more numeric fields here</div>';
+    }
+  }
+  function assignToZone(index, zone) {
+    if (index < 0 || !table) return;
+    if (zone === 'geography') {
+      chooseGeography(index);
+      selectedIndex = -1;
+      return;
+    }
+    if (zone === 'measure') {
+      if (!isNumericMeasure(index)) {
+        el('run-note').textContent = 'Measure needs a numeric field.';
+        return;
+      }
+      if (index === geoIndex) {
+        geoIndex = -1;
+        layerId = '';
+        layerConfirmed = false;
+      }
+      toggleMeasure(index, true);
+      selectedIndex = -1;
+    }
+  }
+  function bindZones() {
+    if (zonesBound) return;
+    zonesBound = true;
+    document.querySelectorAll('.drop-zone').forEach(function (zone) {
+      zone.addEventListener('dragover', function (event) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+      });
+      zone.addEventListener('dragenter', function (event) {
+        event.preventDefault();
+        zone.classList.add('drag-over');
+      });
+      zone.addEventListener('dragleave', function (event) {
+        if (!zone.contains(event.relatedTarget)) zone.classList.remove('drag-over');
+      });
+      zone.addEventListener('drop', function (event) {
+        event.preventDefault();
+        zone.classList.remove('drag-over');
+        var raw = event.dataTransfer.getData('text/plain');
+        var index = raw === '' ? draggedIndex : Number(raw);
+        assignToZone(index, zone.getAttribute('data-zone'));
+      });
+      zone.addEventListener('click', function () {
+        if (selectedIndex >= 0) assignToZone(selectedIndex, zone.getAttribute('data-zone'));
+      });
+    });
+    var list = el('variablesListBox');
+    if (list) {
+      list.addEventListener('dragover', function (event) { event.preventDefault(); });
+      list.addEventListener('drop', function (event) {
+        event.preventDefault();
+        var raw = event.dataTransfer.getData('text/plain');
+        var index = raw === '' ? draggedIndex : Number(raw);
+        if (index === geoIndex) {
+          geoIndex = -1;
+          layerId = '';
+          refreshReview();
+        } else if (measureIndexes.indexOf(index) >= 0) {
+          toggleMeasure(index, false);
+        }
+      });
+    }
+  }
   function paintVariables() {
     var box = el('variablesListBox');
     box.textContent = '';
     if (!table || !headers().length) {
       box.innerHTML = '<div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No variables found.</div>';
+      paintZones();
       return;
     }
     headers().forEach(function (header, index) {
       var type = columnType(index);
       var letter = Engine.columnLetter(table.address, index);
       var id = Engine.columnId(index);
+      var assigned = isAssigned(index);
       var row = document.createElement('div');
-      row.className = 'reg-var-row';
+      row.className = 'reg-var-row' + (assigned ? ' used' : '') + (selectedIndex === index ? ' selected' : '');
       row.setAttribute('role', 'listitem');
       row.dataset.columnId = id;
-      var name = String(header);
-      if (duplicateHeader(index)) name += ' · ' + id;
-      var main = document.createElement('div');
-      main.className = 'reg-var-main';
+      row.dataset.index = String(index);
+      row.draggable = !assigned;
+      row.tabIndex = 0;
+      var name = variableLabel(index);
       var icon = document.createElement('div');
       icon.className = 'reg-var-icon ' + type.icon;
       icon.textContent = type.letter;
@@ -155,40 +274,37 @@
       stats.textContent = letter + ' · ' + type.label + ' · ' + id;
       body.appendChild(title);
       body.appendChild(stats);
-      main.appendChild(icon);
-      main.appendChild(body);
-      var geoLabel = document.createElement('label');
-      geoLabel.className = 'geo-role';
-      var radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'geography';
-      radio.value = String(index);
-      radio.checked = geoIndex === index;
-      radio.setAttribute('aria-label', name + ' geography');
-      geoLabel.appendChild(radio);
-      var measureLabel = document.createElement('label');
-      measureLabel.className = 'geo-role';
-      var check = document.createElement('input');
-      check.type = 'checkbox';
-      check.setAttribute('data-measure', String(index));
-      check.checked = measureIndexes.indexOf(index) >= 0;
-      check.disabled = index === geoIndex || !isNumericMeasure(index);
-      check.setAttribute('aria-label', name + ' measure');
-      measureLabel.appendChild(check);
-      row.appendChild(main);
-      row.appendChild(geoLabel);
-      row.appendChild(measureLabel);
-      radio.addEventListener('change', function () { chooseGeography(index); });
-      check.addEventListener('change', function () { toggleMeasure(index, check.checked); });
-      row.addEventListener('keydown', function (event) {
-        if (event.key === ' ' || event.key === 'Enter') {
-          if (event.target === radio || event.target === check) return;
+      row.appendChild(icon);
+      row.appendChild(body);
+      row.addEventListener('click', function () {
+        if (assigned) return;
+        selectedIndex = selectedIndex === index ? -1 : index;
+        paintVariables();
+      });
+      row.addEventListener('dragstart', function (event) {
+        if (assigned) {
           event.preventDefault();
-          radio.focus();
+          return;
         }
+        draggedIndex = index;
+        selectedIndex = index;
+        row.classList.add('dragging');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(index));
+      });
+      row.addEventListener('dragend', function () {
+        draggedIndex = -1;
+        row.classList.remove('dragging');
+      });
+      row.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        selectedIndex = index;
+        paintVariables();
       });
       box.appendChild(row);
     });
+    paintZones();
   }
   function chooseGeography(index) {
     if (geoIndex === index) return;
@@ -532,6 +648,7 @@
   function refreshReview() {
     var generation = ++reviewGeneration;
     paintVariables();
+    paintZones();
     fillGroup();
     paintMeasureOptions();
     if (!table) {
@@ -561,6 +678,7 @@
         if (pendingRestore.corrections) corrections = pendingRestore.corrections;
         pendingRestore = null;
         paintVariables();
+        paintZones();
         fillGroup();
         paintMeasureOptions();
       }
@@ -750,6 +868,7 @@
   }
   function boot() {
     fillMaps();
+    bindZones();
     el('btnCancel').addEventListener('click', function () { post({ action: 'close' }); });
     el('use-range').addEventListener('click', function () {
       if (browserHost()) {

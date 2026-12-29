@@ -5123,9 +5123,68 @@ function sendGeoAnalysisPayload(dlg) {
   } catch (e) {}
 }
 
-function openGeoAnalysisDialog() {
-  var rangeReady = armModuleInputRange();
+function sendGeoAnalysisRun(dlg) {
+  if (!dlg || !hubGeoModel) return;
+  try {
+    dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_RUN", payload: hubGeoModel }));
+  } catch (e) {}
+}
+
+function openGeoAnalysisResultsDialog() {
   var base = getDialogsBaseUrl() + "geographic-analysis/geographic-analysis.html?v=" + Date.now();
+  setSelectedModuleCard("geographic-analysis", true);
+  Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.RESULTS, function (res) {
+    if (res.status === Office.AsyncResultStatus.Failed) {
+      setSelectedModuleCard("geographic-analysis", false);
+      var err = res.error || {};
+      window.alert("Could not open Geographic Analysis results.\n\n" + (err.message || "Unknown error"));
+      return;
+    }
+    hubGeoDialog = res.value;
+    var dlg = hubGeoDialog;
+    var send = function () { sendGeoAnalysisRun(dlg); };
+    setTimeout(send, 550);
+    setTimeout(send, 1400);
+    dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
+      var msg;
+      try { msg = JSON.parse(arg.message || "{}"); } catch (e) { return; }
+      if (msg.action === "ready" || msg.action === "requestData") {
+        send();
+        return;
+      }
+      if (msg.action === "editInput") {
+        hubGeoHandoff = true;
+        try { dlg.close(); } catch (e) {}
+        dlg = null;
+        hubGeoDialog = null;
+        setTimeout(function () { openGeoAnalysisInputDialog(true); }, 450);
+        return;
+      }
+      if (msg.action === "close") {
+        try { dlg.close(); } catch (e) {}
+        dlg = null;
+        hubGeoDialog = null;
+        hubGeoModel = null;
+        setSelectedModuleCard("geographic-analysis", false);
+      }
+    });
+    dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
+      dlg = null;
+      hubGeoDialog = null;
+      if (hubGeoHandoff) {
+        hubGeoHandoff = false;
+        return;
+      }
+      hubGeoModel = null;
+      setSelectedModuleCard("geographic-analysis", false);
+      if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
+    });
+  });
+}
+
+function openGeoAnalysisInputDialog(keepModel) {
+  var rangeReady = armModuleInputRange();
+  var base = getDialogsBaseUrl() + "geographic-analysis/geographic-analysis-input.html?v=" + Date.now();
   setSelectedModuleCard("geographic-analysis", true);
   if (!Office || !Office.context || !Office.context.ui || typeof Office.context.ui.displayDialogAsync !== "function") {
     window.open(base + "&demo=1", "_blank");
@@ -5133,7 +5192,7 @@ function openGeoAnalysisDialog() {
     return true;
   }
   function show() {
-    Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.RESULTS, function (res) {
+    Office.context.ui.displayDialogAsync(base, DIALOG_SIZES.REGRESSION_BUILDER, function (res) {
       if (res.status === Office.AsyncResultStatus.Failed) {
         setSelectedModuleCard("geographic-analysis", false);
         var err = res.error || {};
@@ -5143,8 +5202,24 @@ function openGeoAnalysisDialog() {
       hubGeoDialog = rememberRangeDialog(res.value);
       var dlg = hubGeoDialog;
       var send = function () {
+        window.__hubRefreshOpenDialog = send;
         rangeReady.then(function () {
-          sendGeoAnalysisPayload(dlg);
+          var payload = geoAnalysisPayload();
+          if (keepModel && hubGeoModel) {
+            if (hubGeoModel.table && hubGeoModel.table.source === "demo") {
+              payload = {
+                headers: hubGeoModel.table.headers || [],
+                rows: hubGeoModel.table.rows || [],
+                address: hubGeoModel.table.address || "",
+                source: "demo"
+              };
+            }
+            payload.assignment = hubGeoModel.assignment;
+            payload.corrections = hubGeoModel.corrections || {};
+          }
+          try {
+            dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: payload }));
+          } catch (e) {}
           flushInputRangeError(dlg);
         });
       };
@@ -5157,14 +5232,24 @@ function openGeoAnalysisDialog() {
           send();
           return;
         }
-        if (msg.action === "useSelection" || msg.action === "useUsed") {
-          if (msg.assignment) hubGeoModel = { assignment: msg.assignment, source: "excel" };
-          hubGeoHandoff = true;
-        }
         if (typeof inputRangeAction === "function" && inputRangeAction(msg) && inputRangeAction(msg).mode !== "list") {
-          hubGeoHandoff = true;
+          if (hubGeoModel) {
+            hubGeoModel.table = null;
+            hubGeoModel.corrections = {};
+            if (msg.assignment) hubGeoModel.assignment = msg.assignment;
+          }
+          if (inputRangeAction(msg).mode === "prompt") hubGeoHandoff = true;
         }
-        if (handleInputRangeMessage(msg, dlg, null, "GEO_ANALYSIS_ERROR", function () { openGeoAnalysisDialog(); })) return;
+        if (handleInputRangeMessage(msg, dlg, null, "GEO_ANALYSIS_ERROR", function () { openGeoAnalysisInputDialog(!!hubGeoModel); })) return;
+        if (msg.action === "geoAnalysisModel") {
+          hubGeoModel = msg.payload || {};
+          hubGeoHandoff = true;
+          try { dlg.close(); } catch (e) {}
+          dlg = null;
+          hubGeoDialog = null;
+          setTimeout(openGeoAnalysisResultsDialog, 450);
+          return;
+        }
         if (msg.action === "close") {
           try { dlg.close(); } catch (e) {}
           dlg = null;
@@ -5176,6 +5261,7 @@ function openGeoAnalysisDialog() {
       dlg.addEventHandler(Office.EventType.DialogEventReceived, function () {
         dlg = null;
         hubGeoDialog = null;
+        if (window.__hubRefreshOpenDialog === send) window.__hubRefreshOpenDialog = null;
         if (hubGeoHandoff) {
           hubGeoHandoff = false;
           return;
@@ -5192,7 +5278,7 @@ function openGeoAnalysisDialog() {
 
 function openGeoAnalysisFromHub() {
   hubGeoModel = null;
-  return openGeoAnalysisDialog();
+  return openGeoAnalysisInputDialog(false);
 }
 
 var hubCapabilityDialog = null;
@@ -5445,6 +5531,9 @@ function navigateToModuleCore(id, launchEpoch) {
   }
   if (id === "map-charts") {
     if (openMapChartsFromHub()) return;
+  }
+  if (id === "geographic-analysis") {
+    if (openGeoAnalysisFromHub()) return;
   }
   if (id === "capability-range") {
     if (openCapabilityFromHub()) return;

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Geographic Analysis — Configuration</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared-config.css?v=20261217tip" />
+  <link rel="stylesheet" href="../shared/module-guide.css?v=20261119help" />
+  <script src="../shared/module-guide.js?v=20261130views" id="statistico-module-guide-js"></script>
+  <script src="../shared-config.js?v=20261217tip"></script>
+  <script src="../../shared/column-type.js?v=20260910num1"></script>
+  <script src="../shared/number-format.js?v=20261221pct1"></script>
+  <script src="geographic-analysis-engine.js?v=20261229geo4"></script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    .cfg-shell { height: 100%; }
+    .geo-input-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+    .geo-input-actions, .geo-input-grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+    .geo-input-grid label, .geo-input-stack label, .geo-input-body > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 140px; flex: 1 1 160px; }
+    .geo-input-stack { display: flex; flex-direction: column; gap: 8px; }
+    .geo-note { margin: 0; font-size: 12px; color: var(--cfg-text3, #64748b); }
+    .geo-formula { margin: 0; padding: 8px; border: 1px solid var(--cfg-border, #d1d5db); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; }
+    .geo-review-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .geo-review-table th, .geo-review-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--cfg-border, #e5e7eb); vertical-align: top; }
+    .geo-mode { display: flex; gap: 6px; }
+    .geo-mode button { flex: 1; }
+    .geo-mode button.active { font-weight: 700; }
+    .builder-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .builder-row button { font-size: 11px; padding: 4px 7px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="cfg-shell">
+    <header class="cfg-header">
+      <div class="cfg-header-icon"><i class="fa-solid fa-map-location-dot"></i></div>
+      <span class="cfg-header-title">Geographic Analysis</span>
+      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="geographic-analysis" aria-expanded="false" title="What this method does, when to use it, and what it cannot show." onclick="if (window.StatisticoModuleGuide) StatisticoModuleGuide.toggle(this.getAttribute('data-module'))">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>About this module</span>
+      </button>
+      <span class="cfg-meta-badge" id="metaBadge">—</span>
+      <button class="cfg-theme-toggle" id="cfgThemeToggle" title="Switch theme">
+        <span class="cfg-toggle-icon">&#x1F319;</span>
+        <div class="cfg-toggle-track"><div class="cfg-toggle-thumb"></div></div>
+        <span class="cfg-toggle-label">Dark</span>
+      </button>
+    </header>
+
+    <div id="loadingSpinner" class="cfg-spinner">
+      <i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;
+    </div>
+
+    <div id="mainContent" class="geo-input-body" hidden>
+      <div class="geo-input-actions">
+        <button type="button" class="cfg-btn" id="use-range">Use selected range</button>
+        <button type="button" class="cfg-btn" id="use-used">Use used range</button>
+        <button type="button" class="cfg-btn" id="try-demo">Try demo</button>
+        <button type="button" class="cfg-btn" id="retry-layer" hidden>Retry map</button>
+      </div>
+      <p class="geo-note" id="range-summary">No range is loaded.</p>
+      <p class="geo-note" id="progress" hidden>Loading map boundaries…</p>
+
+      <div class="geo-input-grid">
+        <label>Geography field
+          <select id="geography"></select>
+        </label>
+        <label>Map layer
+          <select id="map"></select>
+        </label>
+      </div>
+      <p class="geo-note" id="match-summary">Choose one Geography field.</p>
+      <p class="geo-note" id="suggest-note"></p>
+      <button type="button" class="cfg-btn" id="review-open">Review exceptions</button>
+      <div id="review-panel" hidden>
+        <table class="geo-review-table">
+          <thead><tr><th>Value</th><th>Rows</th><th>Source rows</th><th>Action</th></tr></thead>
+          <tbody id="review-body"></tbody>
+        </table>
+      </div>
+
+      <div class="geo-mode">
+        <button type="button" class="cfg-btn active" id="mode-single">Single column</button>
+        <button type="button" class="cfg-btn" id="mode-calc">Calculated measure</button>
+      </div>
+      <div id="single-fields" class="geo-input-grid">
+        <label>Numeric field
+          <select id="measure"></select>
+        </label>
+        <label>Statistic
+          <select id="statistic"></select>
+        </label>
+      </div>
+      <div id="calc-fields" class="geo-input-stack" hidden>
+        <div class="geo-input-grid">
+          <label>First field
+            <select id="calc-a"></select>
+          </label>
+          <label>Second field
+            <select id="calc-b"></select>
+          </label>
+          <label>Preset
+            <select id="preset">
+              <option value="margin">Margin %</option>
+              <option value="difference">Difference</option>
+              <option value="ratio">Ratio</option>
+            </select>
+          </label>
+        </div>
+        <div class="geo-input-grid">
+          <label>Measure name
+            <input type="text" id="measure-name" value="Margin" />
+          </label>
+          <label>Format
+            <select id="measure-format">
+              <option value="percentage">Percentage</option>
+              <option value="number">Number</option>
+            </select>
+          </label>
+        </div>
+        <div class="builder-row" id="builder-tokens"></div>
+        <label>Formula
+          <input type="text" id="expression" />
+        </label>
+        <p class="geo-note">Uses complete rows across the referenced fields in each area.</p>
+      </div>
+      <p class="geo-formula" id="formula-live">Choose a numeric measure.</p>
+      <label>By group
+        <select id="group"></select>
+      </label>
+      <p class="geo-note" id="run-note">Choose one Geography field and one numeric measure.</p>
+    </div>
+
+    <div class="cfg-footer">
+      <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
+      <button class="cfg-btn run" id="run" disabled><i class="fa-solid fa-play"></i> Run Analysis</button>
+    </div>
+  </div>
+  <script src="geographic-analysis-input.js?v=20261229geo4"></script>
+</body>
+</html>

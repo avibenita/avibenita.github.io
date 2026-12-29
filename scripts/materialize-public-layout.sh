@@ -64,5 +64,6 @@ test -f statistico-analytics/dialogs/views/gage-rr/gage-rr-engine.js
 test -f statistico-analytics/dialogs/views/map-charts/map-charts.html
 test -f statistico-analytics/dialogs/views/map-charts/map-charts-engine.js
 test -f statistico-analytics/dialogs/views/geographic-analysis/geographic-analysis.html
+test -f statistico-analytics/dialogs/views/geographic-analysis/geographic-analysis-input.html
 test -f statistico-analytics/dialogs/views/geographic-analysis/geographic-analysis-engine.js
 test -f statistico-analytics/taskpane/prepare/prepare-intent.js

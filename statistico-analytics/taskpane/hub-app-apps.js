@@ -5116,6 +5116,99 @@ function geoAnalysisPayload() {
   };
 }
 
+function geoAddressParts(address) {
+  var raw = String(address || "").trim();
+  var bang = raw.lastIndexOf("!");
+  if (bang <= 0) return null;
+  var sheet = raw.slice(0, bang);
+  if (sheet.charAt(0) === "'" && sheet.charAt(sheet.length - 1) === "'") {
+    sheet = sheet.slice(1, -1).replace(/''/g, "'");
+  }
+  return { sheet: sheet, local: raw.slice(bang + 1) };
+}
+
+function sendGeoRangePayload(dlg, payload) {
+  if (!dlg || !payload) return;
+  try {
+    dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: payload }));
+  } catch (e) {}
+}
+
+function readGeoRangeForDialog(dlg) {
+  var gr = getGlobalRangePayload();
+  var address = gr && gr.address;
+  var parts = geoAddressParts(address);
+  if (!parts || typeof Excel === "undefined" || !Excel.run) {
+    sendGeoAnalysisPayload(dlg);
+    return;
+  }
+  Excel.run(function (ctx) {
+    var rng = ctx.workbook.worksheets.getItem(parts.sheet).getRange(parts.local);
+    rng.load(["values", "text", "address"]);
+    return ctx.sync().then(function () {
+      var values = rng.values || [];
+      sendGeoRangePayload(dlg, {
+        headers: values[0] || [],
+        rows: values.slice(1),
+        texts: (rng.text || []).slice(1),
+        address: rng.address || address,
+        source: "excel",
+        locale: mapChartsLocale(),
+        reread: true,
+        assignment: hubGeoModel && hubGeoModel.assignment
+      });
+    });
+  }).catch(function () {
+    sendGeoAnalysisPayload(dlg);
+  });
+}
+
+function selectGeoCell(address) {
+  var parts = geoAddressParts(address);
+  if (!parts || typeof Excel === "undefined" || !Excel.run) return;
+  Excel.run(function (ctx) {
+    var rng = ctx.workbook.worksheets.getItem(parts.sheet).getRange(parts.local);
+    rng.select();
+    return ctx.sync();
+  }).catch(function () {});
+}
+
+function writeGeoReferenceSheet(msg) {
+  var rows = (msg && msg.rows) || [];
+  if (!rows.length || typeof Excel === "undefined" || !Excel.run) return;
+  var sheetName = "Statistico map reference";
+  Excel.run(function (ctx) {
+    var existing = ctx.workbook.worksheets.getItemOrNullObject(sheetName);
+    return ctx.sync().then(function () {
+      var sheet = existing.isNullObject ? ctx.workbook.worksheets.add(sheetName) : existing;
+      var values = [["Canonical key", "Name", "Code"]].concat(rows.map(function (row) {
+        return [row.key || "", row.name || "", row.code || ""];
+      }));
+      sheet.getRangeByIndexes(0, 0, values.length, 3).values = values;
+      if (!msg.validate) return ctx.sync();
+      var parts = geoAddressParts(msg.address);
+      if (!parts || msg.column < 0) return ctx.sync();
+      var source = ctx.workbook.worksheets.getItem(parts.sheet).getRange(parts.local);
+      source.load("rowCount");
+      return ctx.sync().then(function () {
+        if (source.rowCount < 2) return ctx.sync();
+        var body = ctx.workbook.worksheets.getItem(parts.sheet).getRangeByIndexes(1, msg.column, source.rowCount - 1, 1);
+        body.dataValidation.load("type");
+        return ctx.sync().then(function () {
+          if (body.dataValidation.type && body.dataValidation.type !== "None") return ctx.sync();
+          body.dataValidation.rule = {
+            list: {
+              inCellDropDown: true,
+              source: "='" + sheetName + "'!$B$2:$B$" + values.length
+            }
+          };
+          return ctx.sync();
+        });
+      });
+    });
+  }).catch(function () {});
+}
+
 function sendGeoAnalysisPayload(dlg) {
   if (!dlg) return;
   try {
@@ -5248,6 +5341,18 @@ function openGeoAnalysisInputDialog(keepModel) {
           dlg = null;
           hubGeoDialog = null;
           setTimeout(openGeoAnalysisResultsDialog, 450);
+          return;
+        }
+        if (msg.action === "reReadGeoRange") {
+          readGeoRangeForDialog(dlg);
+          return;
+        }
+        if (msg.action === "goToGeoCell") {
+          selectGeoCell(msg.address);
+          return;
+        }
+        if (msg.action === "writeGeoReference") {
+          writeGeoReferenceSheet(msg);
           return;
         }
         if (msg.action === "close") {

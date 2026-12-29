@@ -421,6 +421,91 @@ describe('Geographic Analysis matching and summaries', function () {
     }), us, null).records[0].match.id).toBe('us-or');
   });
 
+  test('validation brief matches assets, confirmations, and review corrections', function () {
+    var us = Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us');
+    var world = Engine.catalogFromTopology(realTopo('world.topo.json'), 'world');
+    expect(us.version).toBe('2.3.3');
+    expect(world.version).toBe('2.3.3');
+    expect(us.lookupVersion).toBe('us:2.3.3');
+    expect(us.joinBy).toEqual(['hc-key', 'areaKey']);
+    expect(world.joinBy).toEqual(['hc-key', 'areaKey']);
+
+    var ca = {
+      address: 'Codes!A1:B2',
+      headers: ['Code', 'Sales'],
+      rows: [['CA', 1]]
+    };
+    var tied = Engine.scoreSelectedGeography(ca, 0, { us: us, world: world });
+    expect(tied.needsConfirm).toBe(true);
+    expect(Engine.matchToken(us, 'CA').name).toBe('California');
+    expect(Engine.matchToken(world, 'CA').name).toBe('Canada');
+
+    var reviewTable = {
+      address: 'States!A1:B6',
+      headers: ['State', 'Sales'],
+      rows: [['CA', 10], ['California', 20], ['OR', 30], ['', 40], ['Calfornia', 50]]
+    };
+    var matched = Engine.matchRows(reviewTable, salesAssignment(), us, null);
+    expect(matched.counts.matched).toBe(3);
+    expect(matched.total).toBe(5);
+    expect(matched.areaCount).toBe(2);
+    expect(Engine.canRun(reviewTable, salesAssignment(), us, null).ok).toBe(false);
+
+    var corrections = {};
+    corrections[Engine.correctionScope(reviewTable.address, 'us')] = {
+      calfornia: { action: 'map', areaKey: 'us-ca' },
+      '': { action: 'exclude' }
+    };
+    var reviewed = Engine.canRun(reviewTable, salesAssignment(), us, corrections);
+    expect(reviewed.ok).toBe(true);
+    expect(reviewed.matched.counts.matched).toBe(4);
+    expect(reviewed.matched.counts.excluded).toBe(1);
+    expect(reviewed.matched.areaCount).toBe(2);
+
+    var changed = {
+      address: reviewTable.address,
+      headers: reviewTable.headers,
+      rows: [['CA', 10], ['California', 20], ['OR', 30], ['', 40], ['Oregon', 50]]
+    };
+    expect(Engine.geographyFingerprint(reviewTable, salesAssignment())).not.toBe(
+      Engine.geographyFingerprint(changed, salesAssignment())
+    );
+
+    var renamed = {
+      address: 'Orders!A1:B3',
+      headers: ['X', 'Sales'],
+      rows: [['California', 1], ['Oregon', 2]]
+    };
+    expect(Engine.scoreSelectedGeography(renamed, 0, { us: us, world: world }).layerId).toBe('us');
+
+    var numeric = {
+      address: 'Ids!A1:B3',
+      headers: ['Id', 'Sales'],
+      rows: [[6, 1], [41, 2]]
+    };
+    expect(Engine.identifierText(6, '06').text).toBe('06');
+    expect(Engine.scoreSelectedGeography(numeric, 0, { us: us, world: world }).none).toBe(true);
+
+    var identical = {
+      address: 'Same!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['California', 1], ['California', 2]]
+    };
+    var same = Engine.matchRows(identical, salesAssignment(), us, null);
+    expect(same.counts.matched).toBe(2);
+    expect(same.areaCount).toBe(1);
+    expect(Engine.distinctGeographyLabels(identical, 0)[0].frequency).toBe(2);
+
+    var invalid = {
+      address: 'Bad!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['Narnia', 1], ['#N/A', 2]]
+    };
+    expect(Engine.scoreSelectedGeography(invalid, 0, { us: us, world: world }).none).toBe(true);
+    expect(Engine.matchToken(us, '#N/A').reason).toMatch(/error/);
+    expect(Engine.cellAddress(reviewTable, 0, 0)).toBe('States!A2');
+  });
+
   test('the run payload keeps selected fields, row ids, and verified keys', function () {
     var payload = Engine.selectedPayload(acceptanceTable(), salesAssignment(), usCatalog(), null);
     expect(payload.ok).toBe(true);

@@ -14,6 +14,10 @@
   var geometryGeneration = {};
   var pendingRestore = null;
   var reviewOpen = false;
+  var layerConfirmed = false;
+  var needsLayerConfirm = false;
+  var pendingRun = false;
+  var geographyFingerprint = '';
 
   function el(id) { return document.getElementById(id); }
   function post(message) {
@@ -107,7 +111,9 @@
       groupIndex: el('group').value === '' ? -1 : Number(el('group').value),
       measureName: el('measure-name').value || 'Calculated measure',
       format: el('measure-format').value || 'number',
-      expression: el('expression').value
+      expression: el('expression').value,
+      needsLayerConfirm: needsLayerConfirm,
+      layerConfirmed: layerConfirmed
     };
     if (assignment.groupIndex >= 0) assignment.group = headerName(assignment.groupIndex);
     else assignment.group = '';
@@ -188,11 +194,14 @@
     geoIndex = index;
     measureIndexes = measureIndexes.filter(function (item) { return item !== index; });
     layerId = '';
+    layerConfirmed = false;
+    needsLayerConfirm = false;
     corrections = {};
     reviewOpen = false;
     el('expression').value = '';
     el('preset').value = '';
     refreshReview();
+    if (!browserHost()) post({ action: 'reReadGeoRange', assignment: currentAssignment() });
   }
   function toggleMeasure(index, checked) {
     if (index === geoIndex || !isNumericMeasure(index)) return;
@@ -309,7 +318,7 @@
   function paintLayerChoice(score) {
     var host = el('layer-choice');
     host.textContent = '';
-    if (!score || !score.ambiguous) {
+    if (!score || !(score.layers && score.layers.length)) {
       host.hidden = true;
       return;
     }
@@ -320,11 +329,19 @@
     (score.layers || []).forEach(function (layer) {
       if (!sample && layer.samples && layer.samples[0]) sample = layer.samples[0].split(' → ')[0];
     });
-    note.textContent = sample
-      ? sample + ' can mean ' + score.layers.map(function (layer) {
-        return (layer.samples && layer.samples[0] ? layer.samples[0].split(' → ')[1] : layer.label);
-      }).join(' or ') + '. Choose the map.'
-      : 'More than one map matches these values. Choose the map.';
+    if (score.ambiguous) {
+      note.textContent = sample
+        ? sample + ' can mean ' + score.layers.map(function (layer) {
+          return (layer.samples && layer.samples[0] ? layer.samples[0].split(' → ')[1] : layer.label);
+        }).join(' or ') + '. Choose the map.'
+        : 'More than one map matches these values. Choose the map.';
+    } else if (score.codeOnly) {
+      note.textContent = 'These values are codes. Confirm the map.';
+    } else if (score.mixedLevels) {
+      note.textContent = 'These values mix map levels. Confirm the map.';
+    } else {
+      note.textContent = 'Detected map. You can choose another map.';
+    }
     host.appendChild(note);
     var select = document.createElement('select');
     select.id = 'layer-pick';
@@ -342,11 +359,24 @@
     if (layerId) select.value = layerId;
     select.addEventListener('change', function () {
       layerId = select.value;
+      layerConfirmed = !!layerId;
       corrections = {};
       reviewOpen = false;
       refreshReview();
     });
     host.appendChild(select);
+    if (needsLayerConfirm && !layerConfirmed) {
+      var confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'cfg-btn';
+      confirm.textContent = 'Confirm map';
+      confirm.addEventListener('click', function () {
+        if (!layerId) return;
+        layerConfirmed = true;
+        refreshReview();
+      });
+      host.appendChild(confirm);
+    }
   }
   function paintReview(matched) {
     var run = el('run');
@@ -369,7 +399,7 @@
       select.appendChild(keep);
       var exclude = document.createElement('option');
       exclude.value = 'exclude';
-      exclude.textContent = 'Exclude';
+      exclude.textContent = 'Exclude ' + item.frequency;
       select.appendChild(exclude);
       var catalog = catalogs[layerId];
       (catalog && catalog.features || []).forEach(function (feature) {
@@ -390,6 +420,16 @@
         refreshReview();
       });
       action.appendChild(select);
+      if (item.addresses && item.addresses[0]) {
+        var go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'cfg-btn';
+        go.textContent = 'Go to cell';
+        go.addEventListener('click', function () {
+          post({ action: 'goToGeoCell', address: item.addresses[0] });
+        });
+        action.appendChild(go);
+      }
       tr.appendChild(action);
       body.appendChild(tr);
     });
@@ -509,6 +549,7 @@
         fillGroup();
         paintMeasureOptions();
       }
+      if (pendingRestore && pendingRestore.reread) pendingRestore = null;
       if (geoIndex < 0) {
         layerId = '';
         paintLayerChoice(null);
@@ -518,8 +559,12 @@
         return;
       }
       var score = Engine.scoreSelectedGeography(table, geoIndex, catalogs);
-      if (score.ambiguous) {
-        if (!layerId || !(score.layers || []).some(function (layer) { return layer.layerId === layerId; })) layerId = '';
+      needsLayerConfirm = !!score.needsConfirm;
+      if (score.ambiguous || score.needsConfirm) {
+        if (!layerId || !(score.layers || []).some(function (layer) { return layer.layerId === layerId; })) {
+          layerId = score.layerId || '';
+          layerConfirmed = false;
+        }
         paintLayerChoice(score);
         if (!layerId) {
           el('match-summary').textContent = el('layer-choice').querySelector('.geo-note').textContent;
@@ -528,8 +573,9 @@
           return;
         }
       } else {
-        paintLayerChoice(null);
         layerId = score.layerId || '';
+        layerConfirmed = !!layerId;
+        paintLayerChoice(score.layerId ? score : null);
       }
       if (!layerId) {
         el('match-summary').textContent = 'No locations recognized in ' + headerName(geoIndex) + '.';
@@ -538,17 +584,29 @@
         return;
       }
       var matched = Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections);
+      geographyFingerprint = Engine.geographyFingerprint(table, currentAssignment());
       var unresolved = Engine.reviewItems(matched).length;
+      var examples = [];
+      matched.records.forEach(function (record) {
+        if (record.match.status !== 'matched') return;
+        var sample = record.raw + ' → ' + record.match.name;
+        if (examples.indexOf(sample) < 0 && examples.length < 3) examples.push(sample);
+      });
+      var summary = Engine.PRESETS[layerId].label +
+        (examples.length ? ' · ' + examples.join(', ') : '') +
+        ' · ' + matched.counts.matched + '/' + matched.total + ' matched · ' + matched.areaCount + ' areas';
       if (!matched.counts.matched && unresolved === matched.total) {
-        el('match-summary').textContent = 'No locations recognized in ' + headerName(geoIndex) + '.';
-      } else if (unresolved) {
-        el('match-summary').textContent = Engine.PRESETS[layerId].label + ' · ' +
-          matched.counts.matched + '/' + matched.total + ' matched';
-      } else {
-        el('match-summary').textContent = Engine.PRESETS[layerId].label + ' · ' +
-          matched.counts.matched + '/' + matched.total + ' matched · ' + matched.areaCount + ' areas';
+        summary = 'No locations recognized in ' + headerName(geoIndex) + '.';
       }
+      if (needsLayerConfirm && !layerConfirmed) summary += ' Confirm this map.';
+      el('match-summary').textContent = summary;
       paintReview(matched);
+      if (pendingRun && catalogs[layerId] && Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections).ok) {
+        pendingRun = false;
+        finishRun();
+      } else {
+        pendingRun = false;
+      }
     });
   }
   function applyTable(next, restore) {
@@ -568,7 +626,7 @@
     showMain();
     refreshReview();
   }
-  function runAnalysis() {
+  function finishRun() {
     var catalog = catalogs[layerId];
     var assignment = currentAssignment();
     var payload = Engine.selectedPayload(table, assignment, catalog, corrections);
@@ -581,6 +639,7 @@
       address: table.address,
       headers: table.headers.slice(),
       rows: table.rows.map(function (row) { return row.slice(); }),
+      texts: table.texts ? table.texts.map(function (row) { return row.slice(); }) : null,
       source: table.source || 'excel'
     };
     payload.corrections = corrections;
@@ -591,6 +650,16 @@
     }
     post({ action: 'geoAnalysisModel', payload: payload });
   }
+  function runAnalysis() {
+    if (!browserHost()) {
+      pendingRun = true;
+      el('run').disabled = true;
+      el('run-note').textContent = 'Checking the worksheet again…';
+      post({ action: 'reReadGeoRange', fingerprint: geographyFingerprint, assignment: currentAssignment() });
+      return;
+    }
+    finishRun();
+  }
   function onParentMessage(arg) {
     var message;
     try { message = JSON.parse(arg.message || '{}'); } catch (err) { return; }
@@ -600,6 +669,25 @@
     }
     if (message.type === 'GEO_ANALYSIS_DATA') {
       var payload = message.payload || {};
+      if (payload.reread && table) {
+        var next = {
+          source: payload.source || table.source,
+          address: payload.address || table.address,
+          headers: payload.headers || table.headers,
+          rows: payload.rows || table.rows,
+          texts: payload.texts || null
+        };
+        var nextFingerprint = Engine.geographyFingerprint(next, currentAssignment());
+        table = next;
+        if (nextFingerprint !== geographyFingerprint) {
+          corrections = {};
+          layerConfirmed = false;
+          pendingRun = false;
+          el('run-note').textContent = 'The geography values changed. Review them again.';
+        }
+        refreshReview();
+        return;
+      }
       if (payload.source === 'demo' && payload.headers && payload.rows) {
         applyTable({
           source: 'demo',
@@ -620,7 +708,8 @@
         source: 'excel',
         address: payload.address || '',
         headers: payload.headers,
-        rows: payload.rows || []
+        rows: payload.rows || [],
+        texts: payload.texts || null
       }, payload.assignment ? { assignment: payload.assignment, corrections: payload.corrections || {} } : null);
       return;
     }
@@ -669,6 +758,25 @@
     el('expression').addEventListener('input', refreshReview);
     el('measure-name').addEventListener('input', paintFormula);
     el('run').addEventListener('click', runAnalysis);
+    el('reference-sheet').addEventListener('click', function () {
+      if (browserHost()) {
+        el('run-note').textContent = 'The map reference sheet is available in Excel.';
+        return;
+      }
+      if (!layerId || !catalogs[layerId]) {
+        el('run-note').textContent = 'Choose a map before adding a reference sheet.';
+        return;
+      }
+      post({
+        action: 'writeGeoReference',
+        layerId: layerId,
+        validate: !!el('reference-validation').checked,
+        column: geoIndex,
+        address: table && table.address,
+        rows: Engine.referenceRows(catalogs[layerId])
+      });
+      el('run-note').textContent = 'Adding a separate map reference sheet.';
+    });
 
     if (browserHost()) {
       applyTable(Engine.demoTable());

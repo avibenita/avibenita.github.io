@@ -72,7 +72,17 @@
   };
 
   function normalizeKey(value) {
-    return String(value == null ? '' : value).trim().replace(/\s+/g, ' ').toLowerCase();
+    var text = String(value == null ? '' : value);
+    if (typeof text.normalize === 'function') text = text.normalize('NFC');
+    return text.replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function isExcelError(value) {
+    if (value && typeof value === 'object') {
+      if (value.error || value.type === 'Error') return true;
+    }
+    var text = String(value == null ? '' : value).trim().toUpperCase();
+    return /^#(N\/A|VALUE!|REF!|DIV\/0!|NAME\?|NULL!|NUM!|GETTING_DATA|SPILL!|CALC!|FIELD!|BLOCKED!|UNKNOWN!|CONNECT!)$/.test(text);
   }
 
   function originalText(value) {
@@ -83,6 +93,41 @@
       return '';
     }
     return String(value);
+  }
+
+  function identifierText(raw, displayed) {
+    if (isExcelError(raw) || isExcelError(displayed)) {
+      return { text: originalText(displayed || raw), error: true };
+    }
+    var shown = displayed == null ? '' : String(displayed);
+    if (shown !== '') return { text: shown, error: false };
+    if (typeof raw === 'number' && Number.isFinite(raw)) return { text: String(raw), error: false };
+    return { text: originalText(raw), error: false };
+  }
+
+  function geographyValue(table, rowIndex, column) {
+    var row = table && table.rows && table.rows[rowIndex];
+    var shown = table && table.texts && table.texts[rowIndex];
+    return identifierText(row && row[column], shown && shown[column]);
+  }
+
+  function cellAddress(table, rowIndex, column) {
+    var letter = columnLetter(table && table.address, column);
+    var rowNumber = headerRowNumber(table && table.address) + 1 + rowIndex;
+    var sheet = '';
+    var address = String((table && table.address) || '');
+    var bang = address.lastIndexOf('!');
+    if (bang >= 0) sheet = address.slice(0, bang) + '!';
+    return sheet + letter + rowNumber;
+  }
+
+  function geographyFingerprint(table, assignment) {
+    var column = assignedIndex(table, assignment, 'geography', 'geographyIndex');
+    var rows = (table && table.rows) || [];
+    return rows.map(function (row, index) {
+      var ident = geographyValue(table, index, column);
+      return cellAddress(table, index, column) + '=' + ident.text;
+    }).join('|');
   }
 
   function headerRowNumber(address) {
@@ -161,6 +206,9 @@
     return {
       ok: true,
       presetId: presetId,
+      title: topology.title || preset.label,
+      version: topology.version || '',
+      lookupVersion: presetId + ':' + (topology.version || 'unknown'),
       copyright: topology.copyright || '',
       copyrightShort: topology.copyrightShort || '',
       copyrightUrl: topology.copyrightUrl || '',
@@ -173,8 +221,10 @@
   }
 
   function matchToken(catalog, text) {
-    var raw = originalText(text);
+    var ident = identifierText(text, null);
+    var raw = ident.text;
     var key = normalizeKey(raw);
+    if (ident.error || isExcelError(text)) return { status: 'unknown', reason: 'Geography cell has an error', raw: raw };
     if (!key) return { status: 'blank', reason: 'Geography is blank', raw: raw };
     if (!catalog || !catalog.ok) return { status: 'unknown', reason: 'No matching area', raw: raw };
     if (catalog.ambiguous[key]) {
@@ -462,9 +512,12 @@
       var matchedRows = 0;
       var areas = {};
       var samples = [];
-      rows.forEach(function (row) {
-        var raw = originalText(row && row[column]);
-        var match = matchToken(catalog, raw);
+      rows.forEach(function (_, index) {
+        var ident = geographyValue(table, index, column);
+        var raw = ident.text;
+        var match = ident.error
+          ? { status: 'unknown' }
+          : matchToken(catalog, raw);
         if (match.status === 'matched') {
           matchedRows += 1;
           areas[match.id] = match.name;
@@ -484,20 +537,59 @@
     });
     var complete = layers.filter(function (layer) { return layer.complete; });
     var partial = layers.filter(function (layer) { return layer.matchedRows > 0; });
-    if (complete.length === 1) {
-      return { ok: true, ambiguous: false, layerId: complete[0].layerId, layers: layers, best: complete[0] };
+    var labels = distinctGeographyLabels(table, column).filter(function (label) {
+      return label.key && !label.error;
+    });
+    var codeOnly = labels.length > 0 && labels.every(function (label) {
+      return label.key.length <= 3 && !/[a-z]{4,}/.test(label.key);
+    });
+    var usOnly = 0;
+    var worldOnly = 0;
+    labels.forEach(function (label) {
+      var usMatch = catalogs.us && matchToken(catalogs.us, label.text).status === 'matched';
+      var worldMatch = catalogs.world && matchToken(catalogs.world, label.text).status === 'matched';
+      if (usMatch && !worldMatch) usOnly += 1;
+      if (worldMatch && !usMatch) worldOnly += 1;
+    });
+    var mixedLevels = usOnly > 0 && worldOnly > 0;
+    var needsConfirm = codeOnly || mixedLevels || complete.length > 1 || (partial.length > 1 && complete.length !== 1);
+    if (complete.length === 1 && !needsConfirm) {
+      return { ok: true, ambiguous: false, needsConfirm: false, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: complete[0].layerId, layers: layers, best: complete[0], labels: labels };
     }
-    if (complete.length > 1) {
-      return { ok: false, ambiguous: true, layerId: '', layers: complete, best: null };
+    if (complete.length > 1 || mixedLevels || (complete.length === 1 && needsConfirm)) {
+      return { ok: false, ambiguous: complete.length !== 1 || mixedLevels, needsConfirm: true, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: complete.length === 1 ? complete[0].layerId : '', layers: complete.length ? complete : layers, best: complete.length === 1 ? complete[0] : null, labels: labels };
     }
     if (!partial.length) {
-      return { ok: false, ambiguous: false, none: true, layerId: '', layers: layers, best: null };
+      return { ok: false, ambiguous: false, none: true, needsConfirm: false, layerId: '', layers: layers, best: null, labels: labels };
     }
     partial.sort(function (a, b) { return b.matchedRows - a.matchedRows; });
     if (partial.length > 1 && partial[0].matchedRows === partial[1].matchedRows) {
-      return { ok: false, ambiguous: true, layerId: '', layers: partial, best: null };
+      return { ok: false, ambiguous: true, needsConfirm: true, layerId: '', layers: partial, best: null, labels: labels };
     }
-    return { ok: false, ambiguous: false, partial: true, layerId: partial[0].layerId, layers: layers, best: partial[0] };
+    return { ok: false, ambiguous: false, partial: true, needsConfirm: needsConfirm, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: partial[0].layerId, layers: layers, best: partial[0], labels: labels };
+  }
+
+  function distinctGeographyLabels(table, column) {
+    var rows = (table && table.rows) || [];
+    var groups = {};
+    var order = [];
+    rows.forEach(function (_, index) {
+      var ident = geographyValue(table, index, column);
+      var key = ident.error ? ('error:' + ident.text) : normalizeKey(ident.text);
+      if (!groups[key]) {
+        groups[key] = {
+          key: key,
+          text: ident.text,
+          error: ident.error,
+          frequency: 0,
+          addresses: []
+        };
+        order.push(key);
+      }
+      groups[key].frequency += 1;
+      groups[key].addresses.push(cellAddress(table, index, column));
+    });
+    return order.map(function (key) { return groups[key]; });
   }
 
   function groupColumns(table, geography, measureNames) {
@@ -732,9 +824,28 @@
     var records = [];
     var counts = { matched: 0, blank: 0, unknown: 0, ambiguous: 0, excluded: 0 };
     var areas = {};
+    var distinct = {};
     rows.forEach(function (row, index) {
-      var raw = geoIndex >= 0 ? originalText(row && row[geoIndex]) : '';
-      var match = matchToken(catalog, raw);
+      var ident = geoIndex >= 0 ? geographyValue(table, index, geoIndex) : { text: '', error: false };
+      var raw = ident.text;
+      var cacheKey = ident.error ? ('error:' + raw) : normalizeKey(raw);
+      var match = distinct[cacheKey];
+      if (!match) {
+        match = ident.error
+          ? { status: 'unknown', reason: 'Geography cell has an error', raw: raw }
+          : matchToken(catalog, raw);
+        distinct[cacheKey] = match;
+      } else {
+        match = {
+          status: match.status,
+          reason: match.reason,
+          raw: raw,
+          id: match.id,
+          name: match.name,
+          candidates: match.candidates,
+          byCode: match.byCode
+        };
+      }
       var correction = lookupCorrection(corrections, table && table.address, assignment && assignment.layerId, raw);
       match = applyCorrection(match, correction, catalog);
       if (match.status === 'matched') {
@@ -752,6 +863,7 @@
         sourceRow: start + index,
         index: index,
         raw: raw,
+        address: geoIndex >= 0 ? cellAddress(table, index, geoIndex) : '',
         match: match,
         values: values,
         group: groupIndex >= 0 ? originalText(row && row[groupIndex]) : '',
@@ -780,11 +892,13 @@
           key: normalizeKey(record.raw),
           frequency: 0,
           sourceRows: [],
+          addresses: [],
           candidates: record.match.candidates || []
         };
       }
       groups[key].frequency += 1;
       groups[key].sourceRows.push(record.sourceRow);
+      if (record.address) groups[key].addresses.push(record.address);
     });
     return Object.keys(groups).map(function (key) { return groups[key]; }).sort(function (a, b) {
       if (a.status !== b.status) return a.status < b.status ? -1 : 1;
@@ -854,6 +968,9 @@
     if (!assignment || !assignment.layerId || !PRESETS[assignment.layerId]) {
       return { ok: false, reason: 'Choose a map layer.' };
     }
+    if (assignment.needsLayerConfirm && !assignment.layerConfirmed) {
+      return { ok: false, reason: 'Confirm the map before running.' };
+    }
     if (!catalog || !catalog.ok) {
       return { ok: false, reason: 'The map layer is not loaded.' };
     }
@@ -916,7 +1033,10 @@
       exclusions: reviewItems(matched).filter(function (item) { return item.status !== 'matched'; }),
       copyright: catalog.copyright || '',
       copyrightShort: catalog.copyrightShort || '',
-      copyrightUrl: catalog.copyrightUrl || ''
+      copyrightUrl: catalog.copyrightUrl || '',
+      lookupVersion: catalog.lookupVersion || '',
+      mapVersion: catalog.version || '',
+      fingerprint: geographyFingerprint(table, assignment)
     };
   }
 
@@ -949,6 +1069,11 @@
       }),
       rowIds: retained.map(function (record) { return record.sourceRow; }),
       keys: retained.map(function (record) { return record.match.id; }),
+      snapshot: snapshot,
+      lookupVersion: snapshot.lookupVersion,
+      mapVersion: snapshot.mapVersion,
+      fingerprint: snapshot.fingerprint,
+      excluded: snapshot.counts.excluded || 0,
       layerId: snapshot.layerId,
       geography: snapshot.geography,
       mode: snapshot.mode,
@@ -1330,6 +1455,24 @@
     demoTable: demoTable,
     demoAssignment: demoAssignment,
     replyIsCurrent: replyIsCurrent,
-    geometryFailure: geometryFailure
+    geometryFailure: geometryFailure,
+    identifierText: identifierText,
+    geographyValue: geographyValue,
+    cellAddress: cellAddress,
+    geographyFingerprint: geographyFingerprint,
+    distinctGeographyLabels: distinctGeographyLabels,
+    isExcelError: isExcelError,
+    referenceRows: referenceRows
   };
+
+  function referenceRows(catalog) {
+    if (!catalog || !catalog.ok) return [];
+    return catalog.features.map(function (feature) {
+      return {
+        key: feature.id,
+        name: feature.name,
+        code: feature.postal || feature.iso2 || feature.hc || ''
+      };
+    });
+  }
 });

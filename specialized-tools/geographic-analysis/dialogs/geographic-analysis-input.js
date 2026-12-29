@@ -24,6 +24,12 @@
   var zonesBound = false;
 
   function el(id) { return document.getElementById(id); }
+  function setRunNote(text) {
+    var note = el('run-note');
+    var summary = el('match-summary');
+    note.textContent = text || '';
+    note.hidden = !text || (summary && text === summary.textContent);
+  }
   function post(message) {
     try {
       if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
@@ -185,7 +191,7 @@
     }
     if (zone === 'measure') {
       if (!isNumericMeasure(index)) {
-        el('run-note').textContent = 'Measure needs a numeric field.';
+        setRunNote('Measure needs a numeric field.');
         return;
       }
       if (index === geoIndex) {
@@ -557,7 +563,7 @@
       ? Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections)
       : { ok: false, reason: 'The map layer is not loaded.' };
     run.disabled = !gate.ok;
-    el('run-note').textContent = gate.ok ? 'Ready to run.' : gate.reason;
+    setRunNote(gate.ok ? 'Ready to run.' : gate.reason);
     paintFormula();
   }
   function loadGeometry(mapId) {
@@ -690,7 +696,7 @@
         paintReferenceMap();
         el('match-summary').textContent = 'Choose one Geography field.';
         el('run').disabled = true;
-        el('run-note').textContent = 'Choose one Geography field and one numeric measure.';
+        setRunNote('');
         return;
       }
       var score = Engine.scoreSelectedGeography(table, geoIndex, catalogs);
@@ -705,7 +711,7 @@
           paintReferenceMap();
           el('match-summary').textContent = el('layer-choice').querySelector('.geo-note').textContent;
           el('run').disabled = true;
-          el('run-note').textContent = 'Choose the map before running.';
+          setRunNote('Choose the map before running.');
           return;
         }
       } else {
@@ -717,7 +723,7 @@
         paintReferenceMap();
         el('match-summary').textContent = 'No locations recognized in ' + headerName(geoIndex) + '.';
         el('run').disabled = true;
-        el('run-note').textContent = 'Choose a different Geography field.';
+        setRunNote('Choose a different Geography field.');
         return;
       }
       paintReferenceMap();
@@ -771,7 +777,7 @@
     var assignment = currentAssignment();
     var payload = Engine.selectedPayload(table, assignment, catalog, corrections);
     if (!payload.ok) {
-      el('run-note').textContent = payload.reason;
+      setRunNote(payload.reason);
       return;
     }
     payload.assignment = assignment;
@@ -794,7 +800,7 @@
     if (!browserHost()) {
       pendingRun = true;
       el('run').disabled = true;
-      el('run-note').textContent = 'Checking the worksheet again…';
+      setRunNote('Checking the worksheet again…');
       post({ action: 'reReadGeoRange', fingerprint: geographyFingerprint, assignment: currentAssignment() });
       return;
     }
@@ -823,7 +829,7 @@
           corrections = {};
           layerConfirmed = false;
           pendingRun = false;
-          el('run-note').textContent = 'The geography values changed. Review them again.';
+          setRunNote('The geography values changed. Review them again.');
         }
         refreshReview();
         return;
@@ -854,11 +860,11 @@
       return;
     }
     if (message.type === 'GEO_REFERENCE_WRITTEN') {
-      el('run-note').textContent = message.message || 'The map reference sheet is in Excel.';
+      setRunNote(message.message || 'The map reference sheet is in Excel.');
       return;
     }
     if (message.type === 'GEO_REFERENCE_ERROR') {
-      el('run-note').textContent = message.message || 'The map reference sheet could not be added.';
+      setRunNote(message.message || 'The map reference sheet could not be added.');
       return;
     }
     if (message.type === 'GEO_ANALYSIS_ERROR' || message.type === 'INPUT_RANGE_ERROR') {
@@ -912,16 +918,16 @@
     });
     el('reference-sheet').addEventListener('click', function () {
       if (!mapsReady()) {
-        el('run-note').textContent = 'Map boundaries are still loading.';
+        setRunNote('Map boundaries are still loading.');
         return;
       }
       var mapId = selectedReferenceLayer();
       if (!mapId) {
-        el('run-note').textContent = 'Choose US states or World countries, then add the reference sheet.';
+        setRunNote('Choose US states or World countries, then add the reference sheet.');
         return;
       }
       if (browserHost()) {
-        el('run-note').textContent = 'The map reference sheet is available in Excel.';
+        setRunNote('The map reference sheet is available in Excel.');
         return;
       }
       post({
@@ -932,7 +938,7 @@
         address: table && table.address,
         rows: Engine.referenceRows(catalogs[mapId])
       });
-      el('run-note').textContent = 'Adding a separate map reference sheet.';
+      setRunNote('Adding a separate map reference sheet.');
     });
 
     if (browserHost()) {

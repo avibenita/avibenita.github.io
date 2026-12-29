@@ -13,7 +13,9 @@ test('geography and measure are assigned by dragging into drop areas', () => {
   expect(html).toMatch(/data-zone="measure"/);
   expect(html).not.toMatch(/name="geography"/);
   expect(html).not.toMatch(/geo-var-head/);
-  expect(html).toMatch(/geographic-analysis-input\.js\?v=20261229geo9/);
+  expect(html).toMatch(/geographic-analysis-input\.js\?v=20261229geo10/);
+  expect(html).toMatch(/overflow-y:\s*auto/);
+  expect(html).toMatch(/\.geo-assign \{[\s\S]*overflow:\s*hidden/);
   expect(js).toMatch(/assignToZone/);
   expect(js).toMatch(/draggable = !assigned/);
   expect(js).not.toMatch(/radio\.type = 'radio'/);

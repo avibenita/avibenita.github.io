@@ -5173,21 +5173,43 @@ function selectGeoCell(address) {
   }).catch(function () {});
 }
 
-function writeGeoReferenceSheet(msg) {
+function writeGeoReferenceSheet(msg, dlg) {
+  function reply(payload) {
+    if (!dlg) return;
+    try { dlg.messageChild(JSON.stringify(payload)); } catch (e) {}
+  }
   var rows = (msg && msg.rows) || [];
-  if (!rows.length || typeof Excel === "undefined" || !Excel.run) return;
+  if (!rows.length || typeof Excel === "undefined" || !Excel.run) {
+    reply({ type: "GEO_REFERENCE_ERROR", message: "The map reference sheet could not be added." });
+    return;
+  }
   var sheetName = "Statistico map reference";
+  var values = [["Canonical key", "Name", "Code"]].concat(rows.map(function (row) {
+    return [row.key || "", row.name || "", row.code || ""];
+  }));
   Excel.run(function (ctx) {
     var existing = ctx.workbook.worksheets.getItemOrNullObject(sheetName);
     return ctx.sync().then(function () {
       var sheet = existing.isNullObject ? ctx.workbook.worksheets.add(sheetName) : existing;
-      var values = [["Canonical key", "Name", "Code"]].concat(rows.map(function (row) {
-        return [row.key || "", row.name || "", row.code || ""];
-      }));
-      sheet.getRangeByIndexes(0, 0, values.length, 3).values = values;
-      if (!msg.validate) return ctx.sync();
-      var parts = geoAddressParts(msg.address);
-      if (!parts || msg.column < 0) return ctx.sync();
+      var used = sheet.getUsedRangeOrNullObject();
+      return ctx.sync().then(function () {
+        if (!used.isNullObject) used.clear();
+        sheet.getRangeByIndexes(0, 0, values.length, 3).values = values;
+        sheet.activate();
+        return ctx.sync();
+      });
+    });
+  }).then(function () {
+    if (!msg.validate) {
+      reply({ type: "GEO_REFERENCE_WRITTEN", message: "Added the Statistico map reference sheet." });
+      return;
+    }
+    var parts = geoAddressParts(msg.address);
+    if (!parts || msg.column < 0) {
+      reply({ type: "GEO_REFERENCE_WRITTEN", message: "Added the Statistico map reference sheet." });
+      return;
+    }
+    return Excel.run(function (ctx) {
       var source = ctx.workbook.worksheets.getItem(parts.sheet).getRange(parts.local);
       source.load("rowCount");
       return ctx.sync().then(function () {
@@ -5205,8 +5227,14 @@ function writeGeoReferenceSheet(msg) {
           return ctx.sync();
         });
       });
+    }).then(function () {
+      reply({ type: "GEO_REFERENCE_WRITTEN", message: "Added the Statistico map reference sheet and the accepted-name list." });
+    }).catch(function () {
+      reply({ type: "GEO_REFERENCE_WRITTEN", message: "Added the Statistico map reference sheet. The accepted-name list could not be applied." });
     });
-  }).catch(function () {});
+  }).catch(function (err) {
+    reply({ type: "GEO_REFERENCE_ERROR", message: (err && err.message) || "The map reference sheet could not be added." });
+  });
 }
 
 function sendGeoAnalysisPayload(dlg) {
@@ -5352,7 +5380,7 @@ function openGeoAnalysisInputDialog(keepModel) {
           return;
         }
         if (msg.action === "writeGeoReference") {
-          writeGeoReferenceSheet(msg);
+          writeGeoReferenceSheet(msg, dlg);
           return;
         }
         if (msg.action === "close") {

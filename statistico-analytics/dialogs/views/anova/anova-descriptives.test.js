@@ -13,7 +13,7 @@ function loadDemo() {
 function loadEngine() {
   const code = fs.readFileSync(path.join(__dirname, '../../../taskpane/anova/anova-input-panel.js'), 'utf8');
   const ctx = {
-    window: {}, console, Math, Number, JSON, isFinite, parseFloat, parseInt, String, Object, Set, Array, Date
+    window: {}, console, Math, Number, JSON, isFinite, parseFloat, parseInt, String, Object, Set, Map, Array, Date, Float64Array, Infinity, NaN
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);

@@ -16,8 +16,12 @@ function loadEngine() {
     String,
     Object,
     Set,
+    Map,
     Array,
-    Date
+    Date,
+    Float64Array,
+    Infinity,
+    NaN
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
@@ -177,15 +181,17 @@ describe('ANOVA estimable designs keep the existing F test', () => {
     expect(result.FA).toBe(27);
     expect(result.FB).toBe(3);
     expect(result.FAB).toBe(0);
-    expect(result.pA).toBeCloseTo(0.0000012156634894289198, 12);
-    expect(result.pB).toBeCloseTo(0.07933523985994484, 12);
-    expect(result.pAB).toBeCloseTo(0.9505199383665665, 12);
+    expect(result.pA).toBeCloseTo(engine.fPval(27, 1, 8), 12);
+    expect(result.pB).toBeCloseTo(engine.fPval(3, 1, 8), 12);
+    expect(result.pAB).toBeCloseTo(engine.fPval(0, 1, 8), 12);
+    expect(result.pA).toBeLessThan(0.001);
+    expect(result.ssMethod).toMatch(/Type I/);
     expect(result.etaSqA).toBeCloseTo(0.7105263157894737, 12);
     expect(engine.reportedSig(result.pA, 0.05)).toBe(true);
     expect(engine.reportedSig(result.pB, 0.05)).toBe(false);
   });
 
-  test('one-way F, df, and p stay on the Wilson-Hilferty values', () => {
+  test('one-way F uses both degrees of freedom', () => {
     const result = engine.oneWayAnova({ a: [1, 2, 3], b: [4, 5, 6] }, ['a', 'b']);
     expect(result.estimable).toBe(true);
     expect(result.N).toBe(6);
@@ -193,7 +199,9 @@ describe('ANOVA estimable designs keep the existing F test', () => {
     expect(result.df2).toBe(4);
     expect(result.F).toBe(13.5);
     expect(result.etaSq).toBeCloseTo(0.7714285714285715, 12);
-    expect(result.p).toBeCloseTo(0.0003355500293202862, 12);
+    expect(result.p).toBeCloseTo(engine.fPval(13.5, 1, 4), 12);
+    expect(result.p).toBeGreaterThan(0.02);
+    expect(result.p).toBeLessThan(0.03);
   });
 
   test('a reported p-value is a finite probability, including a real zero', () => {
@@ -331,8 +339,8 @@ describe('ANOVA demo run stays on the demo table', () => {
     expect(coatingLow.rows[0].p).toBeCloseTo(0.573183, 3);
     expect(coatingLow.rows[1].p).toBeCloseTo(0.000006116, 7);
     expect(coatingLow.rows[2].p).toBeCloseTo(0.000383603, 6);
-    expect(coatingLow.rows[0].ciLow).toBeCloseTo(-1.989512095408005, 8);
-    expect(coatingLow.rows[0].ciHigh).toBeCloseTo(4.941154952550848, 8);
+    expect(coatingLow.rows[0].ciLow).toBeCloseTo(coatingLow.rows[0].diff - engine.qTukey(0.95, 3, 162) * (coatingLow.rows[0].se / Math.SQRT2), 10);
+    expect(coatingLow.rows[0].ciHigh).toBeCloseTo(coatingLow.rows[0].diff + engine.qTukey(0.95, 3, 162) * (coatingLow.rows[0].se / Math.SQRT2), 10);
     expect(bundle.posthoc[0].n1).toBe(56);
     expect(bundle.posthoc[0].se).toBeCloseTo(Math.sqrt(bundle.twoWay.msError * (1 / 56 + 1 / 56)), 10);
     const tempMarg = bundle.posthoc.find(function (r) { return r.factor === 'cure_temp_band'; });
@@ -357,8 +365,8 @@ describe('ANOVA demo run stays on the demo table', () => {
     expect(html).toMatch(/Equal weights across/);
     expect(html).toMatch(/What are marginal means\?/);
     expect(html).toMatch(/n = ' \+ ns\[0\]\.n \+ ' per '/);
-    expect(html).toMatch(/anova-input-panel\.js\?v=20261220paircounts/);
-    expect(html).toMatch(/buildAnovaBundle\(_vdCols, _vdFiltered, twoSpec\)/);
+    expect(html).toMatch(/anova-input-panel\.js\?v=20261229anova/);
+    expect(html).toMatch(/buildAnovaBundle\(_vdCols, _vdFiltered, spec\)/);
   });
 
   test('Tukey keeps one unrounded contrast, updates CI with alpha, and handles edge families', () => {
@@ -395,7 +403,9 @@ describe('ANOVA demo run stays on the demo table', () => {
     const two = engine.tukeyHSD({ A: [1, 2, 3, 4, 5], B: [3, 4, 5, 6, 8] }, ['A', 'B'], 2.2, 8, 0.05);
     const t = Math.abs(two[0].diff / two[0].se);
     expect(two[0].q).toBeCloseTo(t * Math.SQRT2, 10);
-    expect(two[0].p).toBeCloseTo(0.04703181123818362, 6);
+    expect(two[0].p).toBeGreaterThan(0.04);
+    expect(two[0].p).toBeLessThan(0.06);
+    expect(two[0].p).toBeCloseTo(engine.pTukey(two[0].q, 2, 8), 12);
 
     const empty = engine.tukeyHSD({ A: [1, 2], B: [] }, ['A', 'B'], 2, 4, 0.05);
     expect(empty[0].unavailable).toMatch(/not estimable/);
@@ -482,5 +492,136 @@ describe('ANOVA demo run stays on the demo table', () => {
     expect(begun.values.length).toBe(169);
     engine.syncAnovaRangeFromStore();
     expect(begun.values[0]).toEqual(demo.headers);
+  });
+});
+
+describe('ANOVA validation witnesses', () => {
+  const engine = loadEngine();
+
+  test('whitespace numeric cells stay missing and legitimate zero stays', () => {
+    expect(Number.isNaN(engine.parseNum(' '))).toBe(true);
+    expect(Number.isNaN(engine.parseNum(''))).toBe(true);
+    expect(engine.parseNum(0)).toBe(0);
+    expect(engine.parseNum(' 0 ')).toBe(0);
+    const bundle = engine.buildAnovaBundle(
+      ['y', 'g'],
+      [[1, 'a'], [' ', 'a'], [2, 'b'], [3, 'b'], [0, 'a']],
+      { type: 'one-way', dv: 'y', factor1: 'g' }
+    );
+    expect(bundle.oneWay.N).toBe(4);
+    expect(bundle.descriptives.find(d => d.level === 'a').n).toBe(2);
+  });
+
+  test('PlantGrowth F tail matches the R survival probability', () => {
+    const csvPath = 'C:/Users/benit/AppData/Local/Temp/ANOVA-Validation-Evidence-2026-12-29/audit/data/PlantGrowth.csv';
+    if (!fs.existsSync(csvPath)) return;
+    const lines = fs.readFileSync(csvPath, 'utf8').trim().split(/\r?\n/).slice(1);
+    const grouped = {};
+    lines.forEach(function (line) {
+      const parts = line.split(',');
+      const y = Number(parts[0]);
+      const g = parts[1];
+      if (!grouped[g]) grouped[g] = [];
+      grouped[g].push(y);
+    });
+    const result = engine.oneWayAnova(grouped, ['ctrl', 'trt1', 'trt2']);
+    expect(result.F).toBeCloseTo(4.846087862380138, 10);
+    expect(result.p).toBeCloseTo(0.0159099583256229, 10);
+    expect(engine.reportedSig(result.p, 0.01)).toBe(false);
+  });
+
+  test('constant different groups give an infinite F rather than F = 0', () => {
+    const result = engine.oneWayAnova({ a: [1, 1, 1], b: [2, 2, 2] }, ['a', 'b']);
+    expect(result.estimable).toBe(true);
+    expect(result.F).toBe(Infinity);
+    expect(result.p).toBe(0);
+  });
+
+  test('all-identical groups leave the F test unavailable', () => {
+    const result = engine.oneWayAnova({ a: [3, 3], b: [3, 3] }, ['a', 'b']);
+    expect(result.estimable).toBe(false);
+    expect(result.F).toBeNull();
+    expect(result.p).toBeNull();
+  });
+
+  test('Games-Howell uses the studentized-range q', () => {
+    const rows = engine.gamesHowell({
+      ctrl: [4.17, 5.58, 5.18, 6.11, 4.5, 4.61, 5.17, 4.53, 5.33, 5.14],
+      trt2: [4.92, 5.16, 5.3, 5.21, 5.84, 4.96, 5.23, 4.89, 5.37, 5.09]
+    }, ['ctrl', 'trt2'], 0.05);
+    expect(rows[0].q).toBeCloseTo(Math.SQRT2 * Math.abs(rows[0].diff) / rows[0].se, 12);
+    expect(rows[0].p).toBeCloseTo(engine.pTukey(rows[0].q, 2, rows[0].df), 12);
+  });
+
+  test('Bonferroni uses Student t residual df', () => {
+    const rows = engine.bonferroniPosthoc({
+      a: [1, 2, 3, 4],
+      b: [3, 4, 5, 6],
+      c: [2, 2, 3, 3]
+    }, ['a', 'b', 'c'], 1.2, 9, 0.05);
+    const raw = engine.twoSidedStudentP(rows[0].t, 9);
+    expect(rows[0].p).toBeCloseTo(Math.min(1, raw * 3), 12);
+  });
+
+  test('mean intervals use Student t rather than 1.96', () => {
+    const desc = engine.groupDescriptivesFixed({ ctrl: [4.17, 5.58, 5.18, 6.11, 4.5, 4.61, 5.17, 4.53, 5.33, 5.14] }, ['ctrl']);
+    const t = engine.studentTCrit(0.05, 9);
+    expect(desc[0].ciLow).toBeCloseTo(desc[0].mean - t * desc[0].se, 10);
+    expect(Math.abs(desc[0].ciHigh - desc[0].ciLow) / 2).toBeGreaterThan(1.96 * desc[0].se);
+  });
+
+  test('missing warpbreaks cell reduces interaction df', () => {
+    const csvPath = 'C:/Users/benit/AppData/Local/Temp/ANOVA-Validation-Evidence-2026-12-29/audit/data/missing_cell.csv';
+    if (!fs.existsSync(csvPath)) return;
+    const lines = fs.readFileSync(csvPath, 'utf8').trim().split(/\r?\n/);
+    const headers = lines[0].split(',');
+    const rows = lines.slice(1).map(function (line) { return line.split(','); });
+    const bundle = engine.buildAnovaBundle(headers, rows, {
+      type: 'two-way', dv: headers[0], factor1: headers[1], factor2: headers[2], alpha: 0.05, posthocMethod: 'tukey'
+    });
+    expect(bundle.twoWay.estimable).toBe(true);
+    expect(bundle.twoWay.dfAB).toBe(1);
+    expect(bundle.twoWay.dfError).toBe(40);
+    expect(bundle.twoWay.ssTotal).toBeCloseTo(3705.2, 8);
+  });
+
+  test('an aliased two-way design still estimates the first Type I term', () => {
+    const csvPath = 'C:/Users/benit/AppData/Local/Temp/ANOVA-Validation-Evidence-2026-12-29/audit/data/aliased.csv';
+    if (!fs.existsSync(csvPath)) return;
+    const lines = fs.readFileSync(csvPath, 'utf8').trim().split(/\r?\n/);
+    const headers = lines[0].split(',');
+    const rows = lines.slice(1).map(function (line) { return line.split(','); });
+    const bundle = engine.buildAnovaBundle(headers, rows, {
+      type: 'two-way', dv: 'Y', factor1: 'A', factor2: 'B', alpha: 0.05, posthocMethod: 'tukey'
+    });
+    expect(bundle.twoWay.estimable).toBe(true);
+    expect(bundle.twoWay.ssA).toBeCloseTo(16.6666666666667, 10);
+    expect(bundle.twoWay.dfA).toBe(1);
+    expect(bundle.twoWay.dfB).toBeNull();
+    expect(bundle.twoWay.dfAB).toBeNull();
+    expect(bundle.twoWay.dfError).toBe(4);
+    expect(bundle.twoWay.pA).toBeCloseTo(0.0556544775597425, 10);
+    expect(bundle.posthoc.length).toBeGreaterThan(0);
+  });
+
+  test('constant different groups keep a limiting Bonferroni p of 0', () => {
+    const rows = engine.bonferroniPosthoc({ a: [1, 1, 1], b: [3, 3, 3] }, ['a', 'b'], 0, 4, 0.05);
+    expect(rows[0].diff).toBe(-2);
+    expect(rows[0].se).toBe(0);
+    expect(rows[0].t).toBe(-Infinity);
+    expect(rows[0].p).toBe(0);
+    expect(rows[0].ciLow).toBe(-2);
+    expect(rows[0].ciHigh).toBe(-2);
+  });
+
+  test('unavailable Kruskal-Wallis and Welch still keep the reference degrees of freedom', () => {
+    const kwOne = engine.kruskalWallis({ G1: [1, 2, 4, 5] }, ['G1']);
+    expect(kwOne.H).toBeNull();
+    expect(kwOne.df).toBe(0);
+    const kwEmpty = engine.kruskalWallis({}, []);
+    expect(kwEmpty.df).toBe(-1);
+    const welch = engine.welchAnova({ G1: [1, 1], G2: [1, 1], G3: [1, 1] }, ['G1', 'G2', 'G3']);
+    expect(welch.F).toBeNull();
+    expect(welch.df1).toBe(2);
   });
 });

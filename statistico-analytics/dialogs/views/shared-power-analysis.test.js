@@ -40,6 +40,9 @@ describe('ANOVA power context', () => {
         N: 168,
         dfA: 2,
         dfB: 1,
+        dfAB: 2,
+        dfError: 162,
+        rank: 6,
         ssA: ssA,
         ssB: ssB,
         ssAB: ssAB,
@@ -58,6 +61,28 @@ describe('ANOVA power context', () => {
     expect(ctx.effect).toBeCloseTo(cellEta, 12);
     expect(ctx.effect).not.toBeCloseTo(0.31497780908313056, 6);
     expect(ctx.f2).toBeCloseTo(cellEta / (1 - cellEta), 12);
+  });
+
+  test('a missing-cell two-way result uses the fitted rank, not the balanced cell count', () => {
+    const ctx = power.anovaContext({
+      spec: { alpha: 0.05 },
+      twoWay: {
+        estimable: true,
+        N: 45,
+        dfA: 1,
+        dfB: 2,
+        dfAB: 1,
+        dfError: 40,
+        rank: 5,
+        ssA: 100,
+        ssB: 200,
+        ssAB: 50,
+        ssTotal: 2234.8
+      }
+    });
+    expect(ctx.k).toBe(5);
+    expect(ctx.df1).toBe(4);
+    expect(ctx.df2).toBe(40);
   });
 
   test('a two-way result without sums of squares does not borrow a term eta-squared', () => {
@@ -87,7 +112,7 @@ describe('ANOVA power page wiring', () => {
   const js = fs.readFileSync(path.join(__dirname, 'shared-power-analysis.js'), 'utf8');
 
   test('the results page loads the power script that reads a two-way bundle', () => {
-    expect(html).toMatch(/shared-power-analysis\.js\?v=20261219lenovo2/);
+    expect(html).toMatch(/shared-power-analysis\.js\?v=20261229anova/);
     expect(js).toMatch(/design: 'two-way'/);
     expect(js).toMatch(/scope: 'cell-omnibus'/);
     expect(js).toMatch(/customRequiredN\.textContent = '—'/);

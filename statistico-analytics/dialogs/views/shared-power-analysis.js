@@ -118,7 +118,9 @@
   }
 
   function powerAtF2(n, df1, df2, f2, alpha) {
-    if (!f2 || f2 <= 0 || !n || !df1 || df1 < 1 || df2 < 1) return 0;
+    if (!n || !df1 || df1 < 1 || df2 < 1) return 0;
+    if (f2 === 0) return (alpha > 0 && alpha < 1) ? alpha : 0.05;
+    if (!f2 || f2 < 0) return 0;
     return powerAtNcp(df1, df2, n * f2, alpha);
   }
 
@@ -1010,28 +1012,38 @@
     if (!b.twoWay || b.twoWay.estimable === false) return null;
     var tw = b.twoWay;
     var nTwo = parseInt(tw.N, 10);
-    var kA = (parseInt(tw.dfA, 10) || 0) + 1;
-    var kB = (parseInt(tw.dfB, 10) || 0) + 1;
+    var dfATwo = parseInt(tw.dfA, 10) || 0;
+    var dfBTwo = parseInt(tw.dfB, 10) || 0;
+    var dfABTwo = parseInt(tw.dfAB, 10) || 0;
+    var kA = dfATwo + 1;
+    var kB = dfBTwo + 1;
     var cells = kA * kB;
-    /* Cell-omnibus η² = (SS_A + SS_B + SS_AB) / SS_total. Term η² values
-       such as coating η² are not transferred onto this six-cell design. */
-    var ssCells = (isFinite(tw.ssA) ? tw.ssA : NaN) + (isFinite(tw.ssB) ? tw.ssB : NaN) + (isFinite(tw.ssAB) ? tw.ssAB : NaN);
+    var df1Two = dfATwo + dfBTwo + dfABTwo;
+    var df2Two = parseInt(tw.dfError, 10);
+    if (!(df2Two > 0)) {
+      df1Two = cells - 1;
+      df2Two = nTwo - cells;
+    } else if (!(df1Two > 0)) {
+      df1Two = cells - 1;
+    }
+    var rank = isFinite(tw.rank) ? tw.rank : (nTwo - df2Two);
+    /* Cell-omnibus η² uses the fitted model rank, so a missing or aliased
+       cell does not keep the balanced cell count. */
+    var ssCells = (isFinite(tw.ssA) ? tw.ssA : 0) + (isFinite(tw.ssB) ? tw.ssB : 0) + (isFinite(tw.ssAB) ? tw.ssAB : 0);
     var etaTwo = (isFinite(ssCells) && isFinite(tw.ssTotal) && tw.ssTotal > 0) ? (ssCells / tw.ssTotal) : NaN;
-    if (!nTwo || kA < 2 || kB < 2 || cells < 4 || !isFinite(etaTwo) || etaTwo < 0) return null;
+    if (!nTwo || !(df1Two > 0) || !(df2Two > 0) || !isFinite(etaTwo) || etaTwo < 0) return null;
     var f2Two = f2FromEffect(etaTwo);
-    var df2Two = nTwo - cells;
-    if (df2Two < 1) return null;
     return {
       n: nTwo,
-      k: cells,
+      k: rank,
       f2: f2Two,
       cohenF: f2Two > 0 ? Math.sqrt(f2Two) : NaN,
       effect: etaTwo,
       observedEffect: etaTwo,
       alpha: alpha,
-      df1: cells - 1,
+      df1: df1Two,
       df2: df2Two,
-      df2Offset: cells,
+      df2Offset: nTwo - df2Two,
       design: 'two-way',
       scope: 'cell-omnibus'
     };

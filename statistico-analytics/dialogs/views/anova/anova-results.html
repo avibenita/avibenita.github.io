@@ -27,12 +27,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
   <link rel="stylesheet" href="../shared-power-template.css?v=20261105a" />
   <script src="../shared-power-template.js?v=20261105a"></script>
-  <script src="../shared-power-analysis.js?v=20261219lenovo2"></script>
+  <script src="../shared-power-analysis.js?v=20261229anova"></script>
   <script src="../shared-header.js?v=20261222center"></script>
   <link rel="stylesheet" href="../shared/group-descriptives.css?v=20261220share"/>
   <script src="../shared/group-descriptives.js?v=20261220share"></script>
   <script src="anova-descriptives.js?v=20261220share"></script>
-  <script src="../../../taskpane/anova/anova-input-panel.js?v=20261220paircounts"></script>
+  <script src="../../../taskpane/anova/anova-input-panel.js?v=20261229anova"></script>
   <!-- Preload row-filter assets so the chip / banner / panel appear populated on first render. -->
   <script src="../shared/uni-row-filter.js?v=20260524a" data-uni-row-filter="1"></script>
   <script src="../shared/filter.js?v=20260524a" data-filter-api="1"></script>
@@ -2303,6 +2303,7 @@
   var _charts   = {};
   var _vdRows = [], _vdFiltered = [], _vdCols = [], _vdPage = 0;
   var _vdSourceIndex = [], _vdFilteredIndex = [], _vdTotalCases = 0;
+  var _vdFilterActive = false;
   var _anovaDesc = null;
   var VD_PAGE   = 50;
   var _resultsReturnFocus = null;
@@ -2319,6 +2320,8 @@
   /* ── Number formatting helpers ───────────────────────────── */
   function fmt(v, d) {
     if (d === undefined) d = _decPrec;
+    if (v === Infinity) return '∞';
+    if (v === -Infinity) return '−∞';
     if (v === null || v === undefined || !isFinite(v)) return '—';
     return Number(v).toFixed(d);
   }
@@ -2623,7 +2626,7 @@
     return list.slice().sort(function (a, b) { return parseFloat(a) - parseFloat(b); });
   }
   function _appearanceOrder(bundle, factorName) {
-    var rows = (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+    var rows = _filteredRowsOrAll();
     var cols = Array.isArray(_vdCols) ? _vdCols : [];
     var idx = factorName ? cols.indexOf(factorName) : -1;
     if (!rows.length || idx < 0) return null;
@@ -3324,31 +3327,26 @@
     return Math.max(0, Math.min(1, sum * h));
   }
   function _qTukey(p, k, df) {
-    k = Math.max(2, Math.round(k));
-    df = Math.max(1, Math.round(df));
-    if (df > 5000) df = 5000;
-    var key = p + '|' + k + '|' + df;
-    if (_qTukeyCache[key]) return _qTukeyCache[key];
-    var lo = 0.1, hi = 12, n, mid, s, half, logf, dens, y, wt, sum, h, a, b, steps, i;
-    function cdf(q) {
-      steps = 200; a = 0.02; b = Math.max(3.2, 1 + 10 / Math.sqrt(df)); h = (b - a) / steps; sum = 0;
-      for (i = 0; i <= steps; i++) {
-        s = a + i * h;
-        half = df / 2;
-        logf = -(half - 1) * Math.LN2 - _logGammaCmp(half) + half * Math.log(df) + (df - 1) * Math.log(s) - 0.5 * df * s * s;
-        dens = Math.exp(logf);
-        y = (isFinite(dens) ? dens : 0) * _rangeCdfCmp(q * s, k);
-        wt = (i === 0 || i === steps) ? 0.5 : 1;
-        sum += wt * y;
-      }
-      return sum * h;
-    }
-    for (n = 0; n < 26; n++) {
-      mid = (lo + hi) / 2;
-      if (cdf(mid) < p) lo = mid; else hi = mid;
-    }
-    _qTukeyCache[key] = (lo + hi) / 2;
-    return _qTukeyCache[key];
+    if (typeof qTukey === 'function') return qTukey(p, k, df);
+    return NaN;
+  }
+  function _ciPct(alpha) {
+    var a = (alpha > 0 && alpha < 1) ? alpha : 0.05;
+    return ((1 - a) * 100).toFixed(0) + '%';
+  }
+  function _anovaParseNum(v) {
+    if (typeof parseNum === 'function') return parseNum(v);
+    if (v === null || v === undefined) return NaN;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+    var s = String(v).trim().replace(',', '.');
+    if (s === '') return NaN;
+    var n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  function _filteredRowsOrAll() {
+    if (_vdFilterActive) return Array.isArray(_vdFiltered) ? _vdFiltered : [];
+    if (Array.isArray(_vdFiltered) && Array.isArray(_vdRows) && _vdRows.length && _vdFiltered.length === 0) return [];
+    return (Array.isArray(_vdRows) ? _vdRows : []) || [];
   }
   function _tCritCmp(tail, df) {
     if (typeof jStat !== 'undefined' && jStat.studentt && jStat.studentt.inv) {
@@ -3359,7 +3357,7 @@
   function _cmpDf(b) {
     if (b.oneWay && _dfPositive(b.oneWay.df2)) return b.oneWay.df2;
     if (b.twoWay && _dfPositive(b.twoWay.dfError)) return b.twoWay.dfError;
-    if (b.repeated && _dfPositive(b.repeated.dfError)) return b.repeated.dfError;
+    if (b.repeated && b.repeated.n > 1) return b.repeated.n - 1;
     return NaN;
   }
   function _cmpGroups(b, factorKey, stratumLevel) {
@@ -3406,10 +3404,17 @@
     return { a: resolve(parts[0]), b: resolve(parts[1]) };
   }
   function _cmpInterval(row, view) {
-    if (row && row.unavailable) return { lo: NaN, hi: NaN, kind: '' };
+    if (row && row.unavailable) {
+      if (isFinite(row.ciLow) && isFinite(row.ciHigh)) return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || '' };
+      return { lo: NaN, hi: NaN, kind: '' };
+    }
     var diff = row ? row.diff : NaN;
     var se = row ? row.se : NaN;
     var half = NaN, kind = 'Tukey';
+    var analysisAlpha = (_b_posthoc && _b_posthoc.spec && _b_posthoc.spec.alpha) || 0.05;
+    if (row && isFinite(row.ciLow) && isFinite(row.ciHigh) && Math.abs((view.alpha || 0.05) - analysisAlpha) < 1e-12) {
+      return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || view.method || 'Tukey' };
+    }
     if (view.method === 'bonferroni' && isFinite(diff) && isFinite(se)) {
       kind = 'Bonferroni';
       var m = Math.max(1, (view.rows || []).length);
@@ -3421,10 +3426,6 @@
       var qg = _qTukey(1 - view.alpha, view.k, (row && isFinite(row.df)) ? row.df : view.df);
       half = qg / Math.SQRT2 * se;
       return { lo: diff - half, hi: diff + half, kind: kind };
-    }
-    var analysisAlpha = (_b_posthoc && _b_posthoc.spec && _b_posthoc.spec.alpha) || 0.05;
-    if (row && isFinite(row.ciLow) && isFinite(row.ciHigh) && Math.abs((view.alpha || 0.05) - analysisAlpha) < 1e-12) {
-      return { lo: +row.ciLow, hi: +row.ciHigh, kind: row.ciKind || 'Tukey' };
     }
     if (isFinite(diff) && isFinite(se) && isFinite(view.df) && view.k >= 2) {
       half = _qTukey(1 - view.alpha, view.k, view.df) * (se / Math.SQRT2);
@@ -3561,7 +3562,7 @@
     if (!item) return '';
     var unit = view.unit ? (' ' + view.unit) : '';
     var ci = (isFinite(item.lo) && isFinite(item.hi))
-      ? (' · 95% CI [' + _bound2(item.lo) + ', ' + _bound2(item.hi) + ']' + unit)
+      ? (' · ' + _ciPct(view.alpha) + ' CI [' + _bound2(item.lo) + ', ' + _bound2(item.hi) + ']' + unit)
       : '';
     return item.title + ci;
   }
@@ -3641,7 +3642,9 @@
         return factor.key === 'A' ? c.b === level : c.a === level;
       }).map(function (c) { return { level: String(factor.key === 'A' ? c.a : c.b), n: +c.n || 0 }; });
     }
-    var desc = factor.key === 'B' ? ((b && b.descB) || []) : ((b && b.descA) || []);
+    var desc;
+    if (b && (b.type === 'one-way' || b.type === 'repeated')) desc = (b.descriptives || []);
+    else desc = factor.key === 'B' ? ((b && b.descB) || []) : ((b && b.descA) || []);
     return desc.map(function (d) { return { level: String(d.level), n: +d.n || 0 }; });
   }
   function _cmpEmptyCells(b, factor, level) {
@@ -3816,7 +3819,7 @@
     _cmpSel.pair = _cmpView.main.index;
     var items = _cmpItems(_cmpView.main);
     var scale = _cmpDiffScale(items);
-    var ciHead = '95% simultaneous CI' + (unit ? (' (' + unit + ')') : '');
+    var ciHead = _ciPct(alpha) + ' simultaneous CI' + (unit ? (' (' + unit + ')') : '');
     html += '<div class="cmp-scroll" id="cmpPanel_main"><table class="cmp-merged"><thead><tr>' +
       '<th>Comparison</th><th class="num">Δ</th><th class="num">SE(Δ)</th><th class="num">p (adj)</th>' +
       '<th class="cmp-ci">' + _escHtml(ciHead) + '</th></tr></thead><tbody>' +
@@ -4634,7 +4637,7 @@
   }
 
   function _collectOverallDvValues(bundle) {
-    var rows = (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+    var rows = _filteredRowsOrAll();
     var cols = Array.isArray(_vdCols) ? _vdCols : [];
     var dv = bundle && bundle.spec ? bundle.spec.dv : null;
     var dvIdx = dv ? cols.indexOf(dv) : -1;
@@ -4642,7 +4645,7 @@
     if (rows.length && dvIdx >= 0) {
       rows.forEach(function (r) {
         if (!Array.isArray(r)) return;
-        var v = parseFloat(r[dvIdx]);
+        var v = _anovaParseNum(r[dvIdx]);
         if (isFinite(v)) vals.push(v);
       });
       if (vals.length) return vals;
@@ -5547,12 +5550,12 @@
     if (note) note.textContent = text || '';
   }
   function _valuesForGroup(b, level, factorName) {
-    var rows = (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+    var rows = _filteredRowsOrAll();
     var cols = Array.isArray(_vdCols) ? _vdCols : [];
     if (b && b.type === 'repeated') {
       var condIdx = cols.indexOf(String(level));
       if (condIdx >= 0 && rows.length) {
-        return rows.map(function (r) { return Array.isArray(r) ? parseFloat(r[condIdx]) : NaN; }).filter(function (v) { return isFinite(v); });
+        return rows.map(function (r) { return Array.isArray(r) ? _anovaParseNum(r[condIdx]) : NaN; }).filter(function (v) { return isFinite(v); });
       }
     }
     var series = _getRawSeriesByLevel(b, factorName);
@@ -5735,7 +5738,7 @@
 
   function _getRawSeriesByLevel(bundle, factorName) {
     var out = {};
-    var rows = (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+    var rows = _filteredRowsOrAll();
     var cols = Array.isArray(_vdCols) ? _vdCols : [];
     var dv = bundle && bundle.spec ? bundle.spec.dv : null;
     var factorIdx = cols.indexOf(factorName);
@@ -5746,7 +5749,7 @@
         if (!Array.isArray(r)) return;
         var key = _normalizeLevelKey(r[factorIdx]);
         if (!key) return;
-        var val = parseFloat(r[dvIdx]);
+        var val = _anovaParseNum(r[dvIdx]);
         if (!isFinite(val)) return;
         if (!out[key]) out[key] = [];
         out[key].push(val);
@@ -6090,6 +6093,7 @@
     _vdSourceIndex = _vdRows.map(function (_, i) { return i; });
     _vdFiltered = _vdRows;
     _vdFilteredIndex = _vdSourceIndex.slice();
+    _vdFilterActive = false;
     _vdTotalCases = isFinite(data.totalCases) ? data.totalCases : _vdRows.length;
     _vdPage = 0;
     renderVDPage();
@@ -6115,6 +6119,7 @@
       return _vdCols.map(function(_, i){ return r[i] !== undefined ? r[i] : ''; });
     });
     _vdFilteredIndex = _matchFilteredSourceIndex(_vdFiltered);
+    _vdFilterActive = _vdFiltered.length !== _vdRows.length;
     _vdPage = 0;
     renderVDPage();
     _refreshAnalysisFromFilter();
@@ -6147,10 +6152,12 @@
       getBundle: function () { return _bundle; },
       getHeaders: function () { return _vdCols; },
       getRows: function () {
-        return (Array.isArray(_vdFiltered) && _vdFiltered.length ? _vdFiltered : _vdRows) || [];
+        return _filteredRowsOrAll();
       },
       getSourceIndex: function () {
-        return (Array.isArray(_vdFilteredIndex) && _vdFilteredIndex.length ? _vdFilteredIndex : _vdSourceIndex) || [];
+        return _vdFilterActive
+          ? ((Array.isArray(_vdFilteredIndex) ? _vdFilteredIndex : []) || [])
+          : ((Array.isArray(_vdSourceIndex) ? _vdSourceIndex : []) || []);
       },
       escapeHtml: _escHtml,
       verifiedUnit: _verifiedUnit,
@@ -6183,74 +6190,35 @@
 
   function _refreshAnalysisFromFilter() {
     if (!_originalBundle) return;
-    var isFiltered = Array.isArray(_vdFiltered) &&
-                     Array.isArray(_vdRows) &&
-                     _vdRows.length > 0 &&
-                     _vdFiltered.length < _vdRows.length;
+    var isFiltered = !!_vdFilterActive ||
+      (Array.isArray(_vdFiltered) && Array.isArray(_vdRows) && _vdRows.length > 0 && _vdFiltered.length !== _vdRows.length);
 
     if (!isFiltered) {
-      // Filter is empty / cleared — restore the host bundle verbatim.
       _vdFiltered = _vdRows;
       _vdFilteredIndex = _vdSourceIndex.slice();
       try { _bundle = JSON.parse(JSON.stringify(_originalBundle)); } catch (_e) { _bundle = _originalBundle; }
       populateAll(_bundle);
       try { renderAnovaDescriptives(true); } catch (_eClearDesc) {}
+      _setAnovaFilterNote('');
       return;
     }
 
-    if (_originalBundle.type === 'one-way') {
-      var recomputed = _recomputeOneWayFromRows(_vdFiltered);
-      if (recomputed) {
-        try { _bundle = JSON.parse(JSON.stringify(_originalBundle)); } catch (_e) { _bundle = _originalBundle; }
-        _bundle.oneWay = recomputed.oneWay;
-        if (Array.isArray(recomputed.levels) && recomputed.levels.length) {
-          _bundle.levels = recomputed.levels;
-        }
-        if (recomputed.welchAnova) _bundle.welchAnova = recomputed.welchAnova;
-        if (recomputed.levene) _bundle.levene = recomputed.levene;
-        if (recomputed.brownForsythe) _bundle.brownForsythe = recomputed.brownForsythe;
-        if (Array.isArray(recomputed.descriptives) && recomputed.descriptives.length) {
-          _bundle.descriptives = recomputed.descriptives;
-          // Drop two-way descriptive splits — they don't apply to a
-          // recomputed one-way pass and would render stale numbers.
-          delete _bundle.descA;
-          delete _bundle.descB;
-          delete _bundle.descAB;
-        }
-        // Post-hoc / Kruskal-Wallis / Shapiro / interaction blocks are
-        // host-precomputed on the original sample. Drop them so the
-        // rendered tabs show a clean "not recomputed" state instead of
-        // stale values that disagree with the new F / p / N. They come
-        // back on filter clear (see the restore branch above).
-        delete _bundle.posthoc;
-        delete _bundle.posthocA;
-        delete _bundle.posthocB;
-        delete _bundle.posthocAB;
-        delete _bundle.assumptions;
-        delete _bundle.effects;
-        delete _bundle.kruskalWallis;
-        delete _bundle.shapiro;
-        delete _bundle.shapiroByGroup;
-        delete _bundle.friedman;
-        populateAll(_bundle);
-        return;
-      }
-    }
-
-    if (_originalBundle.type === 'two-way' && typeof buildAnovaBundle === 'function') {
-      var twoSpec = Object.assign({}, _originalBundle.spec || {}, { type: 'two-way' });
-      var rebuilt = buildAnovaBundle(_vdCols, _vdFiltered, twoSpec);
+    if (typeof buildAnovaBundle === 'function') {
+      var spec = Object.assign({}, _originalBundle.spec || {}, { type: _originalBundle.type });
+      var rebuilt = buildAnovaBundle(_vdCols, _vdFiltered, spec);
       if (rebuilt && !rebuilt.error) {
         _bundle = rebuilt;
         populateAll(_bundle);
         try { renderAnovaDescriptives(true); } catch (_eTwoDesc) {}
+        if (!_vdFiltered.length) {
+          _setAnovaFilterNote('The active filter keeps 0 rows. Analysis results are unavailable for this empty selection.');
+        } else {
+          _setAnovaFilterNote('');
+        }
         return;
       }
     }
 
-    // Fallback: filter applied but we can't safely recompute (repeated
-    // measures, or a degenerate one-way / two-way rebuild). Keep the host
-    // stats and flag the staleness in the decision banner so the user knows.
     try { _bundle = JSON.parse(JSON.stringify(_originalBundle)); } catch (_e) { _bundle = _originalBundle; }
     populateAll(_bundle);
     _setAnovaFilterNote('Row filter applies to View Data only. The analysis still reflects the original sample.');
@@ -6258,141 +6226,20 @@
 
   function _recomputeOneWayFromRows(rows) {
     if (!_originalBundle || _originalBundle.type !== 'one-way') return null;
-    var spec = _originalBundle.spec || {};
-    var dvName = spec.dv;
-    var fAName = spec.factor1 || spec.factor;
-    if (!dvName || !fAName || !Array.isArray(_vdCols) || !_vdCols.length) return null;
-    var dvIdx = _vdCols.indexOf(dvName);
-    var fAIdx = _vdCols.indexOf(fAName);
-    if (dvIdx < 0 || fAIdx < 0) return null;
-
-    var groups = {};
-    var groupOrder = [];
-    rows.forEach(function (r) {
-      if (!Array.isArray(r)) return;
-      var rawG = r[fAIdx];
-      if (rawG === '' || rawG === null || rawG === undefined) return;
-      var g = String(rawG);
-      var v = parseFloat(r[dvIdx]);
-      if (!isFinite(v)) return;
-      if (!Object.prototype.hasOwnProperty.call(groups, g)) {
-        groups[g] = [];
-        groupOrder.push(g);
-      }
-      groups[g].push(v);
-    });
-
-    // Preserve the bundle's original level ordering when possible — keeps
-    // bar charts / posthoc columns in the same order across renders.
-    var levels = Array.isArray(_originalBundle.levels)
-      ? _originalBundle.levels.filter(function (g) { return groupOrder.indexOf(String(g)) >= 0; })
-      : [];
-    groupOrder.forEach(function (g) {
-      if (levels.indexOf(g) < 0) levels.push(g);
-    });
-    levels = levels.filter(function (g) { return groups[g] && groups[g].length > 0; });
-
-    var k = levels.length;
-    if (k < 2) return null;
-
-    var grandSum = 0, N = 0;
-    var means = {};
-    levels.forEach(function (g) {
-      var arr = groups[g];
-      var sum = 0;
-      for (var i = 0; i < arr.length; i++) sum += arr[i];
-      means[g] = sum / arr.length;
-      grandSum += sum;
-      N += arr.length;
-    });
-    if (N <= k) return null;
-    var grandMean = grandSum / N;
-
-    var ssBetween = 0;
-    levels.forEach(function (g) {
-      var d = means[g] - grandMean;
-      ssBetween += groups[g].length * d * d;
-    });
-    var ssWithin = 0;
-    levels.forEach(function (g) {
-      var m = means[g];
-      var arr = groups[g];
-      for (var i = 0; i < arr.length; i++) {
-        var d = arr[i] - m;
-        ssWithin += d * d;
-      }
-    });
-    var ssTotal = ssBetween + ssWithin;
-    var df1 = k - 1;
-    var df2 = N - k;
-    if (df2 <= 0 || ssWithin <= 0) return null;
-    var msBetween = ssBetween / df1;
-    var msWithin = ssWithin / df2;
-    var F = msBetween / msWithin;
-    var p = _fSurv(F, df1, df2);
-    var etaSq = ssTotal > 0 ? ssBetween / ssTotal : 0;
-    // Cohen's f and ω² as nice-to-haves; the bundle exposes them in some
-    // populate paths and falling back to NaN keeps cards from breaking.
-    var omegaSq = (ssBetween - df1 * msWithin) / (ssTotal + msWithin);
-    var cohenF = etaSq < 1 && etaSq >= 0 ? Math.sqrt(etaSq / (1 - etaSq)) : NaN;
-
-    // Welch's ANOVA — robust to unequal variances. Cheap to compute and
-    // already rendered in the inference tab when the host provides it.
-    var welch = _recomputeWelchOneWay(levels, groups);
-
-    // Levene (mean-centred) and Brown-Forsythe (median-centred) tests for
-    // homogeneity of variance. Both reduce to a one-way ANOVA on absolute
-    // deviations from the per-group center.
-    var levene = _recomputeLeveneLike(levels, groups, 'mean');
-    var brownForsythe = _recomputeLeveneLike(levels, groups, 'median');
-
-    var descriptives = levels.map(function (g) {
-      var arr = groups[g];
-      var n = arr.length;
-      var m = means[g];
-      var ssq = 0;
-      var mn = Infinity;
-      var mx = -Infinity;
-      for (var i = 0; i < n; i++) {
-        var v = arr[i];
-        var d = v - m;
-        ssq += d * d;
-        if (v < mn) mn = v;
-        if (v > mx) mx = v;
-      }
-      var sd = n > 1 ? Math.sqrt(ssq / (n - 1)) : 0;
-      var se = n > 0 ? sd / Math.sqrt(n) : 0;
-      // 1.96 is an OK normal approximation for the 95% CI here; we
-      // don't carry a t-inverse in this dialog. The host bundle uses
-      // exact Student-t when present.
-      var halfWidth = 1.96 * se;
-      return {
-        level: g,
-        n: n,
-        mean: m,
-        sd: sd,
-        se: se,
-        ciLow: m - halfWidth,
-        ciHigh: m + halfWidth,
-        min: mn,
-        max: mx
-      };
-    });
-
+    if (typeof buildAnovaBundle !== 'function' || !Array.isArray(_vdCols) || !_vdCols.length) return null;
+    var spec = Object.assign({}, _originalBundle.spec || {}, { type: 'one-way' });
+    var rebuilt = buildAnovaBundle(_vdCols, rows, spec);
+    if (!rebuilt || rebuilt.error) return null;
     return {
-      oneWay: {
-        F: F, p: p, etaSq: etaSq, etaSqPartial: etaSq, omegaSq: omegaSq, cohenF: cohenF,
-        N: N, k: k, df1: df1, df2: df2,
-        ssBetween: ssBetween, ssWithin: ssWithin, ssTotal: ssTotal,
-        msBetween: msBetween, msWithin: msWithin
-      },
-      levels: levels,
-      welchAnova: welch,
-      levene: levene,
-      brownForsythe: brownForsythe,
-      descriptives: descriptives,
-      groups: groups,
-      means: means
+      oneWay: rebuilt.oneWay,
+      levels: rebuilt.levels,
+      welchAnova: rebuilt.welchAnova,
+      levene: rebuilt.levene,
+      brownForsythe: rebuilt.brownForsythe,
+      descriptives: rebuilt.descriptives,
+      posthoc: rebuilt.posthoc,
+      kruskalWallis: rebuilt.kruskalWallis,
+      groups: null
     };
   }
 

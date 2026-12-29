@@ -73,18 +73,36 @@ def anova_module(request):
             return 1 - ncf.cdf(f_critical, df1, df2, ncp)
 
         low, high = 2, 2000
-        max_iterations = 50
-        iteration = 0
-
-        while high - low > 1 and iteration < max_iterations:
-            mid = (low + high) // 2
-            if power_at_n(mid) < target_power:
-                low = mid
-            else:
-                high = mid
-            iteration += 1
-
-        n_per_group = high
+        if power_at_n(low) >= target_power:
+            n_per_group = low
+        elif power_at_n(high) < target_power:
+            return _json_cors(
+                {
+                    "error": "The target power is unattainable within the declared search of 2 to 2000 observations per group.",
+                    "required_sample_size_per_group": None,
+                    "total_sample_size": None,
+                    "actual_power": round(power_at_n(high), 4),
+                    "unattainable": True,
+                    "parameters": {
+                        "num_groups": num_groups,
+                        "effect_size_f": effect_size_f,
+                        "target_power": target_power,
+                        "significance_level": alpha,
+                    },
+                },
+                200,
+            )
+        else:
+            max_iterations = 50
+            iteration = 0
+            while high - low > 1 and iteration < max_iterations:
+                mid = (low + high) // 2
+                if power_at_n(mid) < target_power:
+                    low = mid
+                else:
+                    high = mid
+                iteration += 1
+            n_per_group = high
         actual_power = power_at_n(n_per_group)
         total_n = n_per_group * num_groups
 

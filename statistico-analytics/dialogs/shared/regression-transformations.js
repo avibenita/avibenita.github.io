@@ -32,6 +32,31 @@
     return typeof value === 'number' && Number.isFinite(value);
   }
 
+  function pooledRmse(observed, predicted) {
+    if (!observed || !predicted || observed.length !== predicted.length || !observed.length) return null;
+    var sse = 0;
+    for (var i = 0; i < observed.length; i++) {
+      if (!finite(observed[i]) || !finite(predicted[i])) return null;
+      var err = observed[i] - predicted[i];
+      sse += err * err;
+    }
+    return Math.sqrt(sse / observed.length);
+  }
+
+  function errorChangeVsBaseline(baseline, candidate) {
+    if (!finite(baseline) || !finite(candidate)) return { ok: false };
+    if (!(baseline > 0)) {
+      return { ok: true, kind: 'absolute', delta: candidate - baseline };
+    }
+    return {
+      ok: true,
+      kind: 'percent',
+      fraction: (baseline - candidate) / baseline,
+      lower: candidate < baseline,
+      higher: candidate > baseline
+    };
+  }
+
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
   }
@@ -355,6 +380,7 @@
     var assignment = folds || foldAssignment(n, 5, 42);
     var sse = 0;
     var counted = 0;
+    var predicted = new Array(n);
     for (var fold = 0; fold < 5; fold++) {
       var trainRows = [];
       var trainY = [];
@@ -379,13 +405,14 @@
           if (!finite(value)) return { ok: false, reason: 'Unavailable — a held-out row is outside the transformation domain.' };
           yhat += value * trained.fit.coefficients[c + (includeIntercept ? 1 : 0)];
         }
+        predicted[testIndex[t]] = yhat;
         var err = y[testIndex[t]] - yhat;
         sse += err * err;
         counted += 1;
       }
     }
     if (counted !== n) return { ok: false, reason: 'Unavailable — cross-validation did not predict every analysis row once.' };
-    return { ok: true, rmse: Math.sqrt(sse / n), folds: assignment };
+    return { ok: true, rmse: Math.sqrt(sse / n), folds: assignment, predicted: predicted };
   }
 
   function eligiblePredictors(columns) {
@@ -457,6 +484,7 @@
             ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
             : crossValidatedRmse(original, headers, rows, y, includeIntercept, computeOLS, termValue, folds);
           original.cvRmse = baseCv.ok ? baseCv.rmse : null;
+          original.cvPredicted = baseCv.ok ? baseCv.predicted : null;
           original.cvReason = baseCv.ok ? '' : baseCv.reason;
         }
         return original;
@@ -497,6 +525,7 @@
           ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
           : crossValidatedRmse({ columns: built.columns }, headers, rows, y, includeIntercept, computeOLS, termValue, folds);
         row.cvRmse = cv.ok ? cv.rmse : null;
+        row.cvPredicted = cv.ok ? cv.predicted : null;
         row.cvReason = cv.ok ? '' : cv.reason;
         if (!cv.ok) row.status = cv.reason;
       }
@@ -510,6 +539,7 @@
       includeIntercept: includeIntercept,
       r2Label: includeIntercept ? 'Centered R²' : 'Uncentered R²',
       folds: folds,
+      observed: y.slice(),
       candidates: candidates
     };
   }
@@ -629,6 +659,7 @@
     var sse = 0;
     var sae = 0;
     var counted = 0;
+    var predictedOut = new Array(n);
     for (var fold = 0; fold < 5; fold++) {
       var trainRows = [];
       var trainY = [];
@@ -654,6 +685,7 @@
         if (!predicted.ok) return predicted;
         var mapped = meanBackTransform(fn, predicted.value, fn === 'original' ? 0 : sigma2);
         if (!mapped.ok) return { ok: false, reason: mapped.reason };
+        predictedOut[testIndex[t]] = mapped.value;
         var err = yOriginal[testIndex[t]] - mapped.value;
         sse += err * err;
         sae += Math.abs(err);
@@ -661,7 +693,7 @@
       }
     }
     if (counted !== n) return { ok: false, reason: 'Unavailable — cross-validation did not predict every analysis row once.' };
-    return { ok: true, rmse: Math.sqrt(sse / n), mae: sae / n, folds: assignment };
+    return { ok: true, rmse: Math.sqrt(sse / n), mae: sae / n, folds: assignment, predicted: predictedOut };
   }
 
   function compareOutcome(spec) {
@@ -729,6 +761,7 @@
             : crossValidatedOutcome(item.id, columns, headers, rows, y, includeIntercept, computeOLS, termValue, folds));
         row.cvRmse = cv.ok ? cv.rmse : null;
         row.cvMae = cv.ok ? cv.mae : null;
+        row.cvPredicted = cv.ok ? cv.predicted : null;
         row.cvReason = cv.ok ? '' : cv.reason;
         if (!cv.ok) row.status = cv.reason;
       }
@@ -741,6 +774,7 @@
       n: y.length,
       includeIntercept: includeIntercept,
       folds: folds,
+      observed: y.slice(),
       candidates: candidates
     };
   }
@@ -762,6 +796,8 @@
     outcomeLabel: outcomeLabel,
     meanBackTransform: meanBackTransform,
     intervalBackTransform: intervalBackTransform,
-    sigma2FromFit: sigma2FromFit
+    sigma2FromFit: sigma2FromFit,
+    pooledRmse: pooledRmse,
+    errorChangeVsBaseline: errorChangeVsBaseline
   };
 });

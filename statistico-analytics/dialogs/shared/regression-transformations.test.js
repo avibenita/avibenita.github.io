@@ -200,8 +200,39 @@ describe('acceptance F folds and pooled CV', () => {
       });
     }
     expect(Math.abs(original.cvRmse - Math.sqrt(sse / 30))).toBeLessThan(1e-8);
+    expect(original.cvPredicted).toHaveLength(30);
+    expect(original.cvPredicted.every(function (value) { return Number.isFinite(value); })).toBe(true);
+    expect(Math.abs(TX.pooledRmse(y, original.cvPredicted) - original.cvRmse)).toBeLessThan(1e-12);
     const again = compareSimple(records, { evaluateCv: true });
     expect(again.candidates[0].cvRmse).toBe(original.cvRmse);
+    expect(again.candidates[0].cvPredicted).toEqual(original.cvPredicted);
+  });
+
+  test('held-out predictions match independent fold refits', () => {
+    const records = [];
+    for (let i = 0; i < 30; i++) records.push({ x: i + 1, y: 2 + 0.4 * (i + 1) + ((i % 3) - 1) });
+    const folds = TX.foldAssignment(30, 5, 42);
+    const result = compareSimple(records, { evaluateCv: true });
+    const original = result.candidates.find(function (row) { return row.id === 'original'; });
+    const y = records.map(function (record) { return record.y; });
+    for (let fold = 0; fold < 5; fold++) {
+      const trainX = [];
+      const trainY = [];
+      const test = [];
+      for (let i = 0; i < 30; i++) {
+        if (folds[i] === fold) test.push(i);
+        else {
+          trainX.push([records[i].x]);
+          trainY.push(y[i]);
+        }
+      }
+      const fit = computeOLS(trainX, trainY, true, 0.05);
+      test.forEach(function (i) {
+        const yhat = fit.coefficients[0] + fit.coefficients[1] * records[i].x;
+        expect(Math.abs(original.cvPredicted[i] - yhat)).toBeLessThan(1e-8);
+      });
+    }
+    expect(result.observed).toEqual(y);
   });
 
   test('N below 30 leaves CV unavailable', () => {
@@ -341,6 +372,9 @@ describe('outcome acceptance D original-unit CV', () => {
     }
     expect(Math.abs(log.cvRmse - Math.sqrt(sse / 30))).toBeLessThan(1e-8);
     expect(Math.abs(log.cvMae - sae / 30)).toBeLessThan(1e-8);
+    expect(log.cvPredicted).toHaveLength(30);
+    const y = records.map(function (record) { return record.y; });
+    expect(Math.abs(TX.pooledRmse(y, log.cvPredicted) - log.cvRmse)).toBeLessThan(1e-12);
     const again = compareOutcomeSimple(records, { evaluateCv: true });
     expect(again.candidates.find(function (row) { return row.id === 'log'; }).cvRmse).toBe(log.cvRmse);
   });
@@ -365,5 +399,21 @@ describe('outcome acceptance E no transformed-scale ranking', () => {
     expect(log.r2Label).toMatch(/Fitted R² on ln\(y\)/);
     expect(log.r2).toBeGreaterThan(original.r2);
     expect(result.candidates.every(function (row) { return row.status !== 'Best model'; })).toBe(true);
+  });
+});
+
+describe('clarity comparison wording', () => {
+  test('recording CV values are percent error changes, and R² is percentage points', () => {
+    const log = TX.errorChangeVsBaseline(15.2620, 13.9529);
+    const quad = TX.errorChangeVsBaseline(15.2620, 16.5330);
+    expect(log.ok).toBe(true);
+    expect(log.kind).toBe('percent');
+    expect(log.lower).toBe(true);
+    expect(Math.abs(log.fraction * 100 - 8.577)).toBeLessThan(0.05);
+    expect(quad.higher).toBe(true);
+    expect(Math.abs(quad.fraction * 100 + 8.327)).toBeLessThan(0.05);
+    const r2Points = (0.808 - 0.786) * 100;
+    expect(Math.abs(r2Points - 2.2)).toBeLessThan(1e-12);
+    expect(TX.errorChangeVsBaseline(0, 1.2).kind).toBe('absolute');
   });
 });

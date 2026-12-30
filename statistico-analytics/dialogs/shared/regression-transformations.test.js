@@ -228,3 +228,142 @@ describe('acceptance G labelled unavailable states', () => {
     expect(result.candidates[0].adjR2).toBeNull();
   });
 });
+
+function compareOutcomeSimple(records, extra) {
+  const headers = ['x', 'y'];
+  return TX.compareOutcome(Object.assign({
+    columns: [{ key: 'x', name: 'x', kind: 'numeric' }],
+    headers: headers,
+    rows: rowsFrom(headers, records),
+    y: records.map(function (record) { return record.y; }),
+    yName: 'y',
+    includeIntercept: true,
+    computeOLS: computeOLS,
+    termValue: IX.termValue
+  }, extra || {}));
+}
+
+describe('outcome acceptance A log fixture', () => {
+  const records = [0, 1, 2, 3, 4].map(function (x) {
+    return { x: x, y: Math.exp(1 + 0.5 * x) };
+  });
+
+  test('ln(Y) recovers the generating line and original-unit predictions', () => {
+    const result = compareOutcomeSimple(records);
+    expect(result.ok).toBe(true);
+    const log = result.candidates.find(function (row) { return row.id === 'log'; });
+    expect(log.available).toBe(true);
+    expect(log.r2).toBeGreaterThan(1 - 1e-8);
+    const fit = computeOLS(records.map(function (record) { return [record.x]; }), records.map(function (record) { return Math.log(record.y); }), true, 0.05);
+    expect(Math.abs(fit.coefficients[0] - 1)).toBeLessThan(1e-8);
+    expect(Math.abs(fit.coefficients[1] - 0.5)).toBeLessThan(1e-8);
+    log.originalPredicted.forEach(function (predicted, i) {
+      expect(Math.abs(predicted - records[i].y)).toBeLessThan(1e-8);
+    });
+    expect(log.formula).toMatch(/ln\(y\)/);
+  });
+});
+
+describe('outcome acceptance B back-transform semantics', () => {
+  test('log mean and median stay distinct and sqrt uses mu squared plus variance', () => {
+    const mean = TX.meanBackTransform('log', 2, 0.25);
+    const median = Math.exp(2);
+    const sqrtMean = TX.meanBackTransform('sqrt', 2, 0.25);
+    expect(mean.ok).toBe(true);
+    expect(Math.abs(mean.value - Math.exp(2.125))).toBeLessThan(1e-12);
+    expect(Math.abs(mean.value - 8.372897488127256)).toBeLessThan(1e-8);
+    expect(Math.abs(median - 7.38905609893065)).toBeLessThan(1e-8);
+    expect(Math.abs(mean.value - median)).toBeGreaterThan(0.9);
+    expect(sqrtMean.ok).toBe(true);
+    expect(sqrtMean.value).toBe(4.25);
+    expect(TX.meanBackTransform('sqrt', -0.1, 0.25).ok).toBe(false);
+  });
+});
+
+describe('outcome acceptance C domain counts', () => {
+  test('log and sqrt keep the baseline N and report domain failures', () => {
+    const allowed = compareOutcomeSimple([
+      { x: 1, y: 0 },
+      { x: 2, y: 1 },
+      { x: 3, y: 4 },
+      { x: 4, y: 9 }
+    ]);
+    expect(allowed.n).toBe(4);
+    expect(allowed.candidates.find(function (row) { return row.id === 'log'; }).available).toBe(false);
+    expect(allowed.candidates.find(function (row) { return row.id === 'sqrt'; }).available).toBe(true);
+    const blocked = compareOutcomeSimple([
+      { x: 1, y: 0 },
+      { x: 2, y: 1 },
+      { x: 3, y: 4 },
+      { x: 4, y: -1 }
+    ]);
+    expect(blocked.n).toBe(4);
+    expect(blocked.candidates.find(function (row) { return row.id === 'log'; }).available).toBe(false);
+    expect(blocked.candidates.find(function (row) { return row.id === 'sqrt'; }).available).toBe(false);
+    expect(blocked.candidates.find(function (row) { return row.id === 'original'; }).n).toBe(4);
+  });
+});
+
+describe('outcome acceptance D original-unit CV', () => {
+  test('pooled RMSE and MAE match independent fold refits within 1e-8', () => {
+    const records = [];
+    for (let i = 0; i < 30; i++) {
+      const x = i + 1;
+      records.push({ x: x, y: Math.exp(0.4 + 0.03 * x) + ((i % 3) - 1) * 0.05 });
+    }
+    const folds = TX.foldAssignment(30, 5, 42);
+    const result = compareOutcomeSimple(records, { evaluateCv: true });
+    const log = result.candidates.find(function (row) { return row.id === 'log'; });
+    expect(Number.isFinite(log.cvRmse)).toBe(true);
+    expect(Number.isFinite(log.cvMae)).toBe(true);
+
+    let sse = 0;
+    let sae = 0;
+    for (let fold = 0; fold < 5; fold++) {
+      const trainX = [];
+      const trainY = [];
+      const test = [];
+      for (let i = 0; i < 30; i++) {
+        if (folds[i] === fold) test.push(i);
+        else {
+          trainX.push([records[i].x]);
+          trainY.push(Math.log(records[i].y));
+        }
+      }
+      const fit = computeOLS(trainX, trainY, true, 0.05);
+      test.forEach(function (i) {
+        const mu = fit.coefficients[0] + fit.coefficients[1] * records[i].x;
+        const yhat = Math.exp(mu + fit.MSE / 2);
+        const err = records[i].y - yhat;
+        sse += err * err;
+        sae += Math.abs(err);
+      });
+    }
+    expect(Math.abs(log.cvRmse - Math.sqrt(sse / 30))).toBeLessThan(1e-8);
+    expect(Math.abs(log.cvMae - sae / 30)).toBeLessThan(1e-8);
+    const again = compareOutcomeSimple(records, { evaluateCv: true });
+    expect(again.candidates.find(function (row) { return row.id === 'log'; }).cvRmse).toBe(log.cvRmse);
+  });
+
+  test('CV stays unevaluated until requested', () => {
+    const records = [];
+    for (let i = 0; i < 30; i++) records.push({ x: i + 1, y: 2 + 0.2 * (i + 1) });
+    const result = compareOutcomeSimple(records);
+    expect(result.candidates[0].cvRmse).toBeUndefined();
+  });
+});
+
+describe('outcome acceptance E no transformed-scale ranking', () => {
+  test('candidate rows keep within-scale R² only as a labelled detail', () => {
+    const records = [0, 1, 2, 3, 4].map(function (x) {
+      return { x: x, y: Math.exp(1 + 0.5 * x) };
+    });
+    const result = compareOutcomeSimple(records);
+    const original = result.candidates.find(function (row) { return row.id === 'original'; });
+    const log = result.candidates.find(function (row) { return row.id === 'log'; });
+    expect(original.r2Label).toMatch(/Fitted R² on y/);
+    expect(log.r2Label).toMatch(/Fitted R² on ln\(y\)/);
+    expect(log.r2).toBeGreaterThan(original.r2);
+    expect(result.candidates.every(function (row) { return row.status !== 'Best model'; })).toBe(true);
+  });
+});

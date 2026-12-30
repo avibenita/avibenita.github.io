@@ -2526,7 +2526,7 @@ const StatisticoHeader = {
                 { type: 'tab', tab: 'results-overview', navTab: 'model-results', id: 'modelResultsNavBtn', icon: 'fa-square-poll-vertical', label: 'Model Results', description: 'Coefficients, contribution, and the equation', active: true },
                 { type: 'tab', tab: 'diag-influence', navTab: 'diagnostics', icon: 'fa-triangle-exclamation', label: 'Influence', description: "Cook's distance and one-store comparisons" },
                 { type: 'tab', tab: 'pred-scenario', navTab: 'predictions', icon: 'fa-crosshairs', label: 'Predictions', description: 'Scenario engine and response surface' },
-                { type: 'tab', tab: 'transformations', navTab: 'transformations', icon: 'fa-right-left', label: 'Transformations', description: 'Compare one numerical predictor form' }
+                { type: 'tab', tab: 'transformations', navTab: 'transformations', icon: 'fa-right-left', label: 'Transformations', description: 'Compare predictor or outcome transformations' }
               ]
             }
           ]
@@ -2564,7 +2564,7 @@ const StatisticoHeader = {
               resultItem('ix-summary', { navTab: 'interactions', id: 'interactionsNavBtn', icon: 'fa-arrows-split-up-and-left', label: 'Interactions', description: 'Moderation, plots & tests' }),
               resultItem('pred-overview', { navTab: 'predictions', icon: 'fa-crosshairs', label: 'Predictions', description: 'Fit, what-if & intervals' }),
               resultItem('viz-partial', { navTab: 'visualization', icon: 'fa-chart-line', label: 'Visualization', description: 'Predictor effects & adjusted relationships' }),
-              resultItem('transformations', { navTab: 'transformations', icon: 'fa-right-left', label: 'Transformations', description: 'Compare one numerical predictor form' }),
+              resultItem('transformations', { navTab: 'transformations', icon: 'fa-right-left', label: 'Transformations', description: 'Compare predictor or outcome transformations' }),
               resultItem('diag-overview', { navTab: 'diagnostics', icon: 'fa-stethoscope', label: 'Diagnostics', description: 'Assumptions & residuals' }),
               resultItem('power', { navTab: 'power', id: 'regPowerNavBtn', icon: 'fa-bolt', label: 'Power & Sample Size', description: 'Required N, achieved power & detectable R²' })
             ]

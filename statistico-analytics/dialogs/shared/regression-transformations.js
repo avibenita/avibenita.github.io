@@ -2,6 +2,10 @@
  * Compare one numerical predictor under a fixed set of transformations.
  * The outcome stays on its original scale. Rows are never dropped to make a
  * candidate eligible.
+ *
+ * Outcome candidates keep the active predictors and compare Original Y,
+ * ln(Y), and sqrt(Y). Held-out errors are scored on the original outcome
+ * scale after the documented mean back-transformation.
  */
 (function (root, factory) {
   var api = factory();
@@ -16,6 +20,12 @@
     { id: 'sqrt', label: 'Square root √x' },
     { id: 'reciprocal', label: 'Reciprocal 1/x' },
     { id: 'quadratic', label: 'Quadratic x + x²' }
+  ];
+
+  var OUTCOME_CANDIDATES = [
+    { id: 'original', label: 'Original Y' },
+    { id: 'log', label: 'Log ln(Y)' },
+    { id: 'sqrt', label: 'Square root √Y' }
   ];
 
   function finite(value) {
@@ -504,14 +514,254 @@
     };
   }
 
+  function outcomeLabel(fn, yName) {
+    var name = yName || 'Y';
+    if (fn === 'log') return 'ln(' + name + ')';
+    if (fn === 'sqrt') return '√' + name;
+    return name;
+  }
+
+  function transformOutcome(fn, value) {
+    if (!finite(value)) return NaN;
+    if (fn === 'log') return value > 0 ? Math.log(value) : NaN;
+    if (fn === 'sqrt') return value >= 0 ? Math.sqrt(value) : NaN;
+    return value;
+  }
+
+  function outcomeDomainFailure(fn, values) {
+    var bad = 0;
+    for (var i = 0; i < values.length; i++) {
+      var value = values[i];
+      if (!finite(value)) { bad += 1; continue; }
+      if (fn === 'log' && !(value > 0)) bad += 1;
+      else if (fn === 'sqrt' && !(value >= 0)) bad += 1;
+    }
+    return bad;
+  }
+
+  function outcomeDomainReason(fn, count) {
+    if (fn === 'log') return 'Unavailable — ln(Y) needs every analysis outcome above 0 (' + count + ' outside the domain).';
+    if (fn === 'sqrt') return 'Unavailable — √Y needs every analysis outcome at least 0 (' + count + ' outside the domain).';
+    return 'Unavailable — the transformed outcome is outside the function domain.';
+  }
+
+  function sigma2FromFit(fit) {
+    if (fit && finite(fit.MSE)) return fit.MSE;
+    if (fit && finite(fit.SSR) && fit.df > 0) return fit.SSR / fit.df;
+    return NaN;
+  }
+
+  function meanBackTransform(fn, mu, sigma2) {
+    if (!finite(mu)) return { ok: false, reason: 'The fitted mean is not finite.' };
+    if (!fn || fn === 'original') {
+      return { ok: true, value: mu, method: 'identity', label: 'Ordinary regression fitted mean' };
+    }
+    if (!finite(sigma2) || sigma2 < 0) {
+      return { ok: false, reason: 'The residual variance correction is unavailable.' };
+    }
+    if (fn === 'log') {
+      return {
+        ok: true,
+        value: Math.exp(mu + sigma2 / 2),
+        method: 'lognormal-mean',
+        label: 'Mean back-transformation exp(μ + σ²/2) under a homoscedastic Gaussian log-error model'
+      };
+    }
+    if (fn === 'sqrt') {
+      if (mu < 0) {
+        return { ok: false, reason: 'A predicted square-root value is negative, so the original-scale mean is unavailable.' };
+      }
+      return {
+        ok: true,
+        value: mu * mu + sigma2,
+        method: 'sqrt-mean-approx',
+        label: 'Approximate mean μ² + σ² under the working square-root error model'
+      };
+    }
+    return { ok: false, reason: 'Prediction back-transformation not yet supported' };
+  }
+
+  function intervalBackTransform(fn, lower, upper) {
+    if (!finite(lower) || !finite(upper)) {
+      return { ok: false, reason: 'The fitted-scale interval is unavailable.' };
+    }
+    if (!fn || fn === 'original') return { ok: true, lower: lower, upper: upper, method: 'identity' };
+    if (fn === 'log') {
+      return { ok: true, lower: Math.exp(lower), upper: Math.exp(upper), method: 'log-endpoint' };
+    }
+    if (fn === 'sqrt') {
+      if (lower < 0 || upper < 0) {
+        return { ok: false, reason: 'The square-root interval crosses zero, so the original-scale interval is withheld.' };
+      }
+      var a = lower * lower;
+      var b = upper * upper;
+      return { ok: true, lower: Math.min(a, b), upper: Math.max(a, b), method: 'sqrt-endpoint' };
+    }
+    return { ok: false, reason: 'Prediction back-transformation not yet supported' };
+  }
+
+  function predictDesign(fit, columns, headers, row, includeIntercept, termValue) {
+    var inputs = rowInputs(headers, row);
+    var yhat = 0;
+    if (includeIntercept) yhat += fit.coefficients[0];
+    for (var c = 0; c < columns.length; c++) {
+      var value = termValue(columns[c], inputs, 'nan');
+      if (!finite(value)) return { ok: false, reason: 'Unavailable — a held-out row is outside the transformation domain.' };
+      yhat += value * fit.coefficients[c + (includeIntercept ? 1 : 0)];
+    }
+    return { ok: true, value: yhat };
+  }
+
+  function originalScalePredictions(fn, fitted, sigma2) {
+    var values = [];
+    for (var i = 0; i < fitted.length; i++) {
+      var mapped = meanBackTransform(fn, fitted[i], sigma2);
+      if (!mapped.ok) return mapped;
+      values.push(mapped.value);
+    }
+    return { ok: true, values: values };
+  }
+
+  function crossValidatedOutcome(fn, columns, headers, rows, yOriginal, includeIntercept, computeOLS, termValue, folds) {
+    var n = yOriginal.length;
+    if (n < 30) return { ok: false, reason: 'Unavailable — cross-validation needs at least 30 analysis rows.' };
+    var assignment = folds || foldAssignment(n, 5, 42);
+    var sse = 0;
+    var sae = 0;
+    var counted = 0;
+    for (var fold = 0; fold < 5; fold++) {
+      var trainRows = [];
+      var trainY = [];
+      var testIndex = [];
+      for (var i = 0; i < n; i++) {
+        if (assignment[i] === fold) testIndex.push(i);
+        else {
+          var trainValue = transformOutcome(fn, yOriginal[i]);
+          if (!finite(trainValue)) {
+            return { ok: false, reason: 'Unavailable — a training fold left the outcome domain.' };
+          }
+          trainRows.push(rows[i]);
+          trainY.push(trainValue);
+        }
+      }
+      var trained = fitColumns(columns, headers, trainRows, trainY, includeIntercept, computeOLS, termValue, false);
+      if (!trained.ok || !(trained.df > 0)) {
+        return { ok: false, reason: 'Unavailable — a training fold could not support this candidate.' };
+      }
+      var sigma2 = sigma2FromFit(trained.fit);
+      for (var t = 0; t < testIndex.length; t++) {
+        var predicted = predictDesign(trained.fit, trained.columns, headers, rows[testIndex[t]], includeIntercept, termValue);
+        if (!predicted.ok) return predicted;
+        var mapped = meanBackTransform(fn, predicted.value, fn === 'original' ? 0 : sigma2);
+        if (!mapped.ok) return { ok: false, reason: mapped.reason };
+        var err = yOriginal[testIndex[t]] - mapped.value;
+        sse += err * err;
+        sae += Math.abs(err);
+        counted += 1;
+      }
+    }
+    if (counted !== n) return { ok: false, reason: 'Unavailable — cross-validation did not predict every analysis row once.' };
+    return { ok: true, rmse: Math.sqrt(sse / n), mae: sae / n, folds: assignment };
+  }
+
+  function compareOutcome(spec) {
+    spec = spec || {};
+    var columns = (spec.columns || []).map(clone);
+    var headers = spec.headers || [];
+    var rows = spec.rows || [];
+    var y = spec.y || [];
+    var includeIntercept = spec.includeIntercept !== false;
+    var computeOLS = spec.computeOLS;
+    var termValue = spec.termValue;
+    if (!columns.length || !rows.length || rows.length !== y.length || typeof computeOLS !== 'function' || typeof termValue !== 'function') {
+      return { ok: false, reason: 'The active model is not ready for an outcome transformation comparison.' };
+    }
+    var yMean = y.reduce(function (sum, value) { return sum + value; }, 0) / y.length;
+    var sst = y.reduce(function (sum, value) { return sum + Math.pow(value - yMean, 2); }, 0);
+    if (!(sst > 0)) {
+      return { ok: false, reason: 'Unavailable — outcome has no variation', n: y.length };
+    }
+
+    var folds = spec.evaluateCv ? foldAssignment(y.length, 5, 42) : null;
+    var candidates = OUTCOME_CANDIDATES.map(function (item) {
+      var failed = item.id === 'original' ? 0 : outcomeDomainFailure(item.id, y);
+      if (failed) {
+        return { id: item.id, label: item.label, available: false, status: outcomeDomainReason(item.id, failed), n: y.length };
+      }
+      var fittedY = y.map(function (value) { return transformOutcome(item.id, value); });
+      if (fittedY.some(function (value) { return !finite(value); })) {
+        return { id: item.id, label: item.label, available: false, status: outcomeDomainReason(item.id, y.length), n: y.length };
+      }
+      var fitted = fitColumns(columns, headers, rows, fittedY, includeIntercept, computeOLS, termValue, false);
+      if (!fitted.ok) return { id: item.id, label: item.label, available: false, status: fitted.reason, n: y.length };
+      var sigma2 = item.id === 'original' ? 0 : sigma2FromFit(fitted.fit);
+      var originalPred = originalScalePredictions(item.id, fitted.fitted, sigma2);
+      var row = {
+        id: item.id,
+        label: item.label,
+        status: item.id === 'original' ? 'Baseline' : 'Available',
+        available: true,
+        n: fitted.n,
+        r2: fitted.r2,
+        adjR2: includeIntercept ? fitted.adjR2 : null,
+        rmse: fitted.rmse,
+        sigma2: sigma2,
+        formula: formulaFor(outcomeLabel(item.id, spec.yName), columns, includeIntercept),
+        columns: columns,
+        matrix: fitted.matrix,
+        fitted: fitted.fitted,
+        residuals: fitted.residuals,
+        originalPredicted: originalPred.ok ? originalPred.values : [],
+        originalObserved: y.slice(),
+        r2Label: 'Fitted R² on ' + outcomeLabel(item.id, spec.yName),
+        backTransform: meanBackTransform(item.id, fitted.fitted[0], sigma2),
+        applyReady: originalPred.ok
+      };
+      if (!originalPred.ok) {
+        row.applyReady = false;
+        row.status = originalPred.reason;
+      }
+      if (spec.evaluateCv) {
+        var cv = spec.dependentRows
+          ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
+          : (!row.applyReady
+            ? { ok: false, reason: row.status }
+            : crossValidatedOutcome(item.id, columns, headers, rows, y, includeIntercept, computeOLS, termValue, folds));
+        row.cvRmse = cv.ok ? cv.rmse : null;
+        row.cvMae = cv.ok ? cv.mae : null;
+        row.cvReason = cv.ok ? '' : cv.reason;
+        if (!cv.ok) row.status = cv.reason;
+      }
+      return row;
+    });
+
+    return {
+      ok: true,
+      mode: 'outcome',
+      n: y.length,
+      includeIntercept: includeIntercept,
+      folds: folds,
+      candidates: candidates
+    };
+  }
+
   return {
     CANDIDATES: CANDIDATES,
+    OUTCOME_CANDIDATES: OUTCOME_CANDIDATES,
     compare: compare,
+    compareOutcome: compareOutcome,
     eligiblePredictors: eligiblePredictors,
     foldAssignment: foldAssignment,
     applyFunction: applyFunction,
     formulaFor: formulaFor,
     domainFailure: domainFailure,
-    domainReason: domainReason
+    domainReason: domainReason,
+    transformOutcome: transformOutcome,
+    outcomeDomainFailure: outcomeDomainFailure,
+    outcomeDomainReason: outcomeDomainReason,
+    outcomeLabel: outcomeLabel,
+    meanBackTransform: meanBackTransform,
+    intervalBackTransform: intervalBackTransform,
+    sigma2FromFit: sigma2FromFit
   };
 });

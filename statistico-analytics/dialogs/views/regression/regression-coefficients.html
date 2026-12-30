@@ -35,7 +35,7 @@
   <script src="../../shared/regression-predictor-contribution.js?v=20261229xf"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261229xf"></script>
   <script src="../../shared/regression-interactive.js?v=20261229xf"></script>
-  <script src="../../shared/regression-transformations.js?v=20261229xf"></script>
+  <script src="../../shared/regression-transformations.js?v=20261230xfy"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <link rel="stylesheet" href="../shared/universal-descriptives.css?v=20261221ud1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261229xf"></script>
+  <script src="../shared-header.js?v=20261230xfy"></script>
   <script src="../shared/number-format.js?v=20261221pct1"></script>
   <script src="../shared/universal-descriptives.js?v=20261221ud1"></script>
   <script src="../shared/outlier-worksheet.js?v=20261222pop3"></script>
@@ -6277,6 +6277,7 @@
     #tab-transformations .xf-shell { display:flex; flex-direction:column; gap:12px; padding:12px 14px 16px; min-height:0; }
     #tab-transformations .xf-controls { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
     #tab-transformations .xf-controls label { display:grid; gap:4px; font-size:14px; color:var(--text-secondary); }
+    #tab-transformations [hidden] { display:none !important; }
     #tab-transformations .xf-controls select,
     #tab-transformations .xf-controls button,
     #tab-transformations .xf-check { font-size:14px; }
@@ -6288,8 +6289,9 @@
     #tab-transformations .xf-controls button.xf-primary { background:#126e90; border-color:#2b9bbf; font-weight:600; }
     #tab-transformations .xf-controls button:disabled { opacity:.55; cursor:not-allowed; }
     #tab-transformations .xf-note, #tab-transformations .xf-status { font-size:14px; color:var(--text-muted); margin:0; max-width:72ch; }
-    #tab-transformations .xf-table-wrap { overflow:auto; }
+    #tab-transformations .xf-table-wrap { overflow:auto; max-width:100%; }
     #tab-transformations table { width:100%; border-collapse:collapse; font-size:14px; }
+    #tab-transformations .xf-shell, #tab-transformations .xf-preview, #tab-transformations .xf-plots { min-width:0; max-width:100%; }
     #tab-transformations th, #tab-transformations td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
     #tab-transformations th { color:var(--text-muted); font-weight:600; }
     #tab-transformations tr.xf-baseline { background:rgba(120,200,255,.08); }
@@ -6298,13 +6300,17 @@
     #tab-transformations .xf-preview { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface-2); }
     #tab-transformations .xf-formula { font-family:ui-monospace,Consolas,monospace; font-size:14px; overflow-wrap:anywhere; margin:0 0 8px; }
     #tab-transformations .xf-plots { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    #tab-transformations .xf-plot { min-height:220px; }
+    #tab-transformations .xf-plot { min-height:220px; min-width:0; }
     #tab-transformations .xf-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+    #tab-transformations .xf-mode { display:flex; gap:6px; }
+    #tab-transformations .xf-mode button[aria-pressed="true"] { background:#126e90; border-color:#2b9bbf; font-weight:600; }
+    #tab-transformations .xf-outcome { font-size:14px; color:var(--text-primary); padding:8px 0; }
     @media (max-width: 900px) {
       #tab-transformations .xf-plots { grid-template-columns:1fr; }
     }
     @media (min-width: 1680px) {
       #tab-transformations .xf-note, #tab-transformations .xf-formula { max-width:72ch; }
+      #tab-transformations .xf-table-wrap { max-width:920px; }
       #tab-transformations .xf-plot { min-height:280px; }
     }
   </style>
@@ -6371,7 +6377,7 @@
 
         <div class="kpi-strip reg-overview-kpis" id="kpiStrip">
           <div class="kpi-card kpi-card--n"><div class="kpi-label">n</div><div id="kpiN" class="kpi-value">...</div></div>
-          <div class="kpi-card kpi-card--r2"><div class="kpi-label">R²</div><div id="kpiRSquared" class="kpi-value">...</div></div>
+          <div class="kpi-card kpi-card--r2"><div class="kpi-label" id="kpiRSquaredLabel">R²</div><div id="kpiRSquared" class="kpi-value">...</div></div>
           <div class="kpi-card kpi-card--adj" data-show-from="analyst"><div class="kpi-label">Adj R²</div><div id="kpiAdjRSquared" class="kpi-value">...</div></div>
           <div class="kpi-card kpi-card--rmse" data-show-from="analyst"><div class="kpi-label">RMSE</div><div id="kpiRMSE" class="kpi-value">...</div></div>
           <div class="kpi-card kpi-card--p"><div class="kpi-label">F-test p</div><div id="kpiFPValue" class="kpi-value">...</div></div>
@@ -6522,6 +6528,7 @@
               <i class="fa-solid fa-square-check" aria-hidden="true"></i>
               Every term starts checked, so it is in the model. Uncheck a row to drop that term: this overview, the equation, and every analysis recalculate together, and the row dims. Check it again to put the term back.
             </p>
+            <p class="coef-include-status" id="coefScaleNote" hidden aria-live="polite"></p>
             <p class="coef-include-status" id="coefIncludeStatus" hidden aria-live="polite"></p>
             <div class="table-container" id="coefTableScroll" style="margin: 0; border: none; border-radius: 0;">
               <table class="regression-table" id="coefficientsTable">
@@ -6921,18 +6928,24 @@
               <div class="ws-body">
                 <div class="xf-shell">
                   <div class="xf-controls">
-                    <label>Numerical predictor
+                    <div class="xf-mode" role="group" aria-label="Transformation target">
+                      <button type="button" id="xfModeX" aria-pressed="true">Predictor X</button>
+                      <button type="button" id="xfModeY" aria-pressed="false">Outcome Y</button>
+                    </div>
+                    <label id="xfPredictorWrap">Numerical predictor
                       <select id="xfPredictor" aria-label="Numerical predictor"></select>
                     </label>
+                    <span class="xf-outcome" id="xfOutcomeLabel" hidden></span>
                     <button type="button" class="xf-primary" id="xfCompareBtn">Compare transformations</button>
                     <label class="xf-check"><input type="checkbox" id="xfEvalCv"/> Evaluate prediction error</label>
                     <button type="button" id="xfRetryBtn" hidden>Retry</button>
+                    <button type="button" id="xfUndoTopBtn" hidden>Undo transformation</button>
                   </div>
-                  <p class="xf-note">Outcome unchanged · Other model terms retained · Same analysis rows</p>
+                  <p class="xf-note" id="xfScopeNote">Outcome unchanged · Other model terms retained · Same analysis rows</p>
                   <p class="xf-status" id="xfStatus"></p>
                   <div class="xf-table-wrap">
                     <table>
-                      <thead>
+                      <thead id="xfTableHead">
                         <tr>
                           <th>Transformation</th>
                           <th>R² ↑</th>
@@ -7162,7 +7175,7 @@
               <div class="ws-body">
 
                 <div class="kpi-strip ancova-top-strip" id="ancovaKpiStrip">
-                    <div class="kpi-card is-emphasis" style="border-top:3px solid var(--accent-2);"><div class="kpi-label">R²</div><div id="ancovaKpiR2" class="kpi-value">—</div></div>
+                    <div class="kpi-card is-emphasis" style="border-top:3px solid var(--accent-2);"><div class="kpi-label" id="ancovaKpiR2Label">R²</div><div id="ancovaKpiR2" class="kpi-value">—</div></div>
                     <div class="kpi-card" style="border-top:3px solid var(--accent-2);"><div class="kpi-label">Adj R²</div><div id="ancovaKpiR2Adj" class="kpi-value">—</div></div>
                     <div class="kpi-card" style="border-top:3px solid var(--accent-1);"><div class="kpi-label">F</div><div id="ancovaKpiF" class="kpi-value">—</div></div>
                     <div class="kpi-card is-emphasis" style="border-top:3px solid var(--accent-1);"><div class="kpi-label">Model p</div><div id="ancovaKpiFp" class="kpi-value">—</div></div>
@@ -7203,6 +7216,7 @@
                     <div class="ancova-section-title">
                       <i class="fa-solid fa-table"></i>ANCOVA table
                     </div>
+                    <p class="xf-note" id="ancovaScaleNote" hidden></p>
                     <div class="table-responsive">
                       <table class="results-table" id="ancovaTable" style="min-width:560px;">
                         <thead>
@@ -7928,15 +7942,42 @@
         (view.columns || []).map(function (col) { return col.key; }).join('|'),
         String((design.yVector || []).length),
         String(window._regFitRevision || 0),
-        window._regAppliedTransform ? window._regAppliedTransform.id : ''
+        window._regAppliedTransform ? window._regAppliedTransform.id : '',
+        window._regAppliedOutcome ? window._regAppliedOutcome.id : ''
       ].join('::');
+    }
+
+    function xfMode() {
+      return window._regTransformMode === 'outcome' ? 'outcome' : 'predictor';
+    }
+
+    function xfOriginalY() {
+      const design = window._regFullDesign;
+      if (design && Array.isArray(design.yOriginal)) return design.yOriginal.slice();
+      return design && design.yVector ? design.yVector.slice() : [];
+    }
+
+    function xfOutcomeName() {
+      const view = currentIncludedView();
+      return (view && view.y) || (window._regFullDesign && window._regFullDesign.y) || 'Y';
+    }
+
+    function xfOutcomeUnits() {
+      const name = xfOutcomeName();
+      const match = String(name).match(/\(([^)]+)\)\s*$/);
+      return match ? match[1] : '';
     }
 
     function xfAnalysisRows() {
       const headers = window.regressionHeaders || window.globalRawHeaders || [];
       const rows = _usedModelRows || [];
       const design = window._regFullDesign;
-      return { headers: headers, rows: rows, y: design && design.yVector ? design.yVector.slice() : [] };
+      return {
+        headers: headers,
+        rows: rows,
+        y: design && design.yVector ? design.yVector.slice() : [],
+        yOriginal: xfOriginalY()
+      };
     }
 
     function xfSourceValues(source) {
@@ -7951,6 +7992,18 @@
         return StatisticoRegressionInteractive.fieldLabel(name);
       }
       return name;
+    }
+
+    function xfAwaitingOutcomeRows() {
+      const api = window.StatisticoRegressionTransformations;
+      const values = xfOriginalY();
+      const evaluateCv = !!(document.getElementById('xfEvalCv') && document.getElementById('xfEvalCv').checked);
+      return (api && api.OUTCOME_CANDIDATES ? api.OUTCOME_CANDIDATES : []).map(function (item) {
+        if (item.id === 'original') return { id: item.id, label: item.label, status: 'Baseline', available: true };
+        const failed = api.outcomeDomainFailure(item.id, values);
+        if (failed) return { id: item.id, label: item.label, available: false, status: api.outcomeDomainReason(item.id, failed) };
+        return { id: item.id, label: item.label, available: true, status: evaluateCv ? 'Awaiting comparison' : 'Awaiting comparison' };
+      });
     }
 
     function xfAwaitingRows(source) {
@@ -7980,12 +8033,41 @@
       return formatNumber(value);
     }
 
+    function xfCvCell(row, evaluated) {
+      if (!evaluated) return 'Not evaluated';
+      if (row.available && Number.isFinite(row.cvRmse)) return xfFormatMetric(row.cvRmse);
+      return '—';
+    }
+
+    function renderTransformationsHead() {
+      const head = document.getElementById('xfTableHead');
+      if (!head) return;
+      if (xfMode() === 'outcome') {
+        const units = xfOutcomeUnits();
+        const unitText = units ? ' (' + units + ')' : '';
+        head.innerHTML = '<tr><th>Transformation</th><th>CV RMSE ↓' + escapeHtmlText(unitText) + '</th><th>CV MAE ↓' + escapeHtmlText(unitText) + '</th><th>Status</th></tr>';
+        return;
+      }
+      head.innerHTML = '<tr><th>Transformation</th><th>R² ↑</th><th>Adjusted R² ↑</th><th>CV RMSE ↓</th><th>Status</th></tr>';
+    }
+
     function renderTransformationsTable(rows, selectedId) {
       const body = document.getElementById('xfTableBody');
       if (!body) return;
+      renderTransformationsHead();
+      const outcome = xfMode() === 'outcome';
+      const evaluated = !!(window._regTransformState && window._regTransformState.result && window._regTransformState.result.folds);
       body.innerHTML = (rows || []).map(function (row) {
         const selected = row.id === selectedId ? ' xf-selected' : '';
         const baseline = row.id === 'original' ? ' xf-baseline' : '';
+        if (outcome) {
+          return '<tr class="' + baseline + selected + '" data-xf-id="' + escapeHtmlText(row.id) + '">' +
+            '<td>' + escapeHtmlText(row.label) + '</td>' +
+            '<td>' + xfCvCell(row, evaluated) + '</td>' +
+            '<td>' + (evaluated && row.available && Number.isFinite(row.cvMae) ? xfFormatMetric(row.cvMae) : (evaluated ? '—' : 'Not evaluated')) + '</td>' +
+            '<td>' + escapeHtmlText(row.status || '') + '</td>' +
+            '</tr>';
+        }
         return '<tr class="' + baseline + selected + '" data-xf-id="' + escapeHtmlText(row.id) + '">' +
           '<td>' + escapeHtmlText(row.label) + '</td>' +
           '<td>' + (row.available && Number.isFinite(row.r2) ? xfFormatMetric(row.r2, 'percent') : '—') + '</td>' +
@@ -7994,6 +8076,27 @@
           '<td>' + escapeHtmlText(row.status || '') + '</td>' +
           '</tr>';
       }).join('');
+    }
+
+    function xfPlotObservedPredicted(hostId, title, observed, predicted) {
+      const host = document.getElementById(hostId);
+      if (!host || typeof Highcharts === 'undefined') return;
+      const points = [];
+      for (let i = 0; i < (observed || []).length; i++) {
+        if (Number.isFinite(observed[i]) && Number.isFinite(predicted[i])) {
+          points.push({ x: predicted[i], y: observed[i], name: typeof regCaseLabelAt === 'function' ? regCaseLabelAt(i) : String(i + 1) });
+        }
+      }
+      const range = xfRange([].concat(observed || [], predicted || []));
+      Highcharts.chart(host, {
+        chart: { type: 'scatter', backgroundColor: 'transparent', animation: false },
+        title: { text: title, style: { fontSize: '14px' } },
+        xAxis: { title: { text: 'Predicted ' + xfOutcomeName() + ' · original units' }, min: range[0], max: range[1] },
+        yAxis: { title: { text: 'Observed ' + xfOutcomeName() + ' · original units' }, min: range[0], max: range[1] },
+        legend: { enabled: false },
+        credits: { enabled: false },
+        series: [{ name: 'Observed vs predicted', data: points }]
+      });
     }
 
     function xfPlotResiduals(hostId, title, fitted, residuals, xRange, yRange) {
@@ -8036,19 +8139,30 @@
       const baseline = state.result.candidates.find(function (row) { return row.id === 'original'; });
       document.getElementById('xfFormula').textContent = candidate.formula || '';
       const nText = 'N = ' + state.result.n;
-      const r2Label = state.result.r2Label || 'R²';
       const caveat = state.result.candidates.some(function (row) { return Number.isFinite(row.cvRmse); })
         ? ' Lowest CV RMSE among evaluated candidates is exploratory; the winning score is not an independent final performance estimate.'
         : '';
-      document.getElementById('xfDetail').textContent = nText + ' · ' + r2Label + ' · fitted residuals on the unchanged outcome.' + caveat;
-      const fitVals = [].concat(baseline && baseline.fitted || [], candidate.fitted || []);
-      const resVals = [].concat(baseline && baseline.residuals || [], candidate.residuals || []);
-      xfPlotResiduals('xfPlotBaseline', 'Current model residuals', baseline && baseline.fitted, baseline && baseline.residuals, xfRange(fitVals), xfRange(resVals));
-      xfPlotResiduals('xfPlotCandidate', 'Candidate residuals', candidate.fitted, candidate.residuals, xfRange(fitVals), xfRange(resVals));
+      if (state.mode === 'outcome') {
+        const scale = candidate.r2Label || 'Fitted R²';
+        const method = candidate.backTransform && candidate.backTransform.label ? candidate.backTransform.label : 'Original-unit predictions use the documented mean back-transformation.';
+        document.getElementById('xfDetail').textContent = nText + ' · ' + scale + (Number.isFinite(candidate.r2) ? ' = ' + xfFormatMetric(candidate.r2, 'percent') : '') + ' · ' + method + '.' + caveat;
+        xfPlotObservedPredicted('xfPlotBaseline', 'Observed vs predicted ' + xfOutcomeName(), candidate.originalObserved, candidate.originalPredicted);
+        xfPlotResiduals('xfPlotCandidate', 'Residuals of ' + (window.StatisticoRegressionTransformations.outcomeLabel(candidate.id, xfOutcomeName())), candidate.fitted, candidate.residuals, xfRange(candidate.fitted), xfRange(candidate.residuals));
+      } else {
+        const r2Label = state.result.r2Label || 'R²';
+        document.getElementById('xfDetail').textContent = nText + ' · ' + r2Label + ' · fitted residuals on the unchanged outcome.' + caveat;
+        const fitVals = [].concat(baseline && baseline.fitted || [], candidate.fitted || []);
+        const resVals = [].concat(baseline && baseline.residuals || [], candidate.residuals || []);
+        xfPlotResiduals('xfPlotBaseline', 'Current model residuals', baseline && baseline.fitted, baseline && baseline.residuals, xfRange(fitVals), xfRange(resVals));
+        xfPlotResiduals('xfPlotCandidate', 'Candidate residuals', candidate.fitted, candidate.residuals, xfRange(fitVals), xfRange(resVals));
+      }
       const applyBtn = document.getElementById('xfApplyBtn');
       const undoBtn = document.getElementById('xfUndoBtn');
-      if (applyBtn) applyBtn.disabled = !(candidate.available && candidate.id !== 'original');
-      if (undoBtn) undoBtn.disabled = !window._regTransformUndo;
+      const canApply = candidate.available && candidate.id !== 'original' && (state.mode !== 'outcome' || candidate.applyReady !== false);
+      if (applyBtn) applyBtn.disabled = !canApply;
+      if (undoBtn) undoBtn.disabled = !(window._regTransformUndo || window._regOutcomeUndo);
+      const undoTop = document.getElementById('xfUndoTopBtn');
+      if (undoTop) undoTop.hidden = !(window._regTransformUndo || window._regOutcomeUndo);
     }
 
     function renderTransformationsTab() {
@@ -8058,14 +8172,32 @@
       const retry = document.getElementById('xfRetryBtn');
       const view = currentIncludedView();
       const api = window.StatisticoRegressionTransformations;
+      const modeX = document.getElementById('xfModeX');
+      const modeY = document.getElementById('xfModeY');
+      const predictorWrap = document.getElementById('xfPredictorWrap');
+      const outcomeLabel = document.getElementById('xfOutcomeLabel');
+      const scope = document.getElementById('xfScopeNote');
       if (!select || !api) return;
+      const outcomeMode = xfMode() === 'outcome';
+      if (modeX) modeX.setAttribute('aria-pressed', outcomeMode ? 'false' : 'true');
+      if (modeY) modeY.setAttribute('aria-pressed', outcomeMode ? 'true' : 'false');
+      if (predictorWrap) predictorWrap.hidden = outcomeMode;
+      if (outcomeLabel) {
+        outcomeLabel.hidden = !outcomeMode;
+        outcomeLabel.textContent = 'Outcome: ' + xfPredictorLabel(xfOutcomeName());
+      }
+      if (scope) {
+        scope.textContent = outcomeMode
+          ? 'Predictors retained · Same analysis rows · Prediction errors in original outcome units'
+          : 'Outcome unchanged · Other model terms retained · Same analysis rows';
+      }
       const predictors = view ? api.eligiblePredictors(view.columns) : [];
       const previous = select.value;
       select.innerHTML = predictors.map(function (name) {
         return '<option value="' + escapeHtmlText(name) + '">' + escapeHtmlText(xfPredictorLabel(name)) + '</option>';
       }).join('');
       if (predictors.indexOf(previous) >= 0) select.value = previous;
-      if (!predictors.length) {
+      if (!outcomeMode && !predictors.length) {
         if (compareBtn) compareBtn.disabled = true;
         if (status) status.textContent = 'Add a numerical predictor to compare transformations';
         renderTransformationsTable([], null);
@@ -8074,21 +8206,23 @@
         return;
       }
       if (compareBtn) compareBtn.disabled = false;
-      const source = select.value || predictors[0];
-      select.value = source;
+      const source = outcomeMode ? xfOutcomeName() : (select.value || predictors[0]);
+      if (!outcomeMode) select.value = source;
       const identity = xfIdentity();
       const state = window._regTransformState;
-      if (state && state.identity === identity && state.source === source && state.result) {
-        if (status) status.textContent = state.stale ? 'Previous comparison is stale. Retry to refresh.' : (state.result.r2Label + ' · N = ' + state.result.n);
+      if (state && state.identity === identity && state.mode === xfMode() && state.source === source && state.result) {
+        if (status) status.textContent = state.stale ? 'Previous comparison is stale. Retry to refresh.' : ('N = ' + state.result.n);
         if (retry) retry.hidden = !state.stale;
         renderTransformationsTable(state.result.candidates, state.selectedId || 'original');
         const selected = state.result.candidates.find(function (row) { return row.id === (state.selectedId || 'original'); });
         renderTransformationPreview(selected);
         return;
       }
-      if (status) status.textContent = predictors.length ? 'Choose a predictor and compare transformations.' : '';
+      if (status) status.textContent = outcomeMode ? 'Compare outcome transformations.' : 'Choose a predictor and compare transformations.';
       if (retry) retry.hidden = true;
-      renderTransformationsTable(xfAwaitingRows(source), 'original');
+      const undoTop = document.getElementById('xfUndoTopBtn');
+      if (undoTop) undoTop.hidden = !(window._regTransformUndo || window._regOutcomeUndo);
+      renderTransformationsTable(outcomeMode ? xfAwaitingOutcomeRows() : xfAwaitingRows(source), 'original');
       const preview = document.getElementById('xfPreview');
       if (preview) preview.hidden = true;
     }
@@ -8100,7 +8234,8 @@
       const status = document.getElementById('xfStatus');
       const compareBtn = document.getElementById('xfCompareBtn');
       if (!api || !view || !select) return;
-      const source = select.value;
+      const outcomeMode = xfMode() === 'outcome';
+      const source = outcomeMode ? xfOutcomeName() : select.value;
       const pack = xfAnalysisRows();
       const token = (window._regTransformToken || 0) + 1;
       window._regTransformToken = token;
@@ -8108,22 +8243,24 @@
       if (status) status.textContent = 'Comparing transformations…';
       if (compareBtn) compareBtn.disabled = true;
       setTimeout(function () {
-        if (window._regTransformToken !== token || xfIdentity() !== identity || (document.getElementById('xfPredictor') || {}).value !== source) return;
+        if (window._regTransformToken !== token || xfIdentity() !== identity || xfMode() !== (outcomeMode ? 'outcome' : 'predictor')) return;
+        if (!outcomeMode && (document.getElementById('xfPredictor') || {}).value !== source) return;
         let result;
         try {
-          result = api.compare({
+          const shared = {
             columns: view.columns,
             headers: pack.headers,
             rows: pack.rows,
-            y: pack.y,
-            source: source,
             yName: view.y,
             includeIntercept: view.includeIntercept,
             computeOLS: xfSolver(),
             termValue: xfTermValue,
             evaluateCv: !!(document.getElementById('xfEvalCv') && document.getElementById('xfEvalCv').checked),
             dependentRows: !!(receivedModelSpec && (receivedModelSpec.grouped || receivedModelSpec.ordered || receivedModelSpec.dependentRows))
-          });
+          };
+          result = outcomeMode
+            ? api.compareOutcome(Object.assign({}, shared, { y: pack.yOriginal }))
+            : api.compare(Object.assign({}, shared, { y: pack.y, source: source }));
         } catch (err) {
           result = { ok: false, reason: err && err.message ? err.message : 'The comparison failed.' };
         }
@@ -8141,21 +8278,79 @@
           }
           return;
         }
-        window._regTransformState = { identity: identity, source: source, result: result, selectedId: 'original', stale: false };
+        window._regTransformState = { identity: identity, mode: outcomeMode ? 'outcome' : 'predictor', source: source, result: result, selectedId: 'original', stale: false };
         renderTransformationsTab();
       }, 0);
+    }
+
+    function applySelectedOutcomeTransformation() {
+      const state = window._regTransformState;
+      const design = window._regFullDesign;
+      const api = window.StatisticoRegressionTransformations;
+      if (!state || !state.result || !design || !api || state.mode !== 'outcome') return;
+      const candidate = state.result.candidates.find(function (row) { return row.id === state.selectedId; });
+      if (!candidate || !candidate.available || candidate.id === 'original' || candidate.applyReady === false) return;
+      const originalY = design.yOriginal ? design.yOriginal.slice() : design.yVector.slice();
+      const transformed = originalY.map(function (value) { return api.transformOutcome(candidate.id, value); });
+      if (transformed.some(function (value) { return !Number.isFinite(value); })) return;
+      const snapshot = {
+        design: JSON.parse(JSON.stringify(design)),
+        excluded: Array.from(window._regExcluded || []),
+        applied: window._regAppliedTransform || null,
+        outcome: window._regAppliedOutcome || null
+      };
+      try {
+        window._regFullDesign = Object.assign({}, design, {
+          yVector: transformed,
+          yOriginal: originalY
+        });
+        window._regAppliedOutcome = {
+          id: candidate.id,
+          fn: candidate.id,
+          originalName: xfOutcomeName(),
+          units: xfOutcomeUnits(),
+          formula: candidate.formula,
+          method: candidate.backTransform && candidate.backTransform.method,
+          methodLabel: candidate.backTransform && candidate.backTransform.label,
+          sigma2: candidate.sigma2,
+          modelVersion: xfIdentity(),
+          n: state.result.n,
+          folds: state.result.folds || null,
+          comparisonScope: 'Outcome transformation; active predictors retained; original-unit mean predictions'
+        };
+        window._regOutcomeUndo = snapshot;
+        if (!publishIncludedModel()) throw new Error('The transformed outcome model could not be fitted.');
+        if (window.regressionResults) window._regAppliedOutcome.sigma2 = window.regressionResults.MSE;
+        window._regTransformState = null;
+        renderTransformationsTab();
+      } catch (err) {
+        window._regFullDesign = snapshot.design;
+        window._regExcluded = new Set(snapshot.excluded);
+        window._regAppliedTransform = snapshot.applied;
+        window._regAppliedOutcome = snapshot.outcome;
+        publishIncludedModel();
+        const status = document.getElementById('xfStatus');
+        if (status) status.textContent = 'Apply failed. The previous model is unchanged. Retry.';
+        const retry = document.getElementById('xfRetryBtn');
+        if (retry) retry.hidden = false;
+      }
     }
 
     function applySelectedTransformation() {
       const state = window._regTransformState;
       const design = window._regFullDesign;
+      if (state && state.mode === 'outcome') {
+        applySelectedOutcomeTransformation();
+        return;
+      }
       if (!state || !state.result || !design) return;
       const candidate = state.result.candidates.find(function (row) { return row.id === state.selectedId; });
       if (!candidate || !candidate.available || candidate.id === 'original' || !candidate.columns || !candidate.matrix) return;
       const snapshot = {
         design: JSON.parse(JSON.stringify(design)),
         excluded: Array.from(window._regExcluded || []),
-        applied: window._regAppliedTransform || null
+        applied: window._regAppliedTransform || null,
+        outcome: window._regAppliedOutcome || null
       };
       try {
         const columns = candidate.columns.map(function (col, index) {
@@ -8182,6 +8377,7 @@
           comparisonScope: 'One numerical predictor; other model terms retained; outcome unchanged'
         };
         window._regTransformUndo = snapshot;
+        window._regOutcomeUndo = snapshot;
         if (!publishIncludedModel()) throw new Error('The transformed model could not be fitted.');
         window._regTransformState = null;
         renderTransformationsTab();
@@ -8189,6 +8385,7 @@
         window._regFullDesign = snapshot.design;
         window._regExcluded = new Set(snapshot.excluded);
         window._regAppliedTransform = snapshot.applied;
+        window._regAppliedOutcome = snapshot.outcome || null;
         publishIncludedModel();
         const status = document.getElementById('xfStatus');
         if (status) status.textContent = 'Apply failed. The previous model is unchanged. Retry.';
@@ -8198,12 +8395,14 @@
     }
 
     function undoAppliedTransformation() {
-      const snapshot = window._regTransformUndo;
+      const snapshot = window._regOutcomeUndo || window._regTransformUndo;
       if (!snapshot) return;
       window._regFullDesign = snapshot.design;
       window._regExcluded = new Set(snapshot.excluded);
       window._regAppliedTransform = snapshot.applied;
+      window._regAppliedOutcome = snapshot.outcome || null;
       window._regTransformUndo = null;
+      window._regOutcomeUndo = null;
       window._regTransformState = null;
       publishIncludedModel();
       renderTransformationsTab();
@@ -8215,8 +8414,25 @@
       const retry = document.getElementById('xfRetryBtn');
       const applyBtn = document.getElementById('xfApplyBtn');
       const undoBtn = document.getElementById('xfUndoBtn');
+      const undoTopBtn = document.getElementById('xfUndoTopBtn');
       const body = document.getElementById('xfTableBody');
       const cv = document.getElementById('xfEvalCv');
+      const modeX = document.getElementById('xfModeX');
+      const modeY = document.getElementById('xfModeY');
+      function setTransformMode(mode) {
+        window._regTransformMode = mode;
+        window._regTransformToken = (window._regTransformToken || 0) + 1;
+        window._regTransformState = null;
+        renderTransformationsTab();
+      }
+      if (modeX && !modeX._xfBound) {
+        modeX._xfBound = true;
+        modeX.addEventListener('click', function () { setTransformMode('predictor'); });
+      }
+      if (modeY && !modeY._xfBound) {
+        modeY._xfBound = true;
+        modeY.addEventListener('click', function () { setTransformMode('outcome'); });
+      }
       if (select && !select._xfBound) {
         select._xfBound = true;
         select.addEventListener('change', function () {
@@ -8240,6 +8456,10 @@
       if (undoBtn && !undoBtn._xfBound) {
         undoBtn._xfBound = true;
         undoBtn.addEventListener('click', undoAppliedTransformation);
+      }
+      if (undoTopBtn && !undoTopBtn._xfBound) {
+        undoTopBtn._xfBound = true;
+        undoTopBtn.addEventListener('click', undoAppliedTransformation);
       }
       if (cv && !cv._xfBound) {
         cv._xfBound = true;
@@ -9464,6 +9684,7 @@ ${sectionsHtml}
             bicConvention: 'R extractAIC(fit, k = log(n))[2]',
             residualScale: 'Residual / RMSE',
             transformation: window._regAppliedTransform || null,
+            outcomeTransformation: window._regAppliedOutcome || null,
             comparisonScope: window._regAppliedTransform ? window._regAppliedTransform.comparisonScope : null
           };
 
@@ -9991,11 +10212,14 @@ ${sectionsHtml}
           console.warn('Coefficient inclusion disabled: column map does not match the design matrix.', _columnSpecs.length, _matrixCols);
         }
         window._regAppliedTransform = null;
+        window._regAppliedOutcome = null;
         window._regTransformUndo = null;
+        window._regOutcomeUndo = null;
         window._regTransformState = null;
         window._regFullDesign = _specReady ? {
           xMatrix,
           yVector,
+          yOriginal: yVector.slice(),
           includeIntercept,
           columns: _columnSpecs,
           y,
@@ -11186,8 +11410,11 @@ ${sectionsHtml}
       if (typeof StatisticoHeader !== 'undefined') {
         // Use the outcome variable name (yVarName) instead of the placeholder
         // 'Variable' so the header reads e.g. "score (n=63)".
-        if (yVarName && typeof StatisticoHeader.updateVariable === 'function') {
-          StatisticoHeader.updateVariable(yVarName, results.n || 0);
+        const outcomeHeader = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+          ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, yVarName)
+          : yVarName;
+        if (outcomeHeader && typeof StatisticoHeader.updateVariable === 'function') {
+          StatisticoHeader.updateVariable(outcomeHeader, results.n || 0);
         } else {
           StatisticoHeader.sampleSize = results.n || 0;
           const sampleSizeEl = document.getElementById('headerSampleSize');
@@ -11229,6 +11456,31 @@ ${sectionsHtml}
       setHtml('rootMSE', formatNumber(results.RMSE), numOrEmpty(full && full.RMSE));
       setHtml('aic', formatNumber(results.AIC), numOrEmpty(full && full.AIC));
       setHtml('bic', formatNumber(results.BIC), numOrEmpty(full && full.BIC));
+      const r2Field = document.getElementById('rSquared');
+      const r2Label = r2Field && r2Field.previousElementSibling;
+      if (r2Label && r2Label.childNodes[0]) {
+        const fittedName = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+          ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, yVarName)
+          : '';
+        r2Label.childNodes[0].textContent = fittedName ? ('R² on ' + fittedName + ': ') : 'R²: ';
+      }
+      const coefScaleNote = document.getElementById('coefScaleNote');
+      if (coefScaleNote) {
+        const fittedName = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+          ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, yVarName)
+          : '';
+        coefScaleNote.hidden = !fittedName;
+        coefScaleNote.textContent = fittedName
+          ? ('Coefficients, intervals, and the model F test describe ' + fittedName + '.')
+          : '';
+      }
+      const kpiR2Label = document.getElementById('kpiRSquaredLabel');
+      if (kpiR2Label) {
+        const fittedName = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+          ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, yVarName)
+          : '';
+        kpiR2Label.textContent = fittedName ? ('R² on ' + fittedName) : 'R²';
+      }
       
       // Populate F-test panel
       const fReady = regressionFTestReady(results);
@@ -11375,7 +11627,10 @@ ${sectionsHtml}
         ssResidual: Number.isFinite(stats.ssResidual) ? stats.ssResidual : stats.SSE,
         coefficients: coeffs,
         transformation: window._regAppliedTransform || null,
-        comparisonScope: window._regAppliedTransform ? window._regAppliedTransform.comparisonScope : 'No predictor transformation is applied.'
+        outcomeTransformation: window._regAppliedOutcome || null,
+        comparisonScope: window._regAppliedOutcome
+          ? window._regAppliedOutcome.comparisonScope
+          : (window._regAppliedTransform ? window._regAppliedTransform.comparisonScope : 'No predictor transformation is applied.')
       };
       
       // Show AI button now that we have results
@@ -11838,8 +12093,8 @@ ${sectionsHtml}
       document.getElementById('resPlotsPanel').innerHTML = `
           <div class="res-case-card" id="resCaseCard">Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.</div>
           <div class="res-link-grid">
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Observed vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">Observed outcome against the fitted value, with the identity line. A point uses the same case in every linked chart.</div><div id="resChartObs" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Residuals vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">Raw residual, observed minus fitted. This chart does not use standardized residuals.${sampleNote}</div><div id="resChart1" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Observed vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">${window._regAppliedOutcome ? 'Observed and fitted values on the fitted outcome scale. A point uses the same case in every linked chart.' : 'Observed outcome against the fitted value, with the identity line. A point uses the same case in every linked chart.'}</div><div id="resChartObs" class="res-chart-container"></div></div></div>
+            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Residuals vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">${window._regAppliedOutcome ? 'Raw residual on the fitted outcome scale, observed minus fitted.' : 'Raw residual, observed minus fitted. This chart does not use standardized residuals.'}${sampleNote}</div><div id="resChart1" class="res-chart-container"></div></div></div>
           </div>
           ${simple ? `<div class="res-simple-panel" id="resSimplePanel">
             <strong>Fitted line</strong>
@@ -14447,12 +14702,21 @@ ${sectionsHtml}
         const cap = document.getElementById('predFocusCaption');
         const digits = window.__regPublicPreset === 'retail' ? 3 : 2;
         if (predEl) predEl.textContent = prediction.value.toFixed(digits);
-        if (ciEl) ciEl.textContent = Number.isFinite(prediction.ci_lower) && Number.isFinite(prediction.ci_upper)
-          ? `[${prediction.ci_lower.toFixed(digits)}, ${prediction.ci_upper.toFixed(digits)}]`
-          : 'Unavailable';
+        if (ciEl) {
+          ciEl.textContent = Number.isFinite(prediction.ci_lower) && Number.isFinite(prediction.ci_upper)
+            ? `[${prediction.ci_lower.toFixed(digits)}, ${prediction.ci_upper.toFixed(digits)}]`
+            : 'Unavailable';
+          ciEl.title = Number.isFinite(prediction.ci_lower) ? '' : (prediction.unavailable || 'The mean confidence interval is unavailable.');
+        }
         if (piEl) piEl.textContent = Number.isFinite(prediction.pi_lower) && Number.isFinite(prediction.pi_upper)
           ? `[${prediction.pi_lower.toFixed(digits)}, ${prediction.pi_upper.toFixed(digits)}]`
-          : 'Unavailable';
+          : (prediction.piUnavailable || 'Unavailable');
+        const subtitle = document.querySelector('#tab-predictions .prediction-subtitle');
+        if (subtitle) {
+          subtitle.textContent = prediction.methodLabel
+            ? ('Original-unit mean · ' + prediction.methodLabel + (Number.isFinite(prediction.ci_lower) ? '' : ' · Mean CI withheld'))
+            : 'Adjust variable values below to explore "what-if" scenarios';
+        }
         if (cap) {
           const labels = (predictionData.categoricalVars || []).map(v => inputs[v]).filter(v => v != null && v !== '');
           cap.hidden = !labels.length;
@@ -15359,11 +15623,45 @@ ${sectionsHtml}
       }
       if (!Number.isFinite(prediction)) return null;
 
+      function finishPrediction(fitted) {
+        const outcome = window._regAppliedOutcome;
+        const api = window.StatisticoRegressionTransformations;
+        if (!outcome || !api || outcome.id === 'original') return fitted;
+        const sigma2 = Number.isFinite(outcome.sigma2) ? outcome.sigma2 : (results && results.MSE);
+        const mean = api.meanBackTransform(outcome.id, fitted.value, sigma2);
+        if (!mean.ok) {
+          return {
+            value: NaN,
+            se_mean: NaN,
+            se_pred: NaN,
+            ci_lower: NaN,
+            ci_upper: NaN,
+            pi_lower: NaN,
+            pi_upper: NaN,
+            unavailable: mean.reason
+          };
+        }
+        const pi = api.intervalBackTransform(outcome.id, fitted.pi_lower, fitted.pi_upper);
+        return {
+          value: mean.value,
+          fittedScale: fitted.value,
+          se_mean: NaN,
+          se_pred: NaN,
+          ci_lower: NaN,
+          ci_upper: NaN,
+          pi_lower: pi.ok ? pi.lower : NaN,
+          pi_upper: pi.ok ? pi.upper : NaN,
+          unavailable: 'The mean confidence interval stays on the fitted outcome scale and is not an interval for the original-unit mean.',
+          piUnavailable: pi.ok ? '' : pi.reason,
+          methodLabel: mean.label
+        };
+      }
+
       if (typeof StatisticoCaseTrace !== 'undefined' && results.XtX_inv) {
         const xRow = xVector.slice(includeIntercept ? 1 : 0);
         const exact = StatisticoCaseTrace.meanResponse(results, xRow, includeIntercept);
         if (exact && exact.ok && Number.isFinite(exact.estimate)) {
-          return {
+          return finishPrediction({
             value: exact.estimate,
             se_mean: exact.se,
             se_pred: exact.sePrediction,
@@ -15372,11 +15670,11 @@ ${sectionsHtml}
             pi_lower: exact.pi ? exact.pi[0] : NaN,
             pi_upper: exact.pi ? exact.pi[1] : NaN,
             unavailable: exact.ci ? '' : (exact.ciReason || 'The interval is undefined for this fit.')
-          };
+          });
         }
       }
 
-      return {
+      return finishPrediction({
         value: prediction,
         se_mean: NaN,
         se_pred: NaN,
@@ -15385,7 +15683,7 @@ ${sectionsHtml}
         pi_lower: NaN,
         pi_upper: NaN,
         unavailable: 'The prediction interval is undefined for this fit.'
-      };
+      });
     }
 
     function selectPredProfileVar(varName) {
@@ -15461,8 +15759,8 @@ ${sectionsHtml}
           const p = calculatePrediction(inputs, (typeof retailSurfaceResults === 'function' && retailSurfaceResults()) || undefined);
           if (!p || !Number.isFinite(p.value)) continue;
           mean.push([x, p.value]);
-          ci.push([x, p.ci_lower, p.ci_upper]);
-          pi.push([x, p.pi_lower, p.pi_upper]);
+          if (Number.isFinite(p.ci_lower) && Number.isFinite(p.ci_upper)) ci.push([x, p.ci_lower, p.ci_upper]);
+          if (Number.isFinite(p.pi_lower) && Number.isFinite(p.pi_upper)) pi.push([x, p.pi_lower, p.pi_upper]);
         }
         return { mean: mean, ci: ci, pi: pi };
       }
@@ -17379,7 +17677,7 @@ ${sectionsHtml}
       if (!el) return;
       const rows = window._ancovaAdjustedMeans || [];
       if (!rows.length) {
-        el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:16px;text-align:center;">Adjusted means unavailable.</div>';
+        el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:16px;text-align:center;">' + (window._ancovaAdjustedMeansReason || 'Adjusted means unavailable.') + '</div>';
         return;
       }
 
@@ -17432,7 +17730,7 @@ ${sectionsHtml}
       const xc = window.globalXcVars || [];
       const rows = window._ancovaAdjustedMeans || [];
       const compact = document.getElementById('ancovaMeanDiffCompact');
-      if (xc.length !== 1 || rows.length !== 2) {
+      if (window._regAppliedOutcome || xc.length !== 1 || rows.length !== 2) {
         wrap.style.display = 'none';
         if (compact) compact.hidden = true;
         return;
@@ -17493,7 +17791,10 @@ ${sectionsHtml}
         .filter(Boolean)
         .join(' + ');
       const formulaParts = [factorStr, covStr, ixStr].filter(Boolean);
-      const formula   = `${yVar}  ~  ${formulaParts.join('  +  ')}`;
+      const fittedY = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+        ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, yVar)
+        : yVar;
+      const formula   = `${fittedY}  ~  ${formulaParts.join('  +  ')}`;
       const formulaEl = document.getElementById('ancovaModelFormula');
       if (formulaEl) formulaEl.textContent = formula;
 
@@ -17501,7 +17802,7 @@ ${sectionsHtml}
       const grid = document.getElementById('ancovaVarsGrid');
       if (grid) {
         const chips = [];
-        chips.push(`<div class="ancova-var-chip chip-outcome"><div class="chip-role">Outcome (Y)</div><div class="chip-name">${yVar}</div></div>`);
+        chips.push(`<div class="ancova-var-chip chip-outcome"><div class="chip-role">Outcome (Y)</div><div class="chip-name">${fittedY}</div></div>`);
         xc.forEach(v => chips.push(`<div class="ancova-var-chip chip-factor"><div class="chip-role">Factor</div><div class="chip-name">${v}</div></div>`));
         xn.forEach(v => chips.push(`<div class="ancova-var-chip chip-cov"><div class="chip-role">Covariate</div><div class="chip-name">${v}</div></div>`));
         grid.innerHTML = chips.join('');
@@ -17521,6 +17822,8 @@ ${sectionsHtml}
           const el = document.getElementById(id);
           if (el) el.innerHTML = withFull(val, fullVal);
         };
+        const ancovaR2Label = document.getElementById('ancovaKpiR2Label');
+        if (ancovaR2Label) ancovaR2Label.textContent = fittedY && fittedY !== yVar ? ('R² on ' + fittedY) : 'R²';
         set('ancovaKpiR2',    R2.toFixed(d), full && Number.isFinite(full.R2) ? full.R2.toFixed(d) : '');
         set('ancovaKpiR2Adj', R2adj.toFixed(d), full && Number.isFinite(full.R2_adj) ? full.R2_adj.toFixed(d) : '');
         set('ancovaKpiF',     F.toFixed(d), full && Number.isFinite(full.F_stat) ? full.F_stat.toFixed(d) : '');
@@ -17668,10 +17971,15 @@ ${sectionsHtml}
       }
 
       if (caption) {
-        caption.hidden = false;
-        caption.textContent = tested
-          ? 'Lines use the full fitted model. Slope verdict comes from the interaction test above—not from whether lines look parallel.'
-          : 'Lines use the full model. Slope parallelism is assumed (no factor\u00D7covariate terms were estimated).';
+        if (window._regAppliedOutcome) {
+          caption.hidden = false;
+          caption.textContent = 'Raw-scale ANCOVA contrasts are unavailable while an outcome transformation is active.';
+        } else {
+          caption.hidden = false;
+          caption.textContent = tested
+            ? 'Lines use the full fitted model. Slope verdict comes from the interaction test above—not from whether lines look parallel.'
+            : 'Lines use the full model. Slope parallelism is assumed (no factor\u00D7covariate terms were estimated).';
+        }
       }
     }
 
@@ -17709,6 +18017,16 @@ ${sectionsHtml}
       const xc  = window.globalXcVars || [];
       const tbody  = document.getElementById('ancovaTableBody');
       if (!tbody || !results) return;
+      const scaleNote = document.getElementById('ancovaScaleNote');
+      if (scaleNote) {
+        const fittedName = window._regAppliedOutcome && window.StatisticoRegressionTransformations
+          ? StatisticoRegressionTransformations.outcomeLabel(window._regAppliedOutcome.id, window.globalYVar || 'Y')
+          : '';
+        scaleNote.hidden = !fittedName;
+        scaleNote.textContent = fittedName
+          ? ('Type III tests describe ' + fittedName + '. Raw-scale ANCOVA contrasts are unavailable while an outcome transformation is active.')
+          : '';
+      }
 
       const d = parseInt(globalDecimalPrecision === 'auto' ? 3 : globalDecimalPrecision);
       const pFmt = p => !Number.isFinite(p) ? '—' : p < 0.0001 ? '< .0001' : p < 0.001 ? '< .001' : p.toFixed(4);
@@ -17925,6 +18243,12 @@ ${sectionsHtml}
       const xc = window.globalXcVars || [];
       const headers = window.globalRawHeaders || [];
       const rows = window.globalRawRows || [];
+      if (window._regAppliedOutcome) {
+        window._ancovaAdjustedMeans = [];
+        window._ancovaAdjustedMeansReason = 'Raw-scale ANCOVA contrasts are unavailable while an outcome transformation is active.';
+        return;
+      }
+      window._ancovaAdjustedMeansReason = '';
       if (!results || !rows.length || !xc.length) {
         window._ancovaAdjustedMeans = [];
         return;
@@ -17980,6 +18304,11 @@ ${sectionsHtml}
       const results = window.globalRegressionResults;
       const container = document.getElementById('ancovaPlotContainer');
       if (!container) return;
+
+      if (window._regAppliedOutcome) {
+        container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:40px;">Raw-scale ANCOVA contrasts are unavailable while an outcome transformation is active.</p>';
+        return;
+      }
 
       if (!results || rows.length === 0 || xn.length === 0 || xc.length === 0) {
         container.innerHTML = '<p style="color:var(--danger);text-align:center;padding:40px;">Insufficient data for visualization.</p>';

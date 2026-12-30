@@ -605,22 +605,22 @@ const TOOLS_CATEGORY_TILES = [
     id: "specialized-bubble",
     section: "Visualization",
     sectionId: "visualization",
-    sectionSubtitle: "Interactive multivariable charts from your Excel data",
-    title: "Multivariable Visualisation",
+    sectionSubtitle: "Interactive charts from your Excel data",
+    title: "Special Charts",
     icon: "fa-chart-scatter",
     accent: "#34d399",
     accentDark: "#059669",
     color: "#14b8a6",
     colorDark: "#0f766e",
-    subtitle: "Interactive bubble, quadrant, and 3D scatter charts from your Excel data",
-    desc: "Map X, Y, size, color, and labels on a multivariable bubble, quadrant, or 3D scatter chart.",
+    subtitle: "Explore relationships, compare profiles, and see how distributions differ",
+    desc: "Explore relationships, compare profiles, and see how distributions differ.",
     info: [
-      "Multivariable Visualisation: bubble, quadrant, and 3D scatter (X, Y, size, color)",
-      "Guided input dialog: drag columns into roles, or load the built-in sample",
-      "Change range from inside the dialog (Use selection / Select range)"
+      "Relationships: bubble, quadrant, and 3D scatter",
+      "Profiles: radar chart of 3 to 8 dimensions",
+      "Distributions: violin chart of one numeric column, optionally by group"
     ],
     modules: [
-      { id: "multivariable", label: "Multivar. chart (Bubble)", tip: "Opens a guided input dialog — drag columns into X, Y, Size, Color, and Label. Uses the active range, or pick/load sample inside the dialog." }
+      { id: "multivariable", label: "Open Special Charts", tip: "Opens Special Charts. Choose Relationships, Profiles, or Distributions, then map the worksheet columns." }
     ]
   },
   {
@@ -3922,7 +3922,9 @@ function openMultivariableDialogFromHub() {
         headers: (gr && gr.values && gr.values[0]) || [],
         rows: (gr && gr.values && gr.values.slice(1)) || [],
         address: (gr && gr.address) || "",
-        savedModelSpec: null
+        savedModelSpec: (function () {
+          try { return JSON.parse(sessionStorage.getItem("mvModelSpec") || "null"); } catch (e) { return null; }
+        })()
       };
     },
     modelActions: ["mvModel"],
@@ -3948,7 +3950,7 @@ function openMultivariableSampleFromHub() {
     if (!result || !result.ok) {
       try {
         window.alert("Could not write the sample sheet.\n\n" + ((result && result.error) || "Unknown error") +
-          "\n\nOpening Multivariable Visualisation with built-in sample data instead.");
+          "\n\nOpening Special Charts with built-in sample data instead.");
       } catch (e) {}
       finish();
       openMultivariableDialogFromHub();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Multivariable Visualisation — Configuration</title>
+  <title>Special Charts — Configuration</title>
   <script>
     if (!/(?:^|[?&])embed=1(?:&|$)/.test(window.location.search)) {
       document.write('<scr' + 'ipt src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></scr' + 'ipt>');
@@ -12,12 +12,13 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20260812mv"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2"/>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261228mvguide2" id="statistico-module-guide-js"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261230sc2" id="statistico-module-guide-js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20260928range2"></script>
   <script src="../../../statistico-analytics/dialogs/shared/large-range-scope.js?v=20261226mv1"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
   <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20260825mv"></script>
-  <script src="mv-sample-data.js?v=20260812mv2"></script>
+  <script src="mv-sample-data.js?v=20261230sc2"></script>
+  <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-fixtures.js?v=20261117demo6"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-data.js?v=20261227mvdemo"></script>
   <style>
@@ -161,14 +162,31 @@
     .adv-wrap.open .adv-toggle { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
     .adv-toggle .adv-chevron { margin-left: auto; font-size: 10px; transition: transform .2s; }
     .adv-wrap.open .adv-toggle .adv-chevron { transform: rotate(180deg); }
+    .sc-families { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
+    .sc-family { text-align: left; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+    .sc-family strong, .sc-family small { display: block; }
+    .sc-family small { font-size: 10.5px; color: var(--cfg-text2); margin-top: 2px; font-weight: 500; }
+    .sc-family[aria-pressed="true"] { border-color: #0ea5e9; background: rgba(14,165,233,.12); }
+    .sc-panel[hidden], .sc-grid[hidden], .sc-field[hidden] { display: none !important; }
+    .sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sc-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; color: var(--cfg-text); }
+    .sc-field select, .sc-field input { font: inherit; font-weight: 500; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); }
+    .sc-list { max-height: 132px; overflow: auto; border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); }
+    .sc-list label { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--cfg-border); }
+    .sc-order { display: flex; flex-direction: column; gap: 4px; }
+    .sc-dim { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
+    .sc-dim span { flex: 1 1 auto; min-width: 0; }
+    .sc-dim button { font-size: 11px; min-width: 44px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); cursor: pointer; }
+    .sc-dim button:disabled { opacity: .4; cursor: default; }
+    .sc-note { font-size: 11px; color: var(--cfg-text2); margin: 0; }
   </style>
 </head>
 <body data-statistico-module="multivariable">
   <div class="cfg-shell">
     <header class="cfg-header">
       <div class="cfg-header-icon"><i class="fa-solid fa-circle-nodes"></i></div>
-      <span class="cfg-header-title">Multivariable Visualisation</span>
-      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About multivariable visualisation">
+      <span class="cfg-header-title">Special Charts</span>
+      <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About Special Charts">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
         <span>About this module</span>
       </button>
@@ -190,11 +208,17 @@
             <span>Data setup</span>
             <span class="reg-model-meta" id="tbRange">—</span>
           </div>
-          <button type="button" class="mg-launch mg-launch--setup" id="aboutModuleSetup" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About multivariable visualisation">
+          <button type="button" class="mg-launch mg-launch--setup" id="aboutModuleSetup" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About Special Charts">
             <i class="fa-solid fa-book-open" aria-hidden="true"></i>
             <span>About this module</span>
           </button>
+          <div class="sc-families" role="group" aria-label="Chart family">
+            <button type="button" class="sc-family" data-family="relationships" aria-pressed="true"><strong>Relationships</strong><small>How do variables relate?</small></button>
+            <button type="button" class="sc-family" data-family="profiles" aria-pressed="false"><strong>Profiles</strong><small>How do profiles compare?</small></button>
+            <button type="button" class="sc-family" data-family="distributions" aria-pressed="false"><strong>Distributions</strong><small>How do distributions differ?</small></button>
+          </div>
           <div class="reg-equation-strip" id="modelSummary">Choose X, Y, and bubble size.</div>
+          <div class="sc-panel" id="panelRelationships">
           <div class="zones-required">
             <div class="reg-zone-card zone-num">
               <div class="reg-zone-head">
@@ -224,6 +248,47 @@
               <div class="reg-zone-body drop-zone" data-zone="size" id="zoneSize"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
             </div>
           </div>
+          </div>
+          <div class="sc-panel" id="panelProfiles" hidden>
+            <div class="sc-grid">
+              <label class="sc-field">Profile names
+                <select id="radarLabel"><option value="">Excel row</option></select>
+              </label>
+              <label class="sc-field">Scale
+                <select id="radarScale">
+                  <option value="shared">Shared scale</option>
+                  <option value="normalized">Normalize to 0–100</option>
+                </select>
+              </label>
+            </div>
+            <p class="sc-note" id="radarScaleNote">Shared scale uses one lower and upper bound for comparable units. Bounds are not inferred from the rows.</p>
+            <div class="sc-grid" id="radarSharedBounds">
+              <label class="sc-field">Lower bound <input id="radarSharedLower" type="number" step="any" /></label>
+              <label class="sc-field">Upper bound <input id="radarSharedUpper" type="number" step="any" /></label>
+            </div>
+            <div class="sc-field">Dimensions
+              <div class="sc-list" id="radarDimList"></div>
+              <div class="sc-order" id="radarDimOrder"></div>
+            </div>
+            <div id="radarBoundList"></div>
+            <div class="sc-field">Profiles to show
+              <div class="sc-list" id="radarProfileList"></div>
+            </div>
+          </div>
+          <div class="sc-panel" id="panelDistributions" hidden>
+            <div class="sc-grid">
+              <label class="sc-field">Values
+                <select id="violinValue"><option value="">Choose a numeric column</option></select>
+              </label>
+              <label class="sc-field">Group by
+                <select id="violinGroup"><option value="">No grouping</option></select>
+              </label>
+            </div>
+            <div class="sc-field" id="violinGroupPickWrap" hidden>Groups to show
+              <div class="sc-list" id="violinGroupList"></div>
+            </div>
+            <p class="sc-note">One row is one observation. Blank or non-numeric values are left out, not treated as zero.</p>
+          </div>
           <div class="adv-wrap" id="guideWrap">
             <div class="adv-toggle" id="guideToggle"><i class="fa-solid fa-circle-info" style="color:var(--mv-num);"></i><span>Data format guide</span><i class="fa-solid fa-chevron-down adv-chevron"></i></div>
             <div class="adv-body"><div id="dsGuideContainer"></div></div>
@@ -243,7 +308,10 @@
     var _holdSample = false;
     var columnStats = [];
     var assignments = { x: null, y: null, size: null, color: null, label: null };
-    var chartMode = 'quadrant';
+    var chartMode = 'bubble';
+    var chartFamily = 'relationships';
+    var radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
+    var violinState = { value: '', group: '', groups: [] };
     var draggedElement = null;
     var COLOR_PALETTE = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442'];
     var ZONE_META = {
@@ -476,15 +544,52 @@
     function updateSummary() {
       var el = qs('modelSummary');
       if (!el) return;
-      if (!assignments.x || !assignments.y || !assignments.size) {
-        el.innerHTML = 'Quadrant of: <em>(assign X, Y, and bubble size)</em>';
+      if (chartFamily === 'profiles') {
+        el.innerHTML = radarState.dimensions.length >= 3 && radarState.profiles.length
+          ? ('Radar: <strong>' + radarState.dimensions.join(', ') + '</strong>')
+          : 'Radar: <em>(choose 3–8 dimensions and 1–4 profiles)</em>';
         return;
       }
-      el.innerHTML = 'Quadrant: <strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong> · size <strong>' + assignments.size + '</strong>';
+      if (chartFamily === 'distributions') {
+        el.innerHTML = violinState.value
+          ? ('Violin: <strong>' + violinState.value + '</strong>' + (violinState.group ? ' by <strong>' + violinState.group + '</strong>' : ''))
+          : 'Violin: <em>(choose a numeric Values column)</em>';
+        return;
+      }
+      if (!assignments.x || !assignments.y || !assignments.size) {
+        el.innerHTML = 'Bubble: <em>(assign X, Y, and bubble size)</em>';
+        return;
+      }
+      el.innerHTML = 'Bubble: <strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong> · size <strong>' + assignments.size + '</strong>';
+    }
+
+    function radarReady() {
+      if (radarState.dimensions.length < 3 || radarState.dimensions.length > 8) return false;
+      if (!radarState.profiles.length || radarState.profiles.length > 4) return false;
+      if (radarState.scale === 'shared') {
+        var lo = Number(radarState.sharedLower), hi = Number(radarState.sharedUpper);
+        return isFinite(lo) && isFinite(hi) && hi > lo;
+      }
+      return radarState.dimensions.every(function(name) {
+        var pair = radarState.bounds[name] || {};
+        var lo = Number(pair.lower), hi = Number(pair.upper);
+        return isFinite(lo) && isFinite(hi) && hi > lo;
+      });
+    }
+
+    function violinReady() {
+      if (!violinState.value) return false;
+      var stat = getStat(violinState.value);
+      if (!stat || !stat.isNumeric) return false;
+      if (!window.StatisticoSpecialCharts) return true;
+      var collected = StatisticoSpecialCharts.collectViolinGroups(_headers, _rows, colIndex(violinState.value), violinState.group ? colIndex(violinState.group) : -1);
+      var available = collected.groups.filter(function(g) { return g.values.length; });
+      if (available.length > 8) return violinState.groups.length > 0 && violinState.groups.length <= 8;
+      return available.length > 0;
     }
 
     function validateModel() {
-      var ok = !!(assignments.x && assignments.y && assignments.size);
+      var ok = chartFamily === 'profiles' ? radarReady() : chartFamily === 'distributions' ? violinReady() : !!(assignments.x && assignments.y && assignments.size);
       if (qs('btnRun')) qs('btnRun').disabled = !ok;
       if (qs('btnSaveConfig')) qs('btnSaveConfig').disabled = !ok;
       var hasSaved = typeof CfgSave !== 'undefined' && CfgSave.getSavedList('mv-config').length > 0;
@@ -575,10 +680,25 @@
       return i >= 0 ? i : null;
     }
 
+    function radarDimensions() {
+      return radarState.dimensions.map(function(name) {
+        return { name: name, index: colIndex(name) };
+      }).filter(function(dim) { return dim.index != null; });
+    }
+
+    function radarProfiles() {
+      return radarState.profiles.map(function(rowIndex) {
+        var labelIdx = radarState.label ? colIndex(radarState.label) : null;
+        var raw = labelIdx == null ? '' : _rows[rowIndex][labelIdx];
+        return { rowIndex: rowIndex, rowNumber: rowIndex + 2, name: raw == null || raw === '' ? '' : String(raw) };
+      });
+    }
+
     function buildModelSpec() {
       return {
         isSample: !!_holdSample,
-        chartMode: 'quadrant',
+        family: chartFamily,
+        chartMode: chartMode || 'bubble',
         xColName: assignments.x,
         yColName: assignments.y,
         sizeColName: assignments.size,
@@ -591,6 +711,18 @@
         colorColIndex: colIndex(assignments.color),
         labelColIndex: colIndex(assignments.label),
         groupColIndex: null,
+        radarLabel: radarState.label || null,
+        radarDimensions: radarDimensions(),
+        radarProfiles: radarProfiles(),
+        radarScale: radarState.scale,
+        radarSharedLower: radarState.sharedLower,
+        radarSharedUpper: radarState.sharedUpper,
+        radarBounds: radarState.bounds,
+        violinValue: violinState.value || null,
+        violinValueIndex: colIndex(violinState.value),
+        violinGroup: violinState.group || null,
+        violinGroupIndex: violinState.group ? colIndex(violinState.group) : -1,
+        violinGroups: violinState.groups.slice(),
         includedIndices: _headers.map(function(_, i) { return i; })
       };
     }
@@ -598,7 +730,22 @@
     function applySpec(spec) {
       if (!spec) return;
       assignments = { x: null, y: null, size: null, color: null, label: null };
-      chartMode = 'quadrant';
+      chartMode = spec.chartMode === 'quadrant' || spec.chartMode === 'true3d' || spec.chartMode === 'bubble' ? spec.chartMode : 'bubble';
+      chartFamily = spec.family === 'profiles' || spec.family === 'distributions' ? spec.family : 'relationships';
+      radarState = {
+        label: spec.radarLabel || '',
+        dimensions: (spec.radarDimensions || []).map(function(dim) { return dim.name || dim; }).filter(function(name) { return getStat(name) && getStat(name).isNumeric; }),
+        profiles: (spec.radarProfiles || []).map(function(profile) { return profile.rowIndex; }).filter(function(idx) { return idx >= 0 && idx < _rows.length; }),
+        scale: spec.radarScale === 'normalized' ? 'normalized' : 'shared',
+        sharedLower: spec.radarSharedLower == null ? '' : spec.radarSharedLower,
+        sharedUpper: spec.radarSharedUpper == null ? '' : spec.radarSharedUpper,
+        bounds: spec.radarBounds || {}
+      };
+      violinState = {
+        value: spec.violinValue && getStat(spec.violinValue) && getStat(spec.violinValue).isNumeric ? spec.violinValue : '',
+        group: spec.violinGroup && getStat(spec.violinGroup) ? spec.violinGroup : '',
+        groups: (spec.violinGroups || []).slice()
+      };
       function pick(nameKey, idxKey, requireNum) {
         if (spec[nameKey] && getStat(spec[nameKey]) && (!requireNum || getStat(spec[nameKey]).isNumeric)) return spec[nameKey];
         if (spec[idxKey] != null && spec[idxKey] >= 0 && _headers[spec[idxKey]]) {
@@ -622,9 +769,9 @@
     }
 
     function saveModelSpec() {
-      if (!assignments.x || !assignments.y || !assignments.size) return;
+      if (qs('btnSaveConfig') && qs('btnSaveConfig').disabled) return;
       var spec = buildModelSpec();
-      var defaultName = [spec.xColName, spec.yColName, spec.sizeColName].join(' · ');
+      var defaultName = chartFamily === 'profiles' ? radarState.dimensions.join(' · ') : chartFamily === 'distributions' ? (violinState.value + (violinState.group ? ' · ' + violinState.group : '')) : [spec.xColName, spec.yColName, spec.sizeColName].join(' · ');
       CfgSave.showPrompt('Save configuration', 'Configuration name', defaultName, function(name) {
         CfgSave.saveCfgEntry('mv-config', name, spec, function() { validateModel(); });
       });
@@ -633,6 +780,8 @@
     function showSavedList() {
       CfgSave.showSavedList('mv-config', function(item) {
         var s = item.spec || {};
+        if (s.family === 'profiles') return (s.radarDimensions || []).map(function(dim) { return dim.name || dim; }).join(' · ');
+        if (s.family === 'distributions') return [s.violinValue, s.violinGroup].filter(Boolean).join(' · ');
         return [s.xColName, s.yColName, s.sizeColName].filter(Boolean).join(' · ');
       }, function(item) {
         applySpec(item.spec || {}); renderAssignments(); renderVariables(); validateModel();
@@ -677,7 +826,7 @@
     }
 
     function runAnalysis() {
-      if (!assignments.x || !assignments.y || !assignments.size) return;
+      if (qs('btnRun') && qs('btnRun').disabled) return;
       if (_holdSample) rememberDemoPayload();
       if (!canTalkToParent()) {
         openBrowserResults();
@@ -745,7 +894,7 @@
       _rows = p.rows || [];
       if (window.StatisticoLargeRange) StatisticoLargeRange.sync(_rows, _headers);
       _address = p.address || '';
-      _saved = p.savedModelSpec || p.savedSpec || null;
+      _saved = p.savedModelSpec || p.savedSpec || _saved || null;
       _holdSample = isDemoPayload(p);
       if (_holdSample) rememberDemoPayload();
       else window.__statisticoDemo = null;
@@ -761,8 +910,11 @@
       buildColumnStats();
       assignments = { x: null, y: null, size: null, color: null, label: null };
       if (_saved) applySpec(_saved);
+      else clearInvalidFamilyMaps();
       if (!assignments.x) autoDetect();
-      renderVariables(); renderAssignments(); validateModel();
+      if (_holdSample) seedSampleFamilyMaps();
+      if (window.__mvResumeSpec) applySpec(window.__mvResumeSpec);
+      renderVariables(); renderAssignments(); renderFamilyUi(); validateModel();
     }
     window.applyPayload = applyPayload;
 
@@ -773,6 +925,7 @@
 
     function loadSampleData() {
       if (!window.MvSampleData) return;
+      _saved = null;
       applyPayload(MvSampleData.getConfigPayload('Demo data · Country bubbles'));
     }
 
@@ -780,9 +933,224 @@
       if (window.StatisticoModuleGuide) window.StatisticoModuleGuide.toggle('multivariable');
     }
 
+    function fillSelect(id, names, blank) {
+      var el = qs(id);
+      if (!el) return;
+      var current = el.value;
+      el.innerHTML = '';
+      var opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = blank;
+      el.appendChild(opt);
+      names.forEach(function(name) {
+        var item = document.createElement('option');
+        item.value = name;
+        item.textContent = name;
+        el.appendChild(item);
+      });
+      if (names.indexOf(current) >= 0 || current === '') el.value = current;
+    }
+
+    function clearInvalidFamilyMaps() {
+      radarState.dimensions = radarState.dimensions.filter(function(name) { return getStat(name) && getStat(name).isNumeric; });
+      if (radarState.label && !getStat(radarState.label)) radarState.label = '';
+      radarState.profiles = radarState.profiles.filter(function(idx) { return idx >= 0 && idx < _rows.length; });
+      if (violinState.value && !(getStat(violinState.value) && getStat(violinState.value).isNumeric)) violinState.value = '';
+      if (violinState.group && !getStat(violinState.group)) violinState.group = '';
+    }
+
+    function seedSampleFamilyMaps() {
+      if (!radarState.dimensions.length && getStat('GDP') && getStat('LifeExp') && getStat('CO2')) {
+        radarState.label = getStat('Country') ? 'Country' : '';
+        radarState.dimensions = ['GDP', 'LifeExp', 'CO2'];
+        radarState.profiles = [0, 1].filter(function(idx) { return idx < _rows.length; });
+        radarState.scale = 'normalized';
+        radarState.bounds = {
+          GDP: { lower: 0, upper: 100 },
+          LifeExp: { lower: 50, upper: 90 },
+          CO2: { lower: 0, upper: 20 }
+        };
+      }
+      if (!violinState.value && getStat('LifeExp')) {
+        violinState.value = 'LifeExp';
+        violinState.group = '';
+      }
+    }
+
+    function renderFamilyUi() {
+      document.querySelectorAll('.sc-family').forEach(function(btn) {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-family') === chartFamily ? 'true' : 'false');
+      });
+      if (qs('panelRelationships')) qs('panelRelationships').hidden = chartFamily !== 'relationships';
+      if (qs('panelProfiles')) qs('panelProfiles').hidden = chartFamily !== 'profiles';
+      if (qs('panelDistributions')) qs('panelDistributions').hidden = chartFamily !== 'distributions';
+      var nums = columnStats.filter(function(s) { return s.isNumeric; }).map(function(s) { return s.name; });
+      var all = columnStats.map(function(s) { return s.name; });
+      fillSelect('radarLabel', all, 'Excel row');
+      if (qs('radarLabel')) qs('radarLabel').value = radarState.label || '';
+      if (qs('radarScale')) qs('radarScale').value = radarState.scale;
+      if (qs('radarSharedLower')) qs('radarSharedLower').value = radarState.sharedLower;
+      if (qs('radarSharedUpper')) qs('radarSharedUpper').value = radarState.sharedUpper;
+      if (qs('radarSharedBounds')) qs('radarSharedBounds').hidden = radarState.scale !== 'shared';
+      if (qs('radarScaleNote')) {
+        qs('radarScaleNote').textContent = radarState.scale === 'normalized'
+          ? 'Each dimension uses its own lower and upper bound. The displayed score is 100 × (value − lower) / (upper − lower), not a percentage.'
+          : 'Shared scale uses one lower and upper bound for comparable units. Bounds are not inferred from the rows.';
+      }
+      var dimList = qs('radarDimList');
+      if (dimList) {
+        dimList.innerHTML = '';
+        nums.forEach(function(name) {
+          var row = document.createElement('label');
+          var box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = radarState.dimensions.indexOf(name) >= 0;
+          box.addEventListener('change', function() {
+            var at = radarState.dimensions.indexOf(name);
+            if (box.checked && at < 0 && radarState.dimensions.length < 8) radarState.dimensions.push(name);
+            if (!box.checked && at >= 0) radarState.dimensions.splice(at, 1);
+            renderFamilyUi(); validateModel(); updateSummary();
+          });
+          row.appendChild(box);
+          row.appendChild(document.createTextNode(name));
+          dimList.appendChild(row);
+        });
+      }
+      var dimOrder = qs('radarDimOrder');
+      if (dimOrder) {
+        dimOrder.innerHTML = '';
+        radarState.dimensions.forEach(function(name, index) {
+          var move = document.createElement('div');
+          move.className = 'sc-dim';
+          move.innerHTML = '<span></span><button type="button">Up</button><button type="button">Down</button>';
+          move.querySelector('span').textContent = (index + 1) + '. ' + name;
+          move.querySelectorAll('button')[0].disabled = index === 0;
+          move.querySelectorAll('button')[1].disabled = index === radarState.dimensions.length - 1;
+          move.querySelectorAll('button')[0].addEventListener('click', function() {
+            radarState.dimensions.splice(index - 1, 0, radarState.dimensions.splice(index, 1)[0]);
+            renderFamilyUi();
+          });
+          move.querySelectorAll('button')[1].addEventListener('click', function() {
+            radarState.dimensions.splice(index + 1, 0, radarState.dimensions.splice(index, 1)[0]);
+            renderFamilyUi();
+          });
+          dimOrder.appendChild(move);
+        });
+      }
+      var boundList = qs('radarBoundList');
+      if (boundList) {
+        boundList.innerHTML = '';
+        if (radarState.scale === 'normalized') {
+          radarState.dimensions.forEach(function(name) {
+            var pair = radarState.bounds[name] || { lower: '', upper: '' };
+            var wrap = document.createElement('div');
+            wrap.className = 'sc-grid';
+            wrap.innerHTML = '<label class="sc-field"></label><label class="sc-field"></label>';
+            wrap.children[0].appendChild(document.createTextNode(name + ' lower'));
+            wrap.children[1].appendChild(document.createTextNode(name + ' upper'));
+            var lo = document.createElement('input'); lo.type = 'number'; lo.step = 'any'; lo.value = pair.lower;
+            var hi = document.createElement('input'); hi.type = 'number'; hi.step = 'any'; hi.value = pair.upper;
+            lo.addEventListener('input', function() { radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].lower = lo.value; validateModel(); });
+            hi.addEventListener('input', function() { radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].upper = hi.value; validateModel(); });
+            wrap.children[0].appendChild(lo);
+            wrap.children[1].appendChild(hi);
+            boundList.appendChild(wrap);
+          });
+        }
+      }
+      var profileList = qs('radarProfileList');
+      if (profileList) {
+        profileList.innerHTML = '';
+        var labelIdx = radarState.label ? colIndex(radarState.label) : null;
+        var counts = {};
+        _rows.forEach(function(row, idx) {
+          var raw = labelIdx == null ? '' : row[labelIdx];
+          var key = raw == null || raw === '' ? ('Row ' + (idx + 2)) : String(raw);
+          counts[key] = (counts[key] || 0) + 1;
+        });
+        _rows.forEach(function(row, idx) {
+          var raw = labelIdx == null ? '' : row[labelIdx];
+          var key = raw == null || raw === '' ? ('Row ' + (idx + 2)) : String(raw);
+          var text = counts[key] > 1 ? (key + ' · row ' + (idx + 2)) : key;
+          var lab = document.createElement('label');
+          var box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = radarState.profiles.indexOf(idx) >= 0;
+          box.addEventListener('change', function() {
+            var at = radarState.profiles.indexOf(idx);
+            if (box.checked && at < 0 && radarState.profiles.length < 4) radarState.profiles.push(idx);
+            if (!box.checked && at >= 0) radarState.profiles.splice(at, 1);
+            validateModel(); updateSummary();
+          });
+          lab.appendChild(box);
+          lab.appendChild(document.createTextNode(text));
+          profileList.appendChild(lab);
+        });
+      }
+      fillSelect('violinValue', nums, 'Choose a numeric column');
+      fillSelect('violinGroup', all, 'No grouping');
+      if (qs('violinValue')) qs('violinValue').value = violinState.value || '';
+      if (qs('violinGroup')) qs('violinGroup').value = violinState.group || '';
+      var groupWrap = qs('violinGroupPickWrap');
+      var groupList = qs('violinGroupList');
+      if (groupWrap && groupList && window.StatisticoSpecialCharts && violinState.value) {
+        var collected = StatisticoSpecialCharts.collectViolinGroups(_headers, _rows, colIndex(violinState.value), violinState.group ? colIndex(violinState.group) : -1);
+        var available = collected.groups.filter(function(g) { return g.values.length; });
+        groupWrap.hidden = available.length <= 8;
+        groupList.innerHTML = '';
+        if (available.length > 8) {
+          available.forEach(function(group) {
+            var lab = document.createElement('label');
+            var box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = violinState.groups.indexOf(group.key) >= 0;
+            box.addEventListener('change', function() {
+              var at = violinState.groups.indexOf(group.key);
+              if (box.checked && at < 0 && violinState.groups.length < 8) violinState.groups.push(group.key);
+              if (!box.checked && at >= 0) violinState.groups.splice(at, 1);
+              validateModel();
+            });
+            lab.appendChild(box);
+            lab.appendChild(document.createTextNode(group.label + ' · n=' + group.values.length));
+            groupList.appendChild(lab);
+          });
+        } else {
+          violinState.groups = [];
+        }
+      } else if (groupWrap) {
+        groupWrap.hidden = true;
+      }
+      updateSummary();
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
       setupDropZones();
       renderAssignments();
+      document.querySelectorAll('.sc-family').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          chartFamily = btn.getAttribute('data-family');
+          renderFamilyUi();
+          validateModel();
+        });
+      });
+      ['radarLabel', 'radarScale', 'radarSharedLower', 'radarSharedUpper', 'violinValue', 'violinGroup'].forEach(function(id) {
+        if (!qs(id)) return;
+        qs(id).addEventListener('change', function() {
+          radarState.label = qs('radarLabel') ? qs('radarLabel').value : '';
+          radarState.scale = qs('radarScale') ? qs('radarScale').value : 'shared';
+          radarState.sharedLower = qs('radarSharedLower') ? qs('radarSharedLower').value : '';
+          radarState.sharedUpper = qs('radarSharedUpper') ? qs('radarSharedUpper').value : '';
+          violinState.value = qs('violinValue') ? qs('violinValue').value : '';
+          violinState.group = qs('violinGroup') ? qs('violinGroup').value : '';
+          renderFamilyUi();
+          validateModel();
+        });
+        qs(id).addEventListener('input', function() {
+          radarState.sharedLower = qs('radarSharedLower') ? qs('radarSharedLower').value : '';
+          radarState.sharedUpper = qs('radarSharedUpper') ? qs('radarSharedUpper').value : '';
+          validateModel();
+        });
+      });
       if (typeof DsGuide !== 'undefined') DsGuide.render('multivariable', 'dsGuideContainer', { collapsed: true });
       if (qs('guideToggle')) {
         qs('guideToggle').addEventListener('click', function() {
@@ -793,6 +1161,16 @@
         if (canTalkToParent()) send('close', null);
         else window.location.href = '/Statistico-Website/analytics/multivariable-visualisation.html';
       });
+      var resumeSpec = null;
+      try {
+        var resume = sessionStorage.getItem('mvResumeSpec');
+        if (resume) {
+          resumeSpec = JSON.parse(resume);
+          _saved = resumeSpec;
+          window.__mvResumeSpec = resumeSpec;
+          sessionStorage.removeItem('mvResumeSpec');
+        }
+      } catch (_e) {}
       qs('btnRun').addEventListener('click', runAnalysis);
       if (qs('aboutModuleBtn')) qs('aboutModuleBtn').addEventListener('click', openMvModuleGuide);
       if (qs('aboutModuleSetup')) qs('aboutModuleSetup').addEventListener('click', openMvModuleGuide);
@@ -804,6 +1182,12 @@
       var wantDemo = /[?&]demo=1/.test(window.location.search || '');
       if (wantDemo && !window.StatisticoDemo && window.MvSampleData) {
         loadSampleData();
+      }
+      if (resumeSpec && _headers.length) {
+        applySpec(resumeSpec);
+        renderFamilyUi();
+        validateModel();
+        updateSummary();
       }
       function bindOffice() {
         if (!canTalkToParent()) {
@@ -847,6 +1231,12 @@
       else bindOffice();
     });
   </script>
-  <script>if (window.StatisticoDemo) StatisticoDemo.mount("multivariable");</script>
+  <script>
+    try {
+      var resumeRaw = sessionStorage.getItem("mvResumeSpec");
+      if (resumeRaw) window.__mvResumeSpec = JSON.parse(resumeRaw);
+    } catch (_e) {}
+    if (window.StatisticoDemo) StatisticoDemo.mount("multivariable");
+  </script>
 </body>
 </html>

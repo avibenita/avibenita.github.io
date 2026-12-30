@@ -4,7 +4,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multivariable Visualisation</title>
+  <title>Special Charts</title>
   <script>
     // Public demo/case-study embeds (embed=1) never run inside an Office host.
     // Skipping office.js avoids its dialog/parent-frame handshake blanking the
@@ -21,9 +21,11 @@
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261222center" />
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2" />
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261228mvguide2"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261228mvguide2" id="statistico-module-guide-js"></script>
-  <script src="mv-sample-data.js?v=20260816mv3"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261230sc2"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261230sc2" id="statistico-module-guide-js"></script>
+  <script src="mv-sample-data.js?v=20261230sc2"></script>
+  <script src="special-charts-engine.js?v=20261230sc2"></script>
+  <script src="special-charts-view.js?v=20261230sc2"></script>
   <style>
     :root {
       --surface-0: #0E141B;
@@ -449,6 +451,23 @@
     }
     .mv-style-name { font-size: 12px; font-weight: 800; }
     .mv-style-desc { font-size: 10px; color: #94a3b8; line-height: 1.3; }
+    .chart-row.sc-full { grid-template-columns: 1fr; }
+    #specialPanel {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column;
+      padding: 10px 12px 8px; overflow: auto;
+    }
+    .sc-host { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .sc-host svg { display: block; width: 100%; height: 100%; }
+    .sc-legend { margin: 0 6px 6px 0; border: 1px solid var(--border); background: transparent; color: var(--text-primary); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
+    .sc-legend.off { opacity: .4; }
+    .sc-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .sc-table th, .sc-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
+    .sc-empty { color: var(--text-muted); padding: 24px; }
+    .sc-note { color: var(--text-muted); font-size: 12px; margin: 8px 0 0; }
+    #specialPanel[hidden], #chart[hidden], .sb-item[hidden] { display: none !important; }
+    #specialPanel { overflow: hidden; }
+    .sc-host { min-height: 0; }
   </style>
 </head>
 <body data-statistico-module="multivariable">
@@ -467,9 +486,14 @@
     </div>
     <div class="sb-body panel" id="appShell">
       <div class="mv-chart-switch">
+        <button class="sb-item" data-family="relationships" type="button"><i class="fa-solid fa-circle-nodes sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Relationships</span></button>
+        <button class="sb-item" data-family="profiles" type="button"><i class="fa-solid fa-chart-area sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Profiles</span></button>
+        <button class="sb-item" data-family="distributions" type="button"><i class="fa-solid fa-chart-column sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Distributions</span></button>
+        <button class="sb-item" id="btnSetup" type="button"><i class="fa-solid fa-sliders sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Setup</span></button>
         <button class="sb-item active" data-mode="quadrant" type="button"><i class="fa-solid fa-table-cells-large sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Quadrant</span></button>
         <button class="sb-item" data-mode="bubble" type="button"><i class="fa-solid fa-circle sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Bubble</span></button>
         <button class="sb-item" data-mode="true3d" type="button"><i class="fa-solid fa-cube sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">3D scatter</span></button>
+        <button class="sb-item" id="btnShowPoints" type="button" hidden><i class="fa-solid fa-braille sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Show points</span></button>
         <button class="sb-item" id="btnReset" type="button" title="Restore the chart to how it looked when it first loaded"><i class="fa-solid fa-rotate-left sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Reset</span></button>
       </div>
       <div class="panel-body">
@@ -724,6 +748,12 @@
       <div class="chart-row">
         <div class="chart-wrap" data-preview-canvas>
           <div id="chart"></div>
+          <div id="specialPanel" hidden>
+            <div id="specialHost" class="sc-host"></div>
+            <div id="specialLegend"></div>
+            <p class="sc-note" id="specialNote"></p>
+            <details id="specialValues"><summary>View values</summary><div id="specialTable"></div></details>
+          </div>
           <div id="chartError"></div>
         </div>
         <aside class="size-legend" id="sizeLegend"></aside>
@@ -1029,7 +1059,10 @@
       state.xCutMode = "midpoint";
       state.yCutMode = "midpoint";
     }
-    state.mode = spec.chartMode === "bubble" ? "bubble" : spec.chartMode === "true3d" ? "true3d" : "quadrant";
+    state.family = spec.family === "profiles" || spec.family === "distributions" ? spec.family : "relationships";
+    state.mode = spec.chartMode === "bubble" ? "bubble" : spec.chartMode === "true3d" ? "true3d" : (spec.chartMode === "quadrant" ? "quadrant" : "bubble");
+    state.showPoints = false;
+    state.specialHidden = {};
     captureLoadState();
     MvUtils.applyCss(MvUtils.template(state.templateId));
     syncTrue3dUi();
@@ -2097,6 +2130,8 @@
   }
 
   function getMvInsightMode() {
+    if (state.family === "profiles") return "radar";
+    if (state.family === "distributions") return "violin";
     if (isTrue3d()) return "true3d";
     return state.mode === "bubble" ? "bubble" : "quadrant";
   }
@@ -2887,7 +2922,121 @@
     }
   }
 
+  function familyReady(family) {
+    var spec = (run && run.spec) || {};
+    if (family === "profiles") return !!(spec.radarDimensions && spec.radarDimensions.length >= 3 && spec.radarProfiles && spec.radarProfiles.length);
+    if (family === "distributions") return spec.violinValueIndex != null && spec.violinValueIndex >= 0;
+    return !!(state.map.x && state.map.y && state.map.size);
+  }
+
+  function openSetup() {
+    var spec = (run && run.spec) || {};
+    try { sessionStorage.setItem("mvResumeSpec", JSON.stringify(spec)); } catch (e) {}
+    if (isBrowserPreview()) {
+      window.location.href = "mv-input.html" + (/[?&]demo=1/.test(window.location.search || "") ? "?demo=1" : "");
+      return;
+    }
+    send("mvSetup", spec);
+  }
+
+  function specialHeading() {
+    var spec = (run && run.spec) || {};
+    if (state.family === "profiles") {
+      var dims = (spec.radarDimensions || []).map(function (dim) { return dim.name || dim; }).filter(Boolean);
+      return {
+        title: "Radar chart",
+        subtitle: dims.join(" · ") || "Profiles",
+        detail: spec.radarScale === "normalized" ? "Normalized scores from the chosen bounds" : "Shared scale"
+      };
+    }
+    return {
+      title: "Violin chart",
+      subtitle: spec.violinValue ? (spec.violinValue + (spec.violinGroup ? " by " + spec.violinGroup : "")) : "Distributions",
+      detail: "Width shows estimated density, not sample size"
+    };
+  }
+
+  function syncFamilyChrome() {
+    var special = state.family === "profiles" || state.family === "distributions";
+    ["accVars", "accQuad", "accAxes", "acc3d", "accBubbles", "accLabels"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden-mode", special);
+    });
+    var legend = document.getElementById("sizeLegend");
+    if (legend) legend.hidden = special;
+    var row = document.querySelector(".chart-row");
+    if (row) row.classList.toggle("sc-full", special);
+    if (!special) {
+      syncQuadVisibility();
+      syncTrue3dUi();
+    }
+    layoutPanels();
+  }
+
+  function renderSpecial() {
+    var chart = document.getElementById("chart");
+    var panel = document.getElementById("specialPanel");
+    if (chart) chart.hidden = true;
+    if (panel) panel.hidden = false;
+    document.querySelectorAll("[data-mode]").forEach(function (btn) { btn.hidden = true; });
+    var pointsBtn = document.getElementById("btnShowPoints");
+    if (pointsBtn) pointsBtn.hidden = state.family !== "distributions";
+    syncFamilyChrome();
+    var heading = specialHeading();
+    var title = document.getElementById("chartTitle");
+    var subEl = document.getElementById("chartSubtitle");
+    var detailEl = document.getElementById("chartDetail");
+    if (title) title.textContent = heading.title;
+    if (subEl) subEl.textContent = heading.subtitle;
+    if (detailEl) detailEl.textContent = heading.detail;
+    if (window.StatisticoHeader) {
+      StatisticoHeader.currentView = getMvInsightMode();
+      if (typeof StatisticoHeader.updateTitle === "function") StatisticoHeader.updateTitle(heading.title);
+      if (typeof StatisticoHeader.updateVariable === "function") {
+        StatisticoHeader.updateVariable(heading.subtitle, (run && run.rows && run.rows.length) || 0);
+      }
+    }
+    if (!familyReady(state.family)) {
+      openSetup();
+      return;
+    }
+    var draw = function () {
+      if (window.StatisticoSpecialChartsView) {
+        StatisticoSpecialChartsView.render({
+          host: document.getElementById("specialHost"),
+          note: document.getElementById("specialNote"),
+          legend: document.getElementById("specialLegend"),
+          values: document.getElementById("specialTable"),
+          headers: run.headers || [],
+          rows: run.rows || [],
+          spec: run.spec || {},
+          hidden: state.specialHidden || {},
+          showPoints: !!state.showPoints
+        });
+      }
+    };
+    draw();
+    requestAnimationFrame(draw);
+    var status = document.getElementById("statusStrip");
+    if (status) status.textContent = state.family === "profiles" ? "Radar · profiles" : "Violin · distributions";
+  }
+
   function render() {
+    document.querySelectorAll("[data-family]").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-family") === (state.family || "relationships"));
+    });
+    if (state.family === "profiles" || state.family === "distributions") {
+      renderSpecial();
+      return;
+    }
+    var chartEl = document.getElementById("chart");
+    var panel = document.getElementById("specialPanel");
+    if (chartEl) chartEl.hidden = false;
+    if (panel) panel.hidden = true;
+    document.querySelectorAll("[data-mode]").forEach(function (btn) { btn.hidden = false; });
+    var pointsBtn = document.getElementById("btnShowPoints");
+    if (pointsBtn) pointsBtn.hidden = true;
+    syncFamilyChrome();
     if (!state.map.x || !state.map.y || !state.map.size) return;
     if (ensureZForTrue3d()) buildRoleMap();
     updateMapWarn(assessColorField());
@@ -3072,6 +3221,24 @@
       MvUtils.applyCss(MvUtils.template(state.templateId));
       destroyChart();
       syncUiFromState();
+      render();
+    });
+    document.querySelectorAll(".mv-chart-switch [data-family]").forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        var next = tab.getAttribute("data-family");
+        if (run && run.spec) run.spec.family = next;
+        state.family = next;
+        state.specialHidden = {};
+        if (!familyReady(next)) {
+          openSetup();
+          return;
+        }
+        render();
+      });
+    });
+    document.getElementById("btnSetup").addEventListener("click", openSetup);
+    document.getElementById("btnShowPoints").addEventListener("click", function () {
+      state.showPoints = !state.showPoints;
       render();
     });
 

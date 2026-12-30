@@ -37,7 +37,8 @@
   ];
 
   var DEFAULT_SPEC = {
-    chartMode: "quadrant",
+    chartMode: "bubble",
+    family: "relationships",
     xColName: "GDP",
     yColName: "LifeExp",
     sizeColName: "Population",

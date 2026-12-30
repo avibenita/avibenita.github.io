@@ -174,8 +174,8 @@ describe("family home markup", () => {
     expect(html.indexOf("Quality &amp; process improvement")).toBeLessThan(html.indexOf("Survey analysis"));
     expect(html.indexOf("Survey analysis")).toBeLessThan(html.indexOf(">Utilities<"));
     expect(html.indexOf(">Utilities<")).toBeLessThan(html.indexOf(">701-Taylor Diagram<"));
-    expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-Bubble Charts<"));
-    expect(html.indexOf(">702-Bubble Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
+    expect(html.indexOf(">701-Taylor Diagram<")).toBeLessThan(html.indexOf(">702-Special Charts<"));
+    expect(html.indexOf(">702-Special Charts<")).toBeLessThan(html.indexOf(">703-EzPaste<sup>TM</sup>"));
     expect(html.indexOf(">703-EzPaste<sup>TM</sup>")).toBeLessThan(html.indexOf(">704-Geographic Analysis<"));
     expect(html).not.toContain("Map Charts");
     expect(html).not.toContain("705-Geographic Analysis");

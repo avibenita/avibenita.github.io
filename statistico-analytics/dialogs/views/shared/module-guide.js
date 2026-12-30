@@ -1493,8 +1493,8 @@
   };
 
   const multivariable = {
-    title: 'Multivariable visualisation',
-    lead: 'Multivariable visualisation places each row on a chart so several columns can be read together — for example, GDP and life expectancy for countries, with population as bubble size and region as colour. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    title: 'Special Charts',
+    lead: 'Special Charts places worksheet rows on a chart so relationships, profiles, and distributions can be read together. Relationships keeps the bubble, quadrant, and 3D scatter views. Profiles draws a radar chart. Distributions draws a violin chart. The picture describes this sample. It does not fit a model and it does not establish a cause.',
     sections: [
       section('does', 'What it does', {
         paragraphs: [
@@ -1521,8 +1521,8 @@
       }),
       section('use', 'How to use it', {
         items: [
-          'Open Multivariable Visualisation. Confirm the range, or choose Change range. Load demo data if you want the built-in country sample.',
-          'Drag one numeric column to X position, one to Y position, and one to Bubble size. Run Analysis stays unavailable until those three roles are filled.',
+          'Open Special Charts. Confirm the range, or choose Change range. Load demo data if you want the built-in country sample.',
+          'Choose Relationships, Profiles, or Distributions. Relationships needs X, Y, and bubble size. Profiles needs 3 to 8 dimensions, 1 to 4 profiles, and explicit scale bounds. Distributions needs a numeric Values column.',
           'Save this Configuration if you want to reopen the same roles later. Saved configs lists the configurations already stored for this module.',
           'Run Analysis. The results open on the quadrant chart for those three columns.',
           'Open Variables to change X, Y, size, colour, or labels. Colour and labels are set here, not on the setup screen.',
@@ -1791,7 +1791,7 @@
         'mixed-model': 'the linear mixed model',
         'meta-analysis': 'meta-analysis',
         contingency: 'contingency tables',
-        multivariable: 'the multivariable explorer',
+        multivariable: 'Special Charts',
         capability: 'process capability',
         'gage-rr': 'crossed Gage R&R',
         sampling: 'data sampling'

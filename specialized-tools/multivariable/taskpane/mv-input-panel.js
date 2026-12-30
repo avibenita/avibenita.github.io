@@ -46,6 +46,13 @@ function openMvResultsDialog(runData) {
       if (msg && msg.action === "ready") {
         dlg.messageChild(JSON.stringify({ type: "MV_RUN_DATA", payload: runData }));
       }
+      if (msg && msg.action === "mvSetup") {
+        try { sessionStorage.setItem("mvModelSpec", JSON.stringify(msg.data || msg.payload || runData.spec || {})); } catch (e) {}
+        try { dlg.close(); } catch (e2) {}
+        setTimeout(function () {
+          if (typeof window.openMultivariableDialogFromHub === "function") window.openMultivariableDialogFromHub();
+        }, 400);
+      }
     });
     dlg.addEventHandler(Office.EventType.DialogEventReceived, () => {
       if (window.StatisticoDialogHost) StatisticoDialogHost.releaseTaskpaneAfterDialog();
@@ -55,6 +62,13 @@ function openMvResultsDialog(runData) {
 
 function specFitsHeaders(headers, spec) {
   if (!spec || !headers || !headers.length) return false;
+  if (spec.family === "profiles") {
+    const dims = (spec.radarDimensions || []).map((dim) => dim.name || dim).filter(Boolean);
+    return dims.length >= 3 && dims.every((name) => headers.indexOf(name) >= 0);
+  }
+  if (spec.family === "distributions") {
+    return !!(spec.violinValue && headers.indexOf(spec.violinValue) >= 0);
+  }
   const names = [spec.xColName, spec.yColName, spec.sizeColName].filter(Boolean);
   if (!names.length) return false;
   return names.every((name) => headers.indexOf(name) >= 0);
@@ -88,7 +102,7 @@ function runMultivariableFromHub(gr) {
     }
   }
 
-  if (!spec || (!spec.xColName && spec.xColIndex == null)) {
+  if (!spec || (spec.family !== "profiles" && spec.family !== "distributions" && !spec.xColName && spec.xColIndex == null)) {
     if (window.MvSampleData) spec = Object.assign({}, MvSampleData.defaultSpec);
     else return false;
   }

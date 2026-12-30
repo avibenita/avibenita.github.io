@@ -80,57 +80,33 @@
       color: var(--cfg-input-text);
     }
     .reg-outcome-row select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; }
-    .reg-outcome-row select.needs-outcome,
-    .reg-picker-empty.needs-outcome {
-      border: 2px solid var(--reg-out);
-      color: #fff;
-      background: #f97316;
+    .reg-outcome-row select.needs-outcome {
+      border: 1.5px solid rgba(249, 115, 22, 0.72);
+      color: var(--cfg-input-text);
+      background: var(--cfg-input-bg);
       font-weight: 700;
-      animation: chooseBlink 0.8s steps(1, end) infinite;
+      box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+      animation: outcomePulse 2.2s ease-in-out infinite;
     }
-    .reg-picker-empty.needs-outcome {
-      margin: 8px;
-      border-radius: 6px;
-      padding: 8px 10px;
-    }
-    @keyframes chooseBlink {
-      0%, 49% {
-        background: #f97316;
-        color: #fff;
-        border-color: #c2410c;
-        opacity: 1;
+    @keyframes outcomePulse {
+      0%, 100% {
+        border-color: rgba(249, 115, 22, 0.55);
+        box-shadow: 0 0 0 0 rgba(249, 115, 22, 0), 0 0 0 1px rgba(249, 115, 22, 0.18);
       }
-      50%, 100% {
-        background: #fff7ed;
-        color: #c2410c;
+      50% {
         border-color: #f97316;
-        opacity: 1;
+        box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.16), 0 0 16px rgba(249, 115, 22, 0.22);
       }
     }
-    html:not([data-theme="light"]) .reg-outcome-row select.needs-outcome,
-    html:not([data-theme="light"]) .reg-picker-empty.needs-outcome {
-      animation-name: chooseBlinkDark;
-    }
-    @keyframes chooseBlinkDark {
-      0%, 49% {
-        background: #f97316;
-        color: #fff;
-        border-color: #fdba74;
-        opacity: 1;
-      }
-      50%, 100% {
-        background: #242C37;
-        color: #fdba74;
-        border-color: #f97316;
-        opacity: 1;
-      }
+    [data-theme="light"] .reg-outcome-row select.needs-outcome {
+      color: #9a3412;
+      background: #fffaf5;
     }
     @media (prefers-reduced-motion: reduce) {
-      .reg-outcome-row select.needs-outcome,
-      .reg-picker-empty.needs-outcome {
+      .reg-outcome-row select.needs-outcome {
         animation: none;
-        background: #fff7ed;
-        color: #c2410c;
+        border-color: #f97316;
+        box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
       }
     }
     .reg-search { width: 100%; box-sizing: border-box; height: 32px; padding: 0 8px; }
@@ -234,11 +210,74 @@
     }
     .reg-chip-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; }
     .reg-equation-strip {
-      font: 15px Consolas, "Courier New", monospace;
-      color: var(--cfg-text);
-      padding: 2px 0;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px 9px;
+      border: 1px solid var(--cfg-border);
+      border-left: 4px solid var(--reg-out);
+      border-radius: 10px;
+      background: var(--cfg-surface);
+      box-shadow: 0 1px 0 rgba(255,255,255,.04);
     }
-    .reg-equation-strip:empty { display: none; }
+    .reg-equation-strip.is-on { display: flex; }
+    .reg-equation-kicker {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .03em;
+      text-transform: uppercase;
+      color: var(--cfg-text3);
+    }
+    .reg-equation-formula {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .reg-eq-y, .reg-eq-term, .reg-eq-op, .reg-eq-tilde {
+      font-family: "Segoe UI", Cambria, "Times New Roman", serif;
+      font-size: 15px;
+      line-height: 1.2;
+    }
+    .reg-eq-y {
+      color: var(--reg-out);
+      font-weight: 700;
+      font-style: italic;
+    }
+    .reg-eq-tilde, .reg-eq-op {
+      color: var(--cfg-text3);
+      font-weight: 600;
+    }
+    .reg-eq-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .reg-eq-term {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+      background: var(--cfg-bg);
+      font-style: italic;
+      font-weight: 700;
+    }
+    .reg-eq-term.numeric { color: var(--reg-xn); }
+    .reg-eq-term.factor { color: var(--reg-xc); }
+    .reg-eq-term.interaction { color: var(--reg-int); }
+    .reg-eq-term.constant { color: var(--cfg-text2); font-style: normal; }
+    .reg-eq-term small {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-style: normal;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      opacity: .85;
+    }
     .opt-row { display: flex; align-items: center; gap: 6px; font-size: 15px; }
     .reg-picker-status {
       flex: 1 1 auto;
@@ -375,7 +414,7 @@
               <div class="reg-zone-body" id="zoneXc"></div>
             </div>
           </div>
-          <div class="reg-equation-strip" id="modelEquation"></div>
+          <div class="reg-equation-strip" id="modelEquation" aria-live="polite"></div>
           <div class="adv-wrap" id="interactionsWrap">
             <button class="adv-toggle" id="advToggle">
               <i class="fa-solid fa-arrows-split-up-and-left" style="color:var(--reg-int);"></i>
@@ -467,6 +506,59 @@
 
     function qs(id) { return document.getElementById(id); }
 
+    function escapeHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderEquation() {
+      var host = qs('modelEquation');
+      var yCol = Picker.columnById(STATE.columns, STATE.model.y);
+      if (!yCol) {
+        host.classList.remove('is-on');
+        host.innerHTML = '';
+        return;
+      }
+      var terms = [];
+      if (!STATE.model.intercept) terms.push({ kind: 'constant', text: '0' });
+      STATE.model.xn.forEach(function (id) {
+        var col = Picker.columnById(STATE.columns, id);
+        if (col) terms.push({ kind: 'numeric', text: col.displayName });
+      });
+      STATE.model.xc.forEach(function (id) {
+        var col = Picker.columnById(STATE.columns, id);
+        if (col) terms.push({ kind: 'factor', text: col.displayName, note: 'factor' });
+      });
+      (STATE.model.interactions || []).forEach(function (ix) {
+        var a = Picker.columnById(STATE.columns, ix.var1 || ix.v1);
+        var b = Picker.columnById(STATE.columns, ix.var2 || ix.v2);
+        terms.push({
+          kind: 'interaction',
+          text: ((a && a.displayName) || '') + ' × ' + ((b && b.displayName) || '')
+        });
+      });
+      if (!terms.length || (terms.length === 1 && terms[0].kind === 'constant')) {
+        terms.push({ kind: 'constant', text: '…' });
+      }
+      var html = '<div class="reg-equation-kicker">Model formula</div><div class="reg-equation-formula">';
+      html += '<span class="reg-eq-y">' + escapeHtml(yCol.displayName) + '</span>';
+      html += '<span class="reg-eq-tilde">~</span>';
+      terms.forEach(function (term, index) {
+        html += '<span class="reg-eq-group">';
+        if (index) html += '<span class="reg-eq-op">+</span>';
+        html += '<span class="reg-eq-term ' + term.kind + '">' + escapeHtml(term.text);
+        if (term.note) html += '<small>' + escapeHtml(term.note) + '</small>';
+        html += '</span></span>';
+      });
+      html += '</div>';
+      host.innerHTML = html;
+      host.classList.add('is-on');
+      host.setAttribute('aria-label', Picker.specification(STATE.model, STATE.columns));
+    }
+
     function showToast(message, type) {
       type = type || 'info';
       var container = qs('toastContainer');
@@ -557,7 +649,7 @@
         return;
       }
       if (!enabled) {
-        box.innerHTML = '<div class="reg-picker-empty needs-outcome">Choose an outcome to start.</div>';
+        box.innerHTML = '<div class="reg-picker-empty">Choose an outcome to start.</div>';
         qs('bulkPick').hidden = true;
         return;
       }
@@ -676,7 +768,7 @@
       if (!STATE.model.xc.length) zoneXc.innerHTML = '<div class="reg-zone-placeholder">None selected</div>';
       qs('countXn').textContent = String(STATE.model.xn.length);
       qs('countXc').textContent = String(STATE.model.xc.length);
-      qs('modelEquation').textContent = Picker.specification(STATE.model, STATE.columns);
+      renderEquation();
       qs('chkIncludeIntercept').checked = !!STATE.model.intercept;
     }
 

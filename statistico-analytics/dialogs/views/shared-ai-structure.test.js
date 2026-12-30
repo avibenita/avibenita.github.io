@@ -30,6 +30,8 @@ describe('Statistico AI structure (Cursor100)', () => {
     expect(css).toMatch(/\.st-module-help/);
     expect(header).toMatch(/shared\/module-guide\.js/);
     expect(header).toMatch(/shared\/view-guide\.js/);
+    expect(header).toMatch(/'regression-transformations'/);
+    expect(header).toMatch(/do not rank transformed-response R²/);
     expect(css).toMatch(/\.sb-ai-panel--overall/);
     expect(css).toMatch(/#1d4ed8/);
     expect(header).toMatch(/Synthesize findings, diagnostics and limitations across the complete analysis/);

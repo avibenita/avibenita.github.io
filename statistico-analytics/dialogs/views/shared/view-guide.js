@@ -1119,6 +1119,29 @@
         });
         return entry;
       })(),
+      'regression-transformations': guide(
+        'Transformations',
+        'Compares forms of the outcome or of one numerical predictor. Every candidate is scored together. Selecting a row previews that form. The active model changes only when Apply is used.',
+        [
+          'Outcome Y and Predictor X are the two targets. Outcome Y is the starting choice. Predictor X then needs one numerical variable.',
+          'The table lists every candidate as soon as the view opens. Original stays selected until another row is chosen. A row click changes the preview only.',
+          'Prediction accuracy and Residual pattern change the chart. Held out uses predictions from the five-fold check. Fitted uses the model fitted to all analysis cases.',
+          'Apply uses the previewed form in the active analysis. Undo restores the model from before the last application. Model details holds the formula and the fitted scale.'
+        ],
+        [
+          'In Outcome Y, read CV RMSE and CV MAE in the original outcome units. Lower is better. Do not rank transformed-response R² across outcome forms.',
+          'In Predictor X, read R², adjusted R², and CV RMSE. Higher R² is better. Lower CV RMSE is better.',
+          'CV error vs Original is the held-out change against the untransformed form. The lowest CV RMSE among the evaluated candidates is exploratory.',
+          'Original selected shows one chart of the original model. A candidate selected shows the original model beside that candidate, on the same axes.',
+          'Each dot is one case. Closer to the diagonal means a smaller prediction error. On the residual chart, zero is an exact prediction.'
+        ],
+        [
+          'Log needs positive values. Square root needs nonnegative values. Reciprocal needs nonzero values. A form that fails its domain stays unavailable, and no row is dropped to make it eligible.',
+          'Five-fold cross-validation runs automatically when the sample and the dependence rules allow it. If it cannot run, the status says CV unavailable. A fitted score is not a substitute for that check.',
+          'Opening this view does not undo an applied transformation. Use original Y or Use original X is the deliberate return to the untransformed form.',
+          'A lower CV RMSE is a comparison on these cases. It is not a proof that the transformed model will predict new cases better.'
+        ]
+      ),
       'regression-diag-overview': guide(
         'Diagnostics — overview',
         'Gives the assumption verdict before the residual plots.',

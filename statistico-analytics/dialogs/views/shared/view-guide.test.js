@@ -212,5 +212,13 @@ describe('Univariate view guide', () => {
     expect(scenario.sections[2].items.join(' ')).toMatch(/no interaction or curvature/);
     expect(guide.resolve({ module: 'regression', key: 'regression-diag-influence' }).sections[1].items.join(' ')).toMatch(/Compare without this case/);
     expect(guide.resolve({ module: 'regression', key: 'regression-diag-plots' }).sections[1].items.join(' ')).toMatch(/raw residual/);
+    const transformations = guide.resolve({ module: 'regression', key: 'regression-transformations' });
+    expect(transformations).toBeTruthy();
+    expect(transformations.title).toMatch(/Transformations/);
+    expect(transformations.sections[1].items.join(' ')).toMatch(/Outcome Y/);
+    expect(transformations.sections[1].items.join(' ')).toMatch(/every candidate/i);
+    expect(transformations.sections[2].items.join(' ')).toMatch(/CV RMSE/);
+    expect(transformations.sections[2].items.join(' ')).not.toMatch(/Compare transformations/);
+    expect(transformations.sections[3].items.join(' ')).toMatch(/CV unavailable/);
   });
 });

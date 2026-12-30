@@ -292,6 +292,11 @@ describe('outcome acceptance A log fixture', () => {
       expect(Math.abs(predicted - records[i].y)).toBeLessThan(1e-8);
     });
     expect(log.formula).toMatch(/ln\(y\)/);
+    const fittedY = records.map(function (record) { return Math.log(record.y); });
+    const independent = computeOLS(records.map(function (record) { return [record.x]; }), fittedY, true, 0.05);
+    expect(Math.abs(log.r2 - independent.R2)).toBeLessThan(1e-12);
+    expect(Math.abs(log.adjR2 - independent.R2_adj)).toBeLessThan(1e-12);
+    expect(log.r2Label).toMatch(/ln\(y\)/);
   });
 });
 

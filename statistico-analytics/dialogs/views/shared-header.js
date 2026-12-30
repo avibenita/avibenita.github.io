@@ -10230,9 +10230,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-view-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261230xfh')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261230xfy')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261230xfh');
+    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261230xfy');
     const release = () => {
       const waiters = this._viewGuideWaiters || [];
       this._viewGuideWaiters = null;
@@ -10789,7 +10789,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'regression-viz-unique':
         'Each panel is one predictor. The line under the name is B, SE, and p. The chart is the adjusted relationship: both axes are what remains after the other predictors, and the slope equals that predictor’s coefficient. It does not show a unique percentage of variance. How to read the axes is in the view guide.',
       'regression-transformations':
-        'Read the comparison table of every candidate together. Outcome Y reports CV RMSE and CV MAE in the original outcome units; do not rank transformed-response R² across outcome forms. Predictor X reports R², adjusted R², and CV RMSE. Lower CV RMSE is better. CV error vs Original is the held-out change against the untransformed form. The lowest CV RMSE is exploratory. Original selected is a preview of the current baseline, not an automatic model change. Apply is what changes the active analysis. Held out uses the five-fold predictions. Fitted uses the training fit. Use the computed transformation payload when it is present.',
+        'Read the comparison table of every candidate together. Outcome Y reports R² (fitted scale), adjusted R² (fitted scale), CV RMSE and CV MAE in the original outcome units; do not rank transformed-response R² across outcome forms. Predictor X reports R², adjusted R², and CV RMSE. Lower CV RMSE is better. CV error vs Original is the held-out change against the untransformed form. The lowest CV RMSE is exploratory. Original selected is a preview of the current baseline, not an automatic model change. Use this model is what changes the active analysis. Held out uses the five-fold predictions. Fitted uses the training fit. Use the computed transformation payload when it is present.',
       'process-settings-ps-overview':
         'Read the analyzed n, R², adjusted R², and the overall F-test. Predictor contribution is the drop in full-model R², in percentage points, when that predictor is removed from the same analyzed rows. The coefficient table and fitted equation use this fit. The recipe, specifications, and Open Prediction Profiler sit above the results. Significance, fit strength, and sample-size judgments are in the computed readings, not printed on the view.',
       'process-settings-ps-technical':
@@ -11007,7 +11007,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'process-settings-ps-scatters':
         'This view shows one predictor at a time. The four cards are the curve sample, Pearson r or observed-versus-fitted r, curve R² as the percentage of variation that curve explains, and the full model’s loss of R² when that predictor is removed, labeled pp. Curve R² and the pp contribution answer different questions. A linear fit’s two-sided t test is written as p < 0.0001 when it is smaller than 0.0001. Show fit and zoom change the display only. Categorical predictors show the observed points and the specification lines, without a curve. Describe the cloud, the selected fit when it is shown, and where points sit relative to the limits. Do not read the scatter as partial-regression coefficients.',
       'regression-transformations':
-        'This is a transformation comparison, not the coefficient table. Read every candidate in the table. In Outcome Y, quote CV RMSE and CV MAE in original outcome units and do not rank transformed-scale R². In Predictor X, quote R², adjusted R², and CV RMSE. Lower CV RMSE is better. Say that the lowest CV RMSE is exploratory. Original selected does not change the active model. Do not invent a Compare button or a prediction-error checkbox. Do not treat a fitted score as held-out error.',
+        'This is a transformation comparison, not the coefficient table. Read every candidate in the table. In Outcome Y, quote R² (fitted scale) only as a within-row fit on that response scale, and quote CV RMSE and CV MAE in original outcome units. Do not rank transformed-scale R². In Predictor X, quote R², adjusted R², and CV RMSE. Lower CV RMSE is better. Say that the lowest CV RMSE is exploratory. Original selected does not change the active model. Use this model is the action that updates the active analysis. Do not invent a Compare button or a prediction-error checkbox. Do not treat a fitted score as held-out error.',
       'regression-pred-overview':
         'This is an observed-vs-predicted scatter with overall fit metrics (RMSE, MAE, R^2). Describe the diagonal alignment, scatter, and any systematic curvature — not coefficient values.',
       'regression-pred-scenario':

@@ -36,4 +36,16 @@ describe("tooltip when an input view opens", () => {
     expect(tip.getAttribute("data-visible")).toBe("1");
     expect(tip.textContent).toBe("Save this configuration");
   });
+
+  test("a family info mark shows its module note", () => {
+    document.body.innerHTML = '<button class="hub-family-note" data-st-tip="Mixed-effects models for grouped data." data-st-tip-place="above" aria-label="Mixed-effects models for grouped data.">i<span class="hub-family-tip">Mixed-effects models for grouped data.</span></button>';
+    loadTooltip();
+    window.StatisticoTooltip.init();
+    jest.advanceTimersByTime(800);
+    const note = document.querySelector(".hub-family-note");
+    note.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    const tip = document.getElementById("statistico-shared-tooltip");
+    expect(tip.getAttribute("data-visible")).toBe("1");
+    expect(tip.textContent).toBe("Mixed-effects models for grouped data.");
+  });
 });

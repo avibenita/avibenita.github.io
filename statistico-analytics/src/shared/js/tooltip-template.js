@@ -121,6 +121,11 @@
         visibility: hidden !important;
         pointer-events: none !important;
       }
+      [${SCRIPT_FLAG}="1"].hub-family-note .hub-family-tip,
+      [${SCRIPT_FLAG}="1"].hub-family-note:hover .hub-family-tip,
+      [${SCRIPT_FLAG}="1"].hub-family-note:focus-visible .hub-family-tip {
+        display: none !important;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -182,13 +187,21 @@
 
   function resolveText(el) {
     if (!el) return '';
-    return (
+    const labeled = (
       el.getAttribute('data-st-tip') ||
       el.getAttribute('data-tip') ||
       el.getAttribute('data-info') ||
       el.getAttribute('title') ||
       ''
     ).trim();
+    if (labeled) return labeled;
+    if (el.classList && el.classList.contains('hub-family-note')) {
+      const inner = el.querySelector('.hub-family-tip');
+      const innerText = inner && inner.textContent ? inner.textContent.trim() : '';
+      if (innerText) return innerText;
+      return (el.getAttribute('aria-label') || '').trim();
+    }
+    return '';
   }
 
   function resolveHtml(el) {
@@ -239,6 +252,15 @@
       if (tip && tip.textContent.trim()) {
         el.setAttribute('data-st-tip', tip.textContent.trim());
       }
+      prepareElement(el);
+    });
+
+    scope.querySelectorAll('.hub-family-note').forEach((el) => {
+      if (!el.getAttribute('data-st-tip')) {
+        const text = resolveText(el);
+        if (text) el.setAttribute('data-st-tip', text);
+      }
+      if (!el.getAttribute('data-st-tip-place')) el.setAttribute('data-st-tip-place', 'above');
       prepareElement(el);
     });
 
@@ -293,8 +315,22 @@
     node.style.top = `${Math.round(top)}px`;
   }
 
+  function tipsDismissed() {
+    return !!(document.documentElement && document.documentElement.classList.contains('hub-tips-dismissed'));
+  }
+
+  function releaseHubTipsIfReady() {
+    if (window.StatisticoHubFamily && typeof window.StatisticoHubFamily.releaseLaunchTooltips === 'function') {
+      window.StatisticoHubFamily.releaseLaunchTooltips(document);
+    }
+  }
+
   function showFor(anchor) {
     if (!anchor || openingQuiet()) return;
+    if (anchor.classList && anchor.classList.contains('hub-family-note')) {
+      releaseHubTipsIfReady();
+      if (tipsDismissed()) return;
+    }
     prepareElement(anchor);
     const html = resolveHtml(anchor);
     const text = resolveText(anchor);
@@ -361,6 +397,7 @@
 
   function handlePointerOver(ev) {
     if (openingQuiet()) return;
+    releaseHubTipsIfReady();
     const note = familyNoteAt(ev);
     const anchor = note || closestTooltipAnchor(ev.target);
     if (!anchor) return;
@@ -378,6 +415,12 @@
 
   function handlePointerMove(ev) {
     if (!activeAnchor) {
+      releaseHubTipsIfReady();
+      const note = familyNoteAt(ev);
+      if (note) {
+        showFor(note);
+        return;
+      }
       // Safety net: a visible tooltip with no active anchor is orphaned.
       const node = document.getElementById(TOOLTIP_ID);
       if (node && node.getAttribute('data-visible') === '1') hide();

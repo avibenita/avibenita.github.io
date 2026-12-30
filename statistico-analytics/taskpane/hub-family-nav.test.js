@@ -188,6 +188,8 @@ describe("family home markup", () => {
     const html = family.renderHomeHtml(family.buildNavigationModel(source), null);
     expect(html).toContain('data-purpose="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
     expect(html).toContain('</button><button type="button" class="hub-family-note"');
+    expect(html).toContain('data-st-tip="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
+    expect(html).toContain('data-st-tip-place="above"');
     expect(html).toContain('<span class="hub-family-tip" role="tooltip">Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet.</span>');
     expect(html).not.toContain('title="Scan the Active Range, then recode, compute, filter, and reshape into a new worksheet."');
     expect(html).toContain(">601-Prepare Data<");
@@ -245,8 +247,6 @@ describe("family home markup", () => {
     expect(hide).toHaveBeenCalled();
     expect(family.releaseLaunchTooltips(doc, 1500)).toBe(false);
     doc.hasFocus = function () { return false; };
-    expect(family.releaseLaunchTooltips(doc, 2000)).toBe(false);
-    doc.hasFocus = function () { return true; };
     expect(family.releaseLaunchTooltips(doc, 2000)).toBe(true);
     expect(html.classList.contains("hub-tips-dismissed")).toBe(false);
     const source = fs.readFileSync(path.join(__dirname, "hub-app-apps.js"), "utf8");

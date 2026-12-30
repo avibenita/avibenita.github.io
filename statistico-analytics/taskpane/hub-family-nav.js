@@ -387,7 +387,7 @@
       if (detail) html += '<span class="hub-family-note-gap" aria-hidden="true"></span>';
       html += '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>';
       html += "</button>";
-      if (detail) html += '<button type="button" class="hub-family-note" aria-label="' + escapeHtml(detail) + '" onclick="event.preventDefault();event.stopPropagation();">i<span class="hub-family-tip" role="tooltip">' + escapeHtml(detail) + "</span></button>";
+      if (detail) html += '<button type="button" class="hub-family-note" data-st-tip="' + escapeHtml(detail) + '" data-st-tip-place="above" aria-label="' + escapeHtml(detail) + '" onclick="event.preventDefault();event.stopPropagation();">i<span class="hub-family-tip" role="tooltip">' + escapeHtml(detail) + "</span></button>";
       html += "</div>";
     });
     closeGroup();
@@ -471,7 +471,6 @@
     var until = Number(el.getAttribute("data-hub-tip-hold") || 0);
     var clock = typeof now === "number" ? now : Date.now();
     if (clock < until) return false;
-    if (typeof rootDoc.hasFocus === "function" && !rootDoc.hasFocus()) return false;
     el.classList.remove("hub-tips-dismissed");
     el.removeAttribute("data-hub-tip-hold");
     return true;

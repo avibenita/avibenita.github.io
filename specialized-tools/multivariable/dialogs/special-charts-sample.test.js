@@ -129,4 +129,37 @@ describe("Special Charts sample handoff", () => {
     expect(resolved.headers).toEqual(["Item", "Importance", "Satisfaction"]);
     expect(resolved.rows).toHaveLength(8);
   });
+
+  test("results recover radar sample rows from a retail hub payload", () => {
+    const radar = sample.getRunPayload("radar");
+    const recovered = sample.recoverRunPayload({
+      headers: RETAIL.headers,
+      rows: RETAIL.rows,
+      spec: radar.spec,
+      isSample: true
+    });
+    expect(recovered.headers).toEqual(radar.headers);
+    expect(recovered.rows).toHaveLength(3);
+    expect(recovered.rows[0][0]).toBe("Operations");
+    const result = radarFrom(recovered);
+    expect(result.drawn.map((row) => row.name)).toEqual(["Operations", "Support"]);
+  });
+
+  test("results recover violin sample rows from a retail hub payload", () => {
+    const violin = sample.getRunPayload("violin");
+    const recovered = sample.recoverRunPayload({
+      headers: RETAIL.headers,
+      rows: RETAIL.rows,
+      spec: violin.spec,
+      isSample: true
+    });
+    expect(recovered.headers).toEqual(["Response time (min)", "Team"]);
+    expect(recovered.rows).toHaveLength(29);
+    const result = violinFrom(recovered);
+    const byLabel = {};
+    result.groups.forEach((group) => { byLabel[group.label] = group; });
+    expect(byLabel.Operations.n).toBe(12);
+    expect(byLabel.Support.n).toBe(12);
+    expect(byLabel.Pilot.n).toBe(4);
+  });
 });

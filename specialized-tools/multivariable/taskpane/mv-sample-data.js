@@ -281,6 +281,22 @@
     };
   }
 
+  function recoverRunPayload(payload) {
+    payload = payload || {};
+    var headers = payload.headers || [];
+    var rows = payload.rows || (payload.rawValues ? payload.rawValues.slice(1) : []);
+    var resolved = resolveHubRun(headers, rows, payload.spec || null);
+    return {
+      headers: resolved.headers,
+      rows: resolved.rows,
+      rawValues: [resolved.headers].concat(resolved.rows),
+      spec: resolved.spec,
+      isSample: !!(payload.isSample || (resolved.spec && resolved.spec.isSample)),
+      sample: payload.sample || null,
+      address: payload.address
+    };
+  }
+
   var api = {
     SHEET_NAME: "MV Sample",
     headers: RETAIL_HEADERS,
@@ -293,7 +309,8 @@
     getRunPayload: getRunPayload,
     submoduleOf: submoduleOf,
     specFitsHeaders: specFitsHeaders,
-    resolveHubRun: resolveHubRun
+    resolveHubRun: resolveHubRun,
+    recoverRunPayload: recoverRunPayload
   };
 
   global.MvSampleData = api;

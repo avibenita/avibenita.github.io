@@ -17,7 +17,7 @@
   <script src="../../../statistico-analytics/dialogs/shared/large-range-scope.js?v=20261226mv1"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
   <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20260825mv"></script>
-  <script src="mv-sample-data.js?v=20261231sc4"></script>
+  <script src="mv-sample-data.js?v=20261231sc5"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-fixtures.js?v=20261117demo6"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-data.js?v=20261231sc3"></script>
@@ -462,6 +462,7 @@
       try {
         var ui = window.Office && Office.context && Office.context.ui;
         if (!ui || typeof ui.messageParent !== 'function' || typeof ui.addHandlerAsync !== 'function') return false;
+        if (!Office.context.host) return false;
         if (ui.messageParent.__demoStub || ui.addHandlerAsync.__demoStub) return false;
         if (ui.messageParent.__demoCarrier && ui.messageParent.__orig && ui.messageParent.__orig.__demoStub) return false;
         return true;
@@ -1022,20 +1023,23 @@
     }
 
     function sendModel(spec) {
-      if (!canTalkToParent()) return;
+      if (!canTalkToParent()) return false;
       var msg = { action: 'mvModel', data: spec, payload: spec };
       if (_holdSample && window.__statisticoDemo) msg.demo = window.__statisticoDemo;
-      Office.context.ui.messageParent(JSON.stringify(msg));
+      try {
+        Office.context.ui.messageParent(JSON.stringify(msg));
+        return true;
+      } catch (_e) {
+        return false;
+      }
     }
 
     function runAnalysis() {
       if (qs('btnRun') && qs('btnRun').disabled) return;
       if (_holdSample) rememberDemoPayload();
-      if (!canTalkToParent()) {
+      if (!canTalkToParent() || !sendModel(buildModelSpec())) {
         openBrowserResults();
-        return;
       }
-      sendModel(buildModelSpec());
     }
 
     function countUniques(name) {

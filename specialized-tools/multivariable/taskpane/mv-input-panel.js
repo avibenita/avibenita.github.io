@@ -32,15 +32,28 @@ function buildMvRunData(headers, rows, spec) {
   };
 }
 
-function openMvResultsDialog(runData) {
+function openMvResultsDialog(runData, attempt) {
   if (!runData || !globalThis.Office?.context?.ui) return;
+  attempt = attempt || 0;
   const spec = (runData && runData.spec) || {};
   const sub = spec.submodule || (spec.family === "profiles" ? "radar" : spec.family === "distributions" ? "violin" : "scatter");
   const url = `${getDialogsBaseUrl()}multivariable/mv-results.html?v=${Date.now()}&sub=${encodeURIComponent(sub)}`;
   const size = globalThis.DIALOG_SIZES?.RESULTS || { height: 90, width: 70, displayInIframe: false };
 
   Office.context.ui.displayDialogAsync(url, size, (res) => {
-    if (res.status !== Office.AsyncResultStatus.Succeeded) return;
+    if (res.status !== Office.AsyncResultStatus.Succeeded) {
+      const err = res.error || {};
+      const errCode = Number(err.code);
+      if ((errCode === 12007 || errCode === 12009) && attempt < 8) {
+        setTimeout(function () { openMvResultsDialog(runData, attempt + 1); }, 400);
+        return;
+      }
+      console.error("Failed to open Special Charts results:", err.message);
+      try {
+        alert("Could not open Special Charts results" + (err.code != null ? " (code " + err.code + ")" : "") + ".\n\n" + (err.message || "Unknown error"));
+      } catch (_e) {}
+      return;
+    }
     const dlg = res.value;
     if (window.HubResultsBridge) HubResultsBridge.registerDialog(dlg);
     dlg.addEventHandler(Office.EventType.DialogMessageReceived, (arg) => {

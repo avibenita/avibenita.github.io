@@ -9,6 +9,9 @@ describe('Regression residual plots layout', function () {
     expect(html).toContain('id="resPlotFitTab"');
     expect(html).toContain('id="resPlotDistTab"');
     expect(html).toContain('Fit &amp; spread');
+    expect(html).toContain('#tab-res-plots .view-switcher,');
+    expect(html).toContain('#tab-res-plots .res-plot-groups {');
+    expect(html).toContain('justify-content: flex-start;');
     expect(html).toContain("window.setResPlotGroup = function (group)");
     expect(html).toMatch(/#tab-res-plots \.ws-body \{\s*overflow: hidden;/);
     expect(html).toContain('#tab-res-plots .ws-body > .res-workspace {');

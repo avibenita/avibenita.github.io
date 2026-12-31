@@ -20,14 +20,12 @@
     return (values || []).map(Number).filter(function (v) { return Number.isFinite(v); });
   }
 
-  function buildBins(values, numBins) {
+  function buildBinsOnRange(values, min, max, numBins) {
     var data = finiteValues(values);
     var bins = [];
-    if (!data.length) {
+    if (!data.length || !Number.isFinite(min) || !Number.isFinite(max)) {
       return { min: null, max: null, binWidth: 0, bins: bins, n: 0 };
     }
-    var min = Math.min.apply(null, data);
-    var max = Math.max.apply(null, data);
     var count = Math.max(1, numBins | 0);
     if (min === max) {
       bins.push({
@@ -49,6 +47,8 @@
       var hits = 0;
       for (var j = 0; j < data.length; j++) {
         var v = data[j];
+        if (v < min) v = min;
+        if (v > max) v = max;
         if (v >= lo && (last ? v <= hi : v < hi)) hits += 1;
       }
       bins.push({
@@ -62,6 +62,14 @@
       });
     }
     return { min: min, max: max, binWidth: binWidth, bins: bins, n: data.length };
+  }
+
+  function buildBins(values, numBins) {
+    var data = finiteValues(values);
+    if (!data.length) {
+      return { min: null, max: null, binWidth: 0, bins: [], n: 0 };
+    }
+    return buildBinsOnRange(data, Math.min.apply(null, data), Math.max.apply(null, data), numBins);
   }
 
   function orderedEdges(model) {
@@ -578,6 +586,7 @@
 
   return {
     buildBins: buildBins,
+    buildBinsOnRange: buildBinsOnRange,
     tooltipHtml: tooltipHtml,
     seriesPoints: seriesPoints,
     boundDigits: boundDigits,

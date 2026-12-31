@@ -779,6 +779,298 @@
     };
   }
 
+  function type7Quantile(sorted, p) {
+    if (!sorted || !sorted.length) return NaN;
+    var pos = (sorted.length - 1) * p;
+    var lo = Math.floor(pos);
+    var hi = Math.ceil(pos);
+    if (lo === hi) return sorted[lo];
+    return sorted[lo] * (hi - pos) + sorted[hi] * (pos - lo);
+  }
+
+  function finiteResidualPack(values) {
+    if (!Array.isArray(values) || !values.length) {
+      return { ok: false, reason: 'missing', values: [], indices: [] };
+    }
+    var out = [];
+    var indices = [];
+    for (var i = 0; i < values.length; i++) {
+      var v = Number(values[i]);
+      if (!Number.isFinite(v)) return { ok: false, reason: 'nonfinite', values: [], indices: [] };
+      out.push(v);
+      indices.push(i);
+    }
+    return { ok: true, values: out, indices: indices };
+  }
+
+  function tukeyBoxplot(values) {
+    var pack = finiteResidualPack(values);
+    if (!pack.ok) return { ok: false, reason: pack.reason, n: values && values.length ? values.length : 0 };
+    var pairs = pack.values.map(function (value, i) {
+      return { value: value, index: pack.indices[i] };
+    });
+    pairs.sort(function (a, b) { return a.value - b.value || a.index - b.index; });
+    var sorted = pairs.map(function (row) { return row.value; });
+    var q1 = type7Quantile(sorted, 0.25);
+    var median = type7Quantile(sorted, 0.5);
+    var q3 = type7Quantile(sorted, 0.75);
+    var iqr = q3 - q1;
+    var lowerFence = q1 - 1.5 * iqr;
+    var upperFence = q3 + 1.5 * iqr;
+    var inliers = [];
+    var outliers = [];
+    for (var i = 0; i < pairs.length; i++) {
+      if (pairs[i].value < lowerFence || pairs[i].value > upperFence) outliers.push(pairs[i]);
+      else inliers.push(pairs[i]);
+    }
+    return {
+      ok: true,
+      n: sorted.length,
+      q1: q1,
+      median: median,
+      q3: q3,
+      iqr: iqr,
+      lowerFence: lowerFence,
+      upperFence: upperFence,
+      whiskerLow: inliers.length ? inliers[0].value : sorted[0],
+      whiskerHigh: inliers.length ? inliers[inliers.length - 1].value : sorted[sorted.length - 1],
+      min: sorted[0],
+      max: sorted[sorted.length - 1],
+      outliers: outliers,
+      convention: 'type-7 linear quantiles; Tukey 1.5 IQR fences; observed whiskers'
+    };
+  }
+
+  function sampleMeanSd(values) {
+    var n = values.length;
+    if (!n) return { mean: NaN, sd: NaN, n: 0 };
+    var sum = 0;
+    for (var i = 0; i < n; i++) sum += values[i];
+    var mean = sum / n;
+    var m2 = 0;
+    for (var j = 0; j < n; j++) m2 += (values[j] - mean) * (values[j] - mean);
+    return { mean: mean, sd: n > 1 ? Math.sqrt(m2 / (n - 1)) : 0, n: n };
+  }
+
+  function normalDensity(x, mean, sd) {
+    if (!(sd > 0) || !finite(x) || !finite(mean)) return 0;
+    var z = (x - mean) / sd;
+    return Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI));
+  }
+
+  function histogramDisplayApi(spec) {
+    if (spec && spec.display) return spec.display;
+    if (typeof StatisticoHistogramDisplay !== 'undefined') return StatisticoHistogramDisplay;
+    return null;
+  }
+
+  function fallbackBinsOnRange(values, min, max, numBins) {
+    var data = values.slice();
+    var bins = [];
+    var count = Math.max(1, numBins | 0);
+    if (!data.length) return { min: null, max: null, binWidth: 0, bins: bins, n: 0 };
+    if (min === max) {
+      bins.push({ index: 0, lo: min, hi: max, last: true, count: data.length, center: min, width: 0 });
+      return { min: min, max: max, binWidth: 0, bins: bins, n: data.length };
+    }
+    var binWidth = (max - min) / count;
+    for (var i = 0; i < count; i++) {
+      var lo = min + i * binWidth;
+      var hi = i === count - 1 ? max : min + (i + 1) * binWidth;
+      var last = i === count - 1;
+      var hits = 0;
+      for (var j = 0; j < data.length; j++) {
+        var v = data[j];
+        if (v < min) v = min;
+        if (v > max) v = max;
+        if (v >= lo && (last ? v <= hi : v < hi)) hits += 1;
+      }
+      bins.push({ index: i, lo: lo, hi: hi, last: last, count: hits, center: (lo + hi) / 2, width: hi - lo });
+    }
+    return { min: min, max: max, binWidth: binWidth, bins: bins, n: data.length };
+  }
+
+  function residualHistogram(values, spec) {
+    spec = spec || {};
+    var pack = finiteResidualPack(values);
+    if (!pack.ok) return { ok: false, reason: pack.reason, n: 0, total: 0, bins: [] };
+    var data = pack.values;
+    var display = histogramDisplayApi(spec);
+    var min = finite(spec.min) ? spec.min : Math.min.apply(null, data);
+    var max = finite(spec.max) ? spec.max : Math.max.apply(null, data);
+    var binCount = spec.binCount;
+    if (!binCount) {
+      if (display && typeof display.automaticBinCount === 'function') {
+        binCount = display.automaticBinCount(spec.method || 'sturges', data);
+      } else if (data.every(function (v) { return v === data[0]; })) {
+        binCount = 1;
+      } else {
+        binCount = Math.max(5, Math.ceil(Math.log(data.length) / Math.LN2 + 1));
+      }
+    }
+    var model = display && typeof display.buildBinsOnRange === 'function'
+      ? display.buildBinsOnRange(data, min, max, binCount)
+      : fallbackBinsOnRange(data, min, max, binCount);
+    var total = (model.bins || []).reduce(function (sum, bin) { return sum + bin.count; }, 0);
+    return {
+      ok: total === data.length,
+      n: data.length,
+      total: total,
+      min: model.min,
+      max: model.max,
+      binWidth: model.binWidth,
+      bins: model.bins,
+      binCount: (model.bins || []).length
+    };
+  }
+
+  function sharedResidualHistograms(baselineValues, candidateValues, spec) {
+    spec = spec || {};
+    var basePack = finiteResidualPack(baselineValues);
+    var candPack = candidateValues ? finiteResidualPack(candidateValues) : { ok: true, values: [] };
+    if (!basePack.ok) return { ok: false, reason: basePack.reason };
+    if (candidateValues && !candPack.ok) return { ok: false, reason: candPack.reason };
+    var union = basePack.values.concat(candPack.values);
+    var display = histogramDisplayApi(spec);
+    var min = Math.min.apply(null, union);
+    var max = Math.max.apply(null, union);
+    var binCount = spec.binCount;
+    if (!binCount) {
+      binCount = display && typeof display.automaticBinCount === 'function'
+        ? display.automaticBinCount(spec.method || 'sturges', union)
+        : (union.every(function (v) { return v === union[0]; }) ? 1 : Math.max(5, Math.ceil(Math.log(union.length) / Math.LN2 + 1)));
+    }
+    var shared = { display: display, min: min, max: max, binCount: binCount, method: spec.method || 'sturges' };
+    var baseline = residualHistogram(basePack.values, shared);
+    var candidate = candPack.values.length ? residualHistogram(candPack.values, shared) : null;
+    var countMax = 0;
+    (baseline.bins || []).forEach(function (bin) { if (bin.count > countMax) countMax = bin.count; });
+    if (candidate) (candidate.bins || []).forEach(function (bin) { if (bin.count > countMax) countMax = bin.count; });
+    return {
+      ok: baseline.ok && (!candidate || candidate.ok),
+      sharedScale: true,
+      min: min,
+      max: max,
+      binCount: binCount,
+      countMax: countMax,
+      baseline: baseline,
+      candidate: candidate
+    };
+  }
+
+  function normalReferenceCurve(values, binWidth, xMin, xMax, steps) {
+    var pack = finiteResidualPack(values);
+    if (!pack.ok) return { data: [], peak: 0, mean: NaN, sd: NaN, scale: 0 };
+    var stats = sampleMeanSd(pack.values);
+    var width = binWidth > 0 ? binWidth : 1;
+    var count = Math.max(24, steps || 80);
+    var lo = finite(xMin) ? xMin : stats.mean - 4 * (stats.sd || 1);
+    var hi = finite(xMax) ? xMax : stats.mean + 4 * (stats.sd || 1);
+    var data = [];
+    var peak = 0;
+    var scale = stats.n * width;
+    if (!(stats.sd > 0) || !(hi > lo)) {
+      return { data: data, peak: 0, mean: stats.mean, sd: stats.sd, scale: scale };
+    }
+    for (var i = 0; i <= count; i++) {
+      var x = lo + (hi - lo) * i / count;
+      var y = normalDensity(x, stats.mean, stats.sd) * scale;
+      if (y > peak) peak = y;
+      data.push([x, y]);
+    }
+    return { data: data, peak: peak, mean: stats.mean, sd: stats.sd, scale: scale };
+  }
+
+  function residualNormality(values, shapiro) {
+    var api = shapiro;
+    if (!api && typeof StatisticoShapiroWilk !== 'undefined') api = StatisticoShapiroWilk;
+    var pack = finiteResidualPack(values);
+    if (!pack.ok) {
+      return {
+        available: false,
+        statistic: NaN,
+        pValue: NaN,
+        n: values && values.length ? values.length : 0,
+        display: pack.reason === 'nonfinite' ? 'Unavailable — residuals are not finite' : 'Unavailable — residuals are missing',
+        reason: pack.reason,
+        method: 'Shapiro–Wilk (Royston AS R94)',
+        approximate: true
+      };
+    }
+    if (!api || typeof api.test !== 'function') {
+      return {
+        available: false,
+        statistic: NaN,
+        pValue: NaN,
+        n: pack.values.length,
+        display: 'Unavailable — Shapiro–Wilk is not loaded',
+        reason: 'missing-test',
+        method: 'Shapiro–Wilk (Royston AS R94)',
+        approximate: true
+      };
+    }
+    var result = api.test(pack.values);
+    if (!result.available) {
+      var display = 'Unavailable — Shapiro–Wilk could not be computed';
+      if (result.reason === 'constant') display = 'Unavailable — residuals have no variation';
+      else if (result.reason === 'n') display = 'p unavailable — outside validated range';
+      else if (result.reason === 'nonfinite') display = 'Unavailable — residuals are not finite';
+      return {
+        available: false,
+        statistic: result.statistic,
+        pValue: result.pValue,
+        n: result.n,
+        display: display,
+        reason: result.reason,
+        method: 'Shapiro–Wilk (Royston AS R94)',
+        approximate: true
+      };
+    }
+    return {
+      available: true,
+      statistic: result.statistic,
+      pValue: result.pValue,
+      n: result.n,
+      display: null,
+      reason: null,
+      method: 'Shapiro–Wilk (Royston AS R94)',
+      approximate: true
+    };
+  }
+
+  function formatResidualP(p) {
+    if (!finite(p)) return '—';
+    if (p < 0.001) return '< .001';
+    return p.toFixed(3);
+  }
+
+  function residualScaleLabel(mode, candidateId, yName, units) {
+    var scale = mode === 'outcome' ? outcomeLabel(candidateId, yName || 'Y') : (yName || 'Y');
+    if (mode === 'outcome' && candidateId && candidateId !== 'original') return 'Residual: ' + scale;
+    return units ? ('Residual: ' + scale + ' (' + units + ')') : ('Residual: ' + scale);
+  }
+
+  function sameResidualScale(mode, candidateId) {
+    return mode !== 'outcome' || !candidateId || candidateId === 'original';
+  }
+
+  function residualDistribution(values, spec) {
+    spec = spec || {};
+    var histogram = residualHistogram(values, spec);
+    var boxplot = tukeyBoxplot(values);
+    var normality = residualNormality(values, spec.shapiro);
+    var curve = histogram.ok
+      ? normalReferenceCurve(values, histogram.binWidth, histogram.min, histogram.max)
+      : { data: [], peak: 0 };
+    return {
+      histogram: histogram,
+      boxplot: boxplot,
+      normality: normality,
+      normalReference: curve,
+      n: histogram.n || (values && values.length) || 0
+    };
+  }
+
   return {
     CANDIDATES: CANDIDATES,
     OUTCOME_CANDIDATES: OUTCOME_CANDIDATES,
@@ -798,6 +1090,16 @@
     intervalBackTransform: intervalBackTransform,
     sigma2FromFit: sigma2FromFit,
     pooledRmse: pooledRmse,
-    errorChangeVsBaseline: errorChangeVsBaseline
+    errorChangeVsBaseline: errorChangeVsBaseline,
+    type7Quantile: type7Quantile,
+    tukeyBoxplot: tukeyBoxplot,
+    residualHistogram: residualHistogram,
+    sharedResidualHistograms: sharedResidualHistograms,
+    normalReferenceCurve: normalReferenceCurve,
+    residualNormality: residualNormality,
+    formatResidualP: formatResidualP,
+    residualScaleLabel: residualScaleLabel,
+    sameResidualScale: sameResidualScale,
+    residualDistribution: residualDistribution
   };
 });

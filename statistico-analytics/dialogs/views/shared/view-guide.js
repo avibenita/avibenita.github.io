@@ -1125,7 +1125,7 @@
         [
           'Outcome Y and Predictor X are the two targets. Outcome Y is the starting choice. Predictor X then needs one numerical variable.',
           'The table lists every candidate as soon as the view opens. Original stays selected until another row is chosen. A row click changes the preview only.',
-          'Prediction accuracy and Residual pattern change the chart. Held out uses predictions from the five-fold check. Fitted uses the model fitted to all analysis cases.',
+          'Prediction accuracy shows full-model fitted predictions in original outcome units and is captioned Model fit. Residuals then offers Pattern or Distribution. The comparison table keeps the separately labelled CV errors.',
           'Use this model updates coefficients, predictions and diagnostics to the previewed form. Worksheet values stay unchanged. Undo restores the model from before the last application. Model details holds the formula and the fitted scale.'
         ],
         [
@@ -1133,7 +1133,8 @@
           'In Predictor X, read R², adjusted R², and CV RMSE. Higher R² is better. Lower CV RMSE is better.',
           'CV error vs Original is the held-out change against the untransformed form. The lowest CV RMSE among the evaluated candidates is exploratory.',
           'Original selected shows one chart of the original model. A candidate selected shows the original model beside that candidate, on the same axes.',
-          'Each dot is one case. Closer to the diagonal means a smaller prediction error. On the residual chart, zero is an exact prediction.'
+          'Each dot is one case. Closer to the diagonal means a smaller prediction error. Residual Pattern uses fitted-scale residuals against fitted values. Residual Distribution shows the histogram, boxplot and Shapiro–Wilk result for that same residual vector.',
+          'Small Shapiro–Wilk p suggests a departure from normality. A large p does not prove normality. Fitted-residual p-values are approximate. Different response scales: compare shape, not numerical spread.'
         ],
         [
           'Log needs positive values. Square root needs nonnegative values. Reciprocal needs nonzero values. A form that fails its domain stays unavailable, and no row is dropped to make it eligible.',

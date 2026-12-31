@@ -422,3 +422,159 @@ describe('clarity comparison wording', () => {
     expect(TX.errorChangeVsBaseline(0, 1.2).kind).toBe('absolute');
   });
 });
+
+describe('residual distribution helpers', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const { spawnSync } = require('child_process');
+  const display = require('../views/univariate/histogram-display.js');
+
+  function loadShapiro() {
+    const candidates = [
+      process.env.JSTAT_PATH,
+      path.join(__dirname, 'vendor', 'jstat.min.js'),
+      'C:/Users/benit/AppData/Local/Temp/jstat-1.9.4.min.js',
+      'C:/Users/benit/AppData/Local/Temp/jstat-1.9.5.min.js'
+    ].filter(Boolean);
+    const jstatPath = candidates.find(function (file) { return fs.existsSync(file); });
+    if (!jstatPath) throw new Error('jStat is required for Shapiro–Wilk residual tests');
+    const sandbox = { console: console, module: { exports: {} }, exports: {} };
+    sandbox.globalThis = sandbox;
+    sandbox.window = sandbox;
+    sandbox.global = sandbox;
+    vm.createContext(sandbox);
+    sandbox.jStat = require(jstatPath);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'shapiro-wilk.js'), 'utf8'), sandbox);
+    return sandbox.StatisticoShapiroWilk;
+  }
+
+  function scipyShapiro(values) {
+    const script = [
+      'import json, sys',
+      'from scipy.stats import shapiro',
+      'vals = json.loads(sys.stdin.read())',
+      'w, p = shapiro(vals)',
+      'print(json.dumps({"W": float(w), "p": float(p)}))'
+    ].join('\n');
+    const result = spawnSync('python', ['-c', script], {
+      encoding: 'utf8',
+      input: JSON.stringify(values)
+    });
+    if (result.status !== 0) {
+      throw new Error(result.stderr || 'scipy.stats.shapiro failed');
+    }
+    return JSON.parse(result.stdout);
+  }
+
+  test('type-7 Tukey boxplot matches the residual fixture', () => {
+    const box = TX.tukeyBoxplot([-10, 0, 1, 2, 3, 4, 5, 20]);
+    expect(box.ok).toBe(true);
+    expect(box.q1).toBeCloseTo(0.75, 12);
+    expect(box.median).toBeCloseTo(2.5, 12);
+    expect(box.q3).toBeCloseTo(4.25, 12);
+    expect(box.iqr).toBeCloseTo(3.5, 12);
+    expect(box.lowerFence).toBeCloseTo(-4.5, 12);
+    expect(box.upperFence).toBeCloseTo(9.5, 12);
+    expect(box.whiskerLow).toBe(0);
+    expect(box.whiskerHigh).toBe(5);
+    expect(box.outliers.map(function (row) { return row.value; })).toEqual([-10, 20]);
+  });
+
+  test('histogram totals equal N and keep the last right boundary', () => {
+    const values = [-10, 0, 1, 2, 3, 4, 5, 20];
+    const hist = TX.residualHistogram(values, { display: display });
+    expect(hist.ok).toBe(true);
+    expect(hist.total).toBe(values.length);
+    expect(hist.n).toBe(values.length);
+    expect(hist.bins[hist.bins.length - 1].hi).toBe(20);
+    expect(hist.bins[hist.bins.length - 1].last).toBe(true);
+  });
+
+  test('same-response paired histograms share edges and keep every residual', () => {
+    const left = [-2, -0.5, 0, 1.5, 2];
+    const right = [-1, 0.25, 3];
+    const shared = TX.sharedResidualHistograms(left, right, { display: display });
+    expect(shared.ok).toBe(true);
+    expect(shared.baseline.total).toBe(left.length);
+    expect(shared.candidate.total).toBe(right.length);
+    expect(shared.baseline.min).toBe(shared.candidate.min);
+    expect(shared.baseline.max).toBe(shared.candidate.max);
+    expect(shared.baseline.bins.map(function (bin) { return [bin.lo, bin.hi]; }))
+      .toEqual(shared.candidate.bins.map(function (bin) { return [bin.lo, bin.hi]; }));
+    expect(shared.countMax).toBeGreaterThanOrEqual(Math.max.apply(null, shared.baseline.bins.map(function (bin) { return bin.count; })));
+  });
+
+  test('normal-reference count scaling is N times bin width times density', () => {
+    const values = [-1, 0, 0.2, 0.4, 1];
+    const hist = TX.residualHistogram(values, { display: display, binCount: 5 });
+    const curve = TX.normalReferenceCurve(values, hist.binWidth, hist.min, hist.max, 40);
+    const mid = curve.data[20];
+    const mean = values.reduce(function (sum, value) { return sum + value; }, 0) / values.length;
+    const sd = Math.sqrt(values.reduce(function (sum, value) { return sum + Math.pow(value - mean, 2); }, 0) / (values.length - 1));
+    const density = Math.exp(-0.5 * Math.pow((mid[0] - mean) / sd, 2)) / (sd * Math.sqrt(2 * Math.PI));
+    expect(curve.scale).toBeCloseTo(values.length * hist.binWidth, 12);
+    expect(mid[1]).toBeCloseTo(density * values.length * hist.binWidth, 10);
+  });
+
+  test('Shapiro wrapper reports unavailable states and formats small p-values', () => {
+    const shapiro = loadShapiro();
+    expect(TX.residualNormality([1, 2], shapiro).display).toBe('p unavailable — outside validated range');
+    expect(TX.residualNormality([2, 5, 9], shapiro).available).toBe(true);
+    expect(TX.residualNormality([4, 4, 4, 4], shapiro).display).toBe('Unavailable — residuals have no variation');
+    expect(TX.residualNormality([0, 0, 0, 0, 0], shapiro).display).toBe('Unavailable — residuals have no variation');
+    expect(TX.residualNormality([1, NaN, 3], shapiro).display).toBe('Unavailable — residuals are not finite');
+    const tooLong = Array.from({ length: 5001 }, function (_, i) { return i; });
+    expect(TX.residualNormality(tooLong, shapiro).display).toBe('p unavailable — outside validated range');
+    const n5000 = Array.from({ length: 5000 }, function (_, i) { return Math.sin(i / 17) + i / 5000; });
+    expect(TX.residualNormality(n5000, shapiro).available).toBe(true);
+    expect(TX.formatResidualP(0.0004)).toBe('< .001');
+    expect(TX.formatResidualP(0.2144)).toBe('0.214');
+  });
+
+  test('original and transformed-Y fitted residuals match scipy Shapiro–Wilk', () => {
+    const shapiro = loadShapiro();
+    const records = [];
+    for (let i = 0; i < 40; i++) {
+      const x = i + 1;
+      records.push({ x: x, y: Math.exp(0.3 + 0.04 * x) + ((i % 5) - 2) * 0.08 });
+    }
+    const result = compareOutcomeSimple(records);
+    const original = result.candidates.find(function (row) { return row.id === 'original'; });
+    const log = result.candidates.find(function (row) { return row.id === 'log'; });
+    expect(original.residuals).toHaveLength(40);
+    expect(log.residuals).toHaveLength(40);
+    const originalFit = original.residuals.map(function (value, i) {
+      return records[i].y - original.fitted[i];
+    });
+    original.residuals.forEach(function (value, i) {
+      expect(Math.abs(value - originalFit[i])).toBeLessThan(1e-10);
+    });
+    const logScale = log.residuals.every(function (value, i) {
+      return Math.abs(value - (Math.log(records[i].y) - log.fitted[i])) < 1e-10;
+    });
+    expect(logScale).toBe(true);
+    [original.residuals, log.residuals].forEach(function (residuals) {
+      const local = TX.residualNormality(residuals, shapiro);
+      const reference = scipyShapiro(residuals);
+      expect(local.available).toBe(true);
+      expect(Math.abs(local.statistic - reference.W)).toBeLessThan(1e-4);
+      expect(Math.abs(local.pValue - reference.p)).toBeLessThan(1e-3);
+    });
+    expect(TX.sameResidualScale('outcome', 'log')).toBe(false);
+    expect(TX.sameResidualScale('predictor', 'log')).toBe(true);
+    expect(TX.residualScaleLabel('outcome', 'log', 'Sales', 'thousand USD')).toBe('Residual: ln(Sales)');
+    expect(TX.residualScaleLabel('outcome', 'original', 'Sales', 'thousand USD')).toBe('Residual: Sales (thousand USD)');
+  });
+
+  test('Transformations markup no longer offers Held out or Fitted', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'views', 'regression', 'regression-coefficients.html'), 'utf8');
+    expect(html).not.toMatch(/xfSourceHeldout|xfSourceFitted/);
+    expect(html).toMatch(/id="xfChartResidual"[^>]*>Residuals</);
+    expect(html).toMatch(/id="xfResidualPattern"/);
+    expect(html).toMatch(/id="xfResidualDistribution"/);
+    expect(html).toMatch(/Model fit/);
+    expect(html).toMatch(/Different response scales: compare shape, not numerical spread/);
+    expect(html).toMatch(/xfGuide'\)\.textContent[\s\S]*scaleNote/);
+  });
+});

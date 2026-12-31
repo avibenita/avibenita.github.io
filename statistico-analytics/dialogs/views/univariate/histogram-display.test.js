@@ -262,4 +262,18 @@ describe('Univariate histogram display', () => {
     expect(display.automaticBinCount('sturges', [])).toBe(0);
     expect(display.yLimit([10, 40, 12], 55)).toBeGreaterThanOrEqual(55);
   });
+
+  test('shared-range bins keep the last right boundary and every finite value', () => {
+    const left = [-2, -1, 0, 1];
+    const right = [-1, 0.5, 3];
+    const shared = display.buildBinsOnRange(left, -2, 3, 5);
+    const other = display.buildBinsOnRange(right, -2, 3, 5);
+    expect(shared.min).toBe(-2);
+    expect(shared.max).toBe(3);
+    expect(shared.bins[shared.bins.length - 1].last).toBe(true);
+    expect(shared.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(left.length);
+    expect(other.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(right.length);
+    expect(display.orderedEdges(shared)).toEqual(display.orderedEdges(other));
+    expect(display.buildBinsOnRange([3, 3], -2, 3, 5).bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(2);
+  });
 });

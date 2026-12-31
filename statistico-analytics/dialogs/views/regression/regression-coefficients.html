@@ -35,7 +35,7 @@
   <script src="../../shared/regression-predictor-contribution.js?v=20261229xf"></script>
   <script src="../../shared/regression-effect-plot.js?v=20261229xf"></script>
   <script src="../../shared/regression-interactive.js?v=20261229xf"></script>
-  <script src="../../shared/regression-transformations.js?v=20261231rd"></script>
+  <script src="../../shared/regression-transformations.js?v=20261231cx"></script>
   
   <!-- Saved analyses manager -->
   <script src="../../../src/shared/js/core/saved-analyses-manager.js"></script>
@@ -6504,12 +6504,26 @@
     #tab-transformations .xf-live-model { display:flex; flex-direction:column; justify-content:center; gap:3px; flex:1 1 280px; min-width:220px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,.035), transparent 70%), var(--surface-2); }
     #tab-transformations .xf-live-model.is-preview { border-color:#2b9bbf; box-shadow:inset 0 0 0 1px rgba(43,155,191,.28); }
     #tab-transformations .xf-live-kicker { font-size:12px; font-weight:600; letter-spacing:.02em; color:var(--text-muted); }
+    #tab-transformations { --equation-transformed: rgb(120, 200, 255); }
+    html[data-theme="light"] #tab-transformations { --equation-transformed: #0A6E6E; }
     #tab-transformations .xf-live-formula { display:block; margin:0; font-family:ui-monospace,Consolas,monospace; font-size:14px; line-height:1.35; color:var(--text-primary); overflow-wrap:anywhere; }
     #tab-transformations .xf-live-op { color:var(--text-muted); padding:0 1px; }
+    #tab-transformations .xf-eq-term { color:var(--equation-transformed); font-weight:650; background:rgba(120,200,255,.10); border-radius:4px; padding:0 2px; }
+    #tab-transformations .xf-eq-term:focus-visible { outline:2px solid var(--equation-transformed); outline-offset:2px; }
+    #tab-transformations .xf-eq-legend { font-size:12px; color:var(--text-muted); }
+    #tab-transformations .xf-eq-swatch { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--equation-transformed); margin-right:5px; }
+    #tab-transformations .xf-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    #tab-transformations .xf-controls .xf-chip { color:var(--equation-transformed); border:1px solid rgba(120,200,255,.45); background:rgba(120,200,255,.08); border-radius:16px; padding:2px 8px; font-size:12px; cursor:pointer; width:auto; }
+    #tab-transformations .xf-controls .xf-chip:hover { background:rgba(120,200,255,.16); }
+    #tab-transformations .xf-controls .xf-reset-forms { align-self:flex-start; width:auto; border:1px solid var(--border); background:transparent; color:var(--text-muted); border-radius:8px; padding:4px 8px; font-size:12px; cursor:pointer; }
     html[data-theme="light"] #tab-transformations .xf-live-model { background:#fff; border-color:rgba(13,55,87,.16); }
     html[data-theme="light"] #tab-transformations .xf-live-formula { color:#0D2137; }
     html[data-theme="light"] #tab-transformations .xf-live-kicker,
-    html[data-theme="light"] #tab-transformations .xf-live-op { color:#475569; }
+    html[data-theme="light"] #tab-transformations .xf-live-op,
+    html[data-theme="light"] #tab-transformations .xf-eq-legend { color:#475569; }
+    html[data-theme="light"] #tab-transformations .xf-eq-term { background:rgba(10,110,110,.10); }
+    html[data-theme="light"] #tab-transformations .xf-controls .xf-chip { color:#0A6E6E; border-color:rgba(10,110,110,.45); background:rgba(10,110,110,.08); }
+    html[data-theme="light"] #tab-transformations .xf-controls .xf-reset-forms { color:#475569; background:#fff; border-color:rgba(13,55,87,.16); }
     #tab-transformations .xf-target.is-on { border-color:#2b9bbf; box-shadow:inset 0 0 0 1px rgba(43,155,191,.35); }
     #tab-transformations .xf-target label { display:flex; align-items:center; gap:8px; min-width:0; cursor:pointer; font-size:14px; color:var(--text-primary); }
     #tab-transformations .xf-target input { width:16px; height:16px; flex:0 0 auto; }
@@ -7237,6 +7251,9 @@
                     <div class="xf-live-model" id="xfLiveModel" aria-live="polite">
                       <span class="xf-live-kicker" id="xfLiveModelKicker">Current model</span>
                       <code class="xf-live-formula" id="xfLiveModelFormula"></code>
+                      <span class="xf-eq-legend" id="xfEqLegend" data-xf-tip="Cyan marks a transformed term. Coefficients, operators, intercept, unchanged variables and factor names keep the usual colour."><span class="xf-eq-swatch" aria-hidden="true"></span>Cyan = transformed term</span>
+                      <div class="xf-chips" id="xfChips"></div>
+                      <button type="button" class="xf-reset-forms" id="xfResetFormsBtn" data-xf-tip="Restore identity forms for every variable in this draft. The applied model stays unchanged until Use this model.">Reset all forms</button>
                     </div>
                     <div class="xf-status" id="xfStatus"></div>
                     <button type="button" class="xf-help" id="xfCvHelp" data-xf-tip="Five-fold cross-validation runs automatically. Each case is predicted by a model fitted without it." aria-label="About automatic prediction checking">i</button>
@@ -8297,18 +8314,78 @@
       return NaN;
     }
 
+    function xfApi() {
+      return window.StatisticoRegressionTransformations || null;
+    }
+
+    function xfEmptySpec() {
+      const api = xfApi();
+      return api && api.emptySpec ? api.emptySpec() : { response: 'original', predictors: {} };
+    }
+
+    function xfCloneSpec(spec) {
+      const api = xfApi();
+      return api && api.cloneSpec ? api.cloneSpec(spec) : xfEmptySpec();
+    }
+
+    function xfSpecKey(spec) {
+      const api = xfApi();
+      return api && api.specKey ? api.specKey(spec) : '';
+    }
+
+    function xfDraftSpec() {
+      if (!window._regTransformDraft) window._regTransformDraft = xfCloneSpec(window._regAppliedSpec || xfEmptySpec());
+      return xfCloneSpec(window._regTransformDraft);
+    }
+
+    function xfAppliedSpec() {
+      if (window._regAppliedSpec) return xfCloneSpec(window._regAppliedSpec);
+      const spec = xfEmptySpec();
+      if (window._regAppliedOutcome && window._regAppliedOutcome.id) spec.response = window._regAppliedOutcome.id;
+      if (window._regAppliedTransform && window._regAppliedTransform.source && window._regAppliedTransform.id) {
+        spec.predictors[window._regAppliedTransform.source] = window._regAppliedTransform.id;
+      }
+      if (window._regAppliedTransform && window._regAppliedTransform.predictors) {
+        spec.predictors = Object.assign({}, window._regAppliedTransform.predictors);
+      }
+      return xfCloneSpec(spec);
+    }
+
+    function xfBaselineColumns() {
+      const design = window._regFullDesign;
+      if (!design) return [];
+      const excluded = window._regExcluded || new Set();
+      const source = design.baselineColumns || design.columns || [];
+      return source.filter(function (col) { return !excluded.has(col.key); });
+    }
+
+    function xfFocus() {
+      if (xfMode() === 'outcome') return { kind: 'outcome', source: xfOutcomeName() };
+      const select = document.getElementById('xfPredictor');
+      const source = (window._regTransformState && window._regTransformState.source) || (select && select.value) || '';
+      return { kind: 'predictor', source: source };
+    }
+
+    function xfFocusedDraftId() {
+      const api = xfApi();
+      const focus = xfFocus();
+      if (api && api.focusedForm) return api.focusedForm(xfDraftSpec(), focus);
+      return 'original';
+    }
+
     function xfIdentity() {
       const view = currentIncludedView();
       const design = window._regFullDesign;
       if (!view || !design) return '';
+      const pack = xfAnalysisRows();
       return [
         view.y,
         view.includeIntercept ? '1' : '0',
-        (view.columns || []).map(function (col) { return col.key; }).join('|'),
-        String((design.yVector || []).length),
+        xfBaselineColumns().map(function (col) { return col.key; }).join('|'),
+        String((design.yOriginal || design.yVector || []).length),
+        String((pack.rows || []).length),
         String(window._regFitRevision || 0),
-        window._regAppliedTransform ? window._regAppliedTransform.id : '',
-        window._regAppliedOutcome ? window._regAppliedOutcome.id : ''
+        Array.from(window._regExcluded || []).sort().join('|')
       ].join('::');
     }
 
@@ -8408,7 +8485,7 @@
       return (api && api.CANDIDATES ? api.CANDIDATES : []).map(function (item) {
         if (item.id === 'original') return { id: item.id, label: item.label, status: 'Baseline', available: true };
         if (item.id === 'quadratic') {
-          const columns = view ? view.columns : [];
+          const columns = xfBaselineColumns();
           const hasSquare = columns.some(function (col) {
             const src = col.source || col.name;
             return src === source && ((col.kind === 'power' && Number(col.power) === 2) || (col.kind === 'transform' && Number(col.power) === 2));
@@ -8437,20 +8514,122 @@
       return xfCvVisible() && row && row.available && Number.isFinite(row.cvRmse);
     }
 
-    function xfCacheKey(identity, mode, source) {
-      return [identity || '', mode || xfMode(), source || ''].join('::');
+    function xfCacheKey(identity, mode, source, spec) {
+      return [identity || '', mode || xfMode(), source || '', xfSpecKey(spec || xfDraftSpec())].join('::');
     }
 
     function xfAppliedId() {
+      const api = xfApi();
+      if (api && api.focusedForm) return api.focusedForm(xfAppliedSpec(), xfFocus());
       if (xfMode() === 'outcome') return window._regAppliedOutcome ? window._regAppliedOutcome.id : 'original';
       return window._regAppliedTransform ? window._regAppliedTransform.id : 'original';
     }
 
+    function xfAppendText(parent, value) {
+      parent.appendChild(document.createTextNode(value == null ? '' : String(value)));
+    }
+
+    function xfAppendFormulaPart(parent, part) {
+      if (!part) return;
+      if (part.kind === 'op' || !part.transformed) {
+        if (part.kind === 'op') {
+          const op = document.createElement('span');
+          op.className = 'xf-live-op';
+          xfAppendText(op, part.text);
+          parent.appendChild(op);
+          return;
+        }
+        xfAppendText(parent, part.text);
+        return;
+      }
+      const term = document.createElement('span');
+      term.className = 'xf-eq-term';
+      term.tabIndex = 0;
+      term.setAttribute('data-xf-tip', part.title || ('Transformed term of ' + (part.source || '')));
+      term.setAttribute('aria-label', (part.text || '') + ' — transformed term');
+      xfAppendText(term, part.text);
+      parent.appendChild(term);
+    }
+
+    function xfRenderFormulaTree(el, tree) {
+      if (!el) return;
+      el.replaceChildren();
+      if (!tree) return;
+      xfAppendFormulaPart(el, tree.y);
+      const tilde = document.createElement('span');
+      tilde.className = 'xf-live-op';
+      xfAppendText(tilde, ' ~ ');
+      el.appendChild(tilde);
+      const pieces = [];
+      if (tree.intercept) pieces.push({ parts: [{ kind: 'term', text: '1', transformed: false }] });
+      (tree.terms || []).forEach(function (term) { pieces.push(term); });
+      pieces.forEach(function (term, index) {
+        if (index) {
+          const plus = document.createElement('span');
+          plus.className = 'xf-live-op';
+          xfAppendText(plus, ' + ');
+          el.appendChild(plus);
+        }
+        (term.parts || []).forEach(function (part) { xfAppendFormulaPart(el, part); });
+      });
+    }
+
     function xfFormatLiveFormula(formula) {
-      return String(formula || '').split(/(\s~\s|\s\+\s)/).map(function (part) {
-        if (part === ' ~ ' || part === ' + ') return '<span class="xf-live-op">' + escapeHtmlText(part) + '</span>';
-        return escapeHtmlText(part);
-      }).join('');
+      return String(formula || '');
+    }
+
+    function xfChipLabel(kind, form, name) {
+      const short = form === 'log' ? 'log' : form === 'sqrt' ? 'sqrt' : form === 'reciprocal' ? '1/' : form === 'quadratic' ? 'quadratic' : form;
+      return (kind === 'outcome' ? 'Y: ' : 'X: ') + short + ' ' + name;
+    }
+
+    function xfRenderChips() {
+      const box = document.getElementById('xfChips');
+      if (!box) return;
+      box.replaceChildren();
+      const spec = xfDraftSpec();
+      const chips = [];
+      if (spec.response !== 'original') {
+        chips.push({ kind: 'outcome', source: xfOutcomeName(), form: spec.response, name: xfOutcomeShortName() });
+      }
+      Object.keys(spec.predictors).forEach(function (source) {
+        chips.push({
+          kind: 'predictor',
+          source: source,
+          form: spec.predictors[source],
+          name: xfPredictorLabel(source).replace(/\s*\([^)]+\)\s*$/, '') || source
+        });
+      });
+      if (!chips.length) {
+        xfAppendText(box, 'All forms original.');
+        return;
+      }
+      chips.forEach(function (chip) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'xf-chip';
+        btn.setAttribute('data-xf-kind', chip.kind);
+        btn.setAttribute('data-xf-source', chip.source);
+        xfAppendText(btn, xfChipLabel(chip.kind, chip.form, chip.name) + ' ×');
+        btn.title = 'Restore only ' + chip.name + ' to its original form';
+        btn.setAttribute('aria-label', btn.title);
+        box.appendChild(btn);
+      });
+    }
+
+    function xfCurrentFormulaTree() {
+      const state = window._regTransformState;
+      const selectedId = (state && state.selectedId) || xfFocusedDraftId();
+      const selected = state && state.result && Array.isArray(state.result.candidates)
+        ? state.result.candidates.find(function (row) { return row.id === selectedId && row.available; })
+        : null;
+      if (selected && selected.formulaTree) return selected.formulaTree;
+      const api = xfApi();
+      const view = currentIncludedView();
+      if (!api || !api.formulaTree || !view) return null;
+      const built = api.buildCombinedColumns(xfBaselineColumns(), xfDraftSpec());
+      if (!built.ok) return api.formulaTree(xfOutcomeName(), xfBaselineColumns(), view.includeIntercept, xfEmptySpec());
+      return api.formulaTree(xfOutcomeName(), built.columns, view.includeIntercept, xfDraftSpec());
     }
 
     function xfRenderLiveModel() {
@@ -8459,18 +8638,16 @@
       const formulaEl = document.getElementById('xfLiveModelFormula');
       if (!box || !formulaEl) return;
       const state = window._regTransformState;
-      const candidates = state && state.result && Array.isArray(state.result.candidates) ? state.result.candidates : [];
-      const appliedId = xfAppliedId();
-      const selectedId = (state && state.selectedId) || appliedId || 'original';
-      const selected = candidates.find(function (row) { return row.id === selectedId; });
-      const applied = candidates.find(function (row) { return row.id === appliedId; })
-        || candidates.find(function (row) { return row.id === 'original'; });
-      const previewing = !!(selected && selected.formula && selected.id !== appliedId);
-      const row = previewing ? selected : applied;
-      const formula = row && row.formula ? row.formula : (formulaEl.textContent || '');
-      if (kicker) kicker.textContent = previewing ? 'Preview' : 'Current model';
+      const previewing = !xfApi() || !xfApi().specsEqual(xfDraftSpec(), xfAppliedSpec());
+      const pending = !!(state && (state.loading || state.stale));
+      if (kicker) {
+        kicker.textContent = pending
+          ? (previewing ? 'Preview · checking' : 'Current model · checking')
+          : (previewing ? 'Preview' : 'Current model');
+      }
       box.classList.toggle('is-preview', previewing);
-      if (formula) formulaEl.innerHTML = xfFormatLiveFormula(formula);
+      xfRenderFormulaTree(formulaEl, xfCurrentFormulaTree());
+      xfRenderChips();
     }
 
     function xfFormTip(id) {
@@ -8522,7 +8699,8 @@
 
     function xfPredictedValues(row) {
       if (!row) return null;
-      if (xfMode() === 'outcome') return Array.isArray(row.originalPredicted) ? row.originalPredicted : null;
+      if (Array.isArray(row.originalPredicted) && row.originalPredicted.length) return row.originalPredicted;
+      if (row.response && row.response !== 'original') return Array.isArray(row.originalPredicted) ? row.originalPredicted : null;
       return Array.isArray(row.fitted) ? row.fitted : null;
     }
 
@@ -8560,10 +8738,10 @@
     function xfPreviewState(row, selectedId) {
       if (!row) return '';
       if (!row.available) return row.status || 'Unavailable';
-      if (xfAppliedId() === row.id && row.id === selectedId) return 'Current model';
-      if (row.id === selectedId) return row.id === 'original' ? 'Selected · baseline' : 'Preview';
-      if (xfAppliedId() === row.id) return 'Current model';
-      if (row.id === 'original') return 'Baseline';
+      if (xfAppliedId() === row.id && row.id === selectedId && xfApi() && xfApi().specsEqual(xfDraftSpec(), xfAppliedSpec())) return 'Current model';
+      if (row.id === selectedId) return row.id === 'original' ? 'Selected · reference' : 'Preview';
+      if (xfAppliedId() === row.id) return 'Applied form';
+      if (row.id === 'original') return 'Reference';
       if (row.status && row.status !== 'Available' && row.status !== 'Baseline') return row.status;
       return 'Select to preview';
     }
@@ -8588,22 +8766,33 @@
       return 'Actual − predicted ' + name + unitText;
     }
 
+    function xfChangeColumnLabel() {
+      return 'vs original ' + xfTargetShortName();
+    }
+
+    function xfChangeColumnHelp() {
+      return 'Held-out error change versus original ' + xfTargetShortName() + '. Other current draft forms are retained.';
+    }
+
     function renderTransformationsHead() {
       const head = document.getElementById('xfTableHead');
       if (!head) return;
       const unitHelp = 'Lower is better' + (xfOutcomeUnits() ? ' · ' + xfOutcomeUnits() : '');
-      if (xfMode() === 'outcome') {
-        head.innerHTML = '<tr><th>Preview one form</th><th data-xf-tip="R² calculated on this row’s fitted outcome: Y, ln(Y), or √Y. Do not rank different Y scales by R².">R² (fitted scale)</th><th data-xf-tip="Adjusted R² on this row’s fitted outcome scale. It is not a common-scale outcome comparison.">Adjusted R² (fitted scale)</th><th data-xf-tip="Prediction error on cases left out of fitting, in original outcome units. Lower is better.">Prediction error (CV RMSE) ↓<span class="xf-th-help">' + escapeHtmlText(unitHelp) + '</span></th><th data-xf-tip="Mean absolute held-out error in original outcome units. Lower is better.">CV MAE ↓<span class="xf-th-help">' + escapeHtmlText(xfOutcomeUnits() || 'Original units') + '</span></th><th data-xf-tip="Held-out error change versus Original, from full-precision scores.">CV error vs Original</th><th>Preview</th></tr>';
+      const change = escapeHtmlText(xfChangeColumnLabel());
+      const changeHelp = escapeHtmlText(xfChangeColumnHelp());
+      const yChanged = xfDraftSpec().response !== 'original' || xfMode() === 'outcome';
+      if (yChanged) {
+        head.innerHTML = '<tr><th>Preview one form</th><th data-xf-tip="R² calculated on this row’s fitted outcome: Y, ln(Y), or √Y. Do not rank different Y scales by R².">R² (fitted scale)</th><th data-xf-tip="Adjusted R² on this row’s fitted outcome scale. It is not a common-scale outcome comparison.">Adjusted R² (fitted scale)</th><th data-xf-tip="Prediction error on cases left out of fitting, in original outcome units. Lower is better.">Prediction error (CV RMSE) ↓<span class="xf-th-help">' + escapeHtmlText(unitHelp) + '</span></th><th data-xf-tip="Mean absolute held-out error in original outcome units. Lower is better.">CV MAE ↓<span class="xf-th-help">' + escapeHtmlText(xfOutcomeUnits() || 'Original units') + '</span></th><th data-xf-tip="' + changeHelp + '">' + change + '</th><th>Preview</th></tr>';
         return;
       }
-      head.innerHTML = '<tr><th>Preview one form</th><th data-xf-tip="Share of outcome variation explained by the fitted model. Higher is better.">Model fit R² ↑</th><th data-xf-tip="R² adjusted for the number of model terms. Higher is better.">Adjusted R² ↑</th><th data-xf-tip="Prediction error on cases left out of fitting, in original outcome units. Lower is better.">Prediction error (CV RMSE) ↓<span class="xf-th-help">' + escapeHtmlText(unitHelp) + '</span></th><th data-xf-tip="Held-out error change versus Original, from full-precision scores.">CV error vs Original</th></tr>';
+      head.innerHTML = '<tr><th>Preview one form</th><th data-xf-tip="Share of outcome variation explained by the fitted model. Higher is better.">Model fit R² ↑</th><th data-xf-tip="R² adjusted for the number of model terms. Higher is better.">Adjusted R² ↑</th><th data-xf-tip="Prediction error on cases left out of fitting, in original outcome units. Lower is better.">Prediction error (CV RMSE) ↓<span class="xf-th-help">' + escapeHtmlText(unitHelp) + '</span></th><th data-xf-tip="' + changeHelp + '">' + change + '</th></tr>';
     }
 
     function renderTransformationsTable(rows, selectedId) {
       const body = document.getElementById('xfTableBody');
       if (!body) return;
       renderTransformationsHead();
-      const outcome = xfMode() === 'outcome';
+      const outcome = xfMode() === 'outcome' || xfDraftSpec().response !== 'original';
       const evaluated = xfCvVisible();
       const baseline = (rows || []).find(function (row) { return row.id === 'original'; }) || {};
       body.innerHTML = (rows || []).map(function (row) {
@@ -8650,18 +8839,18 @@
 
     function xfResidualScaleLabel(candidate) {
       const api = window.StatisticoRegressionTransformations;
-      const mode = xfMode();
-      const id = candidate && candidate.id ? candidate.id : 'original';
+      const response = candidate && candidate.response ? candidate.response : ((candidate && candidate.spec && candidate.spec.response) || 'original');
       if (api && typeof api.residualScaleLabel === 'function') {
-        return api.residualScaleLabel(mode, id, xfOutcomeShortName(), xfOutcomeUnits());
+        return api.residualScaleLabel(response === 'original' ? 'predictor' : 'outcome', response, xfOutcomeShortName(), xfOutcomeUnits());
       }
       return 'Residual: ' + xfOutcomeShortName();
     }
 
     function xfSameResidualScale(candidate) {
-      const api = window.StatisticoRegressionTransformations;
-      if (api && typeof api.sameResidualScale === 'function') return api.sameResidualScale(xfMode(), candidate && candidate.id);
-      return xfMode() !== 'outcome' || !candidate || candidate.id === 'original';
+      const starting = window._regTransformState && window._regTransformState.result && window._regTransformState.result.starting;
+      const left = starting && starting.response ? starting.response : 'original';
+      const right = candidate && candidate.response ? candidate.response : 'original';
+      return left === right;
     }
 
     function xfResidualBounds(candidate) {
@@ -9291,7 +9480,8 @@
       }
       preview.hidden = false;
       xfClearTransientCases();
-      const baseline = state.result.candidates.find(function (row) { return row.id === 'original'; });
+      const baseline = state.result.starting || state.result.candidates.find(function (row) { return row.id === 'original'; });
+      candidate = (state.result.candidates.find(function (row) { return row.id === state.selectedId && row.available; }) || candidate);
       const view = state.chartView === 'residual' ? 'residual' : 'accuracy';
       const residualView = state.residualView === 'distribution' ? 'distribution' : 'pattern';
       state.chartView = view;
@@ -9306,41 +9496,40 @@
       if (residualViews) residualViews.hidden = view !== 'residual';
       if (patternBtn) patternBtn.setAttribute('aria-pressed', residualView === 'pattern' ? 'true' : 'false');
       if (distributionBtn) distributionBtn.setAttribute('aria-pressed', residualView === 'distribution' ? 'true' : 'false');
-      const same = candidate.id === 'original';
+      const same = !!(baseline && candidate && candidate.specKey && baseline.specKey && candidate.specKey === baseline.specKey);
       const plots = document.getElementById('xfPlots');
       const candidateCard = document.getElementById('xfCandidateCard');
       if (plots) plots.classList.toggle('xf-single', same);
       if (candidateCard) candidateCard.hidden = same;
       document.getElementById('xfPreviewTitle').textContent = same
-        ? (xfFormName('original') + ' selected · choose a form to preview its change')
-        : ('Preview: ' + xfFormName(candidate.id) + ' · Original model on the left');
-      document.getElementById('xfEquation').textContent = xfEquationChange(candidate.id) + ' · Same ' + state.result.n + ' cases · Model preview';
+        ? 'Starting model · choose a form to preview the combined draft'
+        : 'Combined preview · Starting model on the left';
+      document.getElementById('xfEquation').textContent = (candidate.formula || xfEquationChange(candidate.id)) + ' · Same ' + state.result.n + ' cases · Combined preview';
       const fitEl = document.getElementById('xfFitChange');
       const errEl = document.getElementById('xfErrorChange');
       const units = xfOutcomeUnits();
       const unitText = units ? ' ' + units : '';
-      if (same) {
-        if (state.mode === 'outcome' && Number.isFinite(baseline.cvRmse)) {
-          fitEl.textContent = 'Original-unit CV RMSE ' + xfFormatMetric(baseline.cvRmse) + unitText +
-            (Number.isFinite(baseline.cvMae) ? ' · CV MAE ' + xfFormatMetric(baseline.cvMae) : '') +
-            ' · other forms remain listed above';
+      if (state.loading || state.stale) {
+        fitEl.textContent = 'Combined preview is checking. Previous metrics stay pending until the joint fit finishes.';
+      } else if (same) {
+        if (Number.isFinite(baseline.cvRmse)) {
+          fitEl.textContent = 'Starting model · original-unit CV RMSE ' + xfFormatMetric(baseline.cvRmse) + unitText +
+            (Number.isFinite(baseline.cvMae) ? ' · CV MAE ' + xfFormatMetric(baseline.cvMae) : '');
         } else if (Number.isFinite(baseline.r2)) {
-          fitEl.textContent = 'R² ' + xfFormatMetric(baseline.r2, 'percent') +
-            (Number.isFinite(baseline.cvRmse) ? ' · CV RMSE ' + xfFormatMetric(baseline.cvRmse) + unitText : '') +
-            ' · other forms remain listed above';
+          fitEl.textContent = 'Starting model · R² ' + xfFormatMetric(baseline.r2, 'percent');
         } else {
-          fitEl.textContent = 'Original selected · other forms remain listed above';
+          fitEl.textContent = 'Starting model';
         }
-      } else if (state.mode === 'outcome') {
+      } else if ((baseline.response && baseline.response !== 'original') || (candidate.response && candidate.response !== 'original') || baseline.response !== candidate.response) {
         if (Number.isFinite(baseline.cvRmse) && Number.isFinite(candidate.cvRmse)) {
-          fitEl.textContent = 'CV RMSE ' + xfFormatMetric(baseline.cvRmse) + ' → ' + xfFormatMetric(candidate.cvRmse) + unitText +
+          fitEl.textContent = 'Starting model → combined preview · CV RMSE ' + xfFormatMetric(baseline.cvRmse) + ' → ' + xfFormatMetric(candidate.cvRmse) + unitText +
             (Number.isFinite(baseline.cvMae) && Number.isFinite(candidate.cvMae) ? ' · MAE ' + xfFormatMetric(baseline.cvMae) + ' → ' + xfFormatMetric(candidate.cvMae) : '') +
             ' · ' + xfErrorChangeText(baseline.cvRmse, candidate.cvRmse, false);
         } else {
-          fitEl.textContent = candidate.cvReason || 'Prediction error is unavailable for this form.';
+          fitEl.textContent = candidate.cvReason || 'Prediction error is unavailable for this combined draft.';
         }
       } else if (Number.isFinite(baseline.r2) && Number.isFinite(candidate.r2)) {
-        fitEl.textContent = 'R² ' + xfFormatMetric(baseline.r2, 'percent') + ' → ' + xfFormatMetric(candidate.r2, 'percent') +
+        fitEl.textContent = 'Starting model → combined preview · R² ' + xfFormatMetric(baseline.r2, 'percent') + ' → ' + xfFormatMetric(candidate.r2, 'percent') +
           (Number.isFinite(baseline.cvRmse) && Number.isFinite(candidate.cvRmse)
             ? ' · CV RMSE ' + xfFormatMetric(baseline.cvRmse) + ' → ' + xfFormatMetric(candidate.cvRmse) + unitText + ' · ' + xfErrorChangeText(baseline.cvRmse, candidate.cvRmse, false)
             : '');
@@ -9361,12 +9550,12 @@
         : (residualView === 'distribution'
           ? 'The histogram, boxplot and Shapiro–Wilk result use the same unrounded fitted residuals. The normal curve is a descriptive reference.' + scaleNote
           : 'Zero means an exact fitted residual. Look for curvature or a widening spread on the fitted response scale.' + scaleNote);
-      document.getElementById('xfPlotBaselineTitle').textContent = 'Original model';
-      document.getElementById('xfPlotCandidateTitle').textContent = xfFormName(candidate.id);
+      document.getElementById('xfPlotBaselineTitle').textContent = 'Starting model';
+      document.getElementById('xfPlotCandidateTitle').textContent = 'Combined preview';
       document.getElementById('xfFormula').textContent = candidate.formula || '';
       xfRenderLiveModel();
       const r2Label = candidate.r2Label || state.result.r2Label || 'R²';
-      const method = state.mode === 'outcome'
+      const method = (candidate.response && candidate.response !== 'original') || state.mode === 'outcome'
         ? (candidate.backTransform && candidate.backTransform.label ? candidate.backTransform.label : 'Original-unit predictions use the documented mean back-transformation.')
         : (r2Label + ' · fitted residuals on the unchanged outcome');
       const fittedScale = ' Fitted-scale residual diagnostics use ' + xfResidualScaleLabel(candidate).replace(/^Residual: /, '') + '. Shapiro–Wilk uses the unrounded fitted residuals; the usual sample p-value is an approximate regression diagnostic.';
@@ -9468,20 +9657,18 @@
       xfResetInspector();
       const applyBtn = document.getElementById('xfApplyBtn');
       const undoBtn = document.getElementById('xfUndoBtn');
-      const appliedId = xfAppliedId();
-      const canRestore = same && appliedId !== 'original' && !state.stale && !state.loading;
-      const canApply = candidate.available && candidate.id !== 'original' && candidate.id !== appliedId && !state.stale && !state.loading && (state.mode !== 'outcome' || candidate.applyReady !== false);
+      const api = xfApi();
+      const draftMatchesApplied = !!(api && api.specsEqual(xfDraftSpec(), xfAppliedSpec()));
+      const jointReady = !!(candidate && candidate.available && candidate.applyReady !== false && candidate.columns && candidate.matrix);
+      const canApply = jointReady && !draftMatchesApplied && !state.stale && !state.loading;
       if (applyBtn) {
-        const current = candidate.id === appliedId;
-        applyBtn.disabled = current || !(canApply || canRestore);
-        applyBtn.classList.toggle('xf-primary', !current);
-        applyBtn.classList.toggle('xf-current', current);
-        applyBtn.textContent = current
-          ? 'Current model'
-          : (canRestore ? 'Use original model' : 'Use this model');
-        applyBtn.setAttribute('data-xf-tip', current
-          ? 'This form is already the active model. Worksheet values stay unchanged.'
-          : 'Update coefficients, predictions and diagnostics to this form; worksheet values stay unchanged.');
+        applyBtn.disabled = !canApply;
+        applyBtn.classList.toggle('xf-primary', !draftMatchesApplied);
+        applyBtn.classList.toggle('xf-current', draftMatchesApplied);
+        applyBtn.textContent = draftMatchesApplied ? 'Current model' : 'Use this model';
+        applyBtn.setAttribute('data-xf-tip', draftMatchesApplied
+          ? 'This combined draft is already the active model. Worksheet values stay unchanged.'
+          : 'Adopt the entire combined draft: Y and every predictor form. Worksheet values stay unchanged.');
       }
       if (undoBtn) undoBtn.disabled = !(window._regTransformUndo || window._regOutcomeUndo);
     }
@@ -9517,7 +9704,7 @@
         const units = xfOutcomeUnits();
         outcomeLabel.textContent = xfPredictorLabel(xfOutcomeName()) + (units && xfPredictorLabel(xfOutcomeName()).indexOf(units) < 0 ? ' · ' + units : '');
       }
-      const predictors = view ? api.eligiblePredictors(view.columns) : [];
+      const predictors = api.eligiblePredictors(xfBaselineColumns());
       const previous = select.value;
       select.innerHTML = predictors.map(function (name) {
         return '<option value="' + escapeHtmlText(name) + '">' + escapeHtmlText(xfPredictorLabel(name)) + '</option>';
@@ -9534,36 +9721,37 @@
       const source = outcomeMode ? xfOutcomeName() : (select.value || predictors[0]);
       if (!outcomeMode) select.value = source;
       const identity = xfIdentity();
+      const draftKey = xfSpecKey(xfDraftSpec());
       const state = window._regTransformState;
-      if (state && state.identity === identity && state.mode === xfMode() && state.source === source && state.result) {
+      if (state && state.identity === identity && state.mode === xfMode() && state.source === source && state.specKey === draftKey && state.result) {
         if (status) status.textContent = xfStatusText(state);
         if (retry) retry.hidden = !state.stale;
-        renderTransformationsTable(state.result.candidates, state.selectedId || 'original');
-        const selected = state.result.candidates.find(function (row) { return row.id === (state.selectedId || 'original'); });
+        renderTransformationsTable(state.result.candidates, state.selectedId || xfFocusedDraftId());
+        const selected = state.result.candidates.find(function (row) { return row.id === (state.selectedId || xfFocusedDraftId()); });
         renderTransformationPreview(selected);
         xfRenderLiveModel();
         return;
       }
       const cache = window._regTransformCache || {};
-      const cached = cache[xfCacheKey(identity, xfMode(), source)];
+      const cached = cache[xfCacheKey(identity, xfMode(), source, xfDraftSpec())];
       if (cached && cached.result) {
-        window._regTransformState = Object.assign({}, cached, { selectedId: cached.selectedId || 'original' });
+        window._regTransformState = Object.assign({}, cached, { selectedId: xfFocusedDraftId() });
         renderTransformationsTab();
         return;
       }
       if (status) status.textContent = 'Checking prediction error…';
       if (retry) retry.hidden = true;
       xfRenderLiveModel();
-      renderTransformationsTable(outcomeMode ? xfAwaitingOutcomeRows() : xfAwaitingRows(source), 'original');
+      renderTransformationsTable(outcomeMode ? xfAwaitingOutcomeRows() : xfAwaitingRows(source), xfFocusedDraftId());
       const preview = document.getElementById('xfPreview');
       if (preview) preview.hidden = true;
-      if (window._regTransformLoadingKey !== xfCacheKey(identity, xfMode(), source)) {
+      if (window._regTransformLoadingKey !== xfCacheKey(identity, xfMode(), source, xfDraftSpec())) {
         runTransformationCompare({ auto: true });
       }
     }
 
     function xfDefaultPreviewId() {
-      return 'original';
+      return xfFocusedDraftId();
     }
 
     function xfAttachCaseIds(result) {
@@ -9593,15 +9781,17 @@
       const previous = window._regTransformState;
       const keepSelection = !!(options.keepSelection && previous && previous.selectedId);
       const evaluateCv = options.evaluateCv != null ? !!options.evaluateCv : true;
-      const loadKey = xfCacheKey(identity, outcomeMode ? 'outcome' : 'predictor', source);
+      const draft = xfDraftSpec();
+      const loadKey = xfCacheKey(identity, outcomeMode ? 'outcome' : 'predictor', source, draft);
       window._regTransformLoadingKey = loadKey;
       if (previous) previous.loading = true;
       if (status) status.textContent = 'Checking prediction error…';
       const applyBtn = document.getElementById('xfApplyBtn');
       if (applyBtn) applyBtn.disabled = true;
+      xfRenderLiveModel();
       setTimeout(function () {
         if (window._regTransformToken !== token) return;
-        if (xfIdentity() !== identity || xfMode() !== (outcomeMode ? 'outcome' : 'predictor') || (!outcomeMode && (document.getElementById('xfPredictor') || {}).value !== source)) {
+        if (xfIdentity() !== identity || xfMode() !== (outcomeMode ? 'outcome' : 'predictor') || (!outcomeMode && (document.getElementById('xfPredictor') || {}).value !== source) || xfSpecKey(xfDraftSpec()) !== xfSpecKey(draft)) {
           if (window._regTransformLoadingKey === loadKey) window._regTransformLoadingKey = '';
           renderTransformationsTab();
           return;
@@ -9609,19 +9799,28 @@
         let result;
         try {
           const shared = {
-            columns: view.columns,
+            columns: xfBaselineColumns(),
             headers: pack.headers,
             rows: pack.rows,
+            y: pack.yOriginal,
             yName: view.y,
             includeIntercept: view.includeIntercept,
             computeOLS: xfSolver(),
             termValue: xfTermValue,
             evaluateCv: evaluateCv,
-            dependentRows: !!(receivedModelSpec && (receivedModelSpec.grouped || receivedModelSpec.ordered || receivedModelSpec.dependentRows))
+            dependentRows: !!(receivedModelSpec && (receivedModelSpec.grouped || receivedModelSpec.ordered || receivedModelSpec.dependentRows)),
+            draft: draft,
+            startingSpec: xfEmptySpec(),
+            focus: outcomeMode ? { kind: 'outcome', source: view.y } : { kind: 'predictor', source: source }
           };
-          result = outcomeMode
-            ? api.compareOutcome(Object.assign({}, shared, { y: pack.yOriginal }))
-            : api.compare(Object.assign({}, shared, { y: pack.yOriginal, source: source }));
+          result = api.compareCombined(shared);
+          if (result && result.ok && result.starting) {
+            if (!window._regStartingModel || window._regStartingModel.identity !== identity) {
+              window._regStartingModel = { identity: identity, fit: result.starting, spec: xfEmptySpec() };
+            }
+            result.starting = window._regStartingModel.fit;
+            result.startingId = xfSpecKey(xfEmptySpec());
+          }
         } catch (err) {
           result = { ok: false, reason: err && err.message ? err.message : 'The comparison failed.' };
         }
@@ -9645,13 +9844,12 @@
           return;
         }
         xfAttachCaseIds(result);
-        const selectedId = keepSelection && result.candidates.some(function (row) { return row.id === previous.selectedId; })
-          ? previous.selectedId
-          : xfDefaultPreviewId(result);
+        const selectedId = xfDefaultPreviewId(result);
         window._regTransformState = {
           identity: identity,
           mode: outcomeMode ? 'outcome' : 'predictor',
           source: source,
+          specKey: xfSpecKey(draft),
           result: result,
           selectedId: selectedId,
           stale: false,
@@ -9718,25 +9916,46 @@
       }
     }
 
+    function xfStageFocusedForm(form) {
+      const api = xfApi();
+      if (!api || !api.withFocusForm) return;
+      window._regTransformDraft = api.withFocusForm(xfDraftSpec(), xfFocus(), form || 'original');
+      window._regTransformToken = (window._regTransformToken || 0) + 1;
+      window._regTransformState = null;
+      window._regTransformLoadingKey = '';
+      renderTransformationsTab();
+    }
+
+    function xfStageVariableForm(kind, source, form) {
+      const api = xfApi();
+      if (!api || !api.withFocusForm) return;
+      const focus = kind === 'outcome' ? { kind: 'outcome', source: source || xfOutcomeName() } : { kind: 'predictor', source: source };
+      window._regTransformDraft = api.withFocusForm(xfDraftSpec(), focus, form || 'original');
+      window._regTransformToken = (window._regTransformToken || 0) + 1;
+      window._regTransformState = null;
+      window._regTransformLoadingKey = '';
+      renderTransformationsTab();
+    }
+
     function applySelectedTransformation() {
       const state = window._regTransformState;
       const design = window._regFullDesign;
-      if (state && state.selectedId === 'original' && xfAppliedId() !== 'original') {
-        undoAppliedTransformation();
-        return;
-      }
-      if (state && state.mode === 'outcome') {
-        applySelectedOutcomeTransformation();
-        return;
-      }
-      if (!state || !state.result || !design) return;
+      const api = xfApi();
+      if (!state || !state.result || !design || !api || state.stale || state.loading) return;
+      if (api.specsEqual(xfDraftSpec(), xfAppliedSpec())) return;
       const candidate = state.result.candidates.find(function (row) { return row.id === state.selectedId; });
-      if (!candidate || !candidate.available || candidate.id === 'original' || !candidate.columns || !candidate.matrix) return;
+      if (!candidate || !candidate.available || candidate.applyReady === false || !candidate.columns || !candidate.matrix) return;
+      const draft = xfDraftSpec();
+      const originalY = design.yOriginal ? design.yOriginal.slice() : design.yVector.slice();
+      const transformedY = originalY.map(function (value) { return api.transformOutcome(draft.response, value); });
+      if (transformedY.some(function (value) { return !Number.isFinite(value); })) return;
       const snapshot = {
         design: JSON.parse(JSON.stringify(design)),
         excluded: Array.from(window._regExcluded || []),
         applied: window._regAppliedTransform || null,
-        outcome: window._regAppliedOutcome || null
+        outcome: window._regAppliedOutcome || null,
+        spec: xfAppliedSpec(),
+        draft: xfDraftSpec()
       };
       try {
         const columns = candidate.columns.map(function (col, index) {
@@ -9745,33 +9964,67 @@
           return next;
         });
         window._regFullDesign = Object.assign({}, design, {
+          yVector: transformedY,
+          yOriginal: originalY,
           columns: columns,
           xMatrix: candidate.matrix.map(function (row) { return row.slice(); }),
+          baselineColumns: design.baselineColumns || design.columns,
           interactions: design.interactions,
           interactionInfo: design.interactionInfo
         });
         window._regExcluded = new Set();
-        window._regAppliedTransform = {
-          id: candidate.id,
-          source: state.source,
-          fn: candidate.id,
-          formula: candidate.formula,
-          columns: columns,
-          modelVersion: xfIdentity(),
-          n: state.result.n,
-          folds: state.result.folds || null,
-          comparisonScope: 'One numerical predictor; other model terms retained; outcome unchanged'
-        };
+        window._regAppliedSpec = xfCloneSpec(draft);
+        window._regTransformDraft = xfCloneSpec(draft);
+        if (draft.response !== 'original') {
+          window._regAppliedOutcome = {
+            id: draft.response,
+            fn: draft.response,
+            originalName: xfOutcomeName(),
+            units: xfOutcomeUnits(),
+            formula: candidate.formula,
+            method: candidate.backTransform && candidate.backTransform.method,
+            methodLabel: candidate.backTransform && candidate.backTransform.label,
+            sigma2: candidate.sigma2,
+            modelVersion: xfIdentity(),
+            n: state.result.n,
+            folds: state.result.folds || null,
+            comparisonScope: 'Combined draft; original-unit mean predictions'
+          };
+        } else {
+          window._regAppliedOutcome = null;
+        }
+        const predictorSources = Object.keys(draft.predictors);
+        if (predictorSources.length) {
+          window._regAppliedTransform = {
+            id: predictorSources.length === 1 ? draft.predictors[predictorSources[0]] : 'combined',
+            source: predictorSources.length === 1 ? predictorSources[0] : '',
+            fn: predictorSources.length === 1 ? draft.predictors[predictorSources[0]] : 'combined',
+            predictors: Object.assign({}, draft.predictors),
+            spec: xfCloneSpec(draft),
+            formula: candidate.formula,
+            columns: columns,
+            modelVersion: xfIdentity(),
+            n: state.result.n,
+            folds: state.result.folds || null,
+            comparisonScope: 'Combined draft; every retained predictor form; original worksheet values unchanged'
+          };
+        } else {
+          window._regAppliedTransform = null;
+        }
         window._regTransformUndo = snapshot;
         window._regOutcomeUndo = snapshot;
-        if (!publishIncludedModel()) throw new Error('The transformed model could not be fitted.');
+        if (!publishIncludedModel()) throw new Error('The combined model could not be fitted.');
+        if (window._regAppliedOutcome && window.regressionResults) window._regAppliedOutcome.sigma2 = window.regressionResults.MSE;
         window._regTransformState = null;
+        window._regTransformCache = {};
         renderTransformationsTab();
       } catch (err) {
         window._regFullDesign = snapshot.design;
         window._regExcluded = new Set(snapshot.excluded);
         window._regAppliedTransform = snapshot.applied;
         window._regAppliedOutcome = snapshot.outcome || null;
+        window._regAppliedSpec = snapshot.spec;
+        window._regTransformDraft = snapshot.draft;
         publishIncludedModel();
         const status = document.getElementById('xfStatus');
         if (status) status.textContent = 'Apply failed. The previous model is unchanged. Retry.';
@@ -9787,9 +10040,12 @@
       window._regExcluded = new Set(snapshot.excluded);
       window._regAppliedTransform = snapshot.applied;
       window._regAppliedOutcome = snapshot.outcome || null;
+      window._regAppliedSpec = snapshot.spec ? xfCloneSpec(snapshot.spec) : xfEmptySpec();
+      window._regTransformDraft = xfCloneSpec(window._regAppliedSpec);
       window._regTransformUndo = null;
       window._regOutcomeUndo = null;
       window._regTransformState = null;
+      window._regTransformCache = {};
       publishIncludedModel();
       renderTransformationsTab();
     }
@@ -9925,6 +10181,26 @@
         undoBtn._xfBound = true;
         undoBtn.addEventListener('click', undoAppliedTransformation);
       }
+      const resetForms = document.getElementById('xfResetFormsBtn');
+      if (resetForms && !resetForms._xfBound) {
+        resetForms._xfBound = true;
+        resetForms.addEventListener('click', function () {
+          window._regTransformDraft = xfEmptySpec();
+          window._regTransformToken = (window._regTransformToken || 0) + 1;
+          window._regTransformState = null;
+          window._regTransformLoadingKey = '';
+          renderTransformationsTab();
+        });
+      }
+      const chips = document.getElementById('xfChips');
+      if (chips && !chips._xfBound) {
+        chips._xfBound = true;
+        chips.addEventListener('click', function (event) {
+          const chip = event.target.closest('.xf-chip');
+          if (!chip) return;
+          xfStageVariableForm(chip.getAttribute('data-xf-kind'), chip.getAttribute('data-xf-source'), 'original');
+        });
+      }
       if (detailsBtn && details && !detailsBtn._xfBound) {
         detailsBtn._xfBound = true;
         detailsBtn.addEventListener('click', function () {
@@ -9933,8 +10209,15 @@
       }
       function selectTransformRow(row) {
         if (!row || !window._regTransformState || !window._regTransformState.result) return;
-        window._regTransformState.selectedId = row.getAttribute('data-xf-id');
-        renderTransformationsTab();
+        const id = row.getAttribute('data-xf-id');
+        const candidate = window._regTransformState.result.candidates.find(function (item) { return item.id === id; });
+        if (!candidate) return;
+        if (!candidate.available) {
+          const status = document.getElementById('xfStatus');
+          if (status) status.textContent = candidate.status || 'This form is unavailable. The last valid draft is unchanged.';
+          return;
+        }
+        xfStageFocusedForm(id);
       }
       if (body && !body._xfBound) {
         body._xfBound = true;
@@ -11742,15 +12025,20 @@ ${sectionsHtml}
         }
         window._regAppliedTransform = null;
         window._regAppliedOutcome = null;
+        window._regAppliedSpec = { response: 'original', predictors: {} };
+        window._regTransformDraft = { response: 'original', predictors: {} };
+        window._regStartingModel = null;
         window._regTransformUndo = null;
         window._regOutcomeUndo = null;
         window._regTransformState = null;
+        window._regTransformCache = {};
         window._regFullDesign = _specReady ? {
           xMatrix,
           yVector,
           yOriginal: yVector.slice(),
           includeIntercept,
           columns: _columnSpecs,
+          baselineColumns: _columnSpecs.map(function (col) { return JSON.parse(JSON.stringify(col)); }),
           y,
           xn: xnSorted,
           xc: xcSorted,

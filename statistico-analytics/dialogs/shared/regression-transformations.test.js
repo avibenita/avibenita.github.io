@@ -585,7 +585,178 @@ describe('residual distribution helpers', () => {
     expect(controls.indexOf('id="xfModeX"')).toBeGreaterThan(controls.indexOf('id="xfModeY"'));
     expect(controls.indexOf('id="xfLiveModel"')).toBeGreaterThan(controls.indexOf('id="xfModeX"'));
     expect(controls).toContain('id="xfLiveModelFormula"');
+    expect(controls).toContain('Cyan = transformed term');
+    expect(controls).toContain('id="xfChips"');
+    expect(controls).toContain('Reset all forms');
     expect(html).toContain('function xfRenderLiveModel()');
+    expect(html).toContain('--equation-transformed');
     expect(html).toMatch(/xf-live-model/);
+    expect(html).toMatch(/vs original /);
+    expect(html).toContain('compareCombined');
+  });
+});
+
+describe('combined transformation draft', () => {
+  function jointRecords() {
+    const records = [];
+    for (let i = 0; i < 40; i++) {
+      const x1 = 2 + (i % 9);
+      const x2 = 3 + ((i * 3) % 11);
+      const x3 = 10 + (i % 7);
+      const region = i % 2;
+      const y = Math.exp(1.1 + 0.18 * Math.sqrt(x1) + 0.22 * Math.log(x2) + 0.03 * x3 + 0.12 * region + ((i % 5) - 2) * 0.01);
+      records.push({ x1: x1, x2: x2, x3: x3, Region: region, y: y });
+    }
+    return records;
+  }
+
+  function jointColumns() {
+    return [
+      { key: 'x1', name: 'x1', kind: 'numeric' },
+      { key: 'x2', name: 'x2', kind: 'numeric' },
+      { key: 'x3', name: 'x3', kind: 'numeric' },
+      { key: 'Region', name: 'North', kind: 'dummy', factor: 'Region', level: '1' }
+    ];
+  }
+
+  function jointSpec() {
+    return { response: 'log', predictors: { x1: 'sqrt', x2: 'log' } };
+  }
+
+  test('draft helpers keep other variable forms when one entry changes', () => {
+    let spec = TX.emptySpec();
+    spec = TX.withFocusForm(spec, { kind: 'outcome' }, 'log');
+    spec = TX.withFocusForm(spec, { kind: 'predictor', source: 'x1' }, 'sqrt');
+    spec = TX.withFocusForm(spec, { kind: 'predictor', source: 'x2' }, 'log');
+    expect(spec.response).toBe('log');
+    expect(spec.predictors.x1).toBe('sqrt');
+    expect(spec.predictors.x2).toBe('log');
+    spec = TX.withFocusForm(spec, { kind: 'predictor', source: 'x2' }, 'original');
+    expect(spec.response).toBe('log');
+    expect(spec.predictors.x1).toBe('sqrt');
+    expect(spec.predictors.x2).toBeUndefined();
+    expect(TX.focusedForm(spec, { kind: 'predictor', source: 'x1' })).toBe('sqrt');
+  });
+
+  test('joint fit matches an independent original-unit reference', () => {
+    const records = jointRecords();
+    const headers = ['x1', 'x2', 'x3', 'Region', 'y'];
+    const fitted = TX.fitCombined({
+      columns: jointColumns(),
+      headers: headers,
+      rows: rowsFrom(headers, records),
+      y: records.map(function (record) { return record.y; }),
+      yName: 'y',
+      includeIntercept: true,
+      computeOLS: computeOLS,
+      termValue: IX.termValue,
+      spec: jointSpec(),
+      evaluateCv: true
+    });
+    expect(fitted.ok).toBe(true);
+    const X = records.map(function (record) {
+      return [Math.sqrt(record.x1), Math.log(record.x2), record.x3, record.Region];
+    });
+    const yLog = records.map(function (record) { return Math.log(record.y); });
+    const beta = independentOls(X, yLog, true);
+    const residuals = yLog.map(function (value, i) {
+      let yhat = beta[0];
+      X[i].forEach(function (entry, j) { yhat += entry * beta[j + 1]; });
+      return value - yhat;
+    });
+    fitted.fitted.forEach(function (value, i) {
+      expect(Math.abs(value - (yLog[i] - residuals[i]))).toBeLessThan(1e-8);
+    });
+    const sigma2 = residuals.reduce(function (sum, value) { return sum + value * value; }, 0) / (records.length - 5);
+    fitted.originalPredicted.forEach(function (pred, i) {
+      let mu = beta[0];
+      X[i].forEach(function (entry, j) { mu += entry * beta[j + 1]; });
+      expect(Math.abs(pred - Math.exp(mu + sigma2 / 2))).toBeLessThan(1e-6);
+    });
+    expect(fitted.formula).toMatch(/ln\(y\)/);
+    expect(fitted.formula).toMatch(/√x1/);
+    expect(fitted.formula).toMatch(/ln\(x2\)/);
+    expect(fitted.formulaTree.y.transformed).toBe(true);
+    const coloured = [];
+    fitted.formulaTree.terms.forEach(function (term) {
+      term.parts.forEach(function (part) { if (part.transformed) coloured.push(part.text); });
+    });
+    expect(coloured).toEqual(expect.arrayContaining(['√x1', 'ln(x2)']));
+    expect(coloured).not.toEqual(expect.arrayContaining(['x3', 'North']));
+    expect(Number.isFinite(fitted.cvRmse)).toBe(true);
+    expect(fitted.folds).toHaveLength(40);
+  });
+
+  test('conditional rows keep the other draft forms and a distinct starting model', () => {
+    const records = jointRecords();
+    const headers = ['x1', 'x2', 'x3', 'Region', 'y'];
+    const draft = { response: 'log', predictors: { x1: 'sqrt' } };
+    const result = TX.compareCombined({
+      columns: jointColumns(),
+      headers: headers,
+      rows: rowsFrom(headers, records),
+      y: records.map(function (record) { return record.y; }),
+      yName: 'y',
+      includeIntercept: true,
+      computeOLS: computeOLS,
+      termValue: IX.termValue,
+      evaluateCv: false,
+      draft: draft,
+      startingSpec: TX.emptySpec(),
+      focus: { kind: 'predictor', source: 'x2' }
+    });
+    expect(result.ok).toBe(true);
+    expect(result.referenceId).toBe(TX.specKey(draft));
+    expect(result.startingId).toBe(TX.specKey(TX.emptySpec()));
+    expect(result.referenceId).not.toBe(result.startingId);
+    const original = result.candidates.find(function (row) { return row.id === 'original'; });
+    const logged = result.candidates.find(function (row) { return row.id === 'log'; });
+    expect(original.spec.response).toBe('log');
+    expect(original.spec.predictors.x1).toBe('sqrt');
+    expect(original.spec.predictors.x2).toBeUndefined();
+    expect(logged.spec.predictors.x2).toBe('log');
+    expect(logged.spec.predictors.x1).toBe('sqrt');
+    expect(original.formula).toMatch(/ln\(y\)/);
+    expect(original.formula).toMatch(/√x1/);
+    expect(result.starting.formula).not.toMatch(/ln\(y\)/);
+  });
+
+  test('domain failure names the variable and count and does not drop rows', () => {
+    const records = jointRecords();
+    records[0].x2 = 0;
+    const headers = ['x1', 'x2', 'x3', 'Region', 'y'];
+    const fitted = TX.fitCombined({
+      columns: jointColumns(),
+      headers: headers,
+      rows: rowsFrom(headers, records),
+      y: records.map(function (record) { return record.y; }),
+      yName: 'Sales',
+      includeIntercept: true,
+      computeOLS: computeOLS,
+      termValue: IX.termValue,
+      spec: { response: 'log', predictors: { x2: 'log' } }
+    });
+    expect(fitted.ok).toBe(false);
+    expect(fitted.variable).toBe('x2');
+    expect(fitted.count).toBe(1);
+    expect(fitted.reason).toMatch(/x2/);
+    expect(fitted.n).toBe(40);
+  });
+
+  test('formula tree colours quadratic squares and keeps overlapping HTML-like names as text', () => {
+    const columns = [
+      { key: 'Ad Spend', name: 'Ad Spend', kind: 'numeric' },
+      { key: 'Ad', name: 'Ad', kind: 'numeric' },
+      { key: '<Spend>', name: '<Spend>', kind: 'numeric' }
+    ];
+    const built = TX.buildCombinedColumns(columns, { response: 'original', predictors: { 'Ad Spend': 'quadratic', Ad: 'log', '<Spend>': 'sqrt' } });
+    expect(built.ok).toBe(true);
+    const tree = TX.formulaTree('Sales <Y>', built.columns, true, { response: 'log', predictors: { 'Ad Spend': 'quadratic', Ad: 'log', '<Spend>': 'sqrt' } });
+    expect(tree.y.text).toBe('ln(Sales <Y>)');
+    expect(tree.y.transformed).toBe(true);
+    const texts = tree.terms.map(function (term) { return term.parts.map(function (part) { return part.text + (part.transformed ? '*' : ''); }).join(''); });
+    expect(texts).toEqual(expect.arrayContaining(['Ad Spend', 'Ad Spend²*', 'ln(Ad)*', '√<Spend>*']));
+    expect(tree.text).toContain('Sales <Y>');
+    expect(tree.text).toContain('<Spend>');
   });
 });

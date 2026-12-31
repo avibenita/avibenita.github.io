@@ -6,6 +6,9 @@
  * Outcome candidates keep the active predictors and compare Original Y,
  * ln(Y), and sqrt(Y). Held-out errors are scored on the original outcome
  * scale after the documented mean back-transformation.
+ *
+ * Combined drafts keep one form per original variable. Joint fits apply every
+ * retained form to the immutable raw analysis values once.
  */
 (function (root, factory) {
   var api = factory();
@@ -1071,6 +1074,433 @@
     };
   }
 
+  function emptySpec() {
+    return { response: 'original', predictors: {} };
+  }
+
+  function cloneSpec(spec) {
+    var next = emptySpec();
+    spec = spec || {};
+    if (spec.response && spec.response !== 'original') next.response = spec.response;
+    var predictors = spec.predictors || {};
+    Object.keys(predictors).forEach(function (source) {
+      var form = predictors[source];
+      if (source && form && form !== 'original') next.predictors[source] = form;
+    });
+    return next;
+  }
+
+  function specKey(spec) {
+    spec = cloneSpec(spec);
+    return spec.response + '|' + Object.keys(spec.predictors).sort().map(function (source) {
+      return source + '=' + spec.predictors[source];
+    }).join('&');
+  }
+
+  function specsEqual(left, right) {
+    return specKey(left) === specKey(right);
+  }
+
+  function focusedForm(spec, focus) {
+    spec = cloneSpec(spec);
+    if (!focus || focus.kind === 'outcome') return spec.response;
+    return spec.predictors[focus.source] || 'original';
+  }
+
+  function withFocusForm(spec, focus, form) {
+    var next = cloneSpec(spec);
+    form = form || 'original';
+    if (!focus || focus.kind === 'outcome') {
+      next.response = form === 'original' ? 'original' : form;
+      return cloneSpec(next);
+    }
+    if (!focus.source) return next;
+    if (form === 'original') delete next.predictors[focus.source];
+    else next.predictors[focus.source] = form;
+    return cloneSpec(next);
+  }
+
+  function predictorSourcesInOrder(columns, spec) {
+    var names = eligiblePredictors(columns);
+    Object.keys((spec && spec.predictors) || {}).forEach(function (source) {
+      if (names.indexOf(source) < 0) names.push(source);
+    });
+    return names;
+  }
+
+  function namedDomainReason(kind, fn, source, count) {
+    var name = source || (kind === 'outcome' ? 'Y' : 'x');
+    if (kind === 'outcome') {
+      if (fn === 'log') return 'Unavailable — ln(' + name + ') needs every analysis outcome above 0 (' + count + ' outside the domain).';
+      if (fn === 'sqrt') return 'Unavailable — √' + name + ' needs every analysis outcome at least 0 (' + count + ' outside the domain).';
+      return 'Unavailable — the transformed outcome ' + name + ' is outside the function domain.';
+    }
+    if (fn === 'log') return 'Unavailable — ln(' + name + ') needs every analysis value above 0 (' + count + ' outside the domain).';
+    if (fn === 'sqrt') return 'Unavailable — √' + name + ' needs every analysis value at least 0 (' + count + ' outside the domain).';
+    if (fn === 'reciprocal') return 'Unavailable — 1/' + name + ' needs every analysis value different from 0 (' + count + ' equal to 0).';
+    return 'Unavailable — the transformed values of ' + name + ' are outside the function domain.';
+  }
+
+  function specNeedsCenter(spec) {
+    spec = cloneSpec(spec);
+    return Object.keys(spec.predictors).length > 0;
+  }
+
+  function buildCombinedColumns(baseColumns, spec) {
+    spec = cloneSpec(spec);
+    var columns = (baseColumns || []).map(clone);
+    var sources = predictorSourcesInOrder(columns, spec);
+    var i;
+    for (i = 0; i < sources.length; i++) {
+      var source = sources[i];
+      var form = spec.predictors[source];
+      if (!form || form === 'quadratic') continue;
+      if (!basisFactor(columns, source) && !columns.some(function (col) { return columnDependsOn(col, source); })) {
+        return { ok: false, reason: 'Unavailable — ' + source + ' is not in the active model.' };
+      }
+      columns = columns.map(function (col) { return rewriteColumn(col, source, form, 0); });
+    }
+    for (i = 0; i < sources.length; i++) {
+      if (spec.predictors[sources[i]] !== 'quadratic') continue;
+      var expanded = expandQuadratic(columns, sources[i]);
+      if (!expanded.ok) return expanded;
+      columns = expanded.columns;
+    }
+    return { ok: true, columns: columns };
+  }
+
+  function functionTitle(fn, source, power) {
+    var name = source || 'variable';
+    if (Number(power) === 2 && (!fn || fn === 'square' || fn === 'original')) return 'Squared term of ' + name;
+    if (fn === 'log') return 'Log of ' + name;
+    if (fn === 'sqrt') return 'Square root of ' + name;
+    if (fn === 'reciprocal') return 'Reciprocal of ' + name;
+    if (fn === 'square') return 'Squared term of ' + name;
+    if (Number(power) === 2) return 'Squared ' + (fn === 'log' ? 'log' : fn === 'sqrt' ? 'square root' : fn === 'reciprocal' ? 'reciprocal' : 'term') + ' of ' + name;
+    return name;
+  }
+
+  function structuredFactorText(factor) {
+    factor = factor || {};
+    if (factor.kind === 'dummy') return factor.level || factor.name || '';
+    var source = sourceOf(factor) || factor.name || '';
+    var fn = factor.fn || '';
+    var power = Number(factor.power) === 2 ? 2 : 1;
+    if (fn === 'square' || (factor.kind === 'transform' && fn === 'square')) return source + '²';
+    var base = source;
+    if (fn === 'log') base = 'ln(' + source + ')';
+    else if (fn === 'sqrt') base = '√' + source;
+    else if (fn === 'reciprocal') base = '1/' + source;
+    else if (factor.kind === 'power' && power === 2) return source + '²';
+    else if (factor.kind === 'numeric' || factor.kind === 'scaled' || !fn) return factor.name || source;
+    if (power === 2) return '(' + base + ')²';
+    return base;
+  }
+
+  function factorPart(factor) {
+    factor = factor || {};
+    if (factor.kind === 'dummy') {
+      return {
+        kind: 'term',
+        text: factor.level || factor.name || '',
+        transformed: false,
+        source: factor.factor || factor.name || '',
+        fn: 'original',
+        title: ''
+      };
+    }
+    var source = sourceOf(factor) || factor.name || '';
+    var power = Number(factor.power) === 2 ? 2 : 1;
+    var fn = factor.fn || ((factor.kind === 'power' && power === 2) ? 'square' : 'original');
+    var transformed = (fn && fn !== 'original') || power === 2 || factor.kind === 'power';
+    if (factor.kind === 'numeric' || factor.kind === 'scaled') transformed = false;
+    return {
+      kind: 'term',
+      text: structuredFactorText(factor),
+      transformed: !!transformed,
+      source: source,
+      fn: transformed ? fn : 'original',
+      title: transformed ? functionTitle(fn, source, power) : ''
+    };
+  }
+
+  function columnParts(col) {
+    if (!col) return [];
+    if (col.kind === 'interaction') {
+      var parts = [];
+      (col.factors || []).forEach(function (factor, index) {
+        if (index) parts.push({ kind: 'op', text: ' × ' });
+        parts.push(factorPart(factor));
+      });
+      return parts;
+    }
+    return [factorPart(col)];
+  }
+
+  function formulaTree(yName, columns, includeIntercept, spec) {
+    spec = cloneSpec(spec);
+    var yPart = {
+      kind: 'term',
+      text: outcomeLabel(spec.response, yName || 'Y'),
+      transformed: spec.response !== 'original',
+      source: yName || 'Y',
+      fn: spec.response,
+      title: spec.response !== 'original' ? functionTitle(spec.response, yName || 'Y', 1) : ''
+    };
+    var terms = (columns || []).map(function (col) {
+      return { key: col.key || col.name, parts: columnParts(col) };
+    });
+    var tree = {
+      y: yPart,
+      intercept: !!includeIntercept,
+      terms: terms,
+      spec: spec
+    };
+    tree.text = formulaText(tree);
+    return tree;
+  }
+
+  function formulaText(tree) {
+    if (!tree) return '';
+    var bits = [];
+    if (tree.intercept) bits.push('1');
+    (tree.terms || []).forEach(function (term) {
+      bits.push((term.parts || []).map(function (part) { return part.text; }).join(''));
+    });
+    return ((tree.y && tree.y.text) || 'y') + ' ~ ' + bits.join(' + ');
+  }
+
+  function combinedDomainFailure(spec, columns, headers, rows, yOriginal, yName) {
+    spec = cloneSpec(spec);
+    if (spec.response !== 'original') {
+      var yFailed = outcomeDomainFailure(spec.response, yOriginal);
+      if (yFailed) {
+        return { ok: false, variable: yName || 'Y', count: yFailed, reason: namedDomainReason('outcome', spec.response, yName || 'Y', yFailed) };
+      }
+    }
+    var sources = Object.keys(spec.predictors);
+    for (var i = 0; i < sources.length; i++) {
+      var source = sources[i];
+      var form = spec.predictors[source];
+      var values = sourceValues(headers, rows, source);
+      if (!values) {
+        return { ok: false, variable: source, count: rows.length, reason: 'Unavailable — ' + source + ' is not in the analysis rows.' };
+      }
+      if (form === 'quadratic') {
+        var missing = values.filter(function (value) { return !finite(value); }).length;
+        if (missing) {
+          return { ok: false, variable: source, count: missing, reason: 'Unavailable — quadratic ' + source + ' needs every analysis value finite (' + missing + ' missing).' };
+        }
+        continue;
+      }
+      var failed = domainFailure(form, values);
+      if (failed) {
+        return { ok: false, variable: source, count: failed, reason: namedDomainReason('predictor', form, source, failed) };
+      }
+    }
+    return { ok: true };
+  }
+
+  function originalPredictionsFromFit(response, fitted, sigma2) {
+    if (!response || response === 'original') return { ok: true, values: (fitted || []).slice() };
+    return originalScalePredictions(response, fitted, sigma2);
+  }
+
+  function crossValidatedCombined(spec, columns, headers, rows, yOriginal, includeIntercept, computeOLS, termValue, folds) {
+    spec = cloneSpec(spec);
+    var n = yOriginal.length;
+    if (n < 30) return { ok: false, reason: 'Unavailable — cross-validation needs at least 30 analysis rows.' };
+    var assignment = folds || foldAssignment(n, 5, 42);
+    var sse = 0;
+    var sae = 0;
+    var counted = 0;
+    var predictedOut = new Array(n);
+    var center = specNeedsCenter(spec);
+    for (var fold = 0; fold < 5; fold++) {
+      var trainRows = [];
+      var trainY = [];
+      var testIndex = [];
+      for (var i = 0; i < n; i++) {
+        if (assignment[i] === fold) testIndex.push(i);
+        else {
+          var trainValue = transformOutcome(spec.response, yOriginal[i]);
+          if (!finite(trainValue)) {
+            return { ok: false, reason: 'Unavailable — a training fold left the outcome domain.' };
+          }
+          trainRows.push(rows[i]);
+          trainY.push(trainValue);
+        }
+      }
+      var trained = fitColumns(columns, headers, trainRows, trainY, includeIntercept, computeOLS, termValue, center);
+      if (!trained.ok || !(trained.df > 0)) {
+        return { ok: false, reason: 'Unavailable — a training fold could not support this candidate.' };
+      }
+      var sigma2 = spec.response === 'original' ? 0 : sigma2FromFit(trained.fit);
+      for (var t = 0; t < testIndex.length; t++) {
+        var predicted = predictDesign(trained.fit, trained.columns, headers, rows[testIndex[t]], includeIntercept, termValue);
+        if (!predicted.ok) return predicted;
+        var mapped = meanBackTransform(spec.response, predicted.value, spec.response === 'original' ? 0 : sigma2);
+        if (!mapped.ok) return { ok: false, reason: mapped.reason };
+        predictedOut[testIndex[t]] = mapped.value;
+        var err = yOriginal[testIndex[t]] - mapped.value;
+        sse += err * err;
+        sae += Math.abs(err);
+        counted += 1;
+      }
+    }
+    if (counted !== n) return { ok: false, reason: 'Unavailable — cross-validation did not predict every analysis row once.' };
+    return { ok: true, rmse: Math.sqrt(sse / n), mae: sae / n, folds: assignment, predicted: predictedOut };
+  }
+
+  function fitCombined(options) {
+    options = options || {};
+    var spec = cloneSpec(options.spec);
+    var baseColumns = (options.columns || []).map(clone);
+    var headers = options.headers || [];
+    var rows = options.rows || [];
+    var yOriginal = options.y || [];
+    var includeIntercept = options.includeIntercept !== false;
+    var computeOLS = options.computeOLS;
+    var termValue = options.termValue;
+    var yName = options.yName || 'Y';
+    if (!baseColumns.length || !rows.length || rows.length !== yOriginal.length || typeof computeOLS !== 'function' || typeof termValue !== 'function') {
+      return { ok: false, reason: 'The active model is not ready for a combined transformation fit.' };
+    }
+    var yMean = yOriginal.reduce(function (sum, value) { return sum + value; }, 0) / yOriginal.length;
+    var sst = yOriginal.reduce(function (sum, value) { return sum + Math.pow(value - yMean, 2); }, 0);
+    if (!(sst > 0)) {
+      return { ok: false, reason: 'Unavailable — outcome has no variation', n: yOriginal.length };
+    }
+    var domain = combinedDomainFailure(spec, baseColumns, headers, rows, yOriginal, yName);
+    if (!domain.ok) return { ok: false, available: false, reason: domain.reason, variable: domain.variable, count: domain.count, n: yOriginal.length, spec: spec };
+    var built = buildCombinedColumns(baseColumns, spec);
+    if (!built.ok) return { ok: false, available: false, reason: built.reason, n: yOriginal.length, spec: spec };
+    var fittedY = yOriginal.map(function (value) { return transformOutcome(spec.response, value); });
+    if (fittedY.some(function (value) { return !finite(value); })) {
+      return { ok: false, available: false, reason: namedDomainReason('outcome', spec.response, yName, yOriginal.length), n: yOriginal.length, spec: spec };
+    }
+    var fitted = fitColumns(built.columns, headers, rows, fittedY, includeIntercept, computeOLS, termValue, specNeedsCenter(spec));
+    if (!fitted.ok) return { ok: false, available: false, reason: fitted.reason, n: yOriginal.length, spec: spec };
+    var sigma2 = spec.response === 'original' ? 0 : sigma2FromFit(fitted.fit);
+    var originalPred = originalPredictionsFromFit(spec.response, fitted.fitted, sigma2);
+    var tree = formulaTree(yName, fitted.columns, includeIntercept, spec);
+    var row = {
+      ok: true,
+      available: true,
+      spec: spec,
+      specKey: specKey(spec),
+      response: spec.response,
+      n: fitted.n,
+      r2: fitted.r2,
+      adjR2: includeIntercept ? fitted.adjR2 : null,
+      rmse: fitted.rmse,
+      sigma2: sigma2,
+      formula: tree.text,
+      formulaTree: tree,
+      columns: fitted.columns,
+      matrix: fitted.matrix,
+      fitted: fitted.fitted,
+      residuals: fitted.residuals,
+      originalPredicted: originalPred.ok ? originalPred.values : [],
+      originalObserved: yOriginal.slice(),
+      r2Label: spec.response === 'original'
+        ? (includeIntercept ? 'Centered R²' : 'Uncentered R²')
+        : ('Fitted R² on ' + outcomeLabel(spec.response, yName)),
+      backTransform: meanBackTransform(spec.response, fitted.fitted[0], sigma2),
+      applyReady: originalPred.ok,
+      coefficients: fitted.fit && fitted.fit.coefficients ? fitted.fit.coefficients.slice() : []
+    };
+    if (!originalPred.ok) {
+      row.applyReady = false;
+      row.status = originalPred.reason;
+    }
+    if (options.evaluateCv) {
+      var cv = options.dependentRows
+        ? { ok: false, reason: 'Unavailable — random-fold cross-validation is unsupported for dependent rows.' }
+        : (!row.applyReady
+          ? { ok: false, reason: row.status }
+          : crossValidatedCombined(spec, built.columns, headers, rows, yOriginal, includeIntercept, computeOLS, termValue, options.folds));
+      row.cvRmse = cv.ok ? cv.rmse : null;
+      row.cvMae = cv.ok ? cv.mae : null;
+      row.cvPredicted = cv.ok ? cv.predicted : null;
+      row.cvReason = cv.ok ? '' : cv.reason;
+      row.folds = cv.ok ? cv.folds : (options.folds || null);
+      if (!cv.ok) row.status = cv.reason;
+    }
+    return row;
+  }
+
+  function compareCombined(options) {
+    options = options || {};
+    var draft = cloneSpec(options.draft || options.spec);
+    var focus = options.focus || { kind: 'outcome' };
+    var startingSpec = cloneSpec(options.startingSpec);
+    var forms = focus.kind === 'predictor' ? CANDIDATES : OUTCOME_CANDIDATES;
+    var shared = {
+      columns: options.columns,
+      headers: options.headers,
+      rows: options.rows,
+      y: options.y,
+      yName: options.yName,
+      includeIntercept: options.includeIntercept,
+      computeOLS: options.computeOLS,
+      termValue: options.termValue,
+      evaluateCv: options.evaluateCv,
+      dependentRows: options.dependentRows,
+      folds: options.folds
+    };
+    if (!shared.folds && options.evaluateCv && options.y && options.y.length) {
+      shared.folds = foldAssignment(options.y.length, 5, 42);
+    }
+    var referenceSpec = withFocusForm(draft, focus, 'original');
+    var reference = fitCombined(Object.assign({}, shared, { spec: referenceSpec }));
+    if (!reference.ok && focusedForm(draft, focus) === 'original') {
+      return { ok: false, reason: reference.reason || 'The combined reference model could not be fitted.' };
+    }
+    var starting = fitCombined(Object.assign({}, shared, { spec: startingSpec }));
+    var candidates = forms.map(function (item) {
+      var rowSpec = withFocusForm(draft, focus, item.id);
+      var fitted = fitCombined(Object.assign({}, shared, { spec: rowSpec }));
+      if (!fitted.ok) {
+        return {
+          id: item.id,
+          label: item.label,
+          available: false,
+          status: fitted.reason,
+          n: (options.y || []).length,
+          spec: rowSpec,
+          specKey: specKey(rowSpec),
+          referenceId: specKey(referenceSpec),
+          variable: fitted.variable || null,
+          count: fitted.count || 0
+        };
+      }
+      fitted.id = item.id;
+      fitted.label = item.label;
+      fitted.status = item.id === 'original' ? 'Reference' : (fitted.status || 'Available');
+      fitted.referenceId = specKey(referenceSpec);
+      fitted.referenceSpec = referenceSpec;
+      return fitted;
+    });
+    return {
+      ok: true,
+      mode: focus.kind === 'predictor' ? 'predictor' : 'outcome',
+      source: focus.source || options.yName,
+      n: (options.y || []).length,
+      includeIntercept: options.includeIntercept !== false,
+      folds: shared.folds || null,
+      observed: (options.y || []).slice(),
+      draft: draft,
+      draftKey: specKey(draft),
+      referenceId: specKey(referenceSpec),
+      referenceSpec: referenceSpec,
+      reference: reference.ok ? reference : null,
+      startingId: specKey(startingSpec),
+      starting: starting.ok ? starting : null,
+      candidates: candidates
+    };
+  }
+
   return {
     CANDIDATES: CANDIDATES,
     OUTCOME_CANDIDATES: OUTCOME_CANDIDATES,
@@ -1100,6 +1530,17 @@
     formatResidualP: formatResidualP,
     residualScaleLabel: residualScaleLabel,
     sameResidualScale: sameResidualScale,
-    residualDistribution: residualDistribution
+    residualDistribution: residualDistribution,
+    emptySpec: emptySpec,
+    cloneSpec: cloneSpec,
+    specKey: specKey,
+    specsEqual: specsEqual,
+    withFocusForm: withFocusForm,
+    focusedForm: focusedForm,
+    buildCombinedColumns: buildCombinedColumns,
+    formulaTree: formulaTree,
+    formulaText: formulaText,
+    fitCombined: fitCombined,
+    compareCombined: compareCombined
   };
 });

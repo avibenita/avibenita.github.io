@@ -180,10 +180,12 @@ function openRegressionCoefficientsDialog() {
         });
         
         // Also send data after a delay as fallback
-        setTimeout(() => {
-          console.log('⏰ Timeout reached, sending data as fallback');
-          sendRegressionResults();
-        }, 1200);
+        [600, 1200, 2000, 4000, 7000].forEach((delayMs) => {
+          setTimeout(() => {
+            console.log('⏰ Timeout reached, sending data as fallback');
+            sendRegressionResults();
+          }, delayMs);
+        });
       }
     }
   );

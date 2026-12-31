@@ -10993,46 +10993,67 @@ ${sectionsHtml}
       Office.onReady((info) => {
         console.log('✅ Office.js ready in regression coefficients dialog');
         showAnalysisLoading('Waiting for the model data…');
-        
-        // Signal that dialog is ready to receive data
-        if (Office.context && Office.context.ui) {
-          Office.context.ui.messageParent(JSON.stringify({ 
-            action: 'ready' 
-          }));
+
+        const ui = Office.context && Office.context.ui;
+        function askParentForModelData(action) {
+          if (!ui || typeof ui.messageParent !== 'function') return;
+          try {
+            ui.messageParent(JSON.stringify({ action: action || 'requestData' }));
+          } catch (_readyErr) {}
         }
-        
-        // Listen for messages from parent taskpane
-        Office.context.ui.addHandlerAsync(
-          Office.EventType.DialogParentMessageReceived,
-          (arg) => {
-            try {
-              const message = JSON.parse(arg.message);
-              console.log('📥 Received message from taskpane:', message.type);
-              
-              if (message.action === 'outlierWorksheetResult' || message.action === 'outlierSheetActivated') {
-                try { window.postMessage(message, '*'); } catch (_ow) {}
-                Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (frame) {
-                  try { frame.contentWindow.postMessage(message, '*'); } catch (_ow2) {}
-                  try {
-                    Array.prototype.forEach.call(frame.contentWindow.document.querySelectorAll('iframe'), function (inner) {
-                      try { inner.contentWindow.postMessage(message, '*'); } catch (_ow3) {}
-                    });
-                  } catch (_ow4) {}
-                });
-                return;
-              }
-              if (message.type === 'REGRESSION_RESULTS') {
-                console.log('✅ Received regression data and model spec');
-                console.log('   Headers:', message.payload.headers);
-                console.log('   Rows:', message.payload.rows?.length);
-                console.log('   Model:', message.payload.modelSpec);
-                applyRegressionPayload(message.payload);
-              }
-            } catch (e) {
-              console.error('❌ Error handling message from parent:', e);
+        function onParentMessage(arg) {
+          try {
+            const message = JSON.parse(arg.message);
+            console.log('📥 Received message from taskpane:', message.type);
+
+            if (message.action === 'outlierWorksheetResult' || message.action === 'outlierSheetActivated') {
+              try { window.postMessage(message, '*'); } catch (_ow) {}
+              Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (frame) {
+                try { frame.contentWindow.postMessage(message, '*'); } catch (_ow2) {}
+                try {
+                  Array.prototype.forEach.call(frame.contentWindow.document.querySelectorAll('iframe'), function (inner) {
+                    try { inner.contentWindow.postMessage(message, '*'); } catch (_ow3) {}
+                  });
+                } catch (_ow4) {}
+              });
+              return;
             }
+            if (message.type === 'REGRESSION_RESULTS') {
+              console.log('✅ Received regression data and model spec');
+              console.log('   Headers:', message.payload.headers);
+              console.log('   Rows:', message.payload.rows?.length);
+              console.log('   Model:', message.payload.modelSpec);
+              applyRegressionPayload(message.payload);
+            }
+          } catch (e) {
+            console.error('❌ Error handling message from parent:', e);
           }
-        );
+        }
+
+        // Register the listener before asking the taskpane to send the model.
+        // A ready signal sent first can lose the only parent reply.
+        if (ui && typeof ui.addHandlerAsync === 'function') {
+          ui.addHandlerAsync(
+            Office.EventType.DialogParentMessageReceived,
+            onParentMessage,
+            function () {
+              askParentForModelData('ready');
+            }
+          );
+        } else {
+          askParentForModelData('ready');
+        }
+
+        [400, 1200, 2500, 5000, 8000].forEach(function (delayMs) {
+          setTimeout(function () {
+            if (receivedRegressionData) return;
+            askParentForModelData('requestData');
+          }, delayMs);
+        });
+        setTimeout(function () {
+          if (receivedRegressionData) return;
+          showAnalysisLoading('The model data did not arrive. Close this window and run the analysis again.');
+        }, 12000);
       });
     }
     
@@ -11062,7 +11083,10 @@ ${sectionsHtml}
     }
     
     function applyRegressionPayload(payload, addressFallback) {
-      if (!payload || !payload.modelSpec) return;
+      if (!payload || !payload.modelSpec) {
+        showAnalysisLoading('The model specification did not arrive. Close this window and run the analysis again.');
+        return;
+      }
       receivedRegressionData = payload;
       receivedModelSpec = payload.modelSpec;
       window.regressionModelSpec = receivedModelSpec;

@@ -65,6 +65,7 @@ let hubRegressionConfigDialog = null;
 let hubRegressionResultsDialog = null;
 let hubRegressionModelSpec = null;
 let hubRegressionDataPayload = null;
+let hubRegressionHandoff = false;
 let hubAnovaFlowActive = false;
 let hubAnovaDialog = null;
 let hubIndependentFlowActive = false;
@@ -1811,6 +1812,7 @@ function finishHubUnivariateFlow() {
 
 function finishHubRegressionFlow() {
   hubRegressionFlowActive = false;
+  hubRegressionHandoff = false;
   hubRegressionModelSpec = null;
   hubRegressionDataPayload = null;
   if (!hubRegressionConfigDialog && !hubRegressionResultsDialog) setSelectedModuleCard("regression", false);
@@ -2023,17 +2025,45 @@ function sendRegressionBuilderDataFromHub() {
   }));
 }
 
+function rebuildHubRegressionDataPayload() {
+  if (hubRegressionDataPayload && hubRegressionDataPayload.rows && hubRegressionDataPayload.rows.length) return true;
+  try {
+    var gr = (typeof getGlobalRangePayload === "function" && getGlobalRangePayload()) || null;
+    if (!gr || !gr.values || gr.values.length < 2) return false;
+    hubRegressionDataPayload = {
+      headers: gr.values[0] || [],
+      rows: gr.values.slice(1),
+      address: gr.address || "",
+      savedModelSpec: null
+    };
+    return !!(hubRegressionDataPayload.rows && hubRegressionDataPayload.rows.length);
+  } catch (e) {
+    return false;
+  }
+}
+
 function sendRegressionResultsDataFromHub() {
-  if (!hubRegressionResultsDialog || !hubRegressionDataPayload) return;
-  hubRegressionResultsDialog.messageChild(JSON.stringify({
-    type: "REGRESSION_RESULTS",
-    payload: {
-      headers: hubRegressionDataPayload.headers || [],
-      rows: hubRegressionDataPayload.rows || [],
-      address: hubRegressionDataPayload.address || "",
-      modelSpec: hubRegressionModelSpec || {}
-    }
-  }));
+  if (!hubRegressionResultsDialog) return;
+  if (!rebuildHubRegressionDataPayload()) return;
+  try {
+    hubRegressionResultsDialog.messageChild(JSON.stringify({
+      type: "REGRESSION_RESULTS",
+      payload: {
+        headers: hubRegressionDataPayload.headers || [],
+        rows: hubRegressionDataPayload.rows || [],
+        address: hubRegressionDataPayload.address || "",
+        modelSpec: hubRegressionModelSpec || {}
+      }
+    }));
+  } catch (e) {
+    console.error("Could not send regression results:", e);
+  }
+}
+
+function scheduleRegressionResultsSendsFromHub() {
+  [600, 1200, 2000, 4000, 7000].forEach(function (delayMs) {
+    setTimeout(sendRegressionResultsDataFromHub, delayMs);
+  });
 }
 
 function openRegressionResultsFromHub() {
@@ -2062,7 +2092,7 @@ function openRegressionResultsFromHub() {
         hubRegressionResultsDialog = null;
         finishHubRegressionFlow();
       });
-      setTimeout(sendRegressionResultsDataFromHub, 1200);
+      scheduleRegressionResultsSendsFromHub();
     }
   );
 }
@@ -2097,6 +2127,7 @@ function openRegressionConfigFromHub() {
             sendRegressionBuilderDataFromHub();
           } else if (msg.action === "regressionModel") {
             hubRegressionModelSpec = msg.payload || msg.data || {};
+            hubRegressionHandoff = true;
             hubRegressionConfigDialog.close();
             hubRegressionConfigDialog = null;
             setTimeout(openRegressionResultsFromHub, 500);
@@ -2109,6 +2140,11 @@ function openRegressionConfigFromHub() {
       });
       hubRegressionConfigDialog.addEventHandler(Office.EventType.DialogEventReceived, function () {
         hubRegressionConfigDialog = null;
+        if (hubRegressionHandoff) {
+          hubRegressionHandoff = false;
+          return;
+        }
+        if (hubRegressionFlowActive && hubRegressionModelSpec) return;
         if (!hubRegressionResultsDialog) finishHubRegressionFlow();
       });
     }

@@ -1445,7 +1445,8 @@ const StatisticoHeader = {
       'contingency-by-group': 'By-Group Analysis',
       'sampling': 'Data Sampling',
       'survey-words': 'Words & Phrases',
-      'map-results': 'Map'
+      'map-results': 'Map',
+      'geo-results': 'Geographic Analysis'
     };
 
     const moduleNames = {

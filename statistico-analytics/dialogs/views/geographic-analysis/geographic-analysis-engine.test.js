@@ -506,6 +506,126 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(Engine.cellAddress(reviewTable, 0, 0)).toBe('States!A2');
   });
 
+  test('verified Canada, Israel, and France layers match their own keys', function () {
+    var canada = Engine.catalogFromTopology(realTopo('ca-all.topo.json'), 'ca');
+    var israel = Engine.catalogFromTopology(realTopo('il-all.topo.json'), 'il');
+    var france = Engine.catalogFromTopology(realTopo('fr-all.topo.json'), 'fr');
+    expect(canada.version).toBe('2.3.3');
+    expect(israel.version).toBe('2.3.3');
+    expect(france.version).toBe('2.3.3');
+    expect(canada.features.length).toBe(13);
+    expect(israel.features.length).toBe(6);
+    expect(france.features.length).toBe(18);
+    expect(canada.joinBy).toEqual(['hc-key', 'areaKey']);
+    expect(Engine.matchToken(canada, 'ON').name).toBe('Ontario');
+    expect(Engine.matchToken(canada, 'Quebec').id).toBe('ca-qc');
+    expect(Engine.matchToken(israel, 'Jerusalem').id).toBe('il-jm');
+    expect(Engine.matchToken(france, 'FR-IDF').name).toBe('Île-de-France');
+    expect(Engine.matchToken(canada, 'New Caledonia').status).toBe('unknown');
+    var index = {
+      layers: {
+        ca: {
+          title: canada.title,
+          version: canada.version,
+          features: canada.features
+        }
+      }
+    };
+    expect(Engine.catalogFromIndex(index, 'ca').features.length).toBe(13);
+    expect(Engine.geometryFile('fr')).toBe('fr-all.topo.json');
+  });
+
+  test('retail Country codes match 474 of 499 world rows across 27 areas', function () {
+    var world = Engine.catalogFromTopology(realTopo('world.topo.json'), 'world');
+    var us = Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us');
+    var ca = Engine.catalogFromTopology(realTopo('ca-all.topo.json'), 'ca');
+    var il = Engine.catalogFromTopology(realTopo('il-all.topo.json'), 'il');
+    var fr = Engine.catalogFromTopology(realTopo('fr-all.topo.json'), 'fr');
+    var frequencies = {
+      as: 17, br: 18, bu: 17, cn: 18, dk: 17, es: 17, fm: 18, fo: 18, fr: 18,
+      gb: 17, gl: 17, gr: 17, gu: 17, in: 18, jp: 18, ki: 18, mp: 17, mv: 17,
+      mx: 18, ph: 18, pt: 18, sc: 18, sh: 17, sp: 17, sw: 18, um: 18, us: 18
+    };
+    var rows = [];
+    var i;
+    for (i = 0; i < 25; i += 1) rows.push(['', 10 + i]);
+    Object.keys(frequencies).forEach(function (code) {
+      var n;
+      for (n = 0; n < frequencies[code]; n += 1) rows.push([code, 20 + n]);
+    });
+    expect(rows).toHaveLength(499);
+    var table = {
+      address: "'Retail data'!A1:B500",
+      headers: ['Country', 'Competitor Distance (km)'],
+      rows: rows
+    };
+    var catalogs = { us: us, world: world, ca: ca, il: il, fr: fr };
+    var score = Engine.scoreSelectedGeography(table, 0, catalogs);
+    expect(score.layerId).toBe('world');
+    expect(score.needsConfirm).toBe(true);
+    var matched = Engine.matchRows(table, {
+      layerId: 'world',
+      geography: 'Country',
+      geographyIndex: 0,
+      mode: 'single',
+      statistic: 'mean',
+      measure: 'Competitor Distance (km)',
+      measureIndex: 1
+    }, world, null);
+    expect(matched.counts.matched).toBe(474);
+    expect(matched.counts.blank).toBe(25);
+    expect(matched.areaCount).toBe(27);
+    expect(Engine.reviewItems(matched)).toHaveLength(1);
+    var excluded = {};
+    excluded[Engine.correctionScope(table.address, 'world')] = { '': { action: 'exclude' } };
+    var ready = Engine.matchRows(table, {
+      layerId: 'world',
+      geography: 'Country',
+      geographyIndex: 0,
+      mode: 'single',
+      statistic: 'mean',
+      measure: 'Competitor Distance (km)',
+      measureIndex: 1
+    }, world, excluded);
+    expect(ready.counts.matched).toBe(474);
+    expect(ready.counts.excluded).toBe(25);
+    var view = Engine.viewModel(Engine.buildSnapshot(table, {
+      layerId: 'world',
+      geography: 'Country',
+      geographyIndex: 0,
+      mode: 'single',
+      statistic: 'mean',
+      measure: 'Competitor Distance (km)',
+      measureIndex: 1,
+      layerConfirmed: true
+    }, world, excluded), {});
+    expect(view.matchedRows).toBe(474);
+    expect(area(view, 'as').validN).toBeGreaterThan(0);
+  });
+
+  test('Canada provinces aggregate a non-world layer end to end', function () {
+    var canada = Engine.catalogFromTopology(realTopo('ca-all.topo.json'), 'ca');
+    var table = {
+      address: 'Canada!A1:B4',
+      headers: ['Province', 'Sales'],
+      rows: [['ON', 10], ['Ontario', 30], ['QC', 5], ['Quebec', 15]]
+    };
+    var snapshot = Engine.buildSnapshot(table, {
+      layerId: 'ca',
+      geography: 'Province',
+      geographyIndex: 0,
+      mode: 'single',
+      statistic: 'mean',
+      measure: 'Sales',
+      measureIndex: 1
+    }, canada, null);
+    expect(snapshot.ok).toBe(true);
+    var view = Engine.viewModel(snapshot, {});
+    expect(area(view, 'ca-on').value).toBe(20);
+    expect(area(view, 'ca-qc').value).toBe(10);
+    expect(view.matchedRows).toBe(4);
+  });
+
   test('the run payload keeps selected fields, row ids, and verified keys', function () {
     var payload = Engine.selectedPayload(acceptanceTable(), salesAssignment(), usCatalog(), null);
     expect(payload.ok).toBe(true);

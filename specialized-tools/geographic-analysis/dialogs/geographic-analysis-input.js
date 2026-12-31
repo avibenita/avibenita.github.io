@@ -18,17 +18,15 @@
   var needsLayerConfirm = false;
   var pendingRun = false;
   var geographyFingerprint = '';
-  var referenceLayerTouched = false;
-  var selectedIndex = -1;
-  var draggedIndex = -1;
-  var zonesBound = false;
+  var indexReady = false;
+  var indexFailed = false;
+  var statisticTouched = false;
 
   function el(id) { return document.getElementById(id); }
   function setRunNote(text) {
     var note = el('run-note');
-    var summary = el('match-summary');
     note.textContent = text || '';
-    note.hidden = !text || (summary && text === summary.textContent);
+    note.hidden = !text;
   }
   function post(message) {
     try {
@@ -46,8 +44,7 @@
     }
   }
   function geometryUrl(mapId) {
-    var file = mapId === 'world' ? 'world.topo.json' : 'us-all.topo.json';
-    return '../../map-charts/dialogs/mapdata/' + file;
+    return '../../map-charts/dialogs/mapdata/' + Engine.geometryFile(mapId);
   }
   function fillSelect(select, values, selected, blankLabel) {
     select.textContent = '';
@@ -91,10 +88,10 @@
       else if (Engine.parseNumeric(value).ok) numeric += 1;
       else text += 1;
     });
-    if (numeric && !text) return { id: 'numeric', label: 'Numeric', icon: 'num', letter: 'N' };
-    if (text && !numeric) return { id: 'text', label: 'Text', icon: 'cat', letter: 'C' };
-    if (numeric && text) return { id: 'mixed', label: 'Mixed', icon: 'unk', letter: '?' };
-    return { id: 'empty', label: 'Empty', icon: 'unk', letter: '?' };
+    if (numeric && !text) return { id: 'numeric', label: 'Numeric' };
+    if (text && !numeric) return { id: 'text', label: 'Text' };
+    if (numeric && text) return { id: 'mixed', label: 'Mixed' };
+    return { id: 'empty', label: 'Empty' };
   }
   function isNumericMeasure(index) {
     if (!table || index < 0) return false;
@@ -129,188 +126,66 @@
     else assignment.group = '';
     return assignment;
   }
+  function suggestedStatistic() {
+    if (measureIndexes.length !== 1) return el('statistic').value || 'sum';
+    var name = headerName(measureIndexes[0]);
+    if (/\bdistance\b/i.test(name)) return 'mean';
+    return 'sum';
+  }
   function fillMaps() {
-    fillSelect(el('statistic'), Engine.STATISTICS, 'sum');
+    fillSelect(el('statistic'), Engine.STATISTICS, el('statistic').value || 'sum');
+  }
+  function applySuggestedStatistic() {
+    if (statisticTouched || currentMode() !== 'single') return;
+    el('statistic').value = suggestedStatistic();
   }
   function variableLabel(index) {
     var name = headerName(index);
     if (duplicateHeader(index)) name += ' · ' + Engine.columnId(index);
     return name;
   }
-  function isAssigned(index) {
-    return index === geoIndex || measureIndexes.indexOf(index) >= 0;
-  }
-  function paintChip(zone, index, onRemove) {
-    var chip = document.createElement('span');
-    chip.className = 'reg-chip';
-    chip.textContent = variableLabel(index);
-    var remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'reg-chip-x';
-    remove.setAttribute('aria-label', 'Remove ' + variableLabel(index));
-    remove.textContent = '×';
-    remove.addEventListener('click', function (event) {
-      event.stopPropagation();
-      onRemove();
-    });
-    chip.appendChild(remove);
-    zone.appendChild(chip);
-  }
-  function paintZones() {
-    var geography = el('zoneGeography');
-    var measure = el('zoneMeasure');
-    if (!geography || !measure) return;
-    geography.textContent = '';
-    measure.textContent = '';
-    if (geoIndex >= 0) {
-      paintChip(geography, geoIndex, function () {
-        geoIndex = -1;
-        layerId = '';
-        layerConfirmed = false;
-        needsLayerConfirm = false;
-        corrections = {};
-        refreshReview();
-      });
-    } else {
-      geography.innerHTML = '<div class="reg-zone-placeholder">Drag one location field here</div>';
-    }
-    if (measureIndexes.length) {
-      measureIndexes.forEach(function (index) {
-        paintChip(measure, index, function () { toggleMeasure(index, false); });
-      });
-    } else {
-      measure.innerHTML = '<div class="reg-zone-placeholder">Drag one or more numeric fields here</div>';
-    }
-  }
-  function assignToZone(index, zone) {
-    if (index < 0 || !table) return;
-    if (zone === 'geography') {
-      chooseGeography(index);
-      selectedIndex = -1;
-      return;
-    }
-    if (zone === 'measure') {
-      if (!isNumericMeasure(index)) {
-        setRunNote('Measure needs a numeric field.');
-        return;
-      }
-      if (index === geoIndex) {
-        geoIndex = -1;
-        layerId = '';
-        layerConfirmed = false;
-      }
-      toggleMeasure(index, true);
-      selectedIndex = -1;
-    }
-  }
-  function bindZones() {
-    if (zonesBound) return;
-    zonesBound = true;
-    document.querySelectorAll('.drop-zone').forEach(function (zone) {
-      zone.addEventListener('dragover', function (event) {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-      });
-      zone.addEventListener('dragenter', function (event) {
-        event.preventDefault();
-        zone.classList.add('drag-over');
-      });
-      zone.addEventListener('dragleave', function (event) {
-        if (!zone.contains(event.relatedTarget)) zone.classList.remove('drag-over');
-      });
-      zone.addEventListener('drop', function (event) {
-        event.preventDefault();
-        zone.classList.remove('drag-over');
-        var raw = event.dataTransfer.getData('text/plain');
-        var index = raw === '' ? draggedIndex : Number(raw);
-        assignToZone(index, zone.getAttribute('data-zone'));
-      });
-      zone.addEventListener('click', function () {
-        if (selectedIndex >= 0) assignToZone(selectedIndex, zone.getAttribute('data-zone'));
-      });
-    });
-    var list = el('variablesListBox');
-    if (list) {
-      list.addEventListener('dragover', function (event) { event.preventDefault(); });
-      list.addEventListener('drop', function (event) {
-        event.preventDefault();
-        var raw = event.dataTransfer.getData('text/plain');
-        var index = raw === '' ? draggedIndex : Number(raw);
-        if (index === geoIndex) {
-          geoIndex = -1;
-          layerId = '';
-          refreshReview();
-        } else if (measureIndexes.indexOf(index) >= 0) {
-          toggleMeasure(index, false);
-        }
-      });
-    }
-  }
   function paintVariables() {
     var box = el('variablesListBox');
     box.textContent = '';
     if (!table || !headers().length) {
-      box.innerHTML = '<div style="color:var(--cfg-text3);font-style:italic;font-size:11px;text-align:center;padding:20px 10px;">No variables found.</div>';
-      paintZones();
+      box.innerHTML = '<div class="geo-note" style="padding:16px;">No variables found.</div>';
       return;
     }
     headers().forEach(function (header, index) {
       var type = columnType(index);
-      var letter = Engine.columnLetter(table.address, index);
-      var id = Engine.columnId(index);
-      var assigned = isAssigned(index);
       var row = document.createElement('div');
-      row.className = 'reg-var-row' + (assigned ? ' used' : '') + (selectedIndex === index ? ' selected' : '');
+      row.className = 'geo-var-row';
       row.setAttribute('role', 'listitem');
-      row.dataset.columnId = id;
-      row.dataset.index = String(index);
-      row.draggable = !assigned;
-      row.tabIndex = 0;
-      var name = variableLabel(index);
-      var icon = document.createElement('div');
-      icon.className = 'reg-var-icon ' + type.icon;
-      icon.textContent = type.letter;
       var body = document.createElement('div');
-      body.className = 'reg-var-body';
       var title = document.createElement('div');
-      title.className = 'reg-var-name';
-      title.textContent = name;
+      title.className = 'geo-var-name';
+      title.textContent = variableLabel(index);
       var stats = document.createElement('div');
-      stats.className = 'reg-var-stats';
-      stats.textContent = letter + ' · ' + type.label + ' · ' + id;
+      stats.className = 'geo-var-stats';
+      stats.textContent = Engine.columnLetter(table.address, index) + ' · ' + type.label;
       body.appendChild(title);
       body.appendChild(stats);
-      row.appendChild(icon);
+      var geoLabel = document.createElement('label');
+      var radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'geography';
+      radio.checked = geoIndex === index;
+      radio.setAttribute('aria-label', variableLabel(index) + ' geography');
+      radio.addEventListener('change', function () { chooseGeography(index); });
+      geoLabel.appendChild(radio);
+      var measureLabel = document.createElement('label');
+      var check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = measureIndexes.indexOf(index) >= 0;
+      check.disabled = !isNumericMeasure(index) || index === geoIndex;
+      check.setAttribute('aria-label', variableLabel(index) + ' measure');
+      check.addEventListener('change', function () { toggleMeasure(index, check.checked); });
+      measureLabel.appendChild(check);
       row.appendChild(body);
-      row.addEventListener('click', function () {
-        if (assigned) return;
-        selectedIndex = selectedIndex === index ? -1 : index;
-        paintVariables();
-      });
-      row.addEventListener('dragstart', function (event) {
-        if (assigned) {
-          event.preventDefault();
-          return;
-        }
-        draggedIndex = index;
-        selectedIndex = index;
-        row.classList.add('dragging');
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', String(index));
-      });
-      row.addEventListener('dragend', function () {
-        draggedIndex = -1;
-        row.classList.remove('dragging');
-      });
-      row.addEventListener('keydown', function (event) {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        selectedIndex = index;
-        paintVariables();
-      });
+      row.appendChild(geoLabel);
+      row.appendChild(measureLabel);
       box.appendChild(row);
     });
-    paintZones();
   }
   function chooseGeography(index) {
     if (geoIndex === index) return;
@@ -334,16 +209,8 @@
     if (currentMode() !== 'calculated') {
       el('expression').value = '';
       el('preset').value = '';
-    } else if (el('expression').value) {
-      var parsed = Engine.parseExpression(el('expression').value, headers());
-      if (parsed.ok) {
-        var allowed = measureIndexes.map(function (item) { return Engine.columnId(item); });
-        if (parsed.columns.some(function (id) { return allowed.indexOf(id) < 0; })) {
-          el('expression').value = '';
-          el('preset').value = '';
-        }
-      }
     }
+    applySuggestedStatistic();
     refreshReview();
   }
   function fillGroup() {
@@ -415,60 +282,88 @@
     var calc = el('calc-fields');
     if (!measureIndexes.length) {
       options.hidden = true;
-      el('formula-live').textContent = 'Choose a numeric measure.';
       return;
     }
     options.hidden = false;
     single.hidden = currentMode() !== 'single';
     calc.hidden = currentMode() !== 'calculated';
     if (currentMode() === 'calculated') paintBuilderTokens();
-    el('formula-live').hidden = currentMode() === 'calculated';
-    paintFormula();
   }
-  function paintFormula() {
-    if (!table || !measureIndexes.length) {
-      el('formula-live').textContent = 'Choose a numeric measure.';
+  function unresolvedRows(matched) {
+    if (!matched || !matched.counts) return 0;
+    return (matched.counts.blank || 0) + (matched.counts.unknown || 0) + (matched.counts.ambiguous || 0);
+  }
+  function paintFooter(matched, gateReason) {
+    var summary = el('create-summary');
+    var hint = el('create-hint');
+    var run = el('run');
+    var reviewFooter = el('review-footer');
+    reviewFooter.hidden = true;
+    if (!table) {
+      summary.textContent = 'Load a worksheet range first.';
+      hint.textContent = 'Use selected range, or try the demo.';
+      run.disabled = true;
+      return;
+    }
+    if (geoIndex < 0 || !measureIndexes.length) {
+      summary.textContent = 'Choose a Geography field and a numeric measure.';
+      hint.textContent = geoIndex < 0 ? 'Choose one Geography field.' : 'Choose one numeric measure.';
+      run.disabled = true;
       return;
     }
     var measure = Engine.validateMeasure(table, currentAssignment());
+    var statLabel = currentMode() === 'single'
+      ? ((Engine.STATISTICS.filter(function (item) { return item.id === (el('statistic').value || 'sum'); })[0] || {}).label || 'Sum')
+      : 'Calculated';
+    var measureLabel = currentMode() === 'single' ? headerName(measureIndexes[0]) : (el('measure-name').value || 'measure');
+    summary.textContent = statLabel + ' of ' + measureLabel + ' by ' + headerName(geoIndex);
     if (!measure.ok) {
-      el('formula-live').textContent = measure.reason;
+      hint.textContent = measure.reason;
+      run.disabled = true;
       return;
     }
-    el('formula-live').textContent = measure.mode === 'single'
-      ? ((Engine.STATISTICS.filter(function (item) { return item.id === measure.statistic; })[0] || {}).label || 'Sum') + '(' + headerName(measureIndexes[0]) + ')'
-      : measure.formula + (measure.format === 'percentage' ? ' · %' : '');
+    if (indexFailed) {
+      hint.textContent = 'The map index could not be loaded. Retry map.';
+      run.disabled = true;
+      return;
+    }
+    if (needsLayerConfirm && !layerConfirmed) {
+      hint.textContent = 'Confirm the map before creating it.';
+      run.disabled = true;
+      return;
+    }
+    if (!layerId || !matched) {
+      hint.textContent = 'Choose another field or Browse maps.';
+      run.disabled = true;
+      return;
+    }
+    var unresolved = unresolvedRows(matched);
+    if (!matched.counts.matched) {
+      hint.textContent = 'Choose another field or Browse maps.';
+      run.disabled = true;
+      return;
+    }
+    if (unresolved) {
+      hint.textContent = unresolved + ' rows need review';
+      reviewFooter.hidden = false;
+      run.disabled = false;
+      return;
+    }
+    hint.textContent = gateReason || ('Ready to map ' + matched.counts.matched + ' rows.');
+    run.disabled = false;
   }
   function paintLayerChoice(score) {
     var host = el('layer-choice');
     host.textContent = '';
-    if (!score || !(score.layers && score.layers.length)) {
+    if (!score || !(score.layers && score.layers.length) || !(needsLayerConfirm && !layerConfirmed)) {
       host.hidden = true;
       return;
     }
     host.hidden = false;
-    var sample = '';
-    (score.layers || []).forEach(function (layer) {
-      if (!sample && layer.samples && layer.samples[0]) sample = layer.samples[0].split(' → ')[0];
-    });
-    if (needsLayerConfirm && !layerConfirmed) {
-      var note = document.createElement('p');
-      note.className = 'geo-note';
-      if (score.ambiguous) {
-        note.textContent = sample
-          ? sample + ' can mean ' + score.layers.map(function (layer) {
-            return (layer.samples && layer.samples[0] ? layer.samples[0].split(' → ')[1] : layer.label);
-          }).join(' or ') + '. Choose the map.'
-          : 'More than one map matches these values. Choose the map.';
-      } else if (score.codeOnly) {
-        note.textContent = 'These values are codes. Confirm the map.';
-      } else if (score.mixedLevels) {
-        note.textContent = 'These values mix map levels. Confirm the map.';
-      } else {
-        note.textContent = 'Confirm the map.';
-      }
-      host.appendChild(note);
-    }
+    var note = document.createElement('p');
+    note.className = 'geo-note';
+    note.textContent = score.ambiguous ? 'More than one map matches these values. Choose the map.' : 'Confirm the map.';
+    host.appendChild(note);
     var select = document.createElement('select');
     select.id = 'layer-pick';
     select.setAttribute('aria-label', 'Choose map');
@@ -477,6 +372,7 @@
     blank.textContent = 'Choose map';
     select.appendChild(blank);
     score.layers.forEach(function (layer) {
+      if (!layer.matchedRows) return;
       var option = document.createElement('option');
       option.value = layer.layerId;
       option.textContent = layer.label;
@@ -485,30 +381,33 @@
     if (layerId) select.value = layerId;
     select.addEventListener('change', function () {
       layerId = select.value;
-      layerConfirmed = !!layerId;
+      layerConfirmed = false;
       corrections = {};
       reviewOpen = false;
       refreshReview();
     });
     host.appendChild(select);
-    if (needsLayerConfirm && !layerConfirmed) {
-      var confirm = document.createElement('button');
-      confirm.type = 'button';
-      confirm.className = 'cfg-btn';
-      confirm.textContent = 'Confirm map';
-      confirm.addEventListener('click', function () {
-        if (!layerId) return;
-        layerConfirmed = true;
-        refreshReview();
-      });
-      host.appendChild(confirm);
-    }
+    var confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'cfg-btn';
+    confirm.textContent = 'Confirm map';
+    confirm.addEventListener('click', function () {
+      if (!layerId) return;
+      layerConfirmed = true;
+      refreshReview();
+    });
+    host.appendChild(confirm);
   }
   function paintReview(matched) {
-    var run = el('run');
     var body = el('review-body');
     body.textContent = '';
-    var items = matched ? Engine.reviewItems(matched) : [];
+    var items = matched ? Engine.reviewItems(matched).filter(function (item) { return item.status !== 'excluded'; }) : [];
+    var unresolved = unresolvedRows(matched);
+    el('review-banner').hidden = !unresolved;
+    el('review-count').textContent = unresolved + ' rows need review';
+    el('review-panel').hidden = !(unresolved && reviewOpen);
+    el('create-matched').hidden = !unresolved;
+    el('create-matched').textContent = 'Create map with ' + ((matched && matched.counts.matched) || 0) + ' matched rows';
     items.forEach(function (item) {
       var tr = document.createElement('tr');
       [item.raw || '(blank)', item.reason || item.status, String(item.frequency), item.sourceRows.join(', ')].forEach(function (text) {
@@ -559,25 +458,38 @@
       tr.appendChild(action);
       body.appendChild(tr);
     });
-    var unresolved = matched ? Engine.reviewItems(matched).length : 0;
-    el('review-open').hidden = !(matched && unresolved);
-    el('review-panel').hidden = !(matched && unresolved && reviewOpen);
-    var gate = catalogs[layerId]
-      ? Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections)
-      : { ok: false, reason: 'The map layer is not loaded.' };
-    run.disabled = !gate.ok;
-    setRunNote(gate.ok ? 'Ready to run.' : gate.reason);
-    paintFormula();
+  }
+  function loadIndex() {
+    if (indexReady) return Promise.resolve(catalogs);
+    el('progress').hidden = false;
+    return fetch('geo-map-index.json?v=20261231geo12', { credentials: 'omit' }).then(function (response) {
+      if (!response.ok) throw new Error('status ' + response.status);
+      return response.json();
+    }).then(function (index) {
+      Engine.presetIds().forEach(function (id) {
+        var catalog = Engine.catalogFromIndex(index, id);
+        if (catalog.ok) catalogs[id] = catalog;
+      });
+      indexReady = Engine.presetIds().every(function (id) { return catalogs[id] && catalogs[id].ok; });
+      indexFailed = !indexReady;
+      el('progress').hidden = true;
+      el('retry-layer').hidden = indexReady;
+      return catalogs;
+    }).catch(function () {
+      indexFailed = true;
+      el('progress').hidden = true;
+      el('retry-layer').hidden = false;
+      return catalogs;
+    });
   }
   function loadGeometry(mapId) {
     var preset = Engine.PRESETS[mapId];
     if (!preset) return Promise.resolve(null);
-    if (catalogs[mapId] && topologies[mapId]) return Promise.resolve(catalogs[mapId]);
+    if (topologies[mapId] && catalogs[mapId] && catalogs[mapId].fromGeometry) return Promise.resolve(catalogs[mapId]);
     geometryGeneration[mapId] = (geometryGeneration[mapId] || 0) + 1;
     var generation = geometryGeneration[mapId];
     el('progress').hidden = false;
-    el('retry-layer').hidden = true;
-    el('run').disabled = true;
+    el('progress').textContent = 'Loading map boundaries…';
     return fetch(geometryUrl(mapId), { credentials: 'omit' }).then(function (response) {
       if (!response.ok) throw new Error('status ' + response.status);
       return response.json();
@@ -585,6 +497,7 @@
       if (!Engine.replyIsCurrent(generation, geometryGeneration[mapId])) return null;
       var catalog = Engine.catalogFromTopology(topology, mapId);
       if (!catalog.ok) throw new Error(catalog.message || 'map');
+      catalog.fromGeometry = true;
       catalogs[mapId] = catalog;
       topologies[mapId] = topology;
       delete failedLayers[mapId];
@@ -616,70 +529,107 @@
       var found = headers().indexOf(assignment.measure);
       if (found >= 0 && found !== geoIndex) measureIndexes = [found];
     }
-    if (assignment.mode === 'calculated' && assignment.expression) {
-      var parsed = Engine.parseExpression(assignment.expression, headers());
-      if (parsed.ok) {
-        parsed.columns.forEach(function (id) {
-          var index = Number(String(id).replace(/^c/, ''));
-          if (index >= 0 && index !== geoIndex && measureIndexes.indexOf(index) < 0) measureIndexes.push(index);
-        });
-      }
-    }
     measureIndexes.sort(function (a, b) { return a - b; });
     if (assignment.layerId) layerId = assignment.layerId;
-    if (assignment.statistic) el('statistic').value = assignment.statistic;
+    if (assignment.statistic) {
+      el('statistic').value = assignment.statistic;
+      statisticTouched = true;
+    }
     if (assignment.expression) el('expression').value = assignment.expression;
     if (assignment.measureName) el('measure-name').value = assignment.measureName;
     if (assignment.format) el('measure-format').value = assignment.format;
     fillGroup();
     if (assignment.groupIndex != null && Number(assignment.groupIndex) >= 0) el('group').value = String(assignment.groupIndex);
-    else if (assignment.group) {
-      var groupIndex = headers().indexOf(assignment.group);
-      if (groupIndex >= 0) el('group').value = String(groupIndex);
-    }
   }
-  function mapsReady() {
-    return catalogs.us && catalogs.world && !failedLayers.us && !failedLayers.world;
+  function coverageFor(column) {
+    return Engine.presetIds().map(function (id) {
+      var catalog = catalogs[id];
+      var matchedRows = 0;
+      var areas = {};
+      if (catalog && catalog.ok && table) {
+        (table.rows || []).forEach(function (_, index) {
+          var ident = Engine.geographyValue(table, index, column);
+          var match = ident.error ? { status: 'unknown' } : Engine.matchToken(catalog, ident.text);
+          if (match.status === 'matched') {
+            matchedRows += 1;
+            areas[match.id] = true;
+          }
+        });
+      }
+      return {
+        layerId: id,
+        label: Engine.PRESETS[id].label,
+        level: Engine.PRESETS[id].level,
+        matchedRows: matchedRows,
+        areaCount: Object.keys(areas).length,
+        total: table ? table.rows.length : 0
+      };
+    });
   }
-  function selectedReferenceLayer() {
-    var select = el('reference-map');
-    var chosen = select && select.value;
-    if (chosen && catalogs[chosen]) return chosen;
-    if (layerId && catalogs[layerId]) return layerId;
-    return '';
-  }
-  function paintReferenceMap() {
-    var select = el('reference-map');
-    if (!select) return;
-    select.disabled = !mapsReady();
-    if (layerId && !referenceLayerTouched) select.value = layerId;
+  function paintBrowse(query) {
+    var host = el('map-choices');
+    host.textContent = '';
+    var q = String(query || '').toLowerCase();
+    var scores = geoIndex >= 0 ? coverageFor(geoIndex) : [];
+    var groups = [
+      { level: 'country', title: 'Countries' },
+      { level: 'admin1', title: 'States, provinces, districts, and regions' }
+    ];
+    groups.forEach(function (group) {
+      var rows = Engine.presetIds().filter(function (id) {
+        var preset = Engine.PRESETS[id];
+        return preset.level === group.level && (!q || preset.label.toLowerCase().indexOf(q) >= 0);
+      });
+      if (!rows.length) return;
+      var heading = document.createElement('p');
+      heading.className = 'geo-note';
+      heading.textContent = group.title;
+      host.appendChild(heading);
+      rows.forEach(function (id) {
+        var score = scores.filter(function (item) { return item.layerId === id; })[0];
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cfg-btn geo-map-choice';
+        var status = 'Choose a Geography field first';
+        if (score) {
+          if (!score.matchedRows) status = 'Incompatible with this column';
+          else if (score.matchedRows === score.total) status = 'Compatible · ' + score.matchedRows + '/' + score.total;
+          else status = 'Partial · ' + score.matchedRows + '/' + score.total;
+        }
+        button.textContent = Engine.PRESETS[id].label + ' · ' + status;
+        button.disabled = !score || !score.matchedRows;
+        button.addEventListener('click', function () {
+          layerId = id;
+          layerConfirmed = true;
+          corrections = {};
+          reviewOpen = false;
+          el('map-dialog').close();
+          refreshReview();
+        });
+        host.appendChild(button);
+      });
+    });
   }
   function refreshReview() {
     var generation = ++reviewGeneration;
     paintVariables();
-    paintZones();
     fillGroup();
     paintMeasureOptions();
     if (!table) {
       el('match-summary').textContent = 'Load a worksheet range first.';
-      el('run').disabled = true;
+      paintFooter(null);
       return;
     }
-    el('range-summary').textContent = (table.address || 'Range') + ' · ' + table.rows.length + ' records';
+    el('range-summary').textContent = (table.address || 'Range') + ' · ' + table.rows.length + ' records' +
+      (table.source === 'fixture' ? ' · synthetic fixture matching the retail recording counts' : '');
     el('metaBadge').textContent = table.rows.length + ' rows';
     el('match-summary').textContent = 'Checking locations…';
     el('run').disabled = true;
-    el('review-open').hidden = true;
-    el('review-panel').hidden = true;
-    Promise.all([loadGeometry('us'), loadGeometry('world')]).then(function () {
+    loadIndex().then(function () {
       if (generation !== reviewGeneration) return;
-      if (failedLayers.us || failedLayers.world || !mapsReady()) {
-        paintReferenceMap();
-        el('retry-layer').hidden = false;
-        el('run').disabled = true;
-        if (failedLayers.us) el('match-summary').textContent = Engine.geometryFailure(Engine.PRESETS.us).message;
-        else if (failedLayers.world) el('match-summary').textContent = Engine.geometryFailure(Engine.PRESETS.world).message;
-        else el('match-summary').textContent = 'The map layer is not loaded.';
+      if (indexFailed) {
+        el('match-summary').textContent = 'The map index could not be loaded.';
+        paintFooter(null);
         return;
       }
       if (pendingRestore) {
@@ -687,19 +637,17 @@
         if (pendingRestore.corrections) corrections = pendingRestore.corrections;
         pendingRestore = null;
         paintVariables();
-        paintZones();
         fillGroup();
         paintMeasureOptions();
       }
-      if (pendingRestore && pendingRestore.reread) pendingRestore = null;
-      paintReferenceMap();
       if (geoIndex < 0) {
         layerId = '';
+        el('map-label').textContent = 'Map';
+        el('match-summary').textContent = 'Choose one Geography field. Browse maps to see supported layers.';
+        el('map-samples').textContent = '';
         paintLayerChoice(null);
-        paintReferenceMap();
-        el('match-summary').textContent = 'Choose one Geography field.';
-        el('run').disabled = true;
-        setRunNote('');
+        paintReview(null);
+        paintFooter(null);
         return;
       }
       var score = Engine.scoreSelectedGeography(table, geoIndex, catalogs);
@@ -709,39 +657,37 @@
           layerId = score.layerId || '';
           layerConfirmed = false;
         }
-        paintLayerChoice(score);
-        if (!layerId) {
-          paintReferenceMap();
-          el('match-summary').textContent = el('layer-choice').querySelector('.geo-note').textContent;
-          el('run').disabled = true;
-          setRunNote('Choose the map before running.');
-          return;
-        }
-      } else {
+      } else if (!layerId) {
         layerId = score.layerId || '';
         layerConfirmed = !!layerId;
-        paintLayerChoice(score.layerId ? score : null);
       }
+      paintLayerChoice(score);
       if (!layerId) {
-        paintReferenceMap();
-        el('match-summary').textContent = 'No locations recognized in ' + headerName(geoIndex) + '.';
-        el('run').disabled = true;
-        setRunNote('Choose a different Geography field.');
+        el('map-label').textContent = 'No matching map';
+        el('match-summary').textContent = score.none
+          ? 'No locations recognized in ' + headerName(geoIndex) + '.'
+          : 'Choose the map.';
+        el('map-samples').textContent = '';
+        paintReview(null);
+        paintFooter(null);
         return;
       }
-      paintReferenceMap();
       var matched = Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections);
       geographyFingerprint = Engine.geographyFingerprint(table, currentAssignment());
-      var unresolved = Engine.reviewItems(matched).length;
-      var summary = Engine.PRESETS[layerId].label +
-        ' · ' + matched.counts.matched + '/' + matched.total + ' matched · ' + matched.areaCount + ' areas';
-      if (!matched.counts.matched && unresolved === matched.total) {
-        summary = 'No locations recognized in ' + headerName(geoIndex) + '.';
-      }
-      if (needsLayerConfirm && !layerConfirmed) summary += ' Confirm this map.';
-      el('match-summary').textContent = summary;
+      var unresolved = unresolvedRows(matched);
+      el('map-label').textContent = Engine.PRESETS[layerId].label;
+      el('match-summary').textContent = matched.counts.matched + ' of ' + matched.total + ' rows matched · ' + matched.areaCount + ' areas';
+      var samples = (score.best && score.best.samples) || [];
+      var accepted = ((catalogs[layerId] && catalogs[layerId].features) || []).slice(0, 8).map(function (feature) {
+        var codes = [feature.postal, feature.hc, feature.iso2, feature.iso3166].filter(Boolean);
+        return feature.name + (codes.length ? ' (' + codes.join(', ') + ')' : '');
+      });
+      el('map-samples').textContent = (samples.length ? 'Matched samples: ' + samples.join(', ') + '. ' : '') +
+        (accepted.length ? 'Accepted names and codes: ' + accepted.join('; ') + '.' : 'Accepted names and codes come from the selected map.');
       paintReview(matched);
-      if (pendingRun && catalogs[layerId] && Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections).ok) {
+      var gate = Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections);
+      paintFooter(matched, gate.ok ? '' : gate.reason);
+      if (pendingRun && gate.ok) {
         pendingRun = false;
         finishRun();
       } else {
@@ -757,16 +703,25 @@
       geoIndex = -1;
       measureIndexes = [];
       layerId = '';
-      referenceLayerTouched = false;
-      if (el('reference-map')) el('reference-map').value = '';
       reviewOpen = false;
       el('expression').value = '';
       el('preset').value = '';
       el('measure-name').value = '';
       el('group').value = '';
+      statisticTouched = false;
+      el('statistic').value = 'sum';
     }
     showMain();
     refreshReview();
+  }
+  function excludeUnresolved() {
+    if (!table || !layerId || !catalogs[layerId]) return;
+    var matched = Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections);
+    var scope = Engine.correctionScope(table.address, layerId);
+    if (!corrections[scope]) corrections[scope] = {};
+    Engine.reviewItems(matched).forEach(function (item) {
+      corrections[scope][item.key] = { action: 'exclude' };
+    });
   }
   function finishRun() {
     var catalog = catalogs[layerId];
@@ -792,15 +747,34 @@
     }
     post({ action: 'geoAnalysisModel', payload: payload });
   }
-  function runAnalysis() {
-    if (!browserHost()) {
-      pendingRun = true;
-      el('run').disabled = true;
-      setRunNote('Checking the worksheet again…');
-      post({ action: 'reReadGeoRange', fingerprint: geographyFingerprint, assignment: currentAssignment() });
+  function createMap(explicitPartial) {
+    if (!layerId) return;
+    var matched = catalogs[layerId] ? Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections) : null;
+    var unresolved = unresolvedRows(matched);
+    if (unresolved && !explicitPartial) {
+      reviewOpen = true;
+      paintReview(matched);
+      setRunNote(unresolved + ' rows need review');
       return;
     }
-    finishRun();
+    if (explicitPartial) excludeUnresolved();
+    loadGeometry(layerId).then(function (catalog) {
+      if (!catalog) return;
+      var rematch = Engine.matchRows(table, currentAssignment(), catalog, corrections);
+      if (unresolvedRows(rematch)) {
+        setRunNote('The loaded map does not match the reviewed rows.');
+        refreshReview();
+        return;
+      }
+      if (!browserHost()) {
+        pendingRun = true;
+        el('run').disabled = true;
+        setRunNote('Checking the worksheet again…');
+        post({ action: 'reReadGeoRange', fingerprint: geographyFingerprint, assignment: currentAssignment() });
+        return;
+      }
+      finishRun();
+    });
   }
   function onParentMessage(arg) {
     var message;
@@ -861,7 +835,6 @@
     }
     if (message.type === 'GEO_REFERENCE_ERROR') {
       setRunNote(message.message || 'The map reference sheet could not be added.');
-      return;
     }
     if (message.type === 'GEO_ANALYSIS_ERROR' || message.type === 'INPUT_RANGE_ERROR') {
       showMain();
@@ -869,8 +842,8 @@
     }
   }
   function boot() {
+    document.title = 'Geographic Analysis';
     fillMaps();
-    bindZones();
     el('btnCancel').addEventListener('click', function () { post({ action: 'close' }); });
     el('use-range').addEventListener('click', function () {
       if (browserHost()) {
@@ -886,20 +859,37 @@
       }
       post({ action: 'useUsed', assignment: currentAssignment() });
     });
-    el('try-demo').addEventListener('click', function () {
-      applyTable(Engine.demoTable());
-    });
+    el('try-demo').addEventListener('click', function () { applyTable(Engine.demoTable()); });
     el('retry-layer').addEventListener('click', function () {
       catalogs = {};
       topologies = {};
       failedLayers = {};
+      indexReady = false;
+      indexFailed = false;
       refreshReview();
     });
-    el('review-open').addEventListener('click', function () {
-      reviewOpen = !reviewOpen;
-      el('review-panel').hidden = !reviewOpen;
+    function openReview() {
+      reviewOpen = true;
+      el('review-panel').hidden = false;
+    }
+    el('review-open').addEventListener('click', openReview);
+    el('review-footer').addEventListener('click', openReview);
+    el('review-close').addEventListener('click', function () {
+      reviewOpen = false;
+      el('review-panel').hidden = true;
     });
-    el('statistic').addEventListener('change', refreshReview);
+    el('create-matched').addEventListener('click', function () { createMap(true); });
+    el('browse-maps').addEventListener('click', function () {
+      paintBrowse('');
+      el('map-search').value = '';
+      el('map-dialog').showModal();
+    });
+    el('map-search').addEventListener('input', function () { paintBrowse(el('map-search').value); });
+    el('map-dialog-close').addEventListener('click', function () { el('map-dialog').close(); });
+    el('statistic').addEventListener('change', function () {
+      statisticTouched = true;
+      refreshReview();
+    });
     el('group').addEventListener('change', refreshReview);
     el('preset').addEventListener('change', function () {
       applyPreset();
@@ -907,19 +897,11 @@
     });
     el('measure-format').addEventListener('change', refreshReview);
     el('expression').addEventListener('input', refreshReview);
-    el('measure-name').addEventListener('input', paintFormula);
-    el('run').addEventListener('click', runAnalysis);
-    el('reference-map').addEventListener('change', function () {
-      referenceLayerTouched = true;
-    });
+    el('measure-name').addEventListener('input', refreshReview);
+    el('run').addEventListener('click', function () { createMap(false); });
     el('reference-sheet').addEventListener('click', function () {
-      if (!mapsReady()) {
-        setRunNote('Map boundaries are still loading.');
-        return;
-      }
-      var mapId = selectedReferenceLayer();
-      if (!mapId) {
-        setRunNote('Choose US states or World countries, then add the reference sheet.');
+      if (!layerId || !catalogs[layerId]) {
+        setRunNote('Choose a map before adding a reference sheet.');
         return;
       }
       if (browserHost()) {
@@ -928,17 +910,17 @@
       }
       post({
         action: 'writeGeoReference',
-        layerId: mapId,
+        layerId: layerId,
         validate: !!el('reference-validation').checked,
         column: geoIndex,
         address: table && table.address,
-        rows: Engine.referenceRows(catalogs[mapId])
+        rows: Engine.referenceRows(catalogs[layerId])
       });
       setRunNote('Adding a separate map reference sheet.');
     });
-
     if (browserHost()) {
-      applyTable(Engine.demoTable());
+      if (/(?:^|[?&])fixture=retail(?:&|$)/.test(window.location.search || '')) applyTable(Engine.retailRecordingTable());
+      else applyTable(Engine.demoTable());
       return;
     }
     Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);

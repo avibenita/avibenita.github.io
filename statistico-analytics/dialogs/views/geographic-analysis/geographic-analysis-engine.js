@@ -21,6 +21,7 @@
       id: 'us',
       label: 'US states',
       geography: 'state',
+      level: 'admin1',
       geometryUrl: '../map-charts/mapdata/us-all.topo.json',
       sourceUrl: 'https://code.highcharts.com/mapdata/countries/us/us-all.topo.json',
       joinBy: ['hc-key', 'areaKey']
@@ -29,8 +30,36 @@
       id: 'world',
       label: 'World countries',
       geography: 'country',
+      level: 'country',
       geometryUrl: '../map-charts/mapdata/world.topo.json',
       sourceUrl: 'https://code.highcharts.com/mapdata/custom/world.topo.json',
+      joinBy: ['hc-key', 'areaKey']
+    },
+    ca: {
+      id: 'ca',
+      label: 'Canada provinces and territories',
+      geography: 'province',
+      level: 'admin1',
+      geometryUrl: '../map-charts/mapdata/ca-all.topo.json',
+      sourceUrl: 'https://code.highcharts.com/mapdata/countries/ca/ca-all.topo.json',
+      joinBy: ['hc-key', 'areaKey']
+    },
+    il: {
+      id: 'il',
+      label: 'Israel districts',
+      geography: 'district',
+      level: 'admin1',
+      geometryUrl: '../map-charts/mapdata/il-all.topo.json',
+      sourceUrl: 'https://code.highcharts.com/mapdata/countries/il/il-all.topo.json',
+      joinBy: ['hc-key', 'areaKey']
+    },
+    fr: {
+      id: 'fr',
+      label: 'France regions',
+      geography: 'region',
+      level: 'admin1',
+      geometryUrl: '../map-charts/mapdata/fr-all.topo.json',
+      sourceUrl: 'https://code.highcharts.com/mapdata/countries/fr/fr-all.topo.json',
       joinBy: ['hc-key', 'areaKey']
     }
   };
@@ -49,6 +78,34 @@
       uk: 'gb',
       'great britain': 'gb',
       czechia: 'cz'
+    },
+    ca: {
+      quebec: 'ca-qc',
+      'newfoundland': 'ca-nl',
+      'colombie britannique': 'ca-bc',
+      'territoires du nord-ouest': 'ca-nt',
+      'terre-neuve-et-labrador': 'ca-nl',
+      'nouveau-brunswick': 'ca-nb',
+      'nouvelle-ecosse': 'ca-ns',
+      'nouvelle-écosse': 'ca-ns',
+      'ile du prince-edouard': 'ca-pe',
+      'île du prince-édouard': 'ca-pe',
+      'territoire du yukon': 'ca-yt'
+    },
+    il: {
+      'southern district': 'il-hd',
+      'central district': 'il-hm',
+      'northern district': 'il-hz',
+      'tel aviv district': 'il-ta',
+      'jerusalem district': 'il-jm',
+      'haifa district': 'il-ha'
+    },
+    fr: {
+      'ile-de-france': 'fr-idf',
+      'ile de france': 'fr-idf',
+      corsica: 'fr-cor',
+      brittany: 'fr-bre',
+      normandy: 'fr-nor'
     }
   };
 
@@ -144,6 +201,39 @@
     return key;
   }
 
+  function catalogFromIndex(index, presetId) {
+    var layer = index && index.layers && index.layers[presetId];
+    if (!layer || !Array.isArray(layer.features)) {
+      return { ok: false, message: 'The map index does not list this layer.' };
+    }
+    return catalogFromTopology({
+      title: layer.title,
+      version: layer.version,
+      copyright: layer.copyright,
+      copyrightShort: layer.copyrightShort,
+      copyrightUrl: layer.copyrightUrl,
+      objects: {
+        default: {
+          geometries: layer.features.map(function (feature) {
+            return {
+              properties: {
+                name: feature.name,
+                'hc-key': feature.id,
+                'iso-a2': feature.iso2,
+                'iso-a3': feature.iso3,
+                'hc-a2': feature.hc,
+                'postal-code': feature.postal,
+                hasc: feature.hasc,
+                iso_3166_2: feature.iso3166,
+                type: presetId === 'us' ? 'State' : feature.type
+              }
+            };
+          })
+        }
+      }
+    }, presetId);
+  }
+
   function catalogFromTopology(topology, presetId) {
     var preset = PRESETS[presetId];
     var geometries = topology && topology.objects && topology.objects.default && topology.objects.default.geometries;
@@ -153,15 +243,19 @@
     var features = [];
     geometries.forEach(function (geometry) {
       var props = geometry && geometry.properties;
-      if (!props || !props.name || !props['hc-key']) return;
+      var featureName = props && (props.name || props['woe-name']);
+      if (!props || !featureName || !props['hc-key']) return;
       if (presetId === 'us' && props.type && props.type !== 'State' && props.type !== 'Federal District') return;
       features.push({
         id: String(props['hc-key']),
-        name: String(props.name),
+        name: String(featureName),
         iso2: usableCode(props['iso-a2']),
         iso3: usableCode(props['iso-a3']),
         hc: usableCode(props['hc-a2']),
-        postal: usableCode(props['postal-code'])
+        postal: usableCode(props['postal-code']),
+        hasc: usableCode(props.hasc === '-99' ? '' : props.hasc),
+        iso3166: usableCode(props.iso_3166_2),
+        type: props.type || ''
       });
     });
     if (!features.length) {
@@ -180,9 +274,11 @@
     features.forEach(function (feature) {
       claim(usableCode(feature.name), feature.id);
       claim(usableCode(feature.id), feature.id);
-      if (presetId === 'us') {
+      if (presetId === 'us' || presetId === 'ca' || presetId === 'il' || presetId === 'fr') {
         claim(feature.postal, feature.id);
         claim(feature.hc, feature.id);
+        claim(feature.hasc, feature.id);
+        claim(feature.iso3166, feature.id);
         return;
       }
       claim(feature.iso2, feature.id);
@@ -543,15 +639,20 @@
     var codeOnly = labels.length > 0 && labels.every(function (label) {
       return label.key.length <= 3 && !/[a-z]{4,}/.test(label.key);
     });
-    var usOnly = 0;
-    var worldOnly = 0;
+    var countryOnly = 0;
+    var adminOnly = 0;
     labels.forEach(function (label) {
-      var usMatch = catalogs.us && matchToken(catalogs.us, label.text).status === 'matched';
-      var worldMatch = catalogs.world && matchToken(catalogs.world, label.text).status === 'matched';
-      if (usMatch && !worldMatch) usOnly += 1;
-      if (worldMatch && !usMatch) worldOnly += 1;
+      var countryHit = false;
+      var adminHit = false;
+      Object.keys(PRESETS).forEach(function (id) {
+        if (!catalogs[id] || matchToken(catalogs[id], label.text).status !== 'matched') return;
+        if (PRESETS[id].level === 'country') countryHit = true;
+        else adminHit = true;
+      });
+      if (countryHit && !adminHit) countryOnly += 1;
+      if (adminHit && !countryHit) adminOnly += 1;
     });
-    var mixedLevels = usOnly > 0 && worldOnly > 0;
+    var mixedLevels = countryOnly > 0 && adminOnly > 0;
     var needsConfirm = codeOnly || mixedLevels || complete.length > 1 || (partial.length > 1 && complete.length !== 1);
     if (complete.length === 1 && !needsConfirm) {
       return { ok: true, ambiguous: false, needsConfirm: false, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: complete[0].layerId, layers: layers, best: complete[0], labels: labels };
@@ -1378,6 +1479,27 @@
     });
   }
 
+  function retailRecordingTable() {
+    var frequencies = {
+      as: 17, br: 18, bu: 17, cn: 18, dk: 17, es: 17, fm: 18, fo: 18, fr: 18,
+      gb: 17, gl: 17, gr: 17, gu: 17, in: 18, jp: 18, ki: 18, mp: 17, mv: 17,
+      mx: 18, ph: 18, pt: 18, sc: 18, sh: 17, sp: 17, sw: 18, um: 18, us: 18
+    };
+    var rows = [];
+    var i;
+    for (i = 0; i < 25; i += 1) rows.push(['', 10 + i]);
+    Object.keys(frequencies).forEach(function (code) {
+      var n;
+      for (n = 0; n < frequencies[code]; n += 1) rows.push([code, 20 + n]);
+    });
+    return {
+      source: 'fixture',
+      address: "'Retail data'!A1:B500",
+      headers: ['Country', 'Competitor Distance (km)'],
+      rows: rows
+    };
+  }
+
   function demoTable() {
     return {
       source: 'demo',
@@ -1418,12 +1540,19 @@
 
   return {
     PRESETS: PRESETS,
+    presetIds: function () { return Object.keys(PRESETS); },
+    geometryFile: function (layerId) {
+      var preset = PRESETS[layerId];
+      if (!preset) return '';
+      return String(preset.geometryUrl || '').split('/').pop();
+    },
     STATISTICS: STATISTICS,
     CURATED: CURATED,
     normalizeKey: normalizeKey,
     originalText: originalText,
     headerRowNumber: headerRowNumber,
     catalogFromTopology: catalogFromTopology,
+    catalogFromIndex: catalogFromIndex,
     matchToken: matchToken,
     parseNumeric: parseNumeric,
     median: median,
@@ -1453,6 +1582,7 @@
     viewModel: viewModel,
     seriesPoints: seriesPoints,
     demoTable: demoTable,
+    retailRecordingTable: retailRecordingTable,
     demoAssignment: demoAssignment,
     replyIsCurrent: replyIsCurrent,
     geometryFailure: geometryFailure,

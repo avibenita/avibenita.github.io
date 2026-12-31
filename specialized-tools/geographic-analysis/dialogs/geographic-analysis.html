@@ -18,8 +18,8 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261213map2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/number-format.js?v=20261231dec2"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231dec2"></script>
-  <script src="geographic-analysis-engine.js?v=20261229geo7"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231geo12"></script>
+  <script src="geographic-analysis-engine.js?v=20261231geo12"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -86,7 +86,7 @@
     <section id="view-wait">
       <div class="geo-wait-card">
         <h1>Geographic Analysis</h1>
-        <p>Open Geographic Analysis, choose one Geography field and one numeric measure in the input view, then Run. This page shows results only.</p>
+        <p>Open Geographic Analysis, choose one Geography field and one numeric measure in the input view, then Create Map. This page shows results only.</p>
       </div>
     </section>
     <section id="view-results" hidden>
@@ -136,8 +136,7 @@
     } catch (err) {}
   }
   function geometryUrl(mapId) {
-    var file = mapId === 'world' ? 'world.topo.json' : 'us-all.topo.json';
-    return '../map-charts/mapdata/' + file;
+    return '../../map-charts/dialogs/mapdata/' + Engine.geometryFile(mapId);
   }
   function themeName() {
     return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -389,11 +388,13 @@
       return label + ' (' + item.status + ')';
     }).join(', ');
     el('geo-encoding').textContent = (snapshot.measureName || snapshot.measure) +
-      ' · ' + (snapshot.formula || '') +
+      ' · ' + (snapshot.formula || snapshot.statistic || '') +
       (snapshot.format === 'percentage' ? ' · %' : '') +
-      ' · ' + view.matchedRows + ' matched rows · n ' + (view.totalN || 0) +
+      ' · ' + view.matchedRows + ' included rows' +
+      ' · ' + (view.areas ? view.areas.filter(function (area) { return area.status !== 'absent'; }).length : 0) + ' areas' +
+      ' · n ' + (view.totalN || 0) +
       (view.totalOmitted ? ' · omitted ' + view.totalOmitted : '') +
-      (snapshot.counts && snapshot.counts.excluded ? ' · excluded ' + snapshot.counts.excluded : '') +
+      ' · excluded ' + ((snapshot.counts && snapshot.counts.excluded) || 0) +
       (excluded ? ' · ' + excluded : '');
     if (view.empty) {
       el('empty-state').hidden = false;
@@ -467,9 +468,11 @@
   }
   function boot() {
     document.body.classList.add('sb-page');
+    document.title = 'Geographic Analysis';
     if (window.StatisticoHeader && typeof StatisticoHeader.init === 'function') {
       StatisticoHeader.init('geo-results', 'Map', 0, 'geographic-analysis');
     }
+    document.title = 'Geographic Analysis';
     el('edit-input').addEventListener('click', function () {
       post({ action: 'editInput' });
       if (!(window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent)) {

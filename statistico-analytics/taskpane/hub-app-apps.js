@@ -612,15 +612,15 @@ const TOOLS_CATEGORY_TILES = [
     accentDark: "#059669",
     color: "#14b8a6",
     colorDark: "#0f766e",
-    subtitle: "Explore relationships, compare profiles, and see how distributions differ",
-    desc: "Explore relationships, compare profiles, and see how distributions differ.",
+    subtitle: "Bubble and scatter, radar profiles, and violin distributions",
+    desc: "Choose Bubble & Scatter, Radar, or Violin. Each tool has its own setup.",
     info: [
-      "Relationships: bubble, quadrant, and 3D scatter",
-      "Profiles: radar chart of 3 to 8 dimensions",
-      "Distributions: violin chart of one numeric column, optionally by group"
+      "Bubble & Scatter: Bubble, Quadrant, and 3D Scatter",
+      "Radar: compare 1 to 4 prepared profiles on 3 to 8 dimensions",
+      "Violin: one numeric column, optionally by group"
     ],
     modules: [
-      { id: "multivariable", label: "Open Special Charts", tip: "Opens Special Charts. Choose Relationships, Profiles, or Distributions, then map the worksheet columns." }
+      { id: "multivariable", label: "Open Special Charts", tip: "Opens Special Charts. Choose Bubble & Scatter, Radar, or Violin." }
     ]
   },
   {
@@ -3923,13 +3923,15 @@ function openMultivariableDialogFromHub() {
         rows: (gr && gr.values && gr.values.slice(1)) || [],
         address: (gr && gr.address) || "",
         savedModelSpec: (function () {
-          try { return JSON.parse(sessionStorage.getItem("mvModelSpec") || "null"); } catch (e) { return null; }
+          try { return JSON.parse(sessionStorage.getItem("mvResumeSpec") || "null"); } catch (e) { return null; }
         })()
       };
     },
     modelActions: ["mvModel"],
+    closeActions: ["close", "mvCancelEdit"],
     onModel: function (msg) {
       sessionStorage.setItem("mvModelSpec", JSON.stringify(msg.payload || msg.data || {}));
+      try { sessionStorage.removeItem("mvResumeSpec"); sessionStorage.removeItem("mvEditing"); } catch (e) {}
     },
     hubResultsKey: "multivariable",
     nextDelayMs: 500
@@ -4085,10 +4087,15 @@ function openBuilderDialogFromHub(options, attempt) {
           }
           var closeActions = options.closeActions || ["close"];
           if (closeActions.indexOf(msg.action) >= 0) {
+            var cancelEdit = msg.action === "mvCancelEdit";
             try { dlg.close(); } catch (e) {}
             dlg = null;
             hubBuilderDialog = null;
             setSelectedModuleCard(options.moduleId, false);
+            if (cancelEdit && options.hubResultsKey && window.HubResultsBridge) {
+              try { sessionStorage.removeItem("mvEditing"); } catch (e2) {}
+              HubResultsBridge.open(options.hubResultsKey, options.nextDelayMs || 380);
+            }
           }
         } catch (e) {}
       });

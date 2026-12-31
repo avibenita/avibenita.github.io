@@ -48,6 +48,15 @@ function openMvResultsDialog(runData) {
       }
       if (msg && msg.action === "mvSetup") {
         try { sessionStorage.setItem("mvModelSpec", JSON.stringify(msg.data || msg.payload || runData.spec || {})); } catch (e) {}
+        try { sessionStorage.setItem("mvResumeSpec", JSON.stringify(msg.data || msg.payload || runData.spec || {})); } catch (e) {}
+        try { sessionStorage.setItem("mvEditing", "1"); } catch (e) {}
+        try { dlg.close(); } catch (e2) {}
+        setTimeout(function () {
+          if (typeof window.openMultivariableDialogFromHub === "function") window.openMultivariableDialogFromHub();
+        }, 400);
+      }
+      if (msg && msg.action === "mvLauncher") {
+        try { sessionStorage.removeItem("mvResumeSpec"); sessionStorage.removeItem("mvEditing"); } catch (e) {}
         try { dlg.close(); } catch (e2) {}
         setTimeout(function () {
           if (typeof window.openMultivariableDialogFromHub === "function") window.openMultivariableDialogFromHub();
@@ -62,16 +71,19 @@ function openMvResultsDialog(runData) {
 
 function specFitsHeaders(headers, spec) {
   if (!spec || !headers || !headers.length) return false;
-  if (spec.family === "profiles") {
+  if (spec.submodule === "radar" || spec.family === "profiles") {
     const dims = (spec.radarDimensions || []).map((dim) => dim.name || dim).filter(Boolean);
     return dims.length >= 3 && dims.every((name) => headers.indexOf(name) >= 0);
   }
-  if (spec.family === "distributions") {
+  if (spec.submodule === "violin" || spec.family === "distributions") {
     return !!(spec.violinValue && headers.indexOf(spec.violinValue) >= 0);
   }
-  const names = [spec.xColName, spec.yColName, spec.sizeColName].filter(Boolean);
-  if (!names.length) return false;
-  return names.every((name) => headers.indexOf(name) >= 0);
+  const names = [spec.xColName, spec.yColName];
+  if (spec.chartMode === "true3d") names.push(spec.zColName);
+  else if (spec.chartMode !== "quadrant") names.push(spec.sizeColName);
+  const required = names.filter(Boolean);
+  if (required.length < 2) return false;
+  return required.every((name) => headers.indexOf(name) >= 0);
 }
 
 function runMultivariableFromHub(gr) {
@@ -102,7 +114,7 @@ function runMultivariableFromHub(gr) {
     }
   }
 
-  if (!spec || (spec.family !== "profiles" && spec.family !== "distributions" && !spec.xColName && spec.xColIndex == null)) {
+  if (!spec || (spec.family !== "profiles" && spec.family !== "distributions" && spec.submodule !== "radar" && spec.submodule !== "violin" && !spec.xColName && spec.xColIndex == null)) {
     if (window.MvSampleData) spec = Object.assign({}, MvSampleData.defaultSpec);
     else return false;
   }

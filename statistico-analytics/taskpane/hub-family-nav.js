@@ -160,7 +160,7 @@
       accent: "utilities",
       modules: [
         { id: "taylor", label: "Taylor Diagram", code: 701, description: "Compare each series with a reference using correlation, spread, and centered RMSE." },
-        { id: "multivariable", label: "Special Charts", code: 702, description: "Explore relationships, compare profiles, and see how distributions differ." },
+        { id: "multivariable", label: "Special Charts", code: 702, description: "Choose Bubble & Scatter, Radar, or Violin." },
         { id: "ezpaste-open", label: "EzPaste", code: 703, mark: true },
         { id: "geographic-analysis", label: "Geographic Analysis", code: 704 }
       ]

@@ -536,25 +536,20 @@
       return shaped;
     }
     if (kind === 'multivariable') {
-      if (root.MvSampleData && typeof root.MvSampleData.getTable === 'function') {
-        var mvTable = root.MvSampleData.getTable();
-        src = {
-          headers: mvTable.headers,
-          rows: mvTable.rows,
-          roles: { x: 'GDP', y: 'LifeExp', z: 'Population', color: 'Region', label: 'Country' }
-        };
-        src.address = 'Demo data · Country bubbles';
-        src.values = [src.headers].concat(src.rows);
-      } else {
-        src = table('charts_3d');
+      var mvSub = root.__mvSubmodule || 'scatter';
+      var mvMode = root.chartMode || 'bubble';
+      if (root.MvSampleData && typeof root.MvSampleData.getConfigPayload === 'function') {
+        return root.MvSampleData.getConfigPayload(null, mvSub, mvMode);
       }
+      src = table('charts_3d');
       spec = {
         isSample: true,
-        xColName: src.roles.x,
-        yColName: src.roles.y,
-        sizeColName: src.roles.z,
-        colorColName: src.roles.color,
-        labelColName: src.roles.label
+        submodule: 'scatter',
+        family: 'relationships',
+        chartMode: 'bubble',
+        xColName: src.roles && src.roles.x,
+        yColName: src.roles && src.roles.y,
+        sizeColName: src.roles && src.roles.z
       };
       return withSpec(src, spec);
     }
@@ -795,6 +790,7 @@
   };
 
   var pageDraft = null;
+  var pageDrafts = {};
   var loadSerial = 0;
   var statusNode = null;
   var returnNode = null;
@@ -820,7 +816,15 @@
     if (!name || typeof root[name] !== 'function' || root[name].__demoWrapped) return;
     var orig = root[name];
     function wrapped(pack) {
-      if (pack && !isDemoAddress(pack.address)) pageDraft = clonePack(pack);
+      if (pack && !isDemoAddress(pack.address)) {
+        pageDraft = clonePack(pack);
+        if (kind === 'multivariable' && root.__mvSubmodule) pageDrafts[root.__mvSubmodule] = clonePack(pack);
+      }
+      if (kind === 'multivariable' && root.__mvResumeSpec && typeof root.applySpec === 'function') {
+        var result = orig(pack);
+        try { root.applySpec(root.__mvResumeSpec); } catch (_resume) {}
+        return result;
+      }
       return orig(pack);
     }
     wrapped.__demoWrapped = true;
@@ -945,7 +949,7 @@
     root.__statisticoDemoLock = false;
     root.__statisticoDemo = null;
     markDemoRun(false);
-    var prior = kind === 'publication' ? (root.__statisticoPublicationUser || null) : pageDraft;
+    var prior = kind === 'publication' ? (root.__statisticoPublicationUser || null) : (kind === 'multivariable' && root.__mvSubmodule ? (pageDrafts[root.__mvSubmodule] || null) : pageDraft);
     var empty = { headers: [], rows: [], address: '', savedModelSpec: null, savedSpec: null, values: [[]] };
     var payload = prior ? clonePack(prior) : empty;
     try {
@@ -969,6 +973,7 @@
   // is known. Inside an Excel dialog, wait for the worksheet payload.
   function autostart(kind) {
     if (!ROUTES[kind] || autostarted[kind]) return;
+    if (kind === 'multivariable' && !root.__mvSubmodule) return;
     autostarted[kind] = true;
     function go() {
       if (inOfficeDialog() || root.__statisticoDemoLock) return;
@@ -1053,6 +1058,14 @@
         btn.hidden = true;
         returnNode.hidden = true;
         return;
+      }
+      if (kind === 'multivariable' && !root.__mvSubmodule) {
+        row.hidden = true;
+        return;
+      }
+      if (kind === 'multivariable' && root.MvSampleData && typeof root.MvSampleData.demoFor === 'function') {
+        var demo = root.MvSampleData.demoFor(root.__mvSubmodule, root.chartMode || 'bubble');
+        btn.textContent = 'Load ' + demo.name + ' demo';
       }
       autostart(kind);
     }

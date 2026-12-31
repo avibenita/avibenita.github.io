@@ -72,6 +72,33 @@ describe("Special Charts engine", () => {
     expect(zero.ok).toBe(false);
   });
 
+  test("radar plots two selected profiles from a larger table", () => {
+    const rows = [];
+    for (let i = 0; i < 26; i++) rows.push(["P" + (i + 1), 1, 3, 5]);
+    const result = engine.evaluateRadar({
+      headers: ["Name", "A", "B", "C"],
+      rows: rows,
+      dimensions: [
+        { name: "A", index: 1 },
+        { name: "B", index: 2 },
+        { name: "C", index: 3 }
+      ],
+      profiles: [
+        { rowIndex: 0, rowNumber: 2, name: "P1" },
+        { rowIndex: 1, rowNumber: 3, name: "P2" }
+      ],
+      scale: "normalized",
+      dimensionBounds: {
+        A: { lower: 1, upper: 5 },
+        B: { lower: 1, upper: 5 },
+        C: { lower: 1, upper: 5 }
+      }
+    });
+    expect(result.drawn).toHaveLength(2);
+    expect(result.drawn[0].raw).toEqual([1, 3, 5]);
+    expect(result.drawn[0].scores).toEqual([0, 50, 100]);
+  });
+
   test("duplicate radar labels stay separate rows", () => {
     const result = engine.evaluateRadar({
       headers: ["Name", "A", "B", "C"],

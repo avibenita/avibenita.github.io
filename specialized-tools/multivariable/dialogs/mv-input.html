@@ -12,15 +12,15 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20260812mv"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2"/>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261230sc2" id="statistico-module-guide-js"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231sc3" id="statistico-module-guide-js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20260928range2"></script>
   <script src="../../../statistico-analytics/dialogs/shared/large-range-scope.js?v=20261226mv1"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
   <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20260825mv"></script>
-  <script src="mv-sample-data.js?v=20261230sc2"></script>
+  <script src="mv-sample-data.js?v=20261231sc3"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-fixtures.js?v=20261117demo6"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared/demo-data.js?v=20261227mvdemo"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/demo-data.js?v=20261231sc3"></script>
   <style>
     :root { --mv-num: #38bdf8; --mv-cat: #a78bfa; --mv-req: #f97316; }
     body.cfg-embed .cfg-header { display: none; }
@@ -179,13 +179,33 @@
     .sc-dim button { font-size: 11px; min-width: 44px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); cursor: pointer; }
     .sc-dim button:disabled { opacity: .4; cursor: default; }
     .sc-note { font-size: 11px; color: var(--cfg-text2); margin: 0; }
+    .sc-launcher { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 16px; min-height: 0; overflow: auto; }
+    .sc-launcher[hidden], #setupShell[hidden], .sc-families[hidden], #setupFooter[hidden], #zoneZCard[hidden], #zoneSizeCard[hidden] { display: none !important; }
+    #setupShell { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+    .sc-kicker { margin: 0; font-size: 11px; font-weight: 760; letter-spacing: .11em; text-transform: uppercase; color: var(--cfg-text2); }
+    .sc-launcher h1 { margin: 0; font-size: 1.45rem; letter-spacing: -.03em; }
+    .sc-lede, .sc-row-cue { margin: 0; color: var(--cfg-text2); font-size: 12.5px; max-width: 62ch; }
+    .sc-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .sc-card { display: grid; justify-items: start; align-content: start; gap: 8px; text-align: left; min-width: 0; padding: 16px; border: 1px solid var(--cfg-border); border-radius: 10px; background: var(--cfg-surface); color: var(--cfg-text); cursor: pointer; }
+    .sc-card:hover, .sc-card:focus-visible { border-color: #0E8A8A; }
+    .sc-card strong { font-size: 1.05rem; }
+    .sc-card span { font-size: 12px; color: var(--cfg-text2); }
+    .sc-card em { font-style: normal; font-weight: 700; font-size: 12px; color: #0E8A8A; }
+    .sc-back { border: 0; background: none; padding: 0; color: #0E8A8A; font-weight: 700; text-align: left; cursor: pointer; }
+    .sc-mode { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sc-mode button { border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .sc-mode button[aria-pressed="true"] { border-color: #0E8A8A; color: #0E8A8A; }
+    .sc-validate { font-size: 12px; color: var(--cfg-text2); margin-right: auto; }
+    .zones-required.mode-2 { grid-template-columns: 1fr 1fr; }
+    .zones-required.mode-3 { grid-template-columns: 1fr 1fr 1fr; }
+    @media (max-width: 860px) { .sc-cards { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body data-statistico-module="multivariable">
   <div class="cfg-shell">
     <header class="cfg-header">
       <div class="cfg-header-icon"><i class="fa-solid fa-circle-nodes"></i></div>
-      <span class="cfg-header-title">Special Charts</span>
+      <span class="cfg-header-title" id="cfgHeaderTitle">Special Charts</span>
       <button type="button" class="mg-launch" id="aboutModuleBtn" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About Special Charts">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
         <span>About this module</span>
@@ -195,6 +215,29 @@
     </header>
     <div id="loadingSpinner" class="cfg-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading data&hellip;</div>
     <div id="mainContent" style="display:none;flex:1;min-height:0;overflow:hidden;">
+      <div class="sc-launcher" id="scLauncher">
+        <p class="sc-kicker">Utilities</p>
+        <h1 id="launcherTitle" tabindex="-1">Special Charts</h1>
+        <p class="sc-lede">Choose a chart tool. Each one opens with the data it needs.</p>
+        <div class="sc-cards">
+          <button class="sc-card" type="button" data-open="scatter">
+            <strong>Bubble &amp; Scatter</strong>
+            <span>Map relationships with Bubble, Quadrant, or 3D Scatter.</span>
+            <em>Open setup →</em>
+          </button>
+          <button class="sc-card" type="button" data-open="radar">
+            <strong>Radar</strong>
+            <span>Compare selected profiles across several dimensions.</span>
+            <em>Open setup →</em>
+          </button>
+          <button class="sc-card" type="button" data-open="violin">
+            <strong>Violin</strong>
+            <span>Compare the shape and spread of raw observations by group.</span>
+            <em>Open setup →</em>
+          </button>
+        </div>
+      </div>
+      <div id="setupShell" hidden>
       <div class="reg-layout">
         <div class="reg-vars-col">
           <div class="reg-vars-header">
@@ -204,22 +247,29 @@
           <div class="reg-vars-box" id="variablesListBox"></div>
         </div>
         <div class="reg-model-col">
+          <button class="sc-back" id="btnBackLauncher" type="button">← Back to Special Charts</button>
           <div class="reg-model-title">
-            <span>Data setup</span>
+            <span id="setupHeading" tabindex="-1">Bubble &amp; Scatter</span>
             <span class="reg-model-meta" id="tbRange">—</span>
           </div>
+          <p class="sc-row-cue" id="rowCue">One row = one plotted point.</p>
           <button type="button" class="mg-launch mg-launch--setup" id="aboutModuleSetup" data-module="multivariable" aria-expanded="false" aria-controls="moduleGuideOverlay" title="About Special Charts">
             <i class="fa-solid fa-book-open" aria-hidden="true"></i>
             <span>About this module</span>
           </button>
-          <div class="sc-families" role="group" aria-label="Chart family">
+          <div class="sc-families" hidden role="group" aria-label="Chart family">
             <button type="button" class="sc-family" data-family="relationships" aria-pressed="true"><strong>Relationships</strong><small>How do variables relate?</small></button>
             <button type="button" class="sc-family" data-family="profiles" aria-pressed="false"><strong>Profiles</strong><small>How do profiles compare?</small></button>
             <button type="button" class="sc-family" data-family="distributions" aria-pressed="false"><strong>Distributions</strong><small>How do distributions differ?</small></button>
           </div>
           <div class="reg-equation-strip" id="modelSummary">Choose X, Y, and bubble size.</div>
           <div class="sc-panel" id="panelRelationships">
-          <div class="zones-required">
+          <div class="sc-mode" id="scatterMode" role="group" aria-label="Chart type">
+            <button type="button" data-mode="bubble" aria-pressed="true">Bubble</button>
+            <button type="button" data-mode="quadrant" aria-pressed="false">Quadrant</button>
+            <button type="button" data-mode="true3d" aria-pressed="false">3D Scatter</button>
+          </div>
+          <div class="zones-required mode-3" id="scatterZones">
             <div class="reg-zone-card zone-num">
               <div class="reg-zone-head">
                 <div class="dot"></div>
@@ -238,14 +288,40 @@
               </div>
               <div class="reg-zone-body drop-zone" data-zone="y" id="zoneY"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
             </div>
-            <div class="reg-zone-card zone-num">
+            <div class="reg-zone-card zone-num" id="zoneSizeCard">
               <div class="reg-zone-head">
                 <div class="dot"></div>
-                <div class="zone-head-main"><div class="zone-label">Bubble size</div><div class="zone-hint">Larger value, larger bubble</div></div>
-                <span class="zone-req">*</span>
+                <div class="zone-head-main"><div class="zone-label" id="sizeZoneLabel">Bubble size</div><div class="zone-hint" id="sizeZoneHint">Larger value, larger bubble</div></div>
+                <span class="zone-req" id="sizeZoneReq">*</span>
                 <span class="zone-single-badge"><span>&times;1</span></span>
               </div>
               <div class="reg-zone-body drop-zone" data-zone="size" id="zoneSize"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
+            </div>
+            <div class="reg-zone-card zone-num" id="zoneZCard" hidden>
+              <div class="reg-zone-head">
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">Z position</div><div class="zone-hint">Numeric column on the depth axis</div></div>
+                <span class="zone-req">*</span>
+                <span class="zone-single-badge"><span>&times;1</span></span>
+              </div>
+              <div class="reg-zone-body drop-zone" data-zone="z" id="zoneZ"><div class="reg-zone-placeholder">Drag a numeric variable here</div></div>
+            </div>
+          </div>
+          <div class="zones-optional-label">Optional</div>
+          <div class="zones-optional">
+            <div class="reg-zone-card zone-cat">
+              <div class="reg-zone-head">
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">Color by</div><div class="zone-hint">Group or numeric scale</div></div>
+              </div>
+              <div class="reg-zone-body drop-zone" data-zone="color" id="zoneColor"><div class="reg-zone-placeholder">Drag a variable here</div></div>
+            </div>
+            <div class="reg-zone-card zone-any">
+              <div class="reg-zone-head">
+                <div class="dot"></div>
+                <div class="zone-head-main"><div class="zone-label">Point labels</div><div class="zone-hint">Name shown on the chart</div></div>
+              </div>
+              <div class="reg-zone-body drop-zone" data-zone="label" id="zoneLabel"><div class="reg-zone-placeholder">Drag a variable here</div></div>
             </div>
           </div>
           </div>
@@ -295,21 +371,26 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
-    <div class="cfg-footer">
+    <div class="cfg-footer" id="setupFooter">
+      <span class="sc-validate" id="scValidation" aria-live="polite"></span>
       <button class="cfg-btn cancel" id="btnCancel"><i class="fa-solid fa-times"></i> Cancel</button>
       <button class="cfg-btn load-prev" id="btnLoadPrev" onclick="showSavedList()" disabled title="Load a previously saved configuration"><i class="fa-solid fa-folder-open"></i> Saved configs...</button>
       <button class="cfg-btn save-config" id="btnSaveConfig" onclick="saveModelSpec()" disabled title="Save current configuration"><i class="fa-solid fa-floppy-disk"></i> Save this Configuration</button>
-      <button class="cfg-btn run" id="btnRun" disabled><i class="fa-solid fa-play"></i> Run Analysis</button>
+      <button class="cfg-btn run" id="btnRun" disabled><i class="fa-solid fa-play"></i> Create chart</button>
     </div>
   </div>
   <script>
     var _headers = [], _rows = [], _address = '', _saved = null;
     var _holdSample = false;
     var columnStats = [];
-    var assignments = { x: null, y: null, size: null, color: null, label: null };
+    var assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
     var chartMode = 'bubble';
     var chartFamily = 'relationships';
+    var activeSubmodule = null;
+    var workbookDrafts = { scatter: null, radar: null, violin: null };
+    var setupDrafts = { scatter: null, radar: null, violin: null };
     var radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
     var violinState = { value: '', group: '', groups: [] };
     var draggedElement = null;
@@ -318,9 +399,63 @@
       x: { el: 'zoneX', kind: 'num', req: true, accept: 'num' },
       y: { el: 'zoneY', kind: 'num', req: true, accept: 'num' },
       size: { el: 'zoneSize', kind: 'num', req: true, accept: 'num' },
+      z: { el: 'zoneZ', kind: 'num', req: true, accept: 'num' },
       color: { el: 'zoneColor', kind: 'cat', req: false, accept: 'any' },
       label: { el: 'zoneLabel', kind: 'any', req: false, accept: 'any' }
     };
+
+    function submoduleFromSpec(spec) {
+      if (!spec) return null;
+      if (spec.submodule === 'scatter' || spec.submodule === 'radar' || spec.submodule === 'violin') return spec.submodule;
+      if (spec.family === 'profiles') return 'radar';
+      if (spec.family === 'distributions') return 'violin';
+      if (spec.family === 'relationships' || spec.chartMode || spec.xColName || spec.xColIndex != null) return 'scatter';
+      return null;
+    }
+
+    function familyForSubmodule(sub) {
+      if (sub === 'radar') return 'profiles';
+      if (sub === 'violin') return 'distributions';
+      return 'relationships';
+    }
+
+    function configKey() {
+      return 'mv-config-' + (activeSubmodule || 'scatter');
+    }
+
+    function persistSetupDraft() {
+      if (!activeSubmodule) return;
+      setupDrafts[activeSubmodule] = {
+        headers: _headers.slice(),
+        rows: _rows.map(function(row) { return row.slice(); }),
+        address: _address,
+        holdSample: _holdSample,
+        spec: buildModelSpec()
+      };
+      try { sessionStorage.setItem('mvSetupDrafts', JSON.stringify(setupDrafts)); } catch (_e) {}
+    }
+
+    function restoreSetupDraft(sub) {
+      var draft = setupDrafts[sub];
+      if (!draft) return false;
+      _headers = (draft.headers || []).slice();
+      _rows = (draft.rows || []).map(function(row) { return row.slice(); });
+      _address = draft.address || '';
+      _holdSample = !!draft.holdSample;
+      _saved = draft.spec || null;
+      buildColumnStats();
+      if (_saved) applySpec(_saved);
+      var rangeText = _address
+        ? (_address + ' · ' + _rows.length + ' rows')
+        : (_rows.length ? (_rows.length + ' rows') : 'No range selected');
+      setRangeStatus(rangeText, !_address && !_rows.length, false);
+      if (qs('metaBadge')) {
+        qs('metaBadge').textContent = _rows.length
+          ? ((_rows.length + ' rows · ' + _headers.length + ' cols') + (_holdSample ? ' · sample' : ''))
+          : 'Select a range';
+      }
+      return true;
+    }
 
     function qs(id) { return document.getElementById(id); }
     function canTalkToParent() {
@@ -541,6 +676,41 @@
       validateModel();
     }
 
+    function scatterReady() {
+      if (!assignments.x || !assignments.y) return false;
+      if (chartMode === 'true3d') return !!assignments.z;
+      if (chartMode === 'quadrant') return true;
+      return !!assignments.size;
+    }
+
+    function scatterReason() {
+      if (!_headers.length) return 'Choose a worksheet range, or load this tool’s demo.';
+      if (!assignments.x || !assignments.y) return 'Choose X and Y position.';
+      if (chartMode === 'bubble' && !assignments.size) return 'Choose Bubble size.';
+      if (chartMode === 'true3d' && !assignments.z) return 'Choose Z position. Bubble size is not used as Z.';
+      return '';
+    }
+
+    function radarReason() {
+      if (!_headers.length) return 'Choose a worksheet range, or load the Team profiles demo.';
+      if (radarState.dimensions.length < 3 || radarState.dimensions.length > 8) return 'Select 3 to 8 dimensions.';
+      if (!radarState.profiles.length || radarState.profiles.length > 4) return 'Select 1 to 4 profile rows.';
+      if (!radarReady()) return radarState.scale === 'normalized' ? 'Enter a lower and a larger upper bound for each dimension.' : 'Enter a minimum and a larger maximum.';
+      if (!window.StatisticoSpecialCharts) return '';
+      var result = StatisticoSpecialCharts.evaluateRadar({
+        headers: _headers,
+        rows: _rows,
+        dimensions: radarDimensions(),
+        profiles: radarProfiles(),
+        scale: radarState.scale,
+        sharedLower: radarState.sharedLower,
+        sharedUpper: radarState.sharedUpper,
+        dimensionBounds: radarState.bounds
+      });
+      if (!result.drawn.length) return (result.errors && result.errors[0]) || 'No selected profile fits the chosen scale.';
+      return '';
+    }
+
     function updateSummary() {
       var el = qs('modelSummary');
       if (!el) return;
@@ -556,11 +726,19 @@
           : 'Violin: <em>(choose a numeric Values column)</em>';
         return;
       }
-      if (!assignments.x || !assignments.y || !assignments.size) {
-        el.innerHTML = 'Bubble: <em>(assign X, Y, and bubble size)</em>';
+      if (!scatterReady()) {
+        el.innerHTML = chartMode === 'true3d'
+          ? '3D Scatter: <em>(assign X, Y, and Z)</em>'
+          : chartMode === 'quadrant'
+            ? 'Quadrant: <em>(assign X and Y)</em>'
+            : 'Bubble: <em>(assign X, Y, and bubble size)</em>';
         return;
       }
-      el.innerHTML = 'Bubble: <strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong> · size <strong>' + assignments.size + '</strong>';
+      var extra = chartMode === 'true3d'
+        ? (' · Z <strong>' + assignments.z + '</strong>')
+        : (assignments.size ? (' · size <strong>' + assignments.size + '</strong>') : '');
+      var title = chartMode === 'true3d' ? '3D Scatter' : chartMode === 'quadrant' ? 'Quadrant' : 'Bubble';
+      el.innerHTML = title + ': <strong>' + assignments.x + '</strong> × <strong>' + assignments.y + '</strong>' + extra;
     }
 
     function radarReady() {
@@ -589,13 +767,20 @@
     }
 
     function validateModel() {
-      var ok = chartFamily === 'profiles' ? radarReady() : chartFamily === 'distributions' ? violinReady() : !!(assignments.x && assignments.y && assignments.size);
+      var reason = '';
+      if (!activeSubmodule) reason = '';
+      else if (chartFamily === 'profiles') reason = radarReason();
+      else if (chartFamily === 'distributions') reason = !_headers.length ? 'Choose a worksheet range, or load the Response times by team demo.' : (violinReady() ? '' : 'Choose a numeric Values column.');
+      else reason = scatterReason();
+      var ok = !!activeSubmodule && !reason;
       if (qs('btnRun')) qs('btnRun').disabled = !ok;
+      persistSetupDraft();
       if (qs('btnSaveConfig')) qs('btnSaveConfig').disabled = !ok;
-      var hasSaved = typeof CfgSave !== 'undefined' && CfgSave.getSavedList('mv-config').length > 0;
+      if (qs('scValidation')) qs('scValidation').textContent = activeSubmodule ? (reason || 'Ready to create a chart.') : '';
+      var hasSaved = typeof CfgSave !== 'undefined' && (CfgSave.getSavedList(configKey()).length > 0 || (activeSubmodule === 'scatter' && CfgSave.getSavedList('mv-config').length > 0));
       if (qs('btnLoadPrev')) qs('btnLoadPrev').disabled = !hasSaved;
       if (typeof CfgSave !== 'undefined' && typeof CfgSave.syncConfigButtons === 'function') {
-        CfgSave.syncConfigButtons('mv-config');
+        CfgSave.syncConfigButtons(configKey());
       }
     }
 
@@ -697,8 +882,11 @@
     function buildModelSpec() {
       return {
         isSample: !!_holdSample,
+        submodule: activeSubmodule || submoduleFromSpec({ family: chartFamily, chartMode: chartMode }) || 'scatter',
         family: chartFamily,
         chartMode: chartMode || 'bubble',
+        zColName: assignments.z,
+        zColIndex: colIndex(assignments.z),
         xColName: assignments.x,
         yColName: assignments.y,
         sizeColName: assignments.size,
@@ -729,9 +917,11 @@
 
     function applySpec(spec) {
       if (!spec) return;
-      assignments = { x: null, y: null, size: null, color: null, label: null };
+      assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
       chartMode = spec.chartMode === 'quadrant' || spec.chartMode === 'true3d' || spec.chartMode === 'bubble' ? spec.chartMode : 'bubble';
-      chartFamily = spec.family === 'profiles' || spec.family === 'distributions' ? spec.family : 'relationships';
+      var specSub = submoduleFromSpec(spec);
+      if (activeSubmodule && specSub && specSub !== activeSubmodule) return;
+      chartFamily = familyForSubmodule(activeSubmodule || specSub || 'scatter');
       radarState = {
         label: spec.radarLabel || '',
         dimensions: (spec.radarDimensions || []).map(function(dim) { return dim.name || dim; }).filter(function(name) { return getStat(name) && getStat(name).isNumeric; }),
@@ -757,6 +947,7 @@
       assignments.x = pick('xColName', 'xColIndex', true);
       assignments.y = pick('yColName', 'yColIndex', true);
       assignments.size = pick('sizeColName', 'sizeColIndex', true);
+      assignments.z = pick('zColName', 'zColIndex', true);
       assignments.color = pick('colorColName', 'colorColIndex', false);
       assignments.label = pick('labelColName', 'labelColIndex', false);
       if (!assignments.color) {
@@ -771,20 +962,30 @@
     function saveModelSpec() {
       if (qs('btnSaveConfig') && qs('btnSaveConfig').disabled) return;
       var spec = buildModelSpec();
-      var defaultName = chartFamily === 'profiles' ? radarState.dimensions.join(' · ') : chartFamily === 'distributions' ? (violinState.value + (violinState.group ? ' · ' + violinState.group : '')) : [spec.xColName, spec.yColName, spec.sizeColName].join(' · ');
+      var defaultName = chartFamily === 'profiles' ? radarState.dimensions.join(' · ') : chartFamily === 'distributions' ? (violinState.value + (violinState.group ? ' · ' + violinState.group : '')) : [spec.xColName, spec.yColName, spec.sizeColName || spec.zColName].filter(Boolean).join(' · ');
       CfgSave.showPrompt('Save configuration', 'Configuration name', defaultName, function(name) {
-        CfgSave.saveCfgEntry('mv-config', name, spec, function() { validateModel(); });
+        CfgSave.saveCfgEntry(configKey(), name, spec, function() { validateModel(); });
       });
     }
 
     function showSavedList() {
-      CfgSave.showSavedList('mv-config', function(item) {
+      var key = configKey();
+      var listKey = key;
+      if (activeSubmodule === 'scatter' && typeof CfgSave !== 'undefined' && !CfgSave.getSavedList(key).length && CfgSave.getSavedList('mv-config').length) {
+        listKey = 'mv-config';
+      }
+      CfgSave.showSavedList(listKey, function(item) {
         var s = item.spec || {};
+        var sub = submoduleFromSpec(s);
+        if (activeSubmodule && sub && sub !== activeSubmodule) return '';
         if (s.family === 'profiles') return (s.radarDimensions || []).map(function(dim) { return dim.name || dim; }).join(' · ');
         if (s.family === 'distributions') return [s.violinValue, s.violinGroup].filter(Boolean).join(' · ');
-        return [s.xColName, s.yColName, s.sizeColName].filter(Boolean).join(' · ');
+        return [s.xColName, s.yColName, s.sizeColName || s.zColName].filter(Boolean).join(' · ');
       }, function(item) {
-        applySpec(item.spec || {}); renderAssignments(); renderVariables(); validateModel();
+        var spec = item.spec || {};
+        var sub = submoduleFromSpec(spec) || activeSubmodule;
+        if (activeSubmodule && sub && sub !== activeSubmodule) return;
+        applySpec(spec); renderAssignments(); renderVariables(); renderFamilyUi(); validateModel();
       });
     }
 
@@ -848,12 +1049,17 @@
     }
 
     function autoDetect() {
+      if (activeSubmodule !== 'scatter') return;
       var nums = columnStats.filter(function(s) { return s.isNumeric; });
       var cats = columnStats.filter(function(s) { return !s.isNumeric; });
       if (nums[0]) assignments.x = nums[0].name;
       if (nums[1]) assignments.y = nums[1].name;
-      if (nums[2]) assignments.size = nums[2].name;
-      else if (nums[0] && !assignments.size) assignments.size = nums[0].name;
+      if (chartMode === 'true3d') {
+        if (nums[2]) assignments.z = nums[2].name;
+      } else if (chartMode === 'bubble') {
+        if (nums[2]) assignments.size = nums[2].name;
+        else if (nums[0] && !assignments.size) assignments.size = nums[0].name;
+      }
 
       // Point Labels = identifier-like category (high cardinality). Never auto-use as Color By.
       var labelPick = cats.find(function(s) {
@@ -894,7 +1100,9 @@
       _rows = p.rows || [];
       if (window.StatisticoLargeRange) StatisticoLargeRange.sync(_rows, _headers);
       _address = p.address || '';
-      _saved = p.savedModelSpec || p.savedSpec || _saved || null;
+      var incomingSpec = p.savedModelSpec || p.savedSpec || null;
+      if (incomingSpec && activeSubmodule && submoduleFromSpec(incomingSpec) && submoduleFromSpec(incomingSpec) !== activeSubmodule) incomingSpec = null;
+      _saved = incomingSpec || window.__mvResumeSpec || null;
       _holdSample = isDemoPayload(p);
       if (_holdSample) rememberDemoPayload();
       else window.__statisticoDemo = null;
@@ -908,12 +1116,14 @@
         ? ((_rows.length + ' rows · ' + _headers.length + ' cols') + (_holdSample ? ' · sample' : ''))
         : 'Select a range';
       buildColumnStats();
-      assignments = { x: null, y: null, size: null, color: null, label: null };
-      if (_saved) applySpec(_saved);
+      assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
+      if (_saved && (!activeSubmodule || !submoduleFromSpec(_saved) || submoduleFromSpec(_saved) === activeSubmodule)) applySpec(_saved);
       else clearInvalidFamilyMaps();
-      if (!assignments.x) autoDetect();
-      if (_holdSample) seedSampleFamilyMaps();
+      if (activeSubmodule === 'scatter' && !assignments.x) autoDetect();
       if (window.__mvResumeSpec) applySpec(window.__mvResumeSpec);
+      if (!_holdSample && activeSubmodule) {
+        workbookDrafts[activeSubmodule] = { headers: _headers.slice(), rows: _rows.map(function(row) { return row.slice(); }), address: _address };
+      }
       renderVariables(); renderAssignments(); renderFamilyUi(); validateModel();
     }
     window.applyPayload = applyPayload;
@@ -924,9 +1134,10 @@
     }
 
     function loadSampleData() {
-      if (!window.MvSampleData) return;
+      if (!window.MvSampleData || !activeSubmodule) return;
       _saved = null;
-      applyPayload(MvSampleData.getConfigPayload('Demo data · Country bubbles'));
+      var payload = MvSampleData.getConfigPayload(null, activeSubmodule, chartMode);
+      applyPayload(payload);
     }
 
     function openMvModuleGuide() {
@@ -959,31 +1170,34 @@
       if (violinState.group && !getStat(violinState.group)) violinState.group = '';
     }
 
-    function seedSampleFamilyMaps() {
-      if (!radarState.dimensions.length && getStat('GDP') && getStat('LifeExp') && getStat('CO2')) {
-        radarState.label = getStat('Country') ? 'Country' : '';
-        radarState.dimensions = ['GDP', 'LifeExp', 'CO2'];
-        radarState.profiles = [0, 1].filter(function(idx) { return idx < _rows.length; });
-        radarState.scale = 'normalized';
-        radarState.bounds = {
-          GDP: { lower: 0, upper: 100 },
-          LifeExp: { lower: 50, upper: 90 },
-          CO2: { lower: 0, upper: 20 }
-        };
-      }
-      if (!violinState.value && getStat('LifeExp')) {
-        violinState.value = 'LifeExp';
-        violinState.group = '';
-      }
+    function renderScatterMode() {
+      document.querySelectorAll('#scatterMode [data-mode]').forEach(function(btn) {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-mode') === chartMode ? 'true' : 'false');
+      });
+      var sizeCard = qs('zoneSizeCard');
+      var zCard = qs('zoneZCard');
+      var zones = qs('scatterZones');
+      if (sizeCard) sizeCard.hidden = chartMode === 'true3d';
+      if (zCard) zCard.hidden = chartMode !== 'true3d';
+      if (qs('sizeZoneReq')) qs('sizeZoneReq').style.visibility = chartMode === 'quadrant' ? 'hidden' : 'visible';
+      if (qs('sizeZoneHint')) qs('sizeZoneHint').textContent = chartMode === 'quadrant' ? 'Optional. Leave empty for equal markers.' : 'Larger value, larger bubble';
+      if (zones) zones.className = 'zones-required ' + (chartMode === 'quadrant' || chartMode === 'bubble' || chartMode === 'true3d' ? 'mode-3' : 'mode-2');
     }
 
     function renderFamilyUi() {
+      chartFamily = familyForSubmodule(activeSubmodule || 'scatter');
       document.querySelectorAll('.sc-family').forEach(function(btn) {
         btn.setAttribute('aria-pressed', btn.getAttribute('data-family') === chartFamily ? 'true' : 'false');
       });
       if (qs('panelRelationships')) qs('panelRelationships').hidden = chartFamily !== 'relationships';
       if (qs('panelProfiles')) qs('panelProfiles').hidden = chartFamily !== 'profiles';
       if (qs('panelDistributions')) qs('panelDistributions').hidden = chartFamily !== 'distributions';
+      window.chartMode = chartMode;
+      var demoBtn = document.getElementById('use-demo');
+      if (demoBtn && window.MvSampleData && activeSubmodule) {
+        demoBtn.textContent = 'Load ' + MvSampleData.demoFor(activeSubmodule, chartMode).name + ' demo';
+      }
+      renderScatterMode();
       var nums = columnStats.filter(function(s) { return s.isNumeric; }).map(function(s) { return s.name; });
       var all = columnStats.map(function(s) { return s.name; });
       fillSelect('radarLabel', all, 'Excel row');
@@ -1123,16 +1337,98 @@
       updateSummary();
     }
 
+    function showLauncher() {
+      persistSetupDraft();
+      activeSubmodule = null;
+      window.__mvSubmodule = null;
+      if (qs('scLauncher')) qs('scLauncher').hidden = false;
+      if (qs('setupShell')) qs('setupShell').hidden = true;
+      if (qs('setupFooter')) qs('setupFooter').hidden = true;
+      if (qs('cfgHeaderTitle')) qs('cfgHeaderTitle').textContent = 'Special Charts';
+      document.title = 'Special Charts';
+      var demoRow = document.getElementById('statistico-demo-row');
+      if (demoRow) demoRow.hidden = true;
+      if (qs('launcherTitle')) qs('launcherTitle').focus();
+    }
+
+    function openSubmodule(sub) {
+      if (sub !== 'scatter' && sub !== 'radar' && sub !== 'violin') sub = 'scatter';
+      if (activeSubmodule && activeSubmodule !== sub) persistSetupDraft();
+      activeSubmodule = sub;
+      window.__mvSubmodule = sub;
+      chartFamily = familyForSubmodule(sub);
+      if (qs('scLauncher')) qs('scLauncher').hidden = true;
+      if (qs('setupShell')) qs('setupShell').hidden = false;
+      if (qs('setupFooter')) qs('setupFooter').hidden = false;
+      var titles = { scatter: 'Bubble & Scatter', radar: 'Radar', violin: 'Violin' };
+      var cues = {
+        scatter: 'One row = one plotted point.',
+        radar: 'One row = one prepared profile. Each numeric column is a dimension.',
+        violin: 'One row = one raw observation, not an average or other summary.'
+      };
+      if (qs('cfgHeaderTitle')) qs('cfgHeaderTitle').textContent = 'Special Charts / ' + titles[sub];
+      if (qs('setupHeading')) qs('setupHeading').textContent = titles[sub];
+      if (qs('rowCue')) qs('rowCue').textContent = cues[sub];
+      document.title = 'Special Charts / ' + titles[sub];
+      var demoRow = document.getElementById('statistico-demo-row');
+      if (demoRow) demoRow.hidden = false;
+      var demoBtn = document.getElementById('use-demo');
+      if (demoBtn && window.MvSampleData) {
+        var demo = MvSampleData.demoFor(sub, chartMode);
+        demoBtn.textContent = 'Load ' + demo.name + ' demo';
+      }
+      if (!restoreSetupDraft(sub)) {
+        var workbook = workbookDrafts[sub];
+        if (workbook && workbook.headers && workbook.headers.length) {
+          applyPayload({ headers: workbook.headers, rows: workbook.rows, address: workbook.address, savedModelSpec: null });
+        } else if (_headers.length && !_holdSample) {
+          assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
+          radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
+          violinState = { value: '', group: '', groups: [] };
+          buildColumnStats();
+          if (sub === 'scatter') autoDetect();
+        }
+      }
+      if (window.StatisticoDemo && !window.__mvDemoMounted) {
+        window.__mvDemoMounted = true;
+        StatisticoDemo.mount('multivariable');
+      }
+      renderVariables();
+      renderAssignments();
+      renderFamilyUi();
+      validateModel();
+      if (qs('setupHeading')) qs('setupHeading').focus();
+    }
+
+    function resolveLaunchSubmodule() {
+      var search = window.location.search || '';
+      var match = search.match(/[?&]sub=(scatter|radar|violin)/);
+      if (match) return match[1];
+      if (window.__mvResumeSpec) return submoduleFromSpec(window.__mvResumeSpec);
+      if (/[?&]chartMode=/.test(search) || /[?&]family=relationships/.test(search)) return 'scatter';
+      return null;
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
       setupDropZones();
       renderAssignments();
-      document.querySelectorAll('.sc-family').forEach(function(btn) {
+      try {
+        var storedDrafts = sessionStorage.getItem('mvSetupDrafts');
+        if (storedDrafts) setupDrafts = JSON.parse(storedDrafts) || setupDrafts;
+      } catch (_draftErr) {}
+      document.querySelectorAll('#scatterMode [data-mode]').forEach(function(btn) {
         btn.addEventListener('click', function() {
-          chartFamily = btn.getAttribute('data-family');
+          chartMode = btn.getAttribute('data-mode');
+          if (chartMode === 'true3d') assignments.size = assignments.size;
+          renderAssignments();
           renderFamilyUi();
           validateModel();
         });
       });
+      document.querySelectorAll('.sc-card').forEach(function(card) {
+        card.addEventListener('click', function() { openSubmodule(card.getAttribute('data-open')); });
+      });
+      if (qs('btnBackLauncher')) qs('btnBackLauncher').addEventListener('click', showLauncher);
       ['radarLabel', 'radarScale', 'radarSharedLower', 'radarSharedUpper', 'violinValue', 'violinGroup'].forEach(function(id) {
         if (!qs(id)) return;
         qs(id).addEventListener('change', function() {
@@ -1158,6 +1454,18 @@
         });
       }
       qs('btnCancel').addEventListener('click', function() {
+        var editing = false;
+        try { editing = sessionStorage.getItem('mvEditing') === '1'; } catch (_e) {}
+        if (editing) {
+          try { sessionStorage.removeItem('mvEditing'); } catch (_e2) {}
+          if (canTalkToParent()) send('mvCancelEdit', null);
+          else window.location.href = 'mv-results.html';
+          return;
+        }
+        if (activeSubmodule) {
+          showLauncher();
+          return;
+        }
         if (canTalkToParent()) send('close', null);
         else window.location.href = '/Statistico-Website/analytics/multivariable-visualisation.html';
       });
@@ -1180,10 +1488,15 @@
         if (t.closest('.cfg-range-change') || t.closest('[data-range-mode]')) releaseSampleHold();
       });
       var wantDemo = /[?&]demo=1/.test(window.location.search || '');
-      if (wantDemo && !window.StatisticoDemo && window.MvSampleData) {
+      var launchSub = resolveLaunchSubmodule();
+      if (launchSub) openSubmodule(launchSub);
+      else showLauncher();
+      if (wantDemo && launchSub && !window.StatisticoDemo && window.MvSampleData) {
         loadSampleData();
       }
       if (resumeSpec && _headers.length) {
+        var resumeSub = submoduleFromSpec(resumeSpec);
+        if (resumeSub) openSubmodule(resumeSub);
         applySpec(resumeSpec);
         renderFamilyUi();
         validateModel();
@@ -1204,6 +1517,7 @@
             var msg = JSON.parse(arg.message || '{}');
             if (msg.type === 'MV_DATA' && msg.payload) {
               if (_holdSample) return;
+              if (!activeSubmodule) return;
               applyPayload(msg.payload);
             }
             if (msg.type === 'MV_RANGE_ERROR' || msg.type === 'RANGE_ERROR') {
@@ -1213,7 +1527,7 @@
         });
         send('ready', null);
         setInterval(function() {
-          if (!_headers.length) {
+          if (!_headers.length && activeSubmodule) {
             if (wantDemo && !window.StatisticoDemo && window.MvSampleData) loadSampleData();
             else send('requestData', null);
           }
@@ -1236,7 +1550,7 @@
       var resumeRaw = sessionStorage.getItem("mvResumeSpec");
       if (resumeRaw) window.__mvResumeSpec = JSON.parse(resumeRaw);
     } catch (_e) {}
-    if (window.StatisticoDemo) StatisticoDemo.mount("multivariable");
+    window.__mvSubmodule = window.__mvSubmodule || null;
   </script>
 </body>
 </html>

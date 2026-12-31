@@ -1,94 +1,226 @@
 /**
- * Shared Multivariable Visualisation sample — countries bubble dataset.
- * Used by dialogs (input/results) and the hub taskpane panel.
+ * Special Charts sample tables, one demo per submodule.
+ * Bubble and 3D Scatter share the retail rows. Floor Area is size in one
+ * preset and Z in the other. Demos stay inside the open submodule.
  */
 (function (global) {
   "use strict";
 
-  var HEADERS = ["Country", "Region", "GDP", "LifeExp", "Population", "CO2"];
-
-  var ROWS = [
-    ["Norway", "Europe", 89, 83.2, 5.4, 7.2],
-    ["Germany", "Europe", 54, 81.1, 83.8, 8.1],
-    ["France", "Europe", 46, 82.5, 67.8, 4.6],
-    ["Italy", "Europe", 39, 83.0, 58.9, 5.4],
-    ["Spain", "Europe", 33, 83.3, 47.4, 5.1],
-    ["Poland", "Europe", 22, 76.5, 37.7, 8.0],
-    ["USA", "Americas", 76, 77.3, 333, 14.9],
-    ["Canada", "Americas", 55, 82.0, 39, 14.2],
-    ["Brazil", "Americas", 10, 75.9, 215, 2.2],
-    ["Mexico", "Americas", 12, 75.1, 128, 3.6],
-    ["Chile", "Americas", 17, 80.2, 19.5, 4.4],
-    ["Argentina", "Americas", 14, 76.1, 46, 3.9],
-    ["Japan", "Asia", 34, 84.5, 125, 8.5],
-    ["South Korea", "Asia", 35, 83.7, 51.7, 11.6],
-    ["China", "Asia", 13, 78.2, 1412, 8.0],
-    ["India", "Asia", 2.6, 70.8, 1428, 2.0],
-    ["Indonesia", "Asia", 5.0, 71.3, 277, 2.3],
-    ["Vietnam", "Asia", 4.3, 74.4, 98, 2.9],
-    ["Australia", "Oceania", 65, 83.4, 26.3, 15.0],
-    ["New Zealand", "Oceania", 49, 82.5, 5.2, 6.6],
-    ["Nigeria", "Africa", 2.2, 54.5, 223, 0.6],
-    ["South Africa", "Africa", 6.5, 62.3, 60, 7.4],
-    ["Egypt", "Africa", 4.0, 71.8, 112, 2.4],
-    ["Kenya", "Africa", 2.1, 63.5, 55, 0.4],
-    ["Morocco", "Africa", 3.9, 74.3, 37.5, 1.9],
-    ["Ghana", "Africa", 2.4, 64.1, 33.5, 0.6]
+  var RETAIL_HEADERS = ["Store", "Advertising", "Monthly Sales", "Floor Area", "Region"];
+  var RETAIL_ROWS = [
+    ["Oak", 9.4, 215, 706, "North"],
+    ["Lake", 15.6, 306, 890, "West"],
+    ["Pine", 7.2, 168, 540, "North"],
+    ["Harbor", 18.1, 342, 980, "East"],
+    ["Ridge", 11.8, 248, 760, "South"],
+    ["Market", 13.4, 271, 820, "West"],
+    ["Station", 6.5, 149, 490, "East"],
+    ["Plaza", 16.9, 328, 940, "South"],
+    ["Grove", 8.8, 196, 610, "North"],
+    ["Quay", 12.2, 255, 780, "East"],
+    ["Hill", 10.1, 226, 700, "West"],
+    ["Yard", 14.7, 294, 860, "South"]
   ];
 
-  var DEFAULT_SPEC = {
-    chartMode: "bubble",
-    family: "relationships",
-    xColName: "GDP",
-    yColName: "LifeExp",
-    sizeColName: "Population",
-    colorColName: "Region",
-    labelColName: "Country",
-    groupColName: null,
-    xColIndex: 2,
-    yColIndex: 3,
-    sizeColIndex: 4,
-    colorColIndex: 1,
-    labelColIndex: 0,
-    groupColIndex: null,
-    includedIndices: [0, 1, 2, 3, 4, 5]
-  };
+  var SURVEY_HEADERS = ["Item", "Importance", "Satisfaction"];
+  var SURVEY_ROWS = [
+    ["Clarity", 4.4, 4.1],
+    ["Feedback", 4.3, 3.2],
+    ["Autonomy", 3.8, 4.0],
+    ["Resources", 4.1, 2.9],
+    ["Workload", 3.6, 3.4],
+    ["Recognition", 3.2, 3.8],
+    ["Training", 3.9, 3.1],
+    ["Tools", 4.0, 3.6]
+  ];
 
-  function getTable() {
+  var RADAR_HEADERS = ["Team", "Clarity", "Autonomy", "Feedback", "Resources", "Workload balance"];
+  var RADAR_ROWS = [
+    ["Operations", 4.3, 3.4, 3.2, 4.4, 3.8],
+    ["Support", 3.6, 4.4, 4.2, 3.3, 3.0],
+    ["Target", 4.2, 4.2, 4.2, 4.2, 4.2]
+  ];
+
+  var VIOLIN_HEADERS = ["Response time (min)", "Team"];
+  var VIOLIN_ROWS = [
+    [8.2, "Operations"], [8.8, "Operations"], [9.1, "Operations"], [9.4, "Operations"],
+    [9.6, "Operations"], [10.1, "Operations"], [10.4, "Operations"], [10.8, "Operations"],
+    [11.2, "Operations"], [11.6, "Operations"], [12.0, "Operations"], [12.5, "Operations"],
+    [13.4, "Support"], [13.9, "Support"], [14.2, "Support"], [14.6, "Support"],
+    [15.0, "Support"], [15.4, "Support"], [15.8, "Support"], [16.3, "Support"],
+    [16.8, "Support"], [17.2, "Support"], [17.9, "Support"], [18.4, "Support"],
+    [2, "Pilot"], [2, "Pilot"], [3, "Pilot"], [10, "Pilot"],
+    ["", "Operations"]
+  ];
+
+  function cloneRows(rows) {
+    return rows.map(function (row) { return row.slice(); });
+  }
+
+  function tableOf(headers, rows) {
     return {
-      headers: HEADERS.slice(),
-      rows: ROWS.map(function (r) { return r.slice(); }),
-      values: [HEADERS.slice()].concat(ROWS.map(function (r) { return r.slice(); }))
+      headers: headers.slice(),
+      rows: cloneRows(rows),
+      values: [headers.slice()].concat(cloneRows(rows))
     };
   }
 
-  function getConfigPayload(address) {
-    var t = getTable();
+  var BUBBLE_SPEC = {
+    submodule: "scatter",
+    family: "relationships",
+    chartMode: "bubble",
+    xColName: "Advertising",
+    yColName: "Monthly Sales",
+    sizeColName: "Floor Area",
+    zColName: null,
+    colorColName: "Region",
+    labelColName: "Store",
+    groupColName: null,
+    xColIndex: 1,
+    yColIndex: 2,
+    sizeColIndex: 3,
+    zColIndex: null,
+    colorColIndex: 4,
+    labelColIndex: 0,
+    groupColIndex: null,
+    includedIndices: [0, 1, 2, 3, 4],
+    isSample: true
+  };
+
+  var QUADRANT_SPEC = {
+    submodule: "scatter",
+    family: "relationships",
+    chartMode: "quadrant",
+    xColName: "Importance",
+    yColName: "Satisfaction",
+    sizeColName: null,
+    zColName: null,
+    colorColName: null,
+    labelColName: "Item",
+    groupColName: null,
+    xColIndex: 1,
+    yColIndex: 2,
+    sizeColIndex: null,
+    zColIndex: null,
+    colorColIndex: null,
+    labelColIndex: 0,
+    groupColIndex: null,
+    includedIndices: [0, 1, 2],
+    isSample: true
+  };
+
+  var THREED_SPEC = {
+    submodule: "scatter",
+    family: "relationships",
+    chartMode: "true3d",
+    xColName: "Advertising",
+    yColName: "Monthly Sales",
+    sizeColName: null,
+    zColName: "Floor Area",
+    colorColName: "Region",
+    labelColName: "Store",
+    groupColName: null,
+    xColIndex: 1,
+    yColIndex: 2,
+    sizeColIndex: null,
+    zColIndex: 3,
+    colorColIndex: 4,
+    labelColIndex: 0,
+    groupColIndex: null,
+    includedIndices: [0, 1, 2, 3, 4],
+    isSample: true
+  };
+
+  var RADAR_SPEC = {
+    submodule: "radar",
+    family: "profiles",
+    chartMode: "bubble",
+    radarLabel: "Team",
+    radarDimensions: [
+      { name: "Clarity", index: 1 },
+      { name: "Autonomy", index: 2 },
+      { name: "Feedback", index: 3 },
+      { name: "Resources", index: 4 },
+      { name: "Workload balance", index: 5 }
+    ],
+    radarProfiles: [
+      { rowIndex: 0, rowNumber: 2, name: "Operations" },
+      { rowIndex: 1, rowNumber: 3, name: "Support" }
+    ],
+    radarScale: "shared",
+    radarSharedLower: 1,
+    radarSharedUpper: 5,
+    radarBounds: {},
+    isSample: true
+  };
+
+  var VIOLIN_SPEC = {
+    submodule: "violin",
+    family: "distributions",
+    chartMode: "bubble",
+    violinValue: "Response time (min)",
+    violinValueIndex: 0,
+    violinGroup: "Team",
+    violinGroupIndex: 1,
+    violinGroups: [],
+    isSample: true
+  };
+
+  var DEMOS = {
+    scatter: {
+      bubble: { name: "Retail performance", address: "Demo data · Retail performance", headers: RETAIL_HEADERS, rows: RETAIL_ROWS, spec: BUBBLE_SPEC },
+      quadrant: { name: "Survey priorities", address: "Demo data · Survey priorities", headers: SURVEY_HEADERS, rows: SURVEY_ROWS, spec: QUADRANT_SPEC },
+      true3d: { name: "Store performance in 3D", address: "Demo data · Store performance in 3D", headers: RETAIL_HEADERS, rows: RETAIL_ROWS, spec: THREED_SPEC }
+    },
+    radar: { name: "Team profiles", address: "Demo data · Team profiles", headers: RADAR_HEADERS, rows: RADAR_ROWS, spec: RADAR_SPEC },
+    violin: { name: "Response times by team", address: "Demo data · Response times by team", headers: VIOLIN_HEADERS, rows: VIOLIN_ROWS, spec: VIOLIN_SPEC }
+  };
+
+  function demoFor(submodule, chartMode) {
+    if (submodule === "radar") return DEMOS.radar;
+    if (submodule === "violin") return DEMOS.violin;
+    var mode = chartMode === "quadrant" || chartMode === "true3d" ? chartMode : "bubble";
+    return DEMOS.scatter[mode];
+  }
+
+  function getTable(submodule, chartMode) {
+    var demo = demoFor(submodule || "scatter", chartMode || "bubble");
+    return tableOf(demo.headers, demo.rows);
+  }
+
+  function getConfigPayload(address, submodule, chartMode) {
+    var demo = demoFor(submodule || "scatter", chartMode || "bubble");
+    var t = tableOf(demo.headers, demo.rows);
     return {
       headers: t.headers,
       rows: t.rows,
-      address: address || "MV Sample (built-in)",
-      savedModelSpec: Object.assign({}, DEFAULT_SPEC),
-      isSample: true
+      address: address || demo.address,
+      savedModelSpec: Object.assign({}, demo.spec),
+      isSample: true,
+      submodule: demo.spec.submodule
     };
   }
 
-  function getRunPayload() {
-    var t = getTable();
+  function getRunPayload(submodule, chartMode) {
+    var demo = demoFor(submodule || "scatter", chartMode || "bubble");
+    var t = tableOf(demo.headers, demo.rows);
     return {
       headers: t.headers,
       rows: t.rows,
       rawValues: t.values,
-      spec: Object.assign({}, DEFAULT_SPEC),
-      isSample: true
+      spec: Object.assign({}, demo.spec),
+      isSample: true,
+      address: demo.address
     };
   }
 
   global.MvSampleData = {
     SHEET_NAME: "MV Sample",
-    headers: HEADERS,
-    rows: ROWS,
-    defaultSpec: DEFAULT_SPEC,
+    headers: RETAIL_HEADERS,
+    rows: RETAIL_ROWS,
+    defaultSpec: BUBBLE_SPEC,
+    demos: DEMOS,
+    demoFor: demoFor,
     getTable: getTable,
     getConfigPayload: getConfigPayload,
     getRunPayload: getRunPayload

@@ -1494,7 +1494,7 @@
 
   const multivariable = {
     title: 'Special Charts',
-    lead: 'Special Charts places worksheet rows on a chart so relationships, profiles, and distributions can be read together. Relationships keeps the bubble, quadrant, and 3D scatter views. Profiles draws a radar chart. Distributions draws a violin chart. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    lead: 'Special Charts opens three tools: Bubble & Scatter, Radar, and Violin. Each tool has its own setup and demo. The picture describes this sample. It does not fit a model and it does not establish a cause.',
     sections: [
       section('does', 'What it does', {
         paragraphs: [
@@ -1516,13 +1516,13 @@
           'X, Y, and bubble size must be numeric. A row missing any of those three numbers is left out of the chart.',
           'Colour works best as a few shared groups, such as Region. A name that is unique on every row belongs in Labels, not in Colour.',
           'Labels are optional. Country, store, or study names are typical. The chart can run without them.',
-          'Load demo data uses the built-in country table: GDP, life expectancy, population, region, and country. It does not read the worksheet until you return to your data or change the range.'
+          'Each tool has its own demo. Bubble uses Retail performance, Quadrant uses Survey priorities, 3D Scatter uses Store performance in 3D, Radar uses Team profiles, and Violin uses Response times by team. A demo stays in the open tool and does not write to the worksheet.'
         ]
       }),
       section('use', 'How to use it', {
         items: [
-          'Open Special Charts. Confirm the range, or choose Change range. Load demo data if you want the built-in country sample.',
-          'Choose Relationships, Profiles, or Distributions. Relationships needs X, Y, and bubble size. Profiles needs 3 to 8 dimensions, 1 to 4 profiles, and explicit scale bounds. Distributions needs a numeric Values column.',
+          'Open Special Charts and choose Bubble & Scatter, Radar, or Violin. The launcher does not need a range.',
+          'In that tool, confirm the range or load its demo. Bubble needs X, Y, and size. Quadrant needs X and Y. 3D Scatter needs X, Y, and Z. Radar needs 3 to 8 dimensions, 1 to 4 profiles, and explicit scale bounds. Violin needs a numeric Values column.',
           'Save this Configuration if you want to reopen the same roles later. Saved configs lists the configurations already stored for this module.',
           'Run Analysis. The results open on the quadrant chart for those three columns.',
           'Open Variables to change X, Y, size, colour, or labels. Colour and labels are set here, not on the setup screen.',

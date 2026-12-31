@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2" />
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261230sc2"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261230sc2" id="statistico-module-guide-js"></script>
-  <script src="mv-sample-data.js?v=20261230sc2"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231sc3" id="statistico-module-guide-js"></script>
+  <script src="mv-sample-data.js?v=20261231sc3"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="special-charts-view.js?v=20261230sc2"></script>
   <style>
@@ -486,10 +486,8 @@
     </div>
     <div class="sb-body panel" id="appShell">
       <div class="mv-chart-switch">
-        <button class="sb-item" data-family="relationships" type="button"><i class="fa-solid fa-circle-nodes sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Relationships</span></button>
-        <button class="sb-item" data-family="profiles" type="button"><i class="fa-solid fa-chart-area sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Profiles</span></button>
-        <button class="sb-item" data-family="distributions" type="button"><i class="fa-solid fa-chart-column sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Distributions</span></button>
-        <button class="sb-item" id="btnSetup" type="button"><i class="fa-solid fa-sliders sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Setup</span></button>
+        <button class="sb-item" id="btnBackLauncher" type="button"><i class="fa-solid fa-arrow-left sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Special Charts</span></button>
+        <button class="sb-item" id="btnSetup" type="button"><i class="fa-solid fa-sliders sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Edit setup</span></button>
         <button class="sb-item active" data-mode="quadrant" type="button"><i class="fa-solid fa-table-cells-large sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Quadrant</span></button>
         <button class="sb-item" data-mode="bubble" type="button"><i class="fa-solid fa-circle sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">Bubble</span></button>
         <button class="sb-item" data-mode="true3d" type="button"><i class="fa-solid fa-cube sb-item-icon" aria-hidden="true"></i><span class="sb-item-label">3D scatter</span></button>
@@ -779,21 +777,15 @@
 (function () {
   "use strict";
 
-  var DEMO = (window.MvSampleData && MvSampleData.getRunPayload()) || {
-    headers: ["Country", "Region", "GDP", "LifeExp", "Population", "CO2"],
-    rows: [
-      ["Norway", "Europe", 89, 83.2, 5.4, 7.2],
-      ["USA", "Americas", 76, 77.3, 333, 14.9],
-      ["Japan", "Asia", 34, 84.5, 125, 8.5],
-      ["Australia", "Oceania", 65, 83.4, 26.3, 15.0],
-      ["Nigeria", "Africa", 2.2, 54.5, 223, 0.6]
-    ],
+  var DEMO = (window.MvSampleData && MvSampleData.getRunPayload("scatter", "bubble")) || {
+    headers: ["Store", "Advertising", "Monthly Sales", "Floor Area", "Region"],
+    rows: [["Oak", 9.4, 215, 706, "North"], ["Lake", 15.6, 306, 890, "West"]],
     spec: {
-      chartMode: "quadrant",
-      xColName: "GDP", yColName: "LifeExp", sizeColName: "Population",
-      colorColName: "Region", labelColName: "Country",
-      xColIndex: 2, yColIndex: 3, sizeColIndex: 4,
-      colorColIndex: 1, labelColIndex: 0
+      submodule: "scatter",
+      family: "relationships",
+      chartMode: "bubble",
+      xColName: "Advertising", yColName: "Monthly Sales", sizeColName: "Floor Area",
+      colorColName: "Region", labelColName: "Store"
     },
     isSample: true
   };
@@ -1059,7 +1051,8 @@
       state.xCutMode = "midpoint";
       state.yCutMode = "midpoint";
     }
-    state.family = spec.family === "profiles" || spec.family === "distributions" ? spec.family : "relationships";
+    state.family = spec.submodule === "radar" || spec.family === "profiles" ? "profiles" : (spec.submodule === "violin" || spec.family === "distributions" ? "distributions" : "relationships");
+    state.submodule = state.family === "profiles" ? "radar" : state.family === "distributions" ? "violin" : "scatter";
     state.mode = spec.chartMode === "bubble" ? "bubble" : spec.chartMode === "true3d" ? "true3d" : (spec.chartMode === "quadrant" ? "quadrant" : "bubble");
     state.showPoints = false;
     state.specialHidden = {};
@@ -1230,11 +1223,7 @@
   }
 
   function ensureZForTrue3d() {
-    if (!isTrue3d() || state.map.z) return false;
-    var z = pickNumericForZ();
-    if (!z) return false;
-    state.map.z = z;
-    return true;
+    return false;
   }
 
   function syncTrue3dUi() {
@@ -1416,10 +1405,12 @@
     }
 
     records.forEach(function (r) {
-      var x = num(r[mx]), y = num(r[my]), sizeVal = num(r[mSize]);
+      var x = num(r[mx]), y = num(r[my]), sizeVal = mSize ? num(r[mSize]) : 1;
       var zDepth = mzPos ? num(r[mzPos]) : 0;
-      if (!isFinite(x) || !isFinite(y) || !isFinite(sizeVal) || sizeVal < 0) return;
-      if (true3d && mzPos && !isFinite(zDepth)) return;
+      if (!isFinite(x) || !isFinite(y)) return;
+      if (mSize && (!isFinite(sizeVal) || sizeVal < 0)) return;
+      if (!mSize) sizeVal = 1;
+      if (true3d && (!mzPos || !isFinite(zDepth))) return;
       if ((state.xScale === "logarithmic" && x <= 0) || (state.yScale === "logarithmic" && y <= 0)) return;
 
       var seriesKey;
@@ -1987,7 +1978,7 @@
   function updateSizeLegend(zs) {
     var el = document.getElementById("sizeLegend");
     var sizeField = fieldMeta(state.map.size);
-    if (!zs.length) { el.innerHTML = ""; return; }
+    if (!state.map.size || !zs.length) { el.innerHTML = ""; return; }
     var min = Math.min.apply(null, zs);
     var max = Math.max.apply(null, zs);
     var vals = min === max ? [max] : [min, (min + max) / 2, max];
@@ -2926,33 +2917,59 @@
     var spec = (run && run.spec) || {};
     if (family === "profiles") return !!(spec.radarDimensions && spec.radarDimensions.length >= 3 && spec.radarProfiles && spec.radarProfiles.length);
     if (family === "distributions") return spec.violinValueIndex != null && spec.violinValueIndex >= 0;
-    return !!(state.map.x && state.map.y && state.map.size);
+    if (!state.map.x || !state.map.y) return false;
+    if (state.mode === "true3d") return !!state.map.z;
+    if (state.mode === "bubble") return !!state.map.size;
+    return true;
+  }
+
+  function setupQuery() {
+    var sub = state.submodule || "scatter";
+    var q = "?sub=" + sub;
+    if (/[?&]demo=1/.test(window.location.search || "")) q += "&demo=1";
+    return q;
   }
 
   function openSetup() {
     var spec = (run && run.spec) || {};
-    try { sessionStorage.setItem("mvResumeSpec", JSON.stringify(spec)); } catch (e) {}
+    spec.submodule = state.submodule || spec.submodule || "scatter";
+    try {
+      sessionStorage.setItem("mvResumeSpec", JSON.stringify(spec));
+      sessionStorage.setItem("mvEditing", "1");
+      if (run) sessionStorage.setItem("mvHubRunData", JSON.stringify(run));
+    } catch (e) {}
     if (isBrowserPreview()) {
-      window.location.href = "mv-input.html" + (/[?&]demo=1/.test(window.location.search || "") ? "?demo=1" : "");
+      window.location.href = "mv-input.html" + setupQuery();
       return;
     }
     send("mvSetup", spec);
   }
 
+  function openLauncher() {
+    try { sessionStorage.removeItem("mvResumeSpec"); sessionStorage.removeItem("mvEditing"); } catch (e) {}
+    if (isBrowserPreview()) {
+      window.location.href = "mv-input.html";
+      return;
+    }
+    send("mvLauncher", {});
+  }
+
   function specialHeading() {
     var spec = (run && run.spec) || {};
+    var source = (run && run.address) || "";
     if (state.family === "profiles") {
       var dims = (spec.radarDimensions || []).map(function (dim) { return dim.name || dim; }).filter(Boolean);
+      var plotted = (spec.radarProfiles || []).length;
       return {
         title: "Radar chart",
-        subtitle: dims.join(" · ") || "Profiles",
-        detail: spec.radarScale === "normalized" ? "Normalized scores from the chosen bounds" : "Shared scale"
+        subtitle: (plotted === 1 ? "1 profile" : plotted + " profiles") + (dims.length ? " · " + dims.join(" · ") : ""),
+        detail: (spec.radarScale === "normalized" ? "Normalized scores from the chosen bounds, not percentages" : "Shared scale") + (source ? " · " + source : "")
       };
     }
     return {
       title: "Violin chart",
       subtitle: spec.violinValue ? (spec.violinValue + (spec.violinGroup ? " by " + spec.violinGroup : "")) : "Distributions",
-      detail: "Width shows estimated density, not sample size"
+      detail: "Width shows estimated density, not sample size" + (source ? " · " + source : "")
     };
   }
 
@@ -2983,6 +3000,20 @@
     if (pointsBtn) pointsBtn.hidden = state.family !== "distributions";
     syncFamilyChrome();
     var heading = specialHeading();
+    if (state.family === "profiles" && window.StatisticoSpecialCharts) {
+      var radarModel = StatisticoSpecialCharts.evaluateRadar({
+        headers: run.headers || [],
+        rows: run.rows || [],
+        dimensions: (run.spec && run.spec.radarDimensions) || [],
+        profiles: (run.spec && run.spec.radarProfiles) || [],
+        scale: run.spec && run.spec.radarScale,
+        sharedLower: run.spec && run.spec.radarSharedLower,
+        sharedUpper: run.spec && run.spec.radarSharedUpper,
+        dimensionBounds: (run.spec && run.spec.radarBounds) || {}
+      });
+      var plotted = radarModel.drawn.length;
+      heading.subtitle = (plotted === 1 ? "1 profile" : plotted + " profiles") + (heading.subtitle.indexOf(" · ") >= 0 ? heading.subtitle.slice(heading.subtitle.indexOf(" · ")) : "");
+    }
     var title = document.getElementById("chartTitle");
     var subEl = document.getElementById("chartSubtitle");
     var detailEl = document.getElementById("chartDetail");
@@ -3037,7 +3068,7 @@
     var pointsBtn = document.getElementById("btnShowPoints");
     if (pointsBtn) pointsBtn.hidden = true;
     syncFamilyChrome();
-    if (!state.map.x || !state.map.y || !state.map.size) return;
+    if (!familyReady("relationships")) return;
     if (ensureZForTrue3d()) buildRoleMap();
     updateMapWarn(assessColorField());
     var maxSize = Math.round(48 * state.sizeScale);
@@ -3223,20 +3254,9 @@
       syncUiFromState();
       render();
     });
-    document.querySelectorAll(".mv-chart-switch [data-family]").forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        var next = tab.getAttribute("data-family");
-        if (run && run.spec) run.spec.family = next;
-        state.family = next;
-        state.specialHidden = {};
-        if (!familyReady(next)) {
-          openSetup();
-          return;
-        }
-        render();
-      });
-    });
     document.getElementById("btnSetup").addEventListener("click", openSetup);
+    var backBtn = document.getElementById("btnBackLauncher");
+    if (backBtn) backBtn.addEventListener("click", openLauncher);
     document.getElementById("btnShowPoints").addEventListener("click", function () {
       state.showPoints = !state.showPoints;
       render();
@@ -3263,9 +3283,17 @@
 
     document.querySelectorAll(".mv-chart-switch [data-mode]").forEach(function (tab) {
       tab.addEventListener("click", function () {
-        state.mode = tab.dataset.mode;
-        if (ensureZForTrue3d()) buildRoleMap();
-        else if (!isTrue3d()) buildRoleMap();
+        var nextMode = tab.dataset.mode;
+        if (nextMode === "true3d" && !state.map.z) {
+          openSetup();
+          return;
+        }
+        if (nextMode === "bubble" && !state.map.size) {
+          openSetup();
+          return;
+        }
+        state.mode = nextMode;
+        buildRoleMap();
         syncModeTabs();
         syncTrue3dUi();
         syncQuadVisibility();

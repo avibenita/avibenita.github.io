@@ -2445,6 +2445,42 @@
           'The projection can make distant points look close. Rotation is the check.',
           'This view does not test a group difference or fit a plane.'
         ]
+      ),
+      'multivariable-radar': guide(
+        'Radar chart',
+        'Draws 1 to 4 profiles across 3 to 8 numeric dimensions, so you can compare the shape of each profile.',
+        [
+          'Radar sets fill, line width, markers, values, and the grid. Reset restores the chart to the state it had when the results first opened.',
+          'Click a profile name in the legend to hide or show that profile. The values table keeps the numbers for the drawn profiles.'
+        ],
+        [
+          'Each spoke is one dimension. A point farther from the centre is a higher value on that spoke.',
+          'A shared scale uses the same lower and upper bound on every spoke. A normalized scale turns each value into a 0–100 score from that dimension’s bounds. Those scores are not percentages.',
+          'Compare shapes across profiles. A profile that sits outside another on every spoke is higher on every dimension that was drawn.'
+        ],
+        [
+          'A profile with a missing value, or a value outside the chosen bounds, is left out. The chart does not impute it.',
+          'The radar describes the selected profiles. It does not test a difference and it does not rank the profiles.',
+          'Changing the bounds changes the picture. Read the scale note under the chart before you compare two runs.'
+        ]
+      ),
+      'multivariable-violin': guide(
+        'Violin chart',
+        'Shows the distribution of one numeric column, optionally split by a group.',
+        [
+          'Violin sets points, the median mark, fill, and width. Show points overlays the observations. Reset restores the chart to the state it had when the results first opened.',
+          'Click a group name in the legend to hide or show that group. The values table reports n, the median, and Q1–Q3.'
+        ],
+        [
+          'Width shows estimated density, not sample size. A wide band is a common value, not a large group.',
+          'The median mark is the middle of that group. Q1–Q3 is the middle half of the values.',
+          'A group with fewer than 10 values, or fewer than 3 distinct values, shows the observations instead of a density curve.'
+        ],
+        [
+          'A row whose value is missing or not numeric is left out. The chart does not impute it.',
+          'The violin describes these groups. It does not test a group difference.',
+          'More than eight groups with values need a selection of up to eight before the chart can draw.'
+        ]
       )
     },
     segmentation: {

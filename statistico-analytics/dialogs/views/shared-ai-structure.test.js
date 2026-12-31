@@ -40,6 +40,22 @@ describe('Statistico AI structure (Cursor100)', () => {
     expect(header).not.toMatch(/<span>Explain View<\/span>/);
   });
 
+  test('Special Charts maps each chart kind and hides Analyze all results', () => {
+    expect(header).toMatch(/mode === 'radar' \|\| mode === 'multivariable-radar'/);
+    expect(header).toMatch(/mode === 'violin' \|\| mode === 'multivariable-violin'/);
+    expect(header).toMatch(/'multivariable-radar'/);
+    expect(header).toMatch(/'multivariable-violin'/);
+    expect(header).toMatch(/this\.module === 'independent' \|\| this\.module === 'multivariable'/);
+    const results = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'specialized-tools', 'multivariable', 'dialogs', 'mv-results.html'), 'utf8');
+    expect(results).toMatch(/buildRadarInsightGuide/);
+    expect(results).toMatch(/buildViolinInsightGuide/);
+    expect(results).toMatch(/multivariable-radar/);
+    expect(results).toMatch(/multivariable-violin/);
+    expect(results).not.toMatch(/Analyze all results/);
+    const moduleGuide = fs.readFileSync(path.join(__dirname, 'shared', 'module-guide.js'), 'utf8');
+    expect(moduleGuide).not.toMatch(/Analyze all results/);
+  });
+
   test('view guide and interpret results live in the view, not the header', () => {
     expect(header).toMatch(/_placeViewDock/);
     expect(header).toMatch(/sb-view-dock/);

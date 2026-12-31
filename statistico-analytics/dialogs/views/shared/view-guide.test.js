@@ -221,4 +221,19 @@ describe('Univariate view guide', () => {
     expect(transformations.sections[2].items.join(' ')).not.toMatch(/Compare transformations/);
     expect(transformations.sections[3].items.join(' ')).toMatch(/CV unavailable/);
   });
+
+  test('Special Charts view guides follow the open chart kind', () => {
+    const radar = guide.resolve({ module: 'multivariable', key: 'multivariable-radar' });
+    const violin = guide.resolve({ module: 'multivariable', key: 'multivariable-violin' });
+    const quadrant = guide.resolve({ module: 'multivariable', key: 'multivariable-quadrant' });
+    expect(radar.title).toMatch(/Radar/);
+    expect(radar.sections[2].items.join(' ')).toMatch(/not percentages/);
+    expect(radar.sections[2].items.join(' ')).not.toMatch(/quadrant/i);
+    expect(violin.title).toMatch(/Violin/);
+    expect(violin.sections[2].items.join(' ')).toMatch(/not sample size/);
+    expect(violin.sections[2].items.join(' ')).not.toMatch(/spoke/i);
+    expect(quadrant.title).toMatch(/Quadrant/);
+    expect(guide.resolve({ module: 'multivariable', key: 'multivariable-bubble' }).title).toMatch(/Bubble/);
+    expect(guide.resolve({ module: 'multivariable', key: 'multivariable-true3d' }).title).toMatch(/3D scatter/);
+  });
 });

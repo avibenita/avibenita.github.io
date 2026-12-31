@@ -1498,74 +1498,61 @@
     sections: [
       section('does', 'What it does', {
         paragraphs: [
-          'Each row becomes one bubble or one 3D point. X and Y set the position. Bubble size is a third numeric column. Colour can mark a group or a numeric scale. A label column names the point.',
-          'Quadrant splits the plane with two divider lines. Bubble keeps the same axes without those regions. 3D scatter adds a Z axis. Switching the view does not change the rows.'
+          'Bubble & Scatter draws each complete row as a bubble or a 3D point. Radar draws 1 to 4 profiles across 3 to 8 dimensions. Violin draws the distribution of one numeric column, optionally by group.',
+          'The open chart decides the reading. Quadrant, Bubble, 3D scatter, Radar, and Violin each have their own guide, view guide, and interpretation.'
         ]
       }),
       section('when', 'When to use it', {
         items: [
           'You want to see how two numeric columns sit together, and whether a third column changes the size of each case.',
-          'You want groups to show as colours, and names to show on or beside the points.',
-          'You want a four-region reading of the same two axes, using a median, mean, centre, or a cut you type.',
-          'You want to rotate three numeric columns before you decide that a pattern is only in X and Y.'
+          'You want a four-region reading of the same two axes, or a rotated view of three numeric columns.',
+          'You want to compare a few profiles across the same set of dimensions.',
+          'You want to compare the shape of one measurement across groups.'
         ]
       }),
       section('data', 'Data requirements', {
         items: [
           'Wide format: one row per observation. The header row holds the column names.',
-          'X, Y, and bubble size must be numeric. A row missing any of those three numbers is left out of the chart.',
-          'Colour works best as a few shared groups, such as Region. A name that is unique on every row belongs in Labels, not in Colour.',
-          'Labels are optional. Country, store, or study names are typical. The chart can run without them.',
+          'Bubble needs numeric X, Y, and size. Quadrant needs numeric X and Y. 3D scatter needs numeric X, Y, and Z.',
+          'Radar needs 3 to 8 numeric dimensions, 1 to 4 profiles, and explicit scale bounds.',
+          'Violin needs a numeric Values column. A group column is optional.',
           'Each tool has its own demo. Bubble uses Retail performance, Quadrant uses Survey priorities, 3D Scatter uses Store performance in 3D, Radar uses Team profiles, and Violin uses Response times by team. A demo stays in the open tool and does not write to the worksheet.'
         ]
       }),
       section('use', 'How to use it', {
         items: [
           'Open Special Charts and choose Bubble & Scatter, Radar, or Violin. The launcher does not need a range.',
-          'In that tool, confirm the range or load its demo. Bubble needs X, Y, and size. Quadrant needs X and Y. 3D Scatter needs X, Y, and Z. Radar needs 3 to 8 dimensions, 1 to 4 profiles, and explicit scale bounds. Violin needs a numeric Values column.',
-          'Save this Configuration if you want to reopen the same roles later. Saved configs lists the configurations already stored for this module.',
-          'Run Analysis. The results open on the quadrant chart for those three columns.',
-          'Open Variables to change X, Y, size, colour, or labels. Colour and labels are set here, not on the setup screen.',
-          'Use the chart-type controls to switch among Quadrant, Bubble, and 3D scatter. Reset restores the chart to the state it had when the results first opened.',
-          'On Quadrant, open Quadrants to set each divider to Median, Mean, Center, or Custom, and to name the four regions.',
-          'Open Axes to change titles, scales, and tick labels. Open Bubbles to set size by area or width, the size scale, and opacity.',
-          'Open Labels to show names, choose which points are labelled, and set the font size. Find locates a label. Drag a label to nudge it. Double-click restores that label.',
-          'Click a bubble to inspect it. Ctrl+click adds another bubble to the selection. On a grouped chart, click a legend entry to focus that group, Ctrl+click to hide it, and double-click to show only that group.',
-          'On 3D scatter, map Z in Variables, then drag the plot to rotate it.',
-          'Analyze all results writes a reading of the current chart. Output & Tools exports the report, changes the chart style, or sends feedback. The ? beside the module name opens this guide again.'
+          'In that tool, confirm the range or load its demo, then Run Analysis.',
+          'On Bubble & Scatter, use the chart-type controls to switch among Quadrant, Bubble, and 3D scatter. Reset restores the chart to the state it had when the results first opened.',
+          'View guide explains the open chart. Interpret results writes a reading of that same chart. Output & Tools exports the report, changes the chart style, or sends feedback. The ? beside the module name opens this guide again.'
         ]
       }),
       section('works', 'How it works', {
         paragraphs: [
-          'The chart reads the assigned columns and draws one mark per complete row. Position comes from X and Y. Size comes from the size column, by area or by width. Colour is either a category palette or a numeric scale.',
-          'Quadrant dividers are computed from the points currently on the chart: the median, the mean, the midpoint of the axis range, or the value you type. A point’s region is the side of both lines it falls on.',
-          'The status line reports the point count, the series count, and the current size and colour roles. Hidden groups stay in the data.'
+          'Each chart reads only the columns assigned for that tool. A row that is missing a required number is left out. The chart does not impute it.',
+          'The picture is a description of the rows that were drawn. Hidden groups or profiles stay in the data.'
         ],
         detail: {
           title: 'What the encodings mean',
           items: [
-            'A larger bubble means a larger value of the size column. It is not a count of rows.',
-            'Area is the default size encoding. Width exaggerates large values relative to area.',
-            'A quadrant name describes position relative to the dividers. High is not a practical threshold unless you set one.',
-            '3D distance on the screen depends on the viewing angle. Rotate before you treat two points as close or far.'
+            'On Bubble & Scatter, position is X and Y. Size is a third numeric column, not a count of rows.',
+            'On Radar, each spoke is one dimension. A normalized score is 0–100 from the chosen bounds, not a percentage.',
+            'On Violin, width shows estimated density, not sample size.'
           ]
         }
       }),
       section('obtain', 'What you obtain', {
         items: [
-          'A quadrant, bubble, or 3D chart of the assigned columns, with optional colour and labels.',
-          'A selected-point reading, and a count of points in each quadrant when that view is open.',
-          'An interpretation of the current chart from Analyze all results.',
+          'The chart for the tool you opened, with the values that belong to that chart.',
+          'A view guide and an interpretation for the open chart.',
           'An exported report of the chart, and a restyled preview from Change style.'
         ]
       }),
       section('cautions', 'Assumptions and cautions', {
         items: [
-          'The chart describes the rows that have numbers for X, Y, and size. It does not impute missing values.',
-          'A visual trend is not a correlation coefficient and not a regression fit.',
-          'Quadrant lines are a display rule. They are not a significance test and not a cluster solution.',
-          'Putting a unique ID in Colour creates one series per row. Use Labels for those names.',
-          'Hiding a group removes it from the picture. It does not remove those rows from the analysis data.',
+          'These views describe the rows that were drawn. They do not impute missing values.',
+          'A visual pattern is not a correlation coefficient, a regression fit, or a group test.',
+          'Hiding a group or a profile removes it from the picture. It does not remove those rows from the analysis data.',
           'The demo table is a fixed sample. It is not the worksheet until you return to your data.'
         ]
       }),
@@ -1584,8 +1571,394 @@
         ],
         items: [
           'Bubble size by area or by width follows the usual spreadsheet bubble-chart encodings.',
-          'Quadrant dividers use the sample median, the sample mean, the axis midpoint, or a typed cut.',
-          'Friendly, M. (2009), Milestones in the history of thematic cartography, for the history of statistical graphics that combine position, size, and colour.'
+          'Radar scores, when the scale is normalized, are linear rescales of the chosen bounds.',
+          'Violin width is a kernel density estimate for groups that have enough values to support that curve.'
+        ]
+      })
+    ]
+  };
+
+  const multivariableQuadrant = {
+    title: 'Quadrant chart',
+    lead: 'The quadrant chart places each case on two numeric axes and splits the plane into four regions. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each complete row becomes one bubble. X and Y set the position. Bubble size is a third numeric column. Colour can mark a group or a numeric scale.',
+          'Two divider lines split the plane. A case’s region is the side of both lines it falls on.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want a four-region reading of two numeric columns.',
+          'You want bubble size to show a third column in those regions.',
+          'You want groups to show as colours inside the same plane.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per observation. X and Y must be numeric.',
+          'A row missing X or Y is left out. Size is used when that column is mapped.',
+          'The Quadrant demo is Survey priorities. A demo stays in this tool and does not write to the worksheet.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Open Variables to change X, Y, size, colour, or labels.',
+          'Open Quadrants to set each divider to Median, Mean, Center, or Custom, and to name the four regions.',
+          'Click a bubble to inspect it. Ctrl+click adds another bubble. Reset restores the chart to the state it had when the results first opened.',
+          'View guide explains this chart. Interpret results writes a reading of the current quadrants.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'Dividers are computed from the points currently on the chart: the median, the mean, the midpoint of the axis range, or the value you type.',
+          'The status line reports the point count and the current cuts. Hidden groups stay in the data.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'A quadrant name describes position relative to the dividers. High is not a practical threshold unless you set one.',
+            'A larger bubble means a larger value of the size column. It is not a count of rows.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A quadrant chart of the assigned columns, with optional colour and labels.',
+          'A count of points in each named region, and a selected-point reading.',
+          'A view guide and an interpretation of this quadrant chart.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'The dividers are a display rule. They are not a significance test and not a cluster solution.',
+          'A point near a divider can change region if you change the cut method.',
+          'The chart does not impute missing X or Y values.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You want the same two axes without regions: Bubble.',
+          'You want a third axis as well as X and Y: 3D scatter.',
+          'You want the strength of association: correlation.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The quadrant chart is a descriptive display. It does not estimate a multivariable model.'
+        ],
+        items: [
+          'Dividers use the sample median, the sample mean, the axis midpoint, or a typed cut.'
+        ]
+      })
+    ]
+  };
+
+  const multivariableBubble = {
+    title: 'Bubble chart',
+    lead: 'The bubble chart plots cases on two numeric axes, with size as a third variable. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each complete row becomes one bubble. X and Y set the position. Bubble size encodes another numeric column. Colour can mark a group or a numeric scale.',
+          'The chart keeps the same axes as Quadrant, without the divider regions.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want to see how two numeric columns sit together.',
+          'You want a third column to change the size of each case.',
+          'You want groups to show as colours on the same plane.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per observation. X, Y, and size must be numeric.',
+          'A row missing any of those three numbers is left out.',
+          'The Bubble demo is Retail performance. A demo stays in this tool and does not write to the worksheet.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Open Variables to change X, Y, size, colour, or labels.',
+          'Open Bubbles to set size by area or width, the size scale, and opacity.',
+          'Hover a bubble for its values. Click to select it. On a grouped chart, click a legend entry to focus that group.',
+          'View guide explains this chart. Interpret results writes a reading of the current bubbles.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'Position comes from X and Y. Size comes from the size column, by area or by width. Colour is either a category palette or a numeric scale.',
+          'Hidden groups stay in the data.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'A larger bubble means a larger value of the size column. It is not a count of rows.',
+            'Area is the default size encoding. Width exaggerates large values relative to area.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A bubble chart of the assigned columns, with optional colour and labels.',
+          'A selected-point reading of X, Y, and size.',
+          'A view guide and an interpretation of this bubble chart.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'A visual trend is not a correlation coefficient and not a regression fit.',
+          'Overlap means similar X and Y, not necessarily a similar size.',
+          'The chart does not impute missing values.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You want a four-region reading of the same axes: Quadrant.',
+          'You want a third axis as well as X and Y: 3D scatter.',
+          'You want the strength of association: correlation.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The bubble chart is a descriptive display. It does not estimate a multivariable model.'
+        ],
+        items: [
+          'Bubble size by area or by width follows the usual spreadsheet bubble-chart encodings.'
+        ]
+      })
+    ]
+  };
+
+  const multivariableTrue3d = {
+    title: '3D scatter',
+    lead: 'The 3D scatter places each case on X, Y, and Z, with bubble size as a fourth encoding. The picture describes this sample. It does not fit a model and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each complete row becomes one point in three dimensions. Bubble size can encode a fourth numeric column.',
+          'Rotation is part of the reading. Points that overlap in X and Y can separate along Z.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want to inspect three numeric columns together.',
+          'You want to check whether a pattern that looks mixed in two dimensions separates on the third.',
+          'You want bubble size to add a fourth numeric column.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per observation. X, Y, and Z must be numeric.',
+          'A row missing any of those three numbers is left out.',
+          'The 3D demo is Store performance in 3D. A demo stays in this tool and does not write to the worksheet.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Map Z in Variables, then drag the plot to rotate it.',
+          'Use the 3D sliders for alpha, beta, and depth.',
+          'Hover a point for X, Y, Z, and size. Reset restores the chart to the state it had when the results first opened.',
+          'View guide explains this chart. Interpret results writes a reading of the current 3D scatter.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'The chart draws one mark per complete X, Y, and Z row. The viewing angle changes which points look close.',
+          'Size is still a fourth variable. It is not the distance from the viewer unless you set it that way.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'Screen distance depends on the viewing angle. Rotate before you treat two points as close or far.',
+            'A larger bubble means a larger value of the size column. It is not a count of rows.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A 3D scatter of the assigned columns, with optional colour, labels, and size.',
+          'A selected-point reading of X, Y, Z, and size.',
+          'A view guide and an interpretation of this 3D scatter.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'The projection can make distant points look close. Rotation is the check.',
+          'This view does not test a group difference or fit a plane.',
+          'The chart does not impute missing X, Y, or Z values.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You only need two axes: Bubble or Quadrant.',
+          'You want a formal model of Y from predictors: regression.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The 3D scatter is a descriptive display. It does not estimate a multivariable model.'
+        ],
+        items: [
+          'The drawing is a projected view of the three assigned columns.'
+        ]
+      })
+    ]
+  };
+
+  const multivariableRadar = {
+    title: 'Radar chart',
+    lead: 'The radar chart draws 1 to 4 profiles across 3 to 8 numeric dimensions. The picture describes those profiles. It does not fit a model and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each selected profile becomes one closed shape. Each spoke is one dimension. A point farther from the centre is a higher value on that spoke.',
+          'A shared scale uses the same lower and upper bound on every spoke. A normalized scale turns each value into a 0–100 score from that dimension’s bounds.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want to compare a few named profiles on the same set of measures.',
+          'You want the shape of each profile, not a single total.',
+          'You already have bounds that make the spokes comparable.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per profile. Choose 3 to 8 numeric dimensions and 1 to 4 profiles.',
+          'Each dimension needs a finite lower bound and a higher upper bound.',
+          'A profile with a missing value, or a value outside the bounds, is left out.',
+          'The Radar demo is Team profiles. A demo stays in this tool and does not write to the worksheet.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Open Radar to set fill, line width, markers, values, and the grid.',
+          'Click a profile name in the legend to hide or show that profile.',
+          'Read the values table for the drawn profiles. Reset restores the chart to the state it had when the results first opened.',
+          'View guide explains this chart. Interpret results writes a reading of the current profiles.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'The chart plots the selected profiles on the chosen spokes. The scale note under the chart states whether the picture uses a shared scale or normalized scores.',
+          'Normalized scores are 0–100 from the chosen bounds. They are not percentages.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'A shared scale keeps the original units. Compare profiles only when every spoke uses that same range.',
+            'A normalized score of 100 is the upper bound of that dimension. It is not 100% of a total.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A radar chart of the selected profiles, with a legend and a values table.',
+          'The scale note, and a list of any excluded profiles.',
+          'A view guide and an interpretation of this radar chart.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'The radar describes the selected profiles. It does not test a difference and it does not rank the profiles.',
+          'Changing the bounds changes the picture.',
+          'The chart does not impute a missing dimension.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You want the distribution of one measurement: Violin, or univariate analysis.',
+          'You want a formal comparison of groups: independent samples, or ANOVA.',
+          'You want each case as a point on two axes: Bubble.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The radar chart is a descriptive display of the selected profiles.'
+        ],
+        items: [
+          'A normalized score is a linear rescale of the value between the chosen lower and upper bounds.'
+        ]
+      })
+    ]
+  };
+
+  const multivariableViolin = {
+    title: 'Violin chart',
+    lead: 'The violin chart shows the distribution of one numeric column, optionally split by a group. The picture describes this sample. It does not test a group difference and it does not establish a cause.',
+    sections: [
+      section('does', 'What it does', {
+        paragraphs: [
+          'Each drawn group becomes one violin. Width shows estimated density, not sample size.',
+          'A group with fewer than 10 values, or fewer than 3 distinct values, shows the observations instead of a density curve.'
+        ]
+      }),
+      section('when', 'When to use it', {
+        items: [
+          'You want to compare the shape of one measurement across groups.',
+          'You want the median and the middle half of each group beside the density.',
+          'You want to see whether a group is tight, wide, or split into more than one pile.'
+        ]
+      }),
+      section('data', 'Data requirements', {
+        items: [
+          'Wide format: one row per observation. Values must be numeric.',
+          'A group column is optional. More than eight groups with values need a selection of up to eight.',
+          'A row whose value is missing or not numeric is left out.',
+          'The Violin demo is Response times by team. A demo stays in this tool and does not write to the worksheet.'
+        ]
+      }),
+      section('use', 'How to use it', {
+        items: [
+          'Open Violin to set points, the median mark, fill, and width. Show points overlays the observations.',
+          'Click a group name in the legend to hide or show that group.',
+          'Read n, the median, and Q1–Q3 in the values table. Reset restores the chart to the state it had when the results first opened.',
+          'View guide explains this chart. Interpret results writes a reading of the current violins.'
+        ]
+      }),
+      section('works', 'How it works', {
+        paragraphs: [
+          'The median is the middle of the group. Q1 and Q3 are the first and third quartiles. Density is estimated only when the group has enough values.',
+          'The note under the chart states that width is density, not sample size.'
+        ],
+        detail: {
+          title: 'What the encodings mean',
+          items: [
+            'A wide band is a common value in that group. It is not a large sample.',
+            'The median mark is a location. It is not a test of group differences.'
+          ]
+        }
+      }),
+      section('obtain', 'What you obtain', {
+        items: [
+          'A violin chart of the selected groups, with a legend and a values table.',
+          'n, the median, and Q1–Q3 for each drawn group.',
+          'A view guide and an interpretation of this violin chart.'
+        ]
+      }),
+      section('cautions', 'Assumptions and cautions', {
+        items: [
+          'A wider violin is not a larger sample.',
+          'The violin describes these groups. It does not test a group difference.',
+          'The chart does not impute a missing value.'
+        ]
+      }),
+      section('other', 'When to consider another method', {
+        items: [
+          'You want one distribution without groups: univariate analysis.',
+          'You want a formal comparison of groups: independent samples, or ANOVA.',
+          'You want a few profiles across several measures: Radar.'
+        ]
+      }),
+      section('refs', 'Methods and references', {
+        paragraphs: [
+          'The violin chart is a descriptive display of the selected groups.'
+        ],
+        items: [
+          'Quartiles use the type-7 sample definition. Density, when drawn, is a kernel estimate of that group.'
         ]
       })
     ]
@@ -1632,7 +2005,12 @@
       power: power,
       capability: capability,
       'gage-rr': gageRr,
-      multivariable: multivariable
+      multivariable: multivariable,
+      'multivariable-quadrant': multivariableQuadrant,
+      'multivariable-bubble': multivariableBubble,
+      'multivariable-true3d': multivariableTrue3d,
+      'multivariable-radar': multivariableRadar,
+      'multivariable-violin': multivariableViolin
     },
     _moduleOverride: null,
     _activeModule: 'univariate',
@@ -1656,8 +2034,39 @@
       return marked || 'univariate';
     },
 
+    _specialChartsGuideKey: function (moduleName) {
+      const requested = moduleName || this._inferModule();
+      if (requested && this._guides[requested] && /^multivariable-/.test(requested)) return requested;
+      if (requested !== 'multivariable') return requested;
+      const header = window.StatisticoHeader;
+      if (header && typeof header._getInsightGuideViewKey === 'function') {
+        try {
+          const key = header._getInsightGuideViewKey();
+          if (key && this._guides[key]) return key;
+        } catch (_e) {}
+      }
+      if (typeof window.getMvInsightMode === 'function') {
+        try {
+          const mapped = {
+            quadrant: 'multivariable-quadrant',
+            bubble: 'multivariable-bubble',
+            true3d: 'multivariable-true3d',
+            radar: 'multivariable-radar',
+            violin: 'multivariable-violin'
+          }[window.getMvInsightMode()];
+          if (mapped && this._guides[mapped]) return mapped;
+        } catch (_e) {}
+      }
+      return 'multivariable';
+    },
+
     resolve: function (moduleName) {
-      return this._guides[moduleName || this._inferModule()] || null;
+      const requested = moduleName || this._inferModule();
+      if (requested === 'multivariable' || /^multivariable-/.test(String(requested || ''))) {
+        const key = this._specialChartsGuideKey(requested);
+        return this._guides[key] || this._guides.multivariable || null;
+      }
+      return this._guides[requested] || null;
     },
 
     isOpen: function () {

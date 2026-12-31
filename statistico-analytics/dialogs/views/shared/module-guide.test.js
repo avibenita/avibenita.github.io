@@ -179,4 +179,27 @@ describe('Univariate module guide', () => {
     expect(guide.resolve('not-yet').title).toMatch(/Later module/);
     delete guide._guides['not-yet'];
   });
+
+  test('Special Charts module guide follows the open chart kind', () => {
+    realm.getMvInsightMode = () => 'radar';
+    expect(guide.resolve('multivariable').title).toMatch(/Radar/);
+    expect(guide.resolve('multivariable').lead).toMatch(/profiles/);
+    expect(guide.resolve('multivariable').sections.map((part) => part.id)).toEqual(
+      ['does', 'when', 'data', 'use', 'works', 'obtain', 'cautions', 'other', 'refs']
+    );
+    realm.getMvInsightMode = () => 'violin';
+    expect(guide.resolve('multivariable').title).toMatch(/Violin/);
+    expect(guide.resolve('multivariable').lead).toMatch(/not sample size|distribution/);
+    realm.getMvInsightMode = () => 'bubble';
+    expect(guide.resolve('multivariable').title).toMatch(/Bubble/);
+    realm.getMvInsightMode = () => 'true3d';
+    expect(guide.resolve('multivariable').title).toMatch(/3D scatter/);
+    realm.getMvInsightMode = () => 'quadrant';
+    expect(guide.resolve('multivariable').title).toMatch(/Quadrant/);
+    const overview = guide._guides.multivariable;
+    expect(overview.lead).not.toMatch(/Analyze all results/);
+    expect(JSON.stringify(overview)).not.toMatch(/Analyze all results/);
+    expect(JSON.stringify(guide.resolve('multivariable-radar'))).not.toMatch(/Analyze all results/);
+    delete realm.getMvInsightMode;
+  });
 });

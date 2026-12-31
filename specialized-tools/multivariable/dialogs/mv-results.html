@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-header.css?v=20261222center" />
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2" />
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231dec2"></script>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231sc3" id="statistico-module-guide-js"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231scg1"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231scg1" id="statistico-module-guide-js"></script>
   <script src="mv-sample-data.js?v=20261231sc5"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="special-charts-view.js?v=20261231sc6"></script>
@@ -2271,15 +2271,140 @@
     return state.mode === "bubble" ? "bubble" : "quadrant";
   }
 
+  function insightViewKey() {
+    var mode = getMvInsightMode();
+    if (mode === "true3d") return "multivariable-true3d";
+    if (mode === "bubble") return "multivariable-bubble";
+    if (mode === "radar") return "multivariable-radar";
+    if (mode === "violin") return "multivariable-violin";
+    return "multivariable-quadrant";
+  }
+
+  function insightNumber(v) {
+    if (v == null || !isFinite(v)) return "—";
+    if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.formatNumber === "function") {
+      return StatisticoNumberFormat.formatNumber({ value: Number(v), role: "measurement" });
+    }
+    return Number(v).toFixed(2);
+  }
+
   function syncInsightIdentity() {
     if (typeof StatisticoHeader === "undefined") return;
     StatisticoHeader.module = "multivariable";
-    StatisticoHeader.currentView = getMvInsightMode();
+    StatisticoHeader.currentView = insightViewKey();
+  }
+
+  function buildRadarInsightGuide() {
+    var spec = (run && run.spec) || {};
+    var model = window.StatisticoSpecialCharts ? StatisticoSpecialCharts.evaluateRadar({
+      headers: (run && run.headers) || [],
+      rows: (run && run.rows) || [],
+      dimensions: spec.radarDimensions || [],
+      profiles: spec.radarProfiles || [],
+      scale: spec.radarScale,
+      sharedLower: spec.radarSharedLower,
+      sharedUpper: spec.radarSharedUpper,
+      dimensionBounds: spec.radarBounds || {}
+    }) : { drawn: [], excluded: [], bounds: [], scale: spec.radarScale };
+    var dims = (model.bounds || []).map(function (bound) { return bound.name; });
+    var hidden = state.specialHidden || {};
+    var visible = (model.drawn || []).filter(function (profile) { return !hidden[profile.name]; });
+    var scaleText = model.scale === "normalized"
+      ? "Normalized scores are 0–100 from each dimension’s bounds, not percentages."
+      : ("Shared scale " + insightNumber(spec.radarSharedLower) + "–" + insightNumber(spec.radarSharedUpper) + ".");
+    var reading = (visible.length === 1 ? "1 profile is" : visible.length + " profiles are") +
+      " drawn on " + (dims.length === 1 ? "1 dimension" : dims.length + " dimensions") +
+      (dims.length ? ": " + dims.join(", ") : "") + ". " + scaleText;
+    visible.forEach(function (profile) {
+      var bits = (model.bounds || []).map(function (bound, index) {
+        var raw = insightNumber(profile.raw[index]);
+        if (model.scale === "normalized") {
+          return bound.name + " " + raw + " (score " + insightNumber(profile.scores[index]) + ")";
+        }
+        return bound.name + " " + raw;
+      });
+      reading += " " + profile.name + ": " + bits.join(", ") + ".";
+    });
+    if ((model.excluded || []).length) {
+      reading += " Excluded: " + model.excluded.map(function (row) {
+        return row.name + " (" + (row.issues || []).join("; ") + ")";
+      }).join(" · ") + ".";
+    }
+    var hiddenNames = (model.drawn || []).filter(function (profile) { return hidden[profile.name]; }).map(function (profile) { return profile.name; });
+    if (hiddenNames.length) reading += " Hidden from the picture: " + hiddenNames.join(", ") + ".";
+    return {
+      sections: {
+        ABOUT: "This radar chart draws the selected profiles across the chosen dimensions. Each spoke is one dimension. Compare the shapes. A normalized score is 0–100 from the chosen bounds, not a percentage.",
+        CONTROLS: [
+          "Open Radar to set fill, line width, markers, values, and the grid.",
+          "Click a profile name in the legend to hide or show that profile.",
+          "Read the values table for the numbers behind each spoke.",
+          "Reset restores the chart to the state it had when the results first opened."
+        ],
+        PATTERNS: [
+          "A profile that sits outside another on every spoke is higher on every drawn dimension.",
+          "A dent on one spoke is a lower value on that dimension, even if the rest of the shape is similar.",
+          "Profiles that cross have different strengths. The crossing is a comparison, not a test.",
+          "A missing or out-of-bounds value leaves that profile out. The chart does not fill it in."
+        ],
+        READING: escHtml(reading)
+      },
+      meta: { includeQuestions: true, openReading: true }
+    };
+  }
+
+  function buildViolinInsightGuide() {
+    var spec = (run && run.spec) || {};
+    var model = window.StatisticoSpecialCharts ? StatisticoSpecialCharts.evaluateViolin({
+      headers: (run && run.headers) || [],
+      rows: (run && run.rows) || [],
+      valueIndex: spec.violinValueIndex,
+      groupIndex: spec.violinGroupIndex,
+      selectedKeys: spec.violinGroups || null
+    }) : { groups: [], invalid: 0 };
+    var hidden = state.specialHidden || {};
+    var visible = (model.groups || []).filter(function (group) { return !hidden[group.label]; });
+    var valueName = spec.violinValue || "Values";
+    var groupName = spec.violinGroup || "";
+    var reading = "The violin draws " + valueName + (groupName ? " by " + groupName : "") +
+      ". Width shows estimated density, not sample size.";
+    visible.forEach(function (group) {
+      reading += " " + group.label + ": n = " + group.n +
+        ", median " + insightNumber(group.median) +
+        ", Q1–Q3 " + insightNumber(group.q1) + "–" + insightNumber(group.q3) +
+        (group.display === "density" ? "." : " (observations shown).");
+    });
+    if (model.invalid) {
+      reading += " " + model.invalid + (model.invalid === 1 ? " row was" : " rows were") + " left out.";
+    }
+    var hiddenNames = (model.groups || []).filter(function (group) { return hidden[group.label]; }).map(function (group) { return group.label; });
+    if (hiddenNames.length) reading += " Hidden from the picture: " + hiddenNames.join(", ") + ".";
+    return {
+      sections: {
+        ABOUT: "This violin chart shows the distribution of " + valueName + (groupName ? " by " + groupName : "") + ". Width shows estimated density, not sample size. The median mark and the values table report n, the median, and Q1–Q3.",
+        CONTROLS: [
+          "Open Violin to set points, the median mark, fill, and width.",
+          "Show points overlays the observations on the density.",
+          "Click a group name in the legend to hide or show that group.",
+          "Reset restores the chart to the state it had when the results first opened."
+        ],
+        PATTERNS: [
+          "A wide band is a common value in that group. It is not a large sample.",
+          "Compare medians and Q1–Q3 before you treat two groups as similar or different.",
+          "A group that shows separate piles has more than one common region.",
+          "A small group, or a group with few distinct values, shows the observations instead of a density curve."
+        ],
+        READING: escHtml(reading)
+      },
+      meta: { includeQuestions: true, openReading: true }
+    };
   }
 
   function buildMultivariableInsightGuide() {
     syncInsightIdentity();
     var mode = getMvInsightMode();
+    if (mode === "radar") return buildRadarInsightGuide();
+    if (mode === "violin") return buildViolinInsightGuide();
     var xName = axisDisplayName("x");
     var yName = axisDisplayName("y");
     var sizeName = sizeDisplayName();
@@ -2450,7 +2575,7 @@
     if (subEl) subEl.textContent = heading.subtitle;
     if (detailEl) detailEl.textContent = heading.detail;
     if (window.StatisticoHeader) {
-      StatisticoHeader.currentView = getMvInsightMode() === "true3d" ? "multivariable-true3d" : getMvInsightMode() === "bubble" ? "multivariable-bubble" : "multivariable-quadrant";
+      StatisticoHeader.currentView = insightViewKey();
       if (typeof StatisticoHeader.updateTitle === "function") StatisticoHeader.updateTitle(heading.title);
       if (typeof StatisticoHeader.updateVariable === "function") {
         StatisticoHeader.updateVariable(heading.subtitle, records.length);
@@ -3169,7 +3294,7 @@
     if (subEl) subEl.textContent = heading.subtitle;
     if (detailEl) detailEl.textContent = heading.detail;
     if (window.StatisticoHeader) {
-      StatisticoHeader.currentView = getMvInsightMode();
+      StatisticoHeader.currentView = insightViewKey();
       if (typeof StatisticoHeader.updateTitle === "function") StatisticoHeader.updateTitle(heading.title);
       if (typeof StatisticoHeader.updateVariable === "function") {
         StatisticoHeader.updateVariable(heading.subtitle, (run && run.rows && run.rows.length) || 0);
@@ -3623,7 +3748,7 @@
 
   function initSharedChrome() {
     if (!window.StatisticoHeader || typeof StatisticoHeader.init !== "function") return;
-    StatisticoHeader.init("multivariable-quadrant", "", 0, "multivariable");
+    StatisticoHeader.init(insightViewKey(), "", 0, "multivariable");
     StatisticoHeader.registerActions({
       getData: function () {
         var headers = (run && run.headers) || [];

@@ -1842,6 +1842,18 @@ const StatisticoHeader = {
         'Does rotating the view reveal hidden clusters or alignments?',
         'Is bubble size still adding a readable fourth dimension?'
       ],
+      'multivariable-radar': [
+        'Which profiles sit high or low on each dimension?',
+        'Where do the profiles agree, and where do they separate?',
+        'Does a shared scale or a normalized score change the comparison?',
+        'Are any profiles excluded because a value is missing or outside the bounds?'
+      ],
+      'multivariable-violin': [
+        'How do the group distributions differ in centre and spread?',
+        'Which groups are wide, narrow, or split into more than one pile?',
+        'Where does the median sit relative to the bulk of each group?',
+        'Which groups show the observations instead of a density curve?'
+      ],
       'quadrant chart': [
         'Which cases sit in high-X / high-Y versus the other three quadrants?',
         'How does bubble size change across the plane?',
@@ -1853,6 +1865,24 @@ const StatisticoHeader = {
         'Which points are largest, and does size track position?',
         'Do color groups separate, overlap, or mix across the plane?',
         'Are there outliers on any mapped dimension (position, size, or color)?'
+      ],
+      'radar chart': [
+        'Which profiles sit high or low on each dimension?',
+        'Where do the profiles agree, and where do they separate?',
+        'Does a shared scale or a normalized score change the comparison?',
+        'Are any profiles excluded because a value is missing or outside the bounds?'
+      ],
+      'violin chart': [
+        'How do the group distributions differ in centre and spread?',
+        'Which groups are wide, narrow, or split into more than one pile?',
+        'Where does the median sit relative to the bulk of each group?',
+        'Which groups show the observations instead of a density curve?'
+      ],
+      '3d scatter': [
+        'How does Z separate points that look similar in the X–Y plane?',
+        'Which combinations of X, Y, and Z stand out?',
+        'Does rotating the view reveal hidden clusters or alignments?',
+        'Is bubble size still adding a readable fourth dimension?'
       ]
     };
 
@@ -1920,9 +1950,9 @@ const StatisticoHeader = {
         'Which features characterize each cluster?'
       ],
       'multivariable': [
-        'How do the mapped variables relate across X, Y, size, and color?',
-        'Which cases, groups, or quadrants stand out visually?',
-        'Are there outliers or overlapping groups worth investigating?'
+        'What does the open chart show for this sample?',
+        'Which profiles, groups, or cases stand out on the current chart?',
+        'What can this picture describe, and what does it leave untested?'
       ],
       'power': [
         'Is planned sample size sufficient for target power/precision?',
@@ -9075,7 +9105,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
 
     // ── AI pill — above export / tools (every sidebar module) ─────────────
     if (!surveySidebar) {
-    const hideCompetingAi = this.module === 'independent';
+    const hideCompetingAi = this.module === 'independent' || this.module === 'multivariable';
     const isDependentKplus = this.module === 'dependent' && this.currentView === 'dependent-results-kplus';
     const supportsFullAiPill = isDependentKplus;
     if (!hideCompetingAi) {
@@ -9094,7 +9124,7 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     footer.appendChild(aiSection);
     }
     this._mountModuleAboutButton(footer);
-    if (this.module === 'contingency' && window.__contingencyAiDisabled) {
+    if (!hideCompetingAi && this.module === 'contingency' && window.__contingencyAiDisabled) {
       const aiBtn = aiSection.querySelector('#sbAiBtn');
       if (aiBtn) {
         aiBtn.disabled = true;
@@ -10199,9 +10229,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-module-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261228mvguide2')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/module-guide.js?v=20261231scg1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261228mvguide2');
+    script.src = fromHeader || this.resolveDialogUrl('shared/module-guide.js?v=20261231scg1');
     const release = () => {
       const waiters = this._moduleGuideWaiters || [];
       this._moduleGuideWaiters = null;
@@ -10228,9 +10258,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
     script.id = 'statistico-view-guide-js';
     const headerScript = document.querySelector('script[src*="shared-header.js"]');
     const fromHeader = headerScript && headerScript.src
-      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261231rd')
+      ? headerScript.src.replace(/shared-header\.js(\?[^#]*)?/, 'shared/view-guide.js?v=20261231scg1')
       : '';
-    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261231rd');
+    script.src = fromHeader || this.resolveDialogUrl('shared/view-guide.js?v=20261231scg1');
     const release = () => {
       const waiters = this._viewGuideWaiters || [];
       this._viewGuideWaiters = null;
@@ -10417,6 +10447,8 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       }
       if (mode === 'true3d' || mode === 'multivariable-true3d') return 'multivariable-true3d';
       if (mode === 'bubble' || mode === 'multivariable-bubble') return 'multivariable-bubble';
+      if (mode === 'radar' || mode === 'multivariable-radar') return 'multivariable-radar';
+      if (mode === 'violin' || mode === 'multivariable-violin') return 'multivariable-violin';
       return 'multivariable-quadrant';
     }
     if (this.module === 'univariate' && this.currentView === 'by-group') {
@@ -10675,7 +10707,9 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
       'cluster-hi-map':         'Hierarchical — Separation & Map',
       'multivariable-quadrant': 'Quadrant Chart',
       'multivariable-bubble':   'Bubble Chart',
-      'multivariable-true3d':   '3D Scatter'
+      'multivariable-true3d':   '3D Scatter',
+      'multivariable-radar':    'Radar Chart',
+      'multivariable-violin':   'Violin Chart'
     };
   },
 
@@ -10900,6 +10934,10 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'A bubble chart: each case is plotted by two numeric axes, with bubble size encoding a third variable and optional color for groups or a scale. Use it to compare position and magnitude together. Hover for values; click to select; legend click focuses a group, Ctrl+click hides it, double-click isolates it.',
       'multivariable-true3d':
         'A 3D scatter of X, Y, and Z, with bubble size as a fourth encoding. Drag the plot to rotate so points that overlap in two dimensions can separate along the third. Use the 3D sliders for alpha, beta, and depth, and map Z in Variables.',
+      'multivariable-radar':
+        'A radar chart of 1 to 4 profiles across 3 to 8 numeric dimensions. Each spoke is one dimension. A shared scale uses the same lower and upper bound on every spoke. A normalized scale turns each value into a 0–100 score from that dimension’s bounds. Those scores are not percentages. Click a legend name to hide or show a profile.',
+      'multivariable-violin':
+        'A violin chart of one numeric column, optionally split by a group. Width shows estimated density, not sample size. A group with fewer than 10 values or fewer than 3 distinct values shows the observations. The median mark and the values table report n, the median, and Q1–Q3. Click a legend name to hide or show a group.',
       'segmentation-overview':
         'Loyalty Matrix. Four segments are formed by the two cut-offs. The interpretation-ready summary is in the computed payload under interpretation, with segment percentages under loyalty.overall. These are descriptive shares, not significance tests.',
       'segmentation-groups':
@@ -11079,6 +11117,10 @@ ${rules ? 'GROUNDED RULES:\n' + rules : ''}`;
         'This is a bubble chart of two numeric axes with size encoding a third variable. Describe the X–Y relationship, size pattern, color grouping, and outliers. Do not discuss histogram shape, symmetry, or binning.',
       'multivariable-true3d':
         'This is a 3D scatter with optional bubble size. Describe how Z separates points that overlap in X–Y, and what rotation reveals. Do not discuss histogram shape or univariate distribution.',
+      'multivariable-radar':
+        'This is a radar chart of profiles across named dimensions. Describe which profiles sit high or low on each spoke, where the shapes agree or separate, and the scale in use. A normalized score is 0–100 from the chosen bounds, not a percentage. Do not discuss quadrants, bubble size, or a fitted model.',
+      'multivariable-violin':
+        'This is a violin chart of one numeric column, optionally by group. Width shows estimated density, not sample size. Describe centre, spread, and shape from the drawn groups, and use n, the median, and Q1–Q3 from the values table. Do not treat a wider violin as a larger sample, and do not discuss quadrants or radar spokes.',
       'meta-forest':
         'This is a forest plot of study effects with CIs and the pooled estimate. Describe study consistency, outliers, and where the pooled effect sits relative to the null — not Egger funnel statistics.',
       'meta-bias':

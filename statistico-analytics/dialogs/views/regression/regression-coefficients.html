@@ -6281,15 +6281,25 @@
     #tab-transformations .ws-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
     #tab-transformations .xf-shell { display:flex; flex-direction:column; gap:8px; padding:8px 12px 12px; min-height:0; }
     #tab-transformations .xf-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; min-height:60px; }
-    #tab-transformations .xf-targetbar { display:flex; flex:1 1 auto; gap:8px; min-width:0; margin:0; padding:0; border:0; }
+    #tab-transformations .xf-targetbar { display:flex; flex:0 1 auto; gap:8px; min-width:0; margin:0; padding:0; border:0; }
     #tab-transformations .xf-targetbar legend { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-    #tab-transformations .xf-target { display:flex; align-items:center; gap:8px; flex:1 1 220px; min-width:0; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
+    #tab-transformations .xf-target { display:flex; align-items:center; gap:8px; flex:0 0 auto; min-width:168px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
+    #tab-transformations #xfXCard { min-width:292px; }
+    #tab-transformations .xf-live-model { display:flex; flex-direction:column; justify-content:center; gap:3px; flex:1 1 280px; min-width:220px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,.035), transparent 70%), var(--surface-2); }
+    #tab-transformations .xf-live-model.is-preview { border-color:#2b9bbf; box-shadow:inset 0 0 0 1px rgba(43,155,191,.28); }
+    #tab-transformations .xf-live-kicker { font-size:12px; font-weight:600; letter-spacing:.02em; color:var(--text-muted); }
+    #tab-transformations .xf-live-formula { display:block; margin:0; font-family:ui-monospace,Consolas,monospace; font-size:14px; line-height:1.35; color:var(--text-primary); overflow-wrap:anywhere; }
+    #tab-transformations .xf-live-op { color:var(--text-muted); padding:0 1px; }
+    html[data-theme="light"] #tab-transformations .xf-live-model { background:#fff; border-color:rgba(13,55,87,.16); }
+    html[data-theme="light"] #tab-transformations .xf-live-formula { color:#0D2137; }
+    html[data-theme="light"] #tab-transformations .xf-live-kicker,
+    html[data-theme="light"] #tab-transformations .xf-live-op { color:#475569; }
     #tab-transformations .xf-target.is-on { border-color:#2b9bbf; box-shadow:inset 0 0 0 1px rgba(43,155,191,.35); }
     #tab-transformations .xf-target label { display:flex; align-items:center; gap:8px; min-width:0; cursor:pointer; font-size:14px; color:var(--text-primary); }
     #tab-transformations .xf-target input { width:16px; height:16px; flex:0 0 auto; }
-    #tab-transformations .xf-target strong { display:block; font-size:14px; }
-    #tab-transformations .xf-target small { display:block; font-size:12px; color:var(--text-muted); }
-    #tab-transformations .xf-target select { min-width:0; max-width:180px; }
+    #tab-transformations .xf-target strong { display:block; font-size:14px; white-space:nowrap; }
+    #tab-transformations .xf-target small { display:block; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+    #tab-transformations .xf-target select { min-width:132px; max-width:180px; }
     #tab-transformations .xf-target select:disabled { opacity:.45; }
     #tab-transformations [hidden] { display:none !important; }
     #tab-transformations .xf-controls select,
@@ -6367,6 +6377,9 @@
     #tab-transformations details.xf-details { margin-top:6px; }
     #tab-transformations details.xf-details summary { display:none; }
     #tab-transformations .xf-tip { position:fixed; z-index:40; max-width:280px; padding:8px 10px; border-radius:8px; background:var(--surface-modal, #1A212B); color:var(--text-primary); border:1px solid var(--border); font-size:12px; line-height:1.35; box-shadow:0 7px 24px rgba(0,0,0,.35); pointer-events:none; }
+    @media (max-width: 1100px) {
+      #tab-transformations .xf-live-model { flex:1 1 100%; }
+    }
     @media (max-width: 900px) {
       #tab-transformations .xf-plots, #tab-transformations .xf-inspector { grid-template-columns:1fr; }
     }
@@ -7005,6 +7018,10 @@
                         <select id="xfPredictor" aria-label="Numerical predictor" disabled data-xf-tip="Choose which numerical predictor to transform. Results update automatically."></select>
                       </div>
                     </fieldset>
+                    <div class="xf-live-model" id="xfLiveModel" aria-live="polite">
+                      <span class="xf-live-kicker" id="xfLiveModelKicker">Current model</span>
+                      <code class="xf-live-formula" id="xfLiveModelFormula"></code>
+                    </div>
                     <div class="xf-status" id="xfStatus"></div>
                     <button type="button" class="xf-help" id="xfCvHelp" data-xf-tip="Five-fold cross-validation runs automatically. Each case is predicted by a model fitted without it." aria-label="About automatic prediction checking">i</button>
                     <button type="button" id="xfRetryBtn" hidden>Retry</button>
@@ -8206,6 +8223,33 @@
       return window._regAppliedTransform ? window._regAppliedTransform.id : 'original';
     }
 
+    function xfFormatLiveFormula(formula) {
+      return String(formula || '').split(/(\s~\s|\s\+\s)/).map(function (part) {
+        if (part === ' ~ ' || part === ' + ') return '<span class="xf-live-op">' + escapeHtmlText(part) + '</span>';
+        return escapeHtmlText(part);
+      }).join('');
+    }
+
+    function xfRenderLiveModel() {
+      const box = document.getElementById('xfLiveModel');
+      const kicker = document.getElementById('xfLiveModelKicker');
+      const formulaEl = document.getElementById('xfLiveModelFormula');
+      if (!box || !formulaEl) return;
+      const state = window._regTransformState;
+      const candidates = state && state.result && Array.isArray(state.result.candidates) ? state.result.candidates : [];
+      const appliedId = xfAppliedId();
+      const selectedId = (state && state.selectedId) || appliedId || 'original';
+      const selected = candidates.find(function (row) { return row.id === selectedId; });
+      const applied = candidates.find(function (row) { return row.id === appliedId; })
+        || candidates.find(function (row) { return row.id === 'original'; });
+      const previewing = !!(selected && selected.formula && selected.id !== appliedId);
+      const row = previewing ? selected : applied;
+      const formula = row && row.formula ? row.formula : (formulaEl.textContent || '');
+      if (kicker) kicker.textContent = previewing ? 'Preview' : 'Current model';
+      box.classList.toggle('is-preview', previewing);
+      if (formula) formulaEl.innerHTML = xfFormatLiveFormula(formula);
+    }
+
     function xfFormTip(id) {
       const name = xfTargetShortName();
       if (id === 'log') return xfMode() === 'outcome'
@@ -9097,6 +9141,7 @@
       document.getElementById('xfPlotBaselineTitle').textContent = 'Original model';
       document.getElementById('xfPlotCandidateTitle').textContent = xfFormName(candidate.id);
       document.getElementById('xfFormula').textContent = candidate.formula || '';
+      xfRenderLiveModel();
       const r2Label = candidate.r2Label || state.result.r2Label || 'R²';
       const method = state.mode === 'outcome'
         ? (candidate.backTransform && candidate.backTransform.label ? candidate.backTransform.label : 'Original-unit predictions use the documented mean back-transformation.')
@@ -9260,6 +9305,7 @@
         renderTransformationsTable([], null);
         const preview = document.getElementById('xfPreview');
         if (preview) preview.hidden = true;
+        xfRenderLiveModel();
         return;
       }
       const source = outcomeMode ? xfOutcomeName() : (select.value || predictors[0]);
@@ -9272,6 +9318,7 @@
         renderTransformationsTable(state.result.candidates, state.selectedId || 'original');
         const selected = state.result.candidates.find(function (row) { return row.id === (state.selectedId || 'original'); });
         renderTransformationPreview(selected);
+        xfRenderLiveModel();
         return;
       }
       const cache = window._regTransformCache || {};
@@ -9283,6 +9330,7 @@
       }
       if (status) status.textContent = 'Checking prediction error…';
       if (retry) retry.hidden = true;
+      xfRenderLiveModel();
       renderTransformationsTable(outcomeMode ? xfAwaitingOutcomeRows() : xfAwaitingRows(source), 'original');
       const preview = document.getElementById('xfPreview');
       if (preview) preview.hidden = true;

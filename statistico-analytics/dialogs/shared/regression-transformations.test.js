@@ -577,4 +577,15 @@ describe('residual distribution helpers', () => {
     expect(html).toMatch(/Different response scales: compare shape, not numerical spread/);
     expect(html).toMatch(/xfGuide'\)\.textContent[\s\S]*scaleNote/);
   });
+
+  test('Transformations keeps the current model beside the Y and X radios', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'views', 'regression', 'regression-coefficients.html'), 'utf8');
+    const controls = html.slice(html.indexOf('<div class="xf-controls">'), html.indexOf('<div class="xf-table-wrap">'));
+    expect(controls.indexOf('id="xfModeY"')).toBeGreaterThan(-1);
+    expect(controls.indexOf('id="xfModeX"')).toBeGreaterThan(controls.indexOf('id="xfModeY"'));
+    expect(controls.indexOf('id="xfLiveModel"')).toBeGreaterThan(controls.indexOf('id="xfModeX"'));
+    expect(controls).toContain('id="xfLiveModelFormula"');
+    expect(html).toContain('function xfRenderLiveModel()');
+    expect(html).toMatch(/xf-live-model/);
+  });
 });

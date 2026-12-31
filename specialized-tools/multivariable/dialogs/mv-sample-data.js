@@ -214,7 +214,74 @@
     };
   }
 
-  global.MvSampleData = {
+  function submoduleOf(spec) {
+    if (!spec) return "scatter";
+    if (spec.submodule === "radar" || spec.submodule === "violin" || spec.submodule === "scatter") {
+      return spec.submodule;
+    }
+    if (spec.family === "profiles") return "radar";
+    if (spec.family === "distributions") return "violin";
+    return "scatter";
+  }
+
+  function specFitsHeaders(headers, spec) {
+    if (!spec || !headers || !headers.length) return false;
+    if (spec.submodule === "radar" || spec.family === "profiles") {
+      var dims = (spec.radarDimensions || []).map(function (dim) {
+        return dim.name || dim;
+      }).filter(Boolean);
+      return dims.length >= 3 && dims.every(function (name) {
+        return headers.indexOf(name) >= 0;
+      });
+    }
+    if (spec.submodule === "violin" || spec.family === "distributions") {
+      return !!(spec.violinValue && headers.indexOf(spec.violinValue) >= 0);
+    }
+    var names = [spec.xColName, spec.yColName];
+    if (spec.chartMode === "true3d") names.push(spec.zColName);
+    else if (spec.chartMode !== "quadrant") names.push(spec.sizeColName);
+    var required = names.filter(Boolean);
+    if (required.length < 2) return false;
+    return required.every(function (name) {
+      return headers.indexOf(name) >= 0;
+    });
+  }
+
+  function resolveHubRun(headers, rows, spec) {
+    var nextSpec = spec || null;
+    var nextHeaders = headers;
+    var nextRows = rows;
+    var sub = submoduleOf(nextSpec);
+    var mode = nextSpec && nextSpec.chartMode;
+
+    if (!nextHeaders || !nextHeaders.length || !nextRows || !nextRows.length) {
+      var fallback = getTable(sub, mode);
+      nextHeaders = fallback.headers;
+      nextRows = fallback.rows;
+      if (!nextSpec) nextSpec = Object.assign({}, demoFor(sub, mode).spec);
+    }
+
+    if (nextSpec && (nextSpec.isSample || !specFitsHeaders(nextHeaders, nextSpec))) {
+      var sample = getTable(submoduleOf(nextSpec), nextSpec.chartMode);
+      if (nextSpec.isSample || specFitsHeaders(sample.headers, nextSpec)) {
+        nextHeaders = sample.headers;
+        nextRows = sample.rows;
+        nextSpec = Object.assign({}, nextSpec, { isSample: true });
+      }
+    }
+
+    if (!nextSpec || (nextSpec.family !== "profiles" && nextSpec.family !== "distributions" && nextSpec.submodule !== "radar" && nextSpec.submodule !== "violin" && !nextSpec.xColName && nextSpec.xColIndex == null)) {
+      nextSpec = Object.assign({}, BUBBLE_SPEC);
+    }
+
+    return {
+      headers: nextHeaders,
+      rows: nextRows,
+      spec: nextSpec
+    };
+  }
+
+  var api = {
     SHEET_NAME: "MV Sample",
     headers: RETAIL_HEADERS,
     rows: RETAIL_ROWS,
@@ -223,6 +290,12 @@
     demoFor: demoFor,
     getTable: getTable,
     getConfigPayload: getConfigPayload,
-    getRunPayload: getRunPayload
+    getRunPayload: getRunPayload,
+    submoduleOf: submoduleOf,
+    specFitsHeaders: specFitsHeaders,
+    resolveHubRun: resolveHubRun
   };
+
+  global.MvSampleData = api;
+  if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

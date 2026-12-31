@@ -23,7 +23,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261230sc2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231sc3" id="statistico-module-guide-js"></script>
-  <script src="mv-sample-data.js?v=20261231sc3"></script>
+  <script src="mv-sample-data.js?v=20261231sc4"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="special-charts-view.js?v=20261230sc2"></script>
   <style>
@@ -777,18 +777,32 @@
 (function () {
   "use strict";
 
-  var DEMO = (window.MvSampleData && MvSampleData.getRunPayload("scatter", "bubble")) || {
-    headers: ["Store", "Advertising", "Monthly Sales", "Floor Area", "Region"],
-    rows: [["Oak", 9.4, 215, 706, "North"], ["Lake", 15.6, 306, 890, "West"]],
-    spec: {
-      submodule: "scatter",
-      family: "relationships",
-      chartMode: "bubble",
-      xColName: "Advertising", yColName: "Monthly Sales", sizeColName: "Floor Area",
-      colorColName: "Region", labelColName: "Store"
-    },
-    isSample: true
-  };
+  function queryParam(name) {
+    var match = new RegExp("[?&]" + name + "=([^&]*)").exec(window.location.search || "");
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function demoPayload() {
+    var sub = queryParam("sub") || "scatter";
+    var mode = queryParam("chartMode") || "bubble";
+    if (window.MvSampleData && typeof MvSampleData.getRunPayload === "function") {
+      return MvSampleData.getRunPayload(sub, mode);
+    }
+    return {
+      headers: ["Store", "Advertising", "Monthly Sales", "Floor Area", "Region"],
+      rows: [["Oak", 9.4, 215, 706, "North"], ["Lake", 15.6, 306, 890, "West"]],
+      spec: {
+        submodule: "scatter",
+        family: "relationships",
+        chartMode: "bubble",
+        xColName: "Advertising", yColName: "Monthly Sales", sizeColName: "Floor Area",
+        colorColName: "Region", labelColName: "Store"
+      },
+      isSample: true
+    };
+  }
+
+  var DEMO = demoPayload();
 
   var Q_NAME_PRESETS = {
     neutral: {

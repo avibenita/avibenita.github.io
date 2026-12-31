@@ -34,7 +34,9 @@ function buildMvRunData(headers, rows, spec) {
 
 function openMvResultsDialog(runData) {
   if (!runData || !globalThis.Office?.context?.ui) return;
-  const url = `${getDialogsBaseUrl()}multivariable/mv-results.html?v=${Date.now()}`;
+  const spec = (runData && runData.spec) || {};
+  const sub = spec.submodule || (spec.family === "profiles" ? "radar" : spec.family === "distributions" ? "violin" : "scatter");
+  const url = `${getDialogsBaseUrl()}multivariable/mv-results.html?v=${Date.now()}&sub=${encodeURIComponent(sub)}`;
   const size = globalThis.DIALOG_SIZES?.RESULTS || { height: 90, width: 70, displayInIframe: false };
 
   Office.context.ui.displayDialogAsync(url, size, (res) => {
@@ -70,6 +72,9 @@ function openMvResultsDialog(runData) {
 }
 
 function specFitsHeaders(headers, spec) {
+  if (window.MvSampleData && typeof MvSampleData.specFitsHeaders === "function") {
+    return MvSampleData.specFitsHeaders(headers, spec);
+  }
   if (!spec || !headers || !headers.length) return false;
   if (spec.submodule === "radar" || spec.family === "profiles") {
     const dims = (spec.radarDimensions || []).map((dim) => dim.name || dim).filter(Boolean);
@@ -86,6 +91,15 @@ function specFitsHeaders(headers, spec) {
   return required.every((name) => headers.indexOf(name) >= 0);
 }
 
+function sampleTableForSpec(spec) {
+  const sub = window.MvSampleData && typeof MvSampleData.submoduleOf === "function"
+    ? MvSampleData.submoduleOf(spec)
+    : (spec && (spec.submodule === "radar" || spec.family === "profiles") ? "radar"
+      : spec && (spec.submodule === "violin" || spec.family === "distributions") ? "violin"
+      : "scatter");
+  return MvSampleData.getTable(sub, spec && spec.chartMode);
+}
+
 function runMultivariableFromHub(gr) {
   let headers;
   let rows;
@@ -94,29 +108,37 @@ function runMultivariableFromHub(gr) {
   if (gr && gr.values && gr.values.length >= 2) {
     headers = gr.values[0] || [];
     rows = gr.values.slice(1);
+  }
+
+  if (window.MvSampleData && typeof MvSampleData.resolveHubRun === "function") {
+    const resolved = MvSampleData.resolveHubRun(headers, rows, spec);
+    headers = resolved.headers;
+    rows = resolved.rows;
+    spec = resolved.spec;
   } else if (window.MvSampleData) {
-    const t = MvSampleData.getTable();
-    headers = t.headers;
-    rows = t.rows;
-    if (!spec) spec = Object.assign({}, MvSampleData.defaultSpec);
-  } else {
-    return false;
-  }
-
-  // Load sample can leave the hub range on the worksheet data. If the saved
-  // roles belong to the built-in sample, plot those rows instead.
-  if (window.MvSampleData && spec && (spec.isSample || !specFitsHeaders(headers, spec))) {
-    const sample = MvSampleData.getTable();
-    if (spec.isSample || specFitsHeaders(sample.headers, spec)) {
-      headers = sample.headers;
-      rows = sample.rows;
-      spec = Object.assign({}, spec, { isSample: true });
+    if (!headers || !headers.length || !rows || !rows.length) {
+      const t = sampleTableForSpec(spec);
+      headers = t.headers;
+      rows = t.rows;
+      if (!spec) spec = Object.assign({}, MvSampleData.demoFor(MvSampleData.submoduleOf ? MvSampleData.submoduleOf(spec) : "scatter", spec && spec.chartMode).spec);
     }
-  }
 
-  if (!spec || (spec.family !== "profiles" && spec.family !== "distributions" && spec.submodule !== "radar" && spec.submodule !== "violin" && !spec.xColName && spec.xColIndex == null)) {
-    if (window.MvSampleData) spec = Object.assign({}, MvSampleData.defaultSpec);
-    else return false;
+    // Load sample can leave the hub range on the worksheet data. If the saved
+    // roles belong to the built-in sample, plot those rows instead.
+    if (spec && (spec.isSample || !specFitsHeaders(headers, spec))) {
+      const sample = sampleTableForSpec(spec);
+      if (spec.isSample || specFitsHeaders(sample.headers, spec)) {
+        headers = sample.headers;
+        rows = sample.rows;
+        spec = Object.assign({}, spec, { isSample: true });
+      }
+    }
+
+    if (!spec || (spec.family !== "profiles" && spec.family !== "distributions" && spec.submodule !== "radar" && spec.submodule !== "violin" && !spec.xColName && spec.xColIndex == null)) {
+      spec = Object.assign({}, MvSampleData.defaultSpec);
+    }
+  } else if (!headers || !rows) {
+    return false;
   }
 
   const runData = buildMvRunData(headers, rows, spec);

@@ -219,6 +219,40 @@
       ]
     },
 
+    'multivariable-radar': {
+      badge: 'Wide format  one row per profile',
+      rule:  'Put the profile name in one column. Put each dimension in its own numeric column. Use 3 to 8 dimensions and 1 to 4 profile rows.',
+      note:  'A radar table is already prepared. Do not use a long observation table such as one row per store. Missing or out-of-range values are left out, not treated as zero.',
+      cols: [
+        { label: 'Team', role: 'cat', roleLabel: 'Profile' },
+        { label: 'Clarity', role: 'meas', roleLabel: 'Dimension' },
+        { label: 'Autonomy', role: 'meas', roleLabel: 'Dimension' },
+        { label: 'Feedback', role: 'meas', roleLabel: 'Dimension' },
+        { label: 'Resources', role: 'meas', roleLabel: 'Dimension' }
+      ],
+      rows: [
+        ['Operations', '4.3', '3.4', '3.2', '4.4'],
+        ['Support', '3.6', '4.4', '4.2', '3.3'],
+        ['Target', '4.2', '4.2', '4.2', '4.2']
+      ]
+    },
+
+    'multivariable-violin': {
+      badge: 'Wide format  one row per observation',
+      rule:  'Put the numeric measurement in Values. Optionally put the group name in Group by.',
+      note:  'Each row is one raw observation, not a group average. Blank or non-numeric values are left out, not treated as zero.',
+      cols: [
+        { label: 'Response time', role: 'meas', roleLabel: 'Values' },
+        { label: 'Team', role: 'cat', roleLabel: 'Group by' }
+      ],
+      rows: [
+        ['8.2', 'Operations'],
+        ['10.4', 'Operations'],
+        ['15.0', 'Support'],
+        ['16.3', 'Support']
+      ]
+    },
+
     segmentation: {
       badge: 'Wide format  one row per respondent',
       rule:  'Each row is a respondent. Numeric item columns form the two dimensions; optional group, wave, ID, and weight columns sit beside them.',

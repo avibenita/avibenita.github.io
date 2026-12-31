@@ -1514,7 +1514,7 @@
         items: [
           'Wide format: one row per observation. The header row holds the column names.',
           'Bubble needs numeric X, Y, and size. Quadrant needs numeric X and Y. 3D scatter needs numeric X, Y, and Z.',
-          'Radar needs 3 to 8 numeric dimensions, 1 to 4 profiles, and explicit scale bounds.',
+          'Radar needs a profile table: one row per profile, a name column, and 3 to 8 numeric dimension columns.',
           'Violin needs a numeric Values column. A group column is optional.',
           'Each tool has its own demo. Bubble uses Retail performance, Quadrant uses Survey priorities, 3D Scatter uses Store performance in 3D, Radar uses Team profiles, and Violin uses Response times by team. A demo stays in the open tool and does not write to the worksheet.'
         ]
@@ -1827,14 +1827,15 @@
       }),
       section('data', 'Data requirements', {
         items: [
-          'Wide format: one row per profile. Choose 3 to 8 numeric dimensions and 1 to 4 profiles.',
-          'Each dimension needs a finite lower bound and a higher upper bound.',
+          'Wide format: one row per profile. Put the profile name in one column and each dimension in its own numeric column.',
+          'Use 3 to 8 dimensions and 1 to 4 profile rows. Each dimension needs a finite lower bound and a higher upper bound.',
           'A profile with a missing value, or a value outside the bounds, is left out.',
           'The Radar demo is Team profiles. A demo stays in this tool and does not write to the worksheet.'
         ]
       }),
       section('use', 'How to use it', {
         items: [
+          'Choose the profile-name column. The numeric columns become the dimensions. Load Team profiles for the demo table.',
           'Open Radar to set fill, line width, markers, values, and the grid.',
           'Click a profile name in the legend to hide or show that profile.',
           'Read the values table for the drawn profiles. Reset restores the chart to the state it had when the results first opened.',

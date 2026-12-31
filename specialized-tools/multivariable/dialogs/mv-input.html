@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared-config.css?v=20260812mv"/>
   <link rel="stylesheet" href="../../../statistico-analytics/dialogs/views/shared/module-guide.css?v=20261228mvguide2"/>
-  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231sc3" id="statistico-module-guide-js"></script>
+  <script src="../../../statistico-analytics/dialogs/views/shared/module-guide.js?v=20261231radar1" id="statistico-module-guide-js"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20260928range2"></script>
   <script src="../../../statistico-analytics/dialogs/shared/large-range-scope.js?v=20261226mv1"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
-  <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20260825mv"></script>
+  <script src="../../../statistico-analytics/dialogs/views/ds-guide.js?v=20261231radar1"></script>
   <script src="mv-sample-data.js?v=20261231sc5"></script>
   <script src="special-charts-engine.js?v=20261230sc2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/demo-fixtures.js?v=20261117demo6"></script>
@@ -59,6 +59,7 @@
       font-size: 12.5px; font-weight: 600; color: var(--cfg-text2);
       padding: 6px 8px; background: var(--cfg-surface);
       border: 1px dashed var(--cfg-border); border-radius: 6px; flex-shrink: 0;
+      overflow-wrap: anywhere;
     }
     .reg-equation-strip strong { color: var(--cfg-text); }
     .zones-required {
@@ -178,7 +179,7 @@
     .sc-dim span { flex: 1 1 auto; min-width: 0; }
     .sc-dim button { font-size: 11px; min-width: 44px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--cfg-border); background: var(--cfg-surface); color: var(--cfg-text); cursor: pointer; }
     .sc-dim button:disabled { opacity: .4; cursor: default; }
-    .sc-note { font-size: 11px; color: var(--cfg-text2); margin: 0; }
+    .sc-note { font-size: 11px; color: var(--cfg-text2); margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
     .sc-launcher { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 16px; min-height: 0; overflow: auto; }
     .sc-launcher[hidden], #setupShell[hidden], .sc-families[hidden], #setupFooter[hidden], #zoneZCard[hidden], #zoneSizeCard[hidden] { display: none !important; }
     #setupShell { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
@@ -337,19 +338,21 @@
                 </select>
               </label>
             </div>
-            <p class="sc-note" id="radarScaleNote">Shared scale uses one lower and upper bound for comparable units. Bounds are not inferred from the rows.</p>
             <div class="sc-grid" id="radarSharedBounds">
               <label class="sc-field">Lower bound <input id="radarSharedLower" type="number" step="any" /></label>
               <label class="sc-field">Upper bound <input id="radarSharedUpper" type="number" step="any" /></label>
             </div>
-            <div class="sc-field">Dimensions
-              <div class="sc-list" id="radarDimList"></div>
-              <div class="sc-order" id="radarDimOrder"></div>
-            </div>
             <div id="radarBoundList"></div>
-            <div class="sc-field">Profiles to show
+            <p class="sc-note" id="radarScaleNote">Shared scale uses one lower and upper bound for every spoke.</p>
+            <p class="sc-note" id="radarDimNote"></p>
+            <div class="sc-field" id="radarDimWrap" hidden>Dimensions
+              <div class="sc-list" id="radarDimList"></div>
+            </div>
+            <p class="sc-note" id="radarProfileNote"></p>
+            <div class="sc-field" id="radarProfileWrap" hidden>Profiles
               <div class="sc-list" id="radarProfileList"></div>
             </div>
+            <p class="sc-note">One row is one profile. Blank or non-numeric values are left out, not treated as zero.</p>
           </div>
           <div class="sc-panel" id="panelDistributions" hidden>
             <div class="sc-grid">
@@ -392,6 +395,7 @@
     var workbookDrafts = { scatter: null, radar: null, violin: null };
     var setupDrafts = { scatter: null, radar: null, violin: null };
     var radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
+    var radarBoundsTouched = false;
     var violinState = { value: '', group: '', groups: [] };
     var draggedElement = null;
     var COLOR_PALETTE = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442'];
@@ -694,8 +698,10 @@
 
     function radarReason() {
       if (!_headers.length) return 'Choose a worksheet range, or load the Team profiles demo.';
-      if (radarState.dimensions.length < 3 || radarState.dimensions.length > 8) return 'Select 3 to 8 dimensions.';
-      if (!radarState.profiles.length || radarState.profiles.length > 4) return 'Select 1 to 4 profile rows.';
+      if (radarDimensionCandidates().length < 3) return 'Need 3 to 8 numeric dimension columns.';
+      if (radarState.dimensions.length < 3 || radarState.dimensions.length > 8) return 'Need 3 to 8 numeric dimension columns.';
+      if (_rows.length > 4 && (!radarState.profiles.length || radarState.profiles.length > 4)) return 'Choose 1 to 4 profiles.';
+      if (!radarState.profiles.length || radarState.profiles.length > 4) return 'Choose 1 to 4 profiles.';
       if (!radarReady()) return radarState.scale === 'normalized' ? 'Enter a lower and a larger upper bound for each dimension.' : 'Enter a minimum and a larger maximum.';
       if (!window.StatisticoSpecialCharts) return '';
       var result = StatisticoSpecialCharts.evaluateRadar({
@@ -718,7 +724,7 @@
       if (chartFamily === 'profiles') {
         el.innerHTML = radarState.dimensions.length >= 3 && radarState.profiles.length
           ? ('Radar: <strong>' + radarState.dimensions.join(', ') + '</strong>')
-          : 'Radar: <em>(choose 3–8 dimensions and 1–4 profiles)</em>';
+          : 'Radar: <em>(use a name column and 3–8 numeric dimensions)</em>';
         return;
       }
       if (chartFamily === 'distributions') {
@@ -866,6 +872,100 @@
       return i >= 0 ? i : null;
     }
 
+    function radarDimensionCandidates() {
+      return columnStats.filter(function(stat) {
+        return stat.isNumeric && stat.name !== radarState.label;
+      }).map(function(stat) { return stat.name; });
+    }
+
+    function radarColumnValues(name) {
+      var idx = colIndex(name);
+      var values = [];
+      if (idx == null) return values;
+      _rows.forEach(function(row) {
+        var raw = row[idx];
+        if (raw === null || raw === undefined || raw === '') return;
+        var num = Number(raw);
+        if (isFinite(num)) values.push(num);
+      });
+      return values;
+    }
+
+    function radarRange(values) {
+      if (!values.length) return null;
+      var lo = Math.min.apply(null, values);
+      var hi = Math.max.apply(null, values);
+      if (lo === hi) {
+        lo -= 1;
+        hi += 1;
+      }
+      return { lower: lo, upper: hi };
+    }
+
+    function fillRadarBoundsIfEmpty() {
+      if (radarBoundsTouched) return;
+      if (radarState.scale === 'shared') {
+        var shared = [];
+        radarState.dimensions.forEach(function(name) {
+          shared = shared.concat(radarColumnValues(name));
+        });
+        var sharedRange = radarRange(shared);
+        if (!sharedRange) return;
+        radarState.sharedLower = sharedRange.lower;
+        radarState.sharedUpper = sharedRange.upper;
+        return;
+      }
+      radarState.dimensions.forEach(function(name) {
+        var pair = radarState.bounds[name] || {};
+        if (pair.lower !== '' && pair.upper !== '' && pair.lower != null && pair.upper != null) return;
+        var range = radarRange(radarColumnValues(name));
+        if (!range) return;
+        radarState.bounds[name] = { lower: range.lower, upper: range.upper };
+      });
+    }
+
+    function autoRadarMap() {
+      if (activeSubmodule !== 'radar' || !_headers.length) return;
+      if (!radarState.label) {
+        var nameCol = columnStats.filter(function(stat) { return !stat.isNumeric; })[0];
+        if (nameCol) radarState.label = nameCol.name;
+      }
+      var candidates = radarDimensionCandidates();
+      if (candidates.length >= 3 && candidates.length <= 8) {
+        radarState.dimensions = candidates.slice();
+      } else if (candidates.length > 8) {
+        radarState.dimensions = radarState.dimensions.filter(function(name) {
+          return candidates.indexOf(name) >= 0;
+        });
+        if (!radarState.dimensions.length) radarState.dimensions = candidates.slice(0, 8);
+        if (radarState.dimensions.length > 8) radarState.dimensions = radarState.dimensions.slice(0, 8);
+      } else {
+        radarState.dimensions = radarState.dimensions.filter(function(name) {
+          return candidates.indexOf(name) >= 0;
+        });
+      }
+      if (_rows.length >= 1 && _rows.length <= 4) {
+        radarState.profiles = _rows.map(function(_, idx) { return idx; });
+      }
+      fillRadarBoundsIfEmpty();
+    }
+
+    function radarProfileName(idx) {
+      var labelIdx = radarState.label ? colIndex(radarState.label) : null;
+      var raw = labelIdx == null ? '' : _rows[idx][labelIdx];
+      return raw == null || raw === '' ? ('Row ' + (idx + 2)) : String(raw);
+    }
+
+    function formatGuideType() {
+      if (activeSubmodule === 'radar') return 'multivariable-radar';
+      if (activeSubmodule === 'violin') return 'multivariable-violin';
+      return 'multivariable';
+    }
+
+    function renderFormatGuide() {
+      if (typeof DsGuide !== 'undefined') DsGuide.render(formatGuideType(), 'dsGuideContainer', { collapsed: true });
+    }
+
     function radarDimensions() {
       return radarState.dimensions.map(function(name) {
         return { name: name, index: colIndex(name) };
@@ -932,6 +1032,9 @@
         sharedUpper: spec.radarSharedUpper == null ? '' : spec.radarSharedUpper,
         bounds: spec.radarBounds || {}
       };
+      radarBoundsTouched = radarState.scale === 'normalized'
+        ? Object.keys(radarState.bounds).length > 0
+        : (radarState.sharedLower !== '' && radarState.sharedUpper !== '');
       violinState = {
         value: spec.violinValue && getStat(spec.violinValue) && getStat(spec.violinValue).isNumeric ? spec.violinValue : '',
         group: spec.violinGroup && getStat(spec.violinGroup) ? spec.violinGroup : '',
@@ -1123,9 +1226,17 @@
         : 'Select a range';
       buildColumnStats();
       assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
+      radarBoundsTouched = false;
       if (_saved && (!activeSubmodule || !submoduleFromSpec(_saved) || submoduleFromSpec(_saved) === activeSubmodule)) applySpec(_saved);
-      else clearInvalidFamilyMaps();
+      else {
+        if (activeSubmodule === 'radar') {
+          radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
+          radarBoundsTouched = false;
+        }
+        clearInvalidFamilyMaps();
+      }
       if (activeSubmodule === 'scatter' && !assignments.x) autoDetect();
+      if (activeSubmodule === 'radar') autoRadarMap();
       if (window.__mvResumeSpec) applySpec(window.__mvResumeSpec);
       if (!_holdSample && activeSubmodule) {
         workbookDrafts[activeSubmodule] = { headers: _headers.slice(), rows: _rows.map(function(row) { return row.slice(); }), address: _address };
@@ -1215,47 +1326,36 @@
       if (qs('radarScaleNote')) {
         qs('radarScaleNote').textContent = radarState.scale === 'normalized'
           ? 'Each dimension uses its own lower and upper bound. The displayed score is 100 × (value − lower) / (upper − lower), not a percentage.'
-          : 'Shared scale uses one lower and upper bound for comparable units. Bounds are not inferred from the rows.';
+          : 'Shared scale uses one lower and upper bound for every spoke.';
+      }
+      var candidates = radarDimensionCandidates();
+      var showDimPick = candidates.length > 8;
+      if (qs('radarDimWrap')) qs('radarDimWrap').hidden = !showDimPick;
+      if (qs('radarDimNote')) {
+        qs('radarDimNote').textContent = candidates.length < 3 ? 'Need 3 to 8 numeric dimension columns.' : '';
+        qs('radarDimNote').hidden = candidates.length >= 3;
       }
       var dimList = qs('radarDimList');
       if (dimList) {
         dimList.innerHTML = '';
-        nums.forEach(function(name) {
-          var row = document.createElement('label');
-          var box = document.createElement('input');
-          box.type = 'checkbox';
-          box.checked = radarState.dimensions.indexOf(name) >= 0;
-          box.addEventListener('change', function() {
-            var at = radarState.dimensions.indexOf(name);
-            if (box.checked && at < 0 && radarState.dimensions.length < 8) radarState.dimensions.push(name);
-            if (!box.checked && at >= 0) radarState.dimensions.splice(at, 1);
-            renderFamilyUi(); validateModel(); updateSummary();
+        if (showDimPick) {
+          candidates.forEach(function(name) {
+            var row = document.createElement('label');
+            var box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = radarState.dimensions.indexOf(name) >= 0;
+            box.addEventListener('change', function() {
+              var at = radarState.dimensions.indexOf(name);
+              if (box.checked && at < 0 && radarState.dimensions.length < 8) radarState.dimensions.push(name);
+              if (!box.checked && at >= 0) radarState.dimensions.splice(at, 1);
+              fillRadarBoundsIfEmpty();
+              renderFamilyUi(); validateModel(); updateSummary();
+            });
+            row.appendChild(box);
+            row.appendChild(document.createTextNode(name));
+            dimList.appendChild(row);
           });
-          row.appendChild(box);
-          row.appendChild(document.createTextNode(name));
-          dimList.appendChild(row);
-        });
-      }
-      var dimOrder = qs('radarDimOrder');
-      if (dimOrder) {
-        dimOrder.innerHTML = '';
-        radarState.dimensions.forEach(function(name, index) {
-          var move = document.createElement('div');
-          move.className = 'sc-dim';
-          move.innerHTML = '<span></span><button type="button">Up</button><button type="button">Down</button>';
-          move.querySelector('span').textContent = (index + 1) + '. ' + name;
-          move.querySelectorAll('button')[0].disabled = index === 0;
-          move.querySelectorAll('button')[1].disabled = index === radarState.dimensions.length - 1;
-          move.querySelectorAll('button')[0].addEventListener('click', function() {
-            radarState.dimensions.splice(index - 1, 0, radarState.dimensions.splice(index, 1)[0]);
-            renderFamilyUi();
-          });
-          move.querySelectorAll('button')[1].addEventListener('click', function() {
-            radarState.dimensions.splice(index + 1, 0, radarState.dimensions.splice(index, 1)[0]);
-            renderFamilyUi();
-          });
-          dimOrder.appendChild(move);
-        });
+        }
       }
       var boundList = qs('radarBoundList');
       if (boundList) {
@@ -1270,42 +1370,52 @@
             wrap.children[1].appendChild(document.createTextNode(name + ' upper'));
             var lo = document.createElement('input'); lo.type = 'number'; lo.step = 'any'; lo.value = pair.lower;
             var hi = document.createElement('input'); hi.type = 'number'; hi.step = 'any'; hi.value = pair.upper;
-            lo.addEventListener('input', function() { radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].lower = lo.value; validateModel(); });
-            hi.addEventListener('input', function() { radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].upper = hi.value; validateModel(); });
+            lo.addEventListener('input', function() { radarBoundsTouched = true; radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].lower = lo.value; validateModel(); });
+            hi.addEventListener('input', function() { radarBoundsTouched = true; radarState.bounds[name] = radarState.bounds[name] || {}; radarState.bounds[name].upper = hi.value; validateModel(); });
             wrap.children[0].appendChild(lo);
             wrap.children[1].appendChild(hi);
             boundList.appendChild(wrap);
           });
         }
       }
+      var showProfilePick = _rows.length > 4;
+      if (qs('radarProfileWrap')) qs('radarProfileWrap').hidden = !showProfilePick;
+      if (qs('radarProfileNote')) {
+        if (_rows.length > 4) {
+          qs('radarProfileNote').textContent = 'This table has ' + _rows.length + ' rows. Choose 1 to 4 profiles. A radar table has one row per profile.';
+        } else if (_rows.length && radarState.profiles.length === _rows.length) {
+          qs('radarProfileNote').textContent = 'Profiles: ' + radarState.profiles.map(radarProfileName).join(', ');
+        } else {
+          qs('radarProfileNote').textContent = '';
+        }
+      }
       var profileList = qs('radarProfileList');
       if (profileList) {
         profileList.innerHTML = '';
-        var labelIdx = radarState.label ? colIndex(radarState.label) : null;
-        var counts = {};
-        _rows.forEach(function(row, idx) {
-          var raw = labelIdx == null ? '' : row[labelIdx];
-          var key = raw == null || raw === '' ? ('Row ' + (idx + 2)) : String(raw);
-          counts[key] = (counts[key] || 0) + 1;
-        });
-        _rows.forEach(function(row, idx) {
-          var raw = labelIdx == null ? '' : row[labelIdx];
-          var key = raw == null || raw === '' ? ('Row ' + (idx + 2)) : String(raw);
-          var text = counts[key] > 1 ? (key + ' · row ' + (idx + 2)) : key;
-          var lab = document.createElement('label');
-          var box = document.createElement('input');
-          box.type = 'checkbox';
-          box.checked = radarState.profiles.indexOf(idx) >= 0;
-          box.addEventListener('change', function() {
-            var at = radarState.profiles.indexOf(idx);
-            if (box.checked && at < 0 && radarState.profiles.length < 4) radarState.profiles.push(idx);
-            if (!box.checked && at >= 0) radarState.profiles.splice(at, 1);
-            validateModel(); updateSummary();
+        if (showProfilePick) {
+          var counts = {};
+          _rows.forEach(function(_, idx) {
+            var key = radarProfileName(idx);
+            counts[key] = (counts[key] || 0) + 1;
           });
-          lab.appendChild(box);
-          lab.appendChild(document.createTextNode(text));
-          profileList.appendChild(lab);
-        });
+          _rows.forEach(function(_, idx) {
+            var key = radarProfileName(idx);
+            var text = counts[key] > 1 ? (key + ' · row ' + (idx + 2)) : key;
+            var lab = document.createElement('label');
+            var box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = radarState.profiles.indexOf(idx) >= 0;
+            box.addEventListener('change', function() {
+              var at = radarState.profiles.indexOf(idx);
+              if (box.checked && at < 0 && radarState.profiles.length < 4) radarState.profiles.push(idx);
+              if (!box.checked && at >= 0) radarState.profiles.splice(at, 1);
+              renderFamilyUi(); validateModel(); updateSummary();
+            });
+            lab.appendChild(box);
+            lab.appendChild(document.createTextNode(text));
+            profileList.appendChild(lab);
+          });
+        }
       }
       fillSelect('violinValue', nums, 'Choose a numeric column');
       fillSelect('violinGroup', all, 'No grouping');
@@ -1369,7 +1479,7 @@
       var titles = { scatter: 'Bubble & Scatter', radar: 'Radar', violin: 'Violin' };
       var cues = {
         scatter: 'One row = one plotted point.',
-        radar: 'One row = one prepared profile. Each numeric column is a dimension.',
+        radar: 'One row = one profile. Put the name in one column and each dimension in a numeric column.',
         violin: 'One row = one raw observation, not an average or other summary.'
       };
       if (qs('cfgHeaderTitle')) qs('cfgHeaderTitle').textContent = 'Special Charts / ' + titles[sub];
@@ -1390,15 +1500,19 @@
         } else if (_headers.length && !_holdSample) {
           assignments = { x: null, y: null, size: null, z: null, color: null, label: null };
           radarState = { label: '', dimensions: [], profiles: [], scale: 'shared', sharedLower: '', sharedUpper: '', bounds: {} };
+          radarBoundsTouched = false;
           violinState = { value: '', group: '', groups: [] };
           buildColumnStats();
           if (sub === 'scatter') autoDetect();
+          if (sub === 'radar') autoRadarMap();
         }
       }
       if (window.StatisticoDemo && !window.__mvDemoMounted) {
         window.__mvDemoMounted = true;
         StatisticoDemo.mount('multivariable');
       }
+      if (sub === 'radar') autoRadarMap();
+      renderFormatGuide();
       renderVariables();
       renderAssignments();
       renderFamilyUi();
@@ -1442,6 +1556,8 @@
           radarState.scale = qs('radarScale') ? qs('radarScale').value : 'shared';
           radarState.sharedLower = qs('radarSharedLower') ? qs('radarSharedLower').value : '';
           radarState.sharedUpper = qs('radarSharedUpper') ? qs('radarSharedUpper').value : '';
+          if (id === 'radarSharedLower' || id === 'radarSharedUpper') radarBoundsTouched = true;
+          if (id === 'radarLabel' || id === 'radarScale') autoRadarMap();
           violinState.value = qs('violinValue') ? qs('violinValue').value : '';
           violinState.group = qs('violinGroup') ? qs('violinGroup').value : '';
           renderFamilyUi();
@@ -1450,10 +1566,11 @@
         qs(id).addEventListener('input', function() {
           radarState.sharedLower = qs('radarSharedLower') ? qs('radarSharedLower').value : '';
           radarState.sharedUpper = qs('radarSharedUpper') ? qs('radarSharedUpper').value : '';
+          if (id === 'radarSharedLower' || id === 'radarSharedUpper') radarBoundsTouched = true;
           validateModel();
         });
       });
-      if (typeof DsGuide !== 'undefined') DsGuide.render('multivariable', 'dsGuideContainer', { collapsed: true });
+      renderFormatGuide();
       if (qs('guideToggle')) {
         qs('guideToggle').addEventListener('click', function() {
           qs('guideWrap').classList.toggle('open');

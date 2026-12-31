@@ -15,10 +15,10 @@
 
   function fmt(value) {
     if (value == null || !isFinite(value)) return "—";
-    var abs = Math.abs(value);
-    if (abs >= 100) return value.toFixed(1);
-    if (abs >= 10) return value.toFixed(2);
-    return String(Math.round(value * 1000) / 1000);
+    if (root.StatisticoNumberFormat && typeof root.StatisticoNumberFormat.formatNumber === "function") {
+      return root.StatisticoNumberFormat.formatNumber({ value: Number(value), role: "measurement" });
+    }
+    return Number(value).toFixed(2);
   }
 
   function themeColors() {
@@ -53,7 +53,8 @@
     return html + "</tbody></table>";
   }
 
-  function drawRadar(host, model, hidden) {
+  function drawRadar(host, model, hidden, options) {
+    options = options || {};
     var colors = themeColors();
     var width = Math.max(320, host.clientWidth || 640);
     var height = Math.max(280, host.clientHeight || 380);
@@ -66,13 +67,16 @@
     var point = function (i, t) {
       return [cx + Math.cos(angle(i)) * radius * t, cy + Math.sin(angle(i)) * radius * t];
     };
-    [0.25, 0.5, 0.75, 1].forEach(function (t) {
-      var pts = dims.map(function (_, i) { return point(i, t).join(","); }).join(" ");
-      svg.appendChild(svgEl("polygon", { points: pts, fill: "none", stroke: colors.grid }));
-    });
+    var showGrid = options.radarGrid !== false;
+    if (showGrid) {
+      [0.25, 0.5, 0.75, 1].forEach(function (t) {
+        var pts = dims.map(function (_, i) { return point(i, t).join(","); }).join(" ");
+        svg.appendChild(svgEl("polygon", { points: pts, fill: "none", stroke: colors.grid }));
+      });
+    }
     dims.forEach(function (dim, i) {
       var end = point(i, 1);
-      svg.appendChild(svgEl("line", { x1: cx, y1: cy, x2: end[0], y2: end[1], stroke: colors.grid }));
+      if (showGrid) svg.appendChild(svgEl("line", { x1: cx, y1: cy, x2: end[0], y2: end[1], stroke: colors.grid }));
       var label = point(i, 1.18);
       var text = svgEl("text", {
         x: label[0], y: label[1], fill: colors.text, "font-size": "12",
@@ -91,29 +95,43 @@
       });
       svg.appendChild(svgEl("polygon", {
         points: pts.map(function (p) { return p.join(","); }).join(" "),
-        fill: color, "fill-opacity": "0.08", stroke: color, "stroke-width": "2",
+        fill: color, "fill-opacity": String(options.radarFill == null ? 0.08 : options.radarFill),
+        stroke: color, "stroke-width": String(options.radarStroke == null ? 2 : options.radarStroke),
         "stroke-dasharray": DASH[index % DASH.length]
       }));
       pts.forEach(function (p, i) {
-        var mark = svgEl("circle", { cx: p[0], cy: p[1], r: "3.4", fill: color });
-        var title = svgEl("title");
         var raw = profile.raw[i];
-        title.textContent = profile.name + " · " + dims[i].name + ": " + fmt(raw) +
-          (model.scale === "normalized" ? " · score " + fmt(profile.scores[i]) : "");
-        mark.appendChild(title);
-        svg.appendChild(mark);
+        if (options.radarMarkers !== false) {
+          var mark = svgEl("circle", { cx: p[0], cy: p[1], r: "3.4", fill: color });
+          var title = svgEl("title");
+          title.textContent = profile.name + " · " + dims[i].name + ": " + fmt(raw) +
+            (model.scale === "normalized" ? " · score " + fmt(profile.scores[i]) : "");
+          mark.appendChild(title);
+          svg.appendChild(mark);
+        }
+        if (options.radarValues) {
+          var valueLab = svgEl("text", {
+            x: p[0], y: p[1] - 8, fill: colors.text, "font-size": "10", "text-anchor": "middle"
+          });
+          valueLab.textContent = fmt(raw);
+          svg.appendChild(valueLab);
+        }
       });
     });
     svg.setAttribute("aria-label", "Radar chart of " + model.drawn.length + " profiles");
     host.appendChild(svg);
   }
 
-  function drawViolin(host, model, hidden, showPoints) {
+  function drawViolin(host, model, hidden, showPoints, options) {
+    options = options || {};
     var colors = themeColors();
     var groups = model.groups.filter(function (g) { return !hidden[g.label]; });
     var width = Math.max(320, host.clientWidth || 640);
     var height = Math.max(280, host.clientHeight || 380);
     var svg = svgEl("svg", { viewBox: "0 0 " + width + " " + height, width: "100%", height: "100%", role: "img" });
+    var fillOpacity = options.violinFill == null ? 0.22 : options.violinFill;
+    var widthScale = options.violinWidth == null ? 1 : options.violinWidth;
+    var showMedian = options.violinMedian !== false;
     var left = 52, right = width - 16, top = 16, bottom = height - 56;
     var values = [];
     model.groups.forEach(function (g) { values = values.concat(g.values); });
@@ -137,19 +155,19 @@
       var color = PALETTE[i % PALETTE.length];
       var curve = model.curves[group.key];
       if (group.display === "density" && curve && model.densityMax > 0) {
-        var maxW = Math.min(56, slot * 0.34);
+        var maxW = Math.min(56, slot * 0.34) * widthScale;
         var rightPts = curve.map(function (pt) { return [cx + maxW * pt.density / model.densityMax, y(pt.x)]; });
         var leftPts = curve.slice().reverse().map(function (pt) { return [cx - maxW * pt.density / model.densityMax, y(pt.x)]; });
         var shape = svgEl("polygon", {
           points: rightPts.concat(leftPts).map(function (p) { return p.join(","); }).join(" "),
-          fill: color, "fill-opacity": "0.22", stroke: color, "stroke-width": "1.4"
+          fill: color, "fill-opacity": String(fillOpacity), stroke: color, "stroke-width": "1.4"
         });
         var title = svgEl("title");
         title.textContent = group.label + " · n=" + group.n + " · median " + fmt(group.median) + " · Q1–Q3 " + fmt(group.q1) + "–" + fmt(group.q3);
         shape.appendChild(title);
         svg.appendChild(shape);
         svg.appendChild(svgEl("line", { x1: cx, y1: y(group.q1), x2: cx, y2: y(group.q3), stroke: color, "stroke-width": "5", "stroke-linecap": "round" }));
-        svg.appendChild(svgEl("line", { x1: cx - 7, y1: y(group.median), x2: cx + 7, y2: y(group.median), stroke: colors.text, "stroke-width": "2" }));
+        if (showMedian) svg.appendChild(svgEl("line", { x1: cx - 7, y1: y(group.median), x2: cx + 7, y2: y(group.median), stroke: colors.text, "stroke-width": "2" }));
       }
       if (group.display !== "density" || showPoints) {
         var marks = group.display === "density"
@@ -218,9 +236,9 @@
         dimensionBounds: spec.radarBounds || {}
       });
       if (!radar.drawn.length) {
-        host.innerHTML = "<p class=\"sc-empty\">" + esc((radar.errors[0] || "No valid profile to draw.") + " Edit setup to continue.") + "</p>";
+        host.innerHTML = "<p class=\"sc-empty\">" + esc((radar.errors[0] || "No valid profile to draw.") + " Back to Special Charts to continue.") + "</p>";
       } else {
-        drawRadar(host, radar, hidden);
+        drawRadar(host, radar, hidden, options);
       }
       if (note) {
         var bits = [radar.scale === "normalized" ? "Scores are 0–100 from the chosen bounds, not percentages." : "Shared scale " + fmt(spec.radarSharedLower) + "–" + fmt(spec.radarSharedUpper) + "."];
@@ -262,11 +280,11 @@
       selectedKeys: spec.violinGroups || null
     });
     if (violin.needsSelection && !(spec.violinGroups && spec.violinGroups.length)) {
-      host.innerHTML = "<p class=\"sc-empty\">More than eight groups have values. Edit setup and choose up to eight.</p>";
+      host.innerHTML = "<p class=\"sc-empty\">More than eight groups have values. Back to Special Charts and choose up to eight.</p>";
     } else if (!violin.groups.length) {
-      host.innerHTML = "<p class=\"sc-empty\">No valid values to draw. Edit setup to continue.</p>";
+      host.innerHTML = "<p class=\"sc-empty\">No valid values to draw. Back to Special Charts to continue.</p>";
     } else {
-      drawViolin(host, violin, hidden, !!options.showPoints);
+      drawViolin(host, violin, hidden, !!options.showPoints, options);
     }
     if (note) {
       var text = "Width shows estimated density, not sample size.";

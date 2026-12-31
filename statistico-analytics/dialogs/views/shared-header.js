@@ -27,7 +27,7 @@ console.log('Loading shared-header.js VERSION 2026-11-21-interpretation');
   if (typeof document === 'undefined' || document.readyState !== 'loading') return;
   var script = document.currentScript;
   if (!script || !script.src || typeof document.write !== 'function') return;
-  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261221pct1');
+  var src = script.src.replace(/shared-header\.js(?:\?[^#]*)?/, 'shared/number-format.js?v=20261231dec2');
   if (src === script.src) return;
   document.write('<script src="' + src.replace(/"/g, '%22') + '"><\/script>');
 })();
@@ -554,9 +554,9 @@ const StatisticoHeader = {
           <div class="header-decimals-options" role="listbox" aria-label="Result decimals">${options}</div>
           <div class="header-decimals-example">Example <strong id="headerDecimalExample">${example}</strong></div>
           <button type="button" class="header-decimals-restore" onclick="StatisticoHeader.selectDecimalOption('auto')">Restore Auto</button>
-          <p class="header-decimals-note">Counts, p-values, and percentages follow reporting rules.</p>
+          <p class="header-decimals-note">Each opening starts at 2. Counts, p-values, and percentages follow reporting rules.</p>
           <p class="header-decimals-override" id="headerDecimalOverride" hidden></p>
-          <p class="header-decimals-storage" id="headerDecimalStorage" hidden>This choice lasts for this session and resets when storage is unavailable.</p>
+          <p class="header-decimals-storage" id="headerDecimalStorage" hidden>This choice lasts for this opening only.</p>
         </div>
       </div>`;
   },
@@ -6598,7 +6598,7 @@ const StatisticoHeader = {
 
   getDecimalPreference() {
     if (window.StatisticoNumberFormat) return window.StatisticoNumberFormat.getPreference();
-    try { return localStorage.getItem('statistico-decimals') || '3'; } catch (e) { return '3'; }
+    try { return '2'; } catch (e) { return '2'; }
   },
 
   setDecimalPreference(value) {
@@ -6607,10 +6607,11 @@ const StatisticoHeader = {
       this._decimalStorageFailed = !!result.storageFailed;
       return result.value;
     }
-    const raw = value === undefined || value === null || value === '' ? '3' : String(value);
+    const raw = value === undefined || value === null || value === '' ? '2' : String(value);
     const n = parseInt(raw, 10);
-    const safe = raw === 'auto' ? 'auto' : (Number.isFinite(n) && n >= 0 && n <= 6 ? String(n) : '3');
-    try { localStorage.setItem('statistico-decimals', safe); this._decimalStorageFailed = false; } catch (e) { this._decimalStorageFailed = true; }
+    const safe = raw === 'auto' ? 'auto' : (Number.isFinite(n) && n >= 0 && n <= 6 ? String(n) : '2');
+    this._decimalPreference = safe;
+    this._decimalStorageFailed = false;
     return safe;
   },
 
@@ -6619,7 +6620,7 @@ const StatisticoHeader = {
     Number.prototype.__statisticoToFixedOriginal = Number.prototype.toFixed;
     Number.prototype.toFixed = function (digits) {
       try {
-        const pref = localStorage.getItem('statistico-decimals') || '3';
+        const pref = (window.StatisticoNumberFormat && StatisticoNumberFormat.getPreference()) || this._decimalPreference || '2';
         if (pref !== 'auto') {
           const forced = Math.max(0, parseInt(pref, 10) || 0);
           return Number.prototype.__statisticoToFixedOriginal.call(this, forced);
@@ -8460,15 +8461,12 @@ const StatisticoHeader = {
     this._ensureDefaultActions();
     this._mountSidebarUtilities();
     try { this._renderUnivariateResultsTabs(); } catch (_e) {}
-    const persistedDecimals = this.getDecimalPreference();
-    this._installDecimalOverride();
-    setTimeout(() => this.applyDecimalPreferenceToPage(persistedDecimals), 0);
-    if (!this._decimalStorageListener) {
-      this._decimalStorageListener = true;
-      window.addEventListener('storage', (event) => {
-        if (event.key === 'statistico-decimals') this.applyDecimalPreferenceToPage(event.newValue || '3');
-      });
+    if (window.StatisticoNumberFormat && typeof StatisticoNumberFormat.beginOpening === 'function') {
+      StatisticoNumberFormat.beginOpening();
     }
+    const openingDecimals = '2';
+    this._installDecimalOverride();
+    setTimeout(() => this.applyDecimalPreferenceToPage(openingDecimals), 0);
     setTimeout(() => this._injectPerViewAiButton(), 0);
     this._injectUniFilterAssets();
     this._installPreviewChartHook();

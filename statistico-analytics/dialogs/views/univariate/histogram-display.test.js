@@ -80,8 +80,8 @@ describe('Univariate histogram display', () => {
     const defaultPlan = display.rangePlan(model, fmt.DEFAULT_PREFERENCE, 'en-US', 900, 13);
     expect(autoPlan.labels[0].text).toBe('\u22120.80 to \u22120.64');
     expect(threePlan.labels[0].text).toBe('\u22120.800 to \u22120.639');
-    expect(defaultPlan.labels[0].text).toBe('\u22120.800 to \u22120.639');
-    expect(fmt.DEFAULT_PREFERENCE).toBe('3');
+    expect(defaultPlan.labels[0].text).toBe('\u22120.80 to \u22120.64');
+    expect(fmt.DEFAULT_PREFERENCE).toBe('2');
     expect(autoPlan.labels).toHaveLength(14);
     expect(autoPlan.labels[0].hi).toBe(autoPlan.labels[1].lo);
   });

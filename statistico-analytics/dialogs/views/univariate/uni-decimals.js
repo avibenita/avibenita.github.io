@@ -17,7 +17,7 @@
   function preference() {
     var api = formatApi();
     if (api && typeof api.getPreference === 'function') return api.getPreference();
-    try { return localStorage.getItem('statistico-decimals') || '3'; } catch (_e) { return '3'; }
+    try { return '2'; } catch (_e) { return '2'; }
   }
 
   function fallbackDigits(role) {
@@ -30,7 +30,7 @@
     }
     if (role === 'percent') return 1;
     var n = parseInt(pref, 10);
-    return Number.isFinite(n) ? Math.max(0, Math.min(6, n)) : 3;
+    return Number.isFinite(n) ? Math.max(0, Math.min(6, n)) : 2;
   }
 
   function number(value, role) {

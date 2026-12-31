@@ -10,9 +10,9 @@
   'use strict';
 
   var STORAGE_KEY = 'statistico-decimals';
-  var DEFAULT_PREFERENCE = '3';
+  var DEFAULT_PREFERENCE = '2';
   var DEFAULT_VERSION_KEY = 'statistico-decimals-default';
-  var DEFAULT_VERSION = '3';
+  var DEFAULT_VERSION = '2';
   var PERCENT_STORAGE_KEY = 'statistico-percent-digits';
   var DEFAULT_PERCENT_DIGITS = 1;
   var ROLE_AUTO = {
@@ -52,48 +52,29 @@
     return String(n);
   }
 
-  function readStoredPreference() {
-    if (memoryPreference != null) return memoryPreference;
+  function getPreference() {
+    return memoryPreference != null ? memoryPreference : DEFAULT_PREFERENCE;
+  }
+
+  function beginOpening() {
+    memoryPreference = DEFAULT_PREFERENCE;
+    storageFailed = false;
     try {
-      return normalizePreference(rootStorageGet());
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(DEFAULT_VERSION_KEY);
+      }
     } catch (_e) {
       storageFailed = true;
-      return DEFAULT_PREFERENCE;
     }
-  }
-
-  function rootStorageGet() {
-    if (typeof localStorage === 'undefined') return DEFAULT_PREFERENCE;
-    var stored = localStorage.getItem(STORAGE_KEY);
-    var version = localStorage.getItem(DEFAULT_VERSION_KEY);
-    if (version !== DEFAULT_VERSION) {
-      if (stored == null || stored === '' || String(stored).trim().toLowerCase() === 'auto') {
-        stored = DEFAULT_PREFERENCE;
-      }
-      try {
-        localStorage.setItem(STORAGE_KEY, normalizePreference(stored));
-        localStorage.setItem(DEFAULT_VERSION_KEY, DEFAULT_VERSION);
-      } catch (_e) {
-        storageFailed = true;
-      }
-    }
-    return stored || DEFAULT_PREFERENCE;
-  }
-
-  function getPreference() {
-    return readStoredPreference();
+    return DEFAULT_PREFERENCE;
   }
 
   function setPreference(value) {
     var normalized = normalizePreference(value);
     memoryPreference = normalized;
     storageFailed = false;
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, normalized);
-    } catch (_e) {
-      storageFailed = true;
-    }
-    return { value: normalized, persisted: !storageFailed, storageFailed: storageFailed };
+    return { value: normalized, persisted: false, storageFailed: false };
   }
 
   function storageStatus() {
@@ -507,6 +488,7 @@
     DEFAULT_PERCENT_DIGITS: DEFAULT_PERCENT_DIGITS,
     normalizePreference: normalizePreference,
     getPreference: getPreference,
+    beginOpening: beginOpening,
     setPreference: setPreference,
     getPercentDigits: getPercentDigits,
     setPercentDigits: setPercentDigits,

@@ -3,19 +3,24 @@ const fmt = require('./number-format.js');
 
 describe('Statistico number format', () => {
   beforeEach(() => {
-    fmt.setPreference('3');
+    fmt.beginOpening();
     fmt.setPercentDigits(null);
   });
 
-  test('missing and invalid settings fall back to 3 decimals', () => {
-    expect(fmt.DEFAULT_PREFERENCE).toBe('3');
-    expect(fmt.normalizePreference('')).toBe('3');
-    expect(fmt.normalizePreference(null)).toBe('3');
-    expect(fmt.normalizePreference('9')).toBe('3');
-    expect(fmt.normalizePreference('nope')).toBe('3');
+  test('each opening starts at 2 decimals even after a different choice', () => {
+    expect(fmt.DEFAULT_PREFERENCE).toBe('2');
+    expect(fmt.getPreference()).toBe('2');
+    expect(fmt.normalizePreference('')).toBe('2');
+    expect(fmt.normalizePreference(null)).toBe('2');
+    expect(fmt.normalizePreference('9')).toBe('2');
+    expect(fmt.normalizePreference('nope')).toBe('2');
     expect(fmt.setPreference('4').value).toBe('4');
+    expect(fmt.getPreference()).toBe('4');
+    expect(fmt.beginOpening()).toBe('2');
+    expect(fmt.getPreference()).toBe('2');
     expect(fmt.setPreference('auto').value).toBe('auto');
     expect(fmt.formatNumber({ value: 0.30482, role: 'measurement', preference: '3' })).toBe('0.305');
+    expect(fmt.formatNumber({ value: 0.30482, role: 'measurement' })).toBe('0.30');
   });
 
   test('Auto uses 2 decimals for measurements and groups counts', () => {

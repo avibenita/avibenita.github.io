@@ -29,7 +29,7 @@ describe('light-mode contrast', () => {
     expect(headerJs).toMatch(/_TAB_ASSET_VER:\s*'20261226nosplit'/);
     expect(headerJs).not.toMatch(/id="uniSplitBy"/);
     expect(headerJs).not.toMatch(/header-uni-split/);
-    expect(histogram).toMatch(/shared-header\.js\?v=20261226nosplit/);
+    expect(histogram).toMatch(/shared-header\.js\?v=20261231dec2/);
   });
 
   test('light close buttons and range sliders stay readable', () => {

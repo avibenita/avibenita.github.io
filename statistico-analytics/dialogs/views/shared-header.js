@@ -8532,8 +8532,8 @@ const StatisticoHeader = {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') return false;
     if (!el.getClientRects().length) return false;
-    if (el.closest('#tab-ancova, #tab-ix-summary')) return false;
-    if (el.querySelector('.ancova-subpanel, .ix-unified-layout')) return false;
+    if (el.closest('#tab-ancova, #tab-ix-summary, #tab-res-plots')) return false;
+    if (el.querySelector('#tab-res-plots.active, .ancova-subpanel, .ix-unified-layout')) return false;
   /* ANCOVA / Interactions scroll inside .ws-body; compressing the outer pane clips sections. */
     const wsBody = el.querySelector(':scope .ws-shell > .ws-body, :scope > .ws-body');
     if (wsBody) {

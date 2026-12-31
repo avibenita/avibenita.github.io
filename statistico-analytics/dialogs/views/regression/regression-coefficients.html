@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="../shared-workspace-tabs.css?v=20260912exploretabs" />
   <link rel="stylesheet" href="../shared/universal-descriptives.css?v=20261221ud1" />
   <script src="../shared-brand-logo.js?v=20261005light1"></script>
-  <script src="../shared-header.js?v=20261231rd"></script>
+  <script src="../shared-header.js?v=20261231ds"></script>
   <script src="../shared/number-format.js?v=20261221pct1"></script>
   <script src="../univariate/histogram-display.js?v=20261231rd"></script>
   <script src="../shared/universal-descriptives.js?v=20261221ud1"></script>
@@ -2840,11 +2840,12 @@
     .chart-panel .res-dist-body { padding: 8px 10px 10px; }
     #tab-res-plots .res-plot-card.chart-panel {
       padding: 0;
+      overflow: hidden;
     }
     #tab-res-plots .res-plot-card.chart-panel::before { display: none; }
     #tab-res-plots .chart-panel-b .res-plot-desc {
-      padding: 4px 4px 0;
-      margin: 0 0 4px;
+      padding: 0;
+      margin: 0;
       font-size: 12px;
       color: var(--text-muted);
     }
@@ -2908,7 +2909,7 @@
       flex-direction: column;
     }
     #tab-res-plots .ws-body {
-      overflow: auto;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
     }
@@ -2917,7 +2918,6 @@
       scrollbar-width: none;
       -ms-overflow-style: none;
     }
-    #tab-res-plots .ws-body::-webkit-scrollbar,
     #tab-res-influential .ws-body::-webkit-scrollbar {
       display: none;
     }
@@ -2929,23 +2929,35 @@
       padding: 0;
     }
     #tab-res-plots .ws-body > .res-workspace {
-      flex: 1;
+      flex: 1 1 auto;
       min-height: 0;
-      overflow: auto;
-      padding: 0;
+      min-width: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+      padding: 0 0 18px;
       display: flex;
       flex-direction: column;
+      gap: 12px;
     }
-    #tab-res-plots .res-plots-grid {
-      flex: 1;
-      min-height: 520px;
+    #tab-res-plots .res-plots-grid,
+    #tab-res-plots .res-link-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: none;
+      gap: 16px;
+      align-items: stretch;
+      flex: 0 0 auto;
+      min-height: 0;
+      margin: 0;
     }
     #tab-res-plots .res-plot-card {
       position: relative;
       display: flex;
       flex-direction: column;
       min-height: 0;
-      padding: 14px 16px 10px;
+      min-width: 0;
+      padding: 0;
       border-radius: 12px;
       border: 1px solid rgba(148,163,184,.22);
       background:
@@ -2956,22 +2968,92 @@
         0 2px 6px rgba(0,0,0,.18),
         inset 0 1px 0 rgba(255,255,255,.1);
     }
-    #tab-res-plots .res-plot-card::before {
+    #tab-res-plots .res-plot-card::before { display: none; }
+    #tab-res-plots .chart-panel-h,
+    html[data-theme="light"] #tab-res-plots .chart-panel-h {
+      background: transparent !important;
+      color: var(--text-primary) !important;
+      border-bottom: 1px solid var(--border);
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: 0;
+      padding: 12px 14px 8px;
+      flex-wrap: nowrap;
+      min-height: 48px;
+    }
+    #tab-res-plots .chart-panel-h *,
+    html[data-theme="light"] #tab-res-plots .chart-panel-h * {
+      color: inherit !important;
+    }
+    #tab-res-plots .chart-panel-h h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+    #tab-res-plots .chart-panel-h h2::before {
       content: '';
-      position: absolute;
-      left: 16px;
-      right: 16px;
-      top: 0;
-      height: 2px;
-      border-radius: 0 0 2px 2px;
-      background: linear-gradient(90deg, rgba(120,200,255,.85), rgba(255,165,120,.7));
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgb(120, 200, 255);
+      margin-right: 8px;
+      vertical-align: 2px;
+    }
+    #tab-res-plots .res-card-tools {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #tab-res-plots .res-card-tools select {
+      max-width: 190px;
+      background: var(--surface-2);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+    #tab-res-plots .res-help-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 999px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      font-size: 12px;
+      line-height: 22px;
+      cursor: pointer;
     }
     #tab-res-plots .res-plot-title {
       color: var(--text-primary) !important;
-      font-size: 12px !important;
-      letter-spacing: 0.04em;
+      font-size: 15px !important;
+      letter-spacing: 0;
     }
     #tab-res-plots .res-plot-title i { color: var(--text-secondary); opacity: .85; }
+    #tab-res-plots .chart-panel-b {
+      padding: 8px 12px 12px;
+      min-height: 0;
+      flex: 0 0 auto;
+    }
+    #tab-res-plots .chart-panel-b > .res-plot-desc,
+    #tab-res-plots .chart-panel-b > [id].res-plot-desc {
+      flex: 0 0 auto;
+      min-height: 0;
+      height: auto;
+      width: auto;
+    }
+    #tab-res-plots .res-plot-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-style: normal;
+      line-height: 1.35;
+      margin: 0 0 6px;
+    }
     html[data-theme="light"] #tab-res-plots .res-plot-card {
       background: #ffffff !important;
       border-color: #C5D0DC !important;
@@ -2980,38 +3062,172 @@
       overflow: hidden;
     }
     html[data-theme="light"] #tab-res-plots .res-plot-card::before { display: none !important; }
+    html[data-theme="light"] #tab-res-plots .chart-panel-h,
     html[data-theme="light"] #tab-res-plots .res-plot-title,
     html[data-theme="light"] #tab-res-plots .res-workspace .res-plot-title {
-      background: #0D2137 !important;
-      color: #ffffff !important;
-      font-size: 14px !important;
-      font-weight: 800 !important;
-      letter-spacing: 0.04em;
-      padding: 10px 14px !important;
+      background: transparent !important;
+      color: #0D2137 !important;
+      font-size: 15px !important;
+      font-weight: 650 !important;
+      letter-spacing: 0;
+      padding: 12px 14px 8px !important;
       margin: 0 !important;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
+    html[data-theme="light"] #tab-res-plots .chart-panel-h * ,
     html[data-theme="light"] #tab-res-plots .res-plot-title i {
-      color: #ffffff !important;
+      color: #0D2137 !important;
       opacity: 1 !important;
-      font-size: 16px !important;
+    }
+    html[data-theme="light"] #tab-res-plots .chart-panel-h h2,
+    html[data-theme="light"] #tab-res-plots .res-workspace h2 {
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+      font-size: 15px !important;
+      font-weight: 650 !important;
+      color: #0D2137 !important;
+      background: transparent !important;
+    }
+    html[data-theme="light"] #tab-res-plots .ws-shell,
+    html[data-theme="light"] #tab-res-plots .ws-body,
+    html[data-theme="light"] #tab-res-plots .ws-body > .res-workspace {
+      background: #E8EEF4 !important;
+    }
+    html[data-theme="light"] #tab-res-plots .res-plot-guide,
+    html[data-theme="light"] #tab-res-plots .res-plot-helptext,
+    html[data-theme="light"] #tab-res-plots .res-plot-context,
+    html[data-theme="light"] #tab-res-plots .res-plot-footer {
+      color: #4A5D70 !important;
     }
     html[data-theme="light"] #tab-res-plots .res-plot-desc,
-    html[data-theme="light"] .res-workspace .res-plot-desc {
+    html[data-theme="light"] #tab-res-plots .res-workspace .res-plot-desc {
       color: #4A5D70 !important;
-      font-size: 13px !important;
-      padding: 8px 14px 0 !important;
-      margin: 0 !important;
+      font-size: 12px !important;
+      padding: 0 !important;
+      margin: 0 0 6px !important;
     }
     html[data-theme="light"] #tab-res-plots .res-chart-container {
-      padding: 4px 10px 10px;
+      padding: 0;
     }
-    #tab-res-plots .res-chart-container {
+    #tab-res-plots .res-chart-container,
+    #tab-res-plots .chart-panel-b > .res-chart-container {
+      flex: 0 0 auto;
+      width: 100%;
+      height: clamp(260px, calc(100dvh - 390px), 420px);
+      min-height: 260px;
+    }
+    #tab-res-plots .res-dist-stack {
+      display: flex;
+      flex-direction: column;
+      height: clamp(260px, calc(100dvh - 390px), 420px);
+      min-height: 260px;
+      min-width: 0;
+    }
+    #tab-res-plots .res-dist-stack .res-chart-container {
       flex: 1 1 auto;
-      min-height: 240px;
       height: auto;
+      min-height: 160px;
+    }
+    #tab-res-plots .res-box-host { height: 42px; flex: 0 0 42px; width: 100%; }
+    #tab-res-plots .res-sw-strip {
+      flex: 0 0 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      color: var(--text-primary);
+      font-size: 13px;
+    }
+    #tab-res-plots .res-plot-context,
+    #tab-res-plots .res-plot-guide,
+    #tab-res-plots .res-plot-helptext {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      max-width: 72ch;
+    }
+    #tab-res-plots .res-case-inspector {
+      display: grid;
+      grid-template-columns: 1.2fr repeat(3, minmax(0, 1fr));
+      gap: 12px 18px;
+      margin: 0;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2);
+    }
+    #tab-res-plots .res-case-inspector small {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    #tab-res-plots .res-case-inspector strong {
+      display: block;
+      font-size: 15px;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    #tab-res-plots .res-plot-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    #tab-res-plots .res-quiet-link {
+      border: 0;
+      background: transparent;
+      color: rgb(120, 200, 255);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .res-plot-groups {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px 0;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .res-plot-groups .res-plot-context {
+      margin: 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .res-plot-groups[hidden] { display: none !important; }
+    .res-plot-group-tabs { display: flex; gap: 6px; }
+    .res-plot-group-tabs button {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      font: 600 13px/1.2 inherit;
+      cursor: pointer;
+    }
+    .res-plot-group-tabs button[aria-selected="true"] {
+      border-color: #39728b;
+      background: rgba(120, 200, 255, .12);
+      color: var(--text-primary);
+    }
+    #tab-res-plots .diag-redraw-btn { display: none; }
+    html[data-theme="light"] .res-plot-group-tabs button[aria-selected="true"] {
+      border-color: #0E8A8A;
+      background: rgba(14, 138, 138, .08);
+      color: #0D2137;
+    }
+    html[data-theme="light"] #tab-res-plots .res-case-inspector { background: #fff; }
+    html[data-theme="light"] #tab-res-plots .res-quiet-link { color: #0E8A8A; }
+    @media (max-width: 980px) {
+      #tab-res-plots .res-plots-grid,
+      #tab-res-plots .res-link-grid,
+      #tab-res-plots .res-case-inspector { grid-template-columns: 1fr; }
     }
     #tab-residuals #residualsPanel {
       flex: 1;
@@ -7127,7 +7343,7 @@
                     <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Overview</span><span class="ws-tab-sub">Assumption summary</span></span>
                   </button>
-                  <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
+                  <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="Fit, spread, and residual distribution">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
@@ -7159,7 +7375,7 @@
                     <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Overview</span><span class="ws-tab-sub">Assumption summary</span></span>
                   </button>
-                  <button type="button" class="ws-mode-tab active" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
+                  <button type="button" class="ws-mode-tab active" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="Fit, spread, and residual distribution">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
@@ -7168,6 +7384,13 @@
                     <span class="ws-tab-text"><span class="ws-tab-label">Influence</span><span class="ws-tab-sub">Leverage and influence</span></span>
                   </button>
                 </nav>
+                <div class="res-plot-groups" id="resPlotGroups">
+                  <div class="res-plot-group-tabs" role="tablist" aria-label="Residual diagnostic group">
+                    <button type="button" id="resPlotFitTab" role="tab" aria-selected="true" onclick="setResPlotGroup('fit')">Fit &amp; spread</button>
+                    <button type="button" id="resPlotDistTab" role="tab" aria-selected="false" onclick="setResPlotGroup('distribution')">Distribution</button>
+                  </div>
+                  <p class="res-plot-context" id="resPlotContext">Current model · fitted diagnostics</p>
+                </div>
               </div>
               <div class="ws-body">
           <div class="res-workspace" id="resPlotsPanel">
@@ -7191,7 +7414,7 @@
                     <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Overview</span><span class="ws-tab-sub">Assumption summary</span></span>
                   </button>
-                  <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="QQ, residuals vs fitted, scale-location, leverage">
+                  <button type="button" class="ws-mode-tab" data-diag-tab="diag-plots" onclick="switchTab('diag-plots')" data-caption="Fit, spread, and residual distribution">
                     <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
                     <span class="ws-tab-text"><span class="ws-tab-label">Residual Plots</span><span class="ws-tab-sub">Linked residual charts</span></span>
                   </button>
@@ -13029,6 +13252,11 @@ ${sectionsHtml}
     //  RESIDUAL DIAGNOSTICS — inline (no iframe)
     // ══════════════════════════════════════════════════════════════
     let _resData = null;   // { residuals, fitted, standardized, leverage, cooksD, k, n }
+    let _resPlotGroup = 'fit';
+    let _resSpreadMode = 'residual';
+    const _resPlotScroll = { fit: 0, distribution: 0 };
+    let _resHoverKey = null;
+    let _resDistHistChart = null;
     let _diagOmitInfluential = false;
     let _diagReduced = null;
     let _resFitChart = null;
@@ -13319,24 +13547,54 @@ ${sectionsHtml}
     function _resFmtDiag(value, digits) {
       return Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
     }
+    function resCaseIndexForKey(key) {
+      if (!_resData || !key) return -1;
+      for (let i = 0; i < _resData.n; i++) if (regCaseKeyAt(i) === key) return i;
+      return -1;
+    }
+    function resInspectorKey() {
+      if (_resHoverKey) return _resHoverKey;
+      const keys = regSelectedKeys();
+      return keys.length === 1 ? keys[0] : null;
+    }
     function renderRegResidualCard() {
       const card = document.getElementById('resCaseCard');
       if (!card || !_resData) return;
-      const keys = regSelectedKeys();
-      if (!keys.length) {
-        card.textContent = 'Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.';
-      } else {
-        const d = _resData;
-        card.innerHTML = keys.map(function (key) {
-          let index = -1;
-          for (let i = 0; i < d.n; i++) if (regCaseKeyAt(i) === key) { index = i; break; }
-          if (index < 0) return escapeHtmlText(key) + ': not in this fitted sample.';
-          const fitted = d.fitted[index];
-          const residual = d.residuals[index];
+      const key = resInspectorKey();
+      const index = resCaseIndexForKey(key);
+      const idEl = document.getElementById('resCaseId');
+      if (idEl) {
+        const fmt = function (v) { return Number.isFinite(v) ? formatNumber(v) : '—'; };
+        if (index < 0) {
+          idEl.textContent = 'Hover or focus a point';
+          document.getElementById('resCaseObserved').textContent = '—';
+          document.getElementById('resCaseFitted').textContent = '—';
+          document.getElementById('resCaseResidual').textContent = '—';
+        } else {
+          const fitted = _resData.fitted[index];
+          const residual = _resData.residuals[index];
           const observed = Number.isFinite(fitted) && Number.isFinite(residual) ? fitted + residual : null;
-          const fmt = function (v) { return Number.isFinite(v) ? formatNumber(v) : 'Unavailable'; };
-          return '<strong>' + escapeHtmlText(regCaseLabelAt(index)) + '</strong> · observed ' + fmt(observed) + ' · fitted ' + fmt(fitted) + ' · raw residual ' + fmt(residual);
-        }).join('<br>');
+          idEl.textContent = regCaseLabelAt(index);
+          document.getElementById('resCaseObserved').textContent = fmt(observed);
+          document.getElementById('resCaseFitted').textContent = fmt(fitted);
+          document.getElementById('resCaseResidual').textContent = fmt(residual);
+        }
+      } else {
+        const keys = regSelectedKeys();
+        if (!keys.length) {
+          card.textContent = 'Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.';
+        } else {
+          const d = _resData;
+          card.innerHTML = keys.map(function (item) {
+            const i = resCaseIndexForKey(item);
+            if (i < 0) return escapeHtmlText(item) + ': not in this fitted sample.';
+            const fitted = d.fitted[i];
+            const residual = d.residuals[i];
+            const observed = Number.isFinite(fitted) && Number.isFinite(residual) ? fitted + residual : null;
+            const fmt = function (v) { return Number.isFinite(v) ? formatNumber(v) : 'Unavailable'; };
+            return '<strong>' + escapeHtmlText(regCaseLabelAt(i)) + '</strong> · observed ' + fmt(observed) + ' · fitted ' + fmt(fitted) + ' · raw residual ' + fmt(residual);
+          }).join('<br>');
+        }
       }
       _resSyncFitOverlay();
     }
@@ -13390,100 +13648,296 @@ ${sectionsHtml}
       }
       _resSyncFitOverlay();
     };
-    function loadResPlots() {
-      if (!_resData) { _resData = _resCalc(); if(!_resData) return; }
-      const simple = regSimpleUnweighted(_resData);
-      const sseValue = window.StatisticoRegressionInteractive ? StatisticoRegressionInteractive.sse(_resData.residuals) : null;
-      const sseLabel = sseValue == null ? 'SSE is unavailable.' : ('Squared residuals; total = SSE = ' + formatNumber(sseValue) + '.');
-      const sampleNote = _resData.n > 250 ? (' All ' + _resData.n + ' analyzed rows are plotted.') : '';
-      document.getElementById('resPlotsPanel').innerHTML = `
-          <div class="res-case-card" id="resCaseCard">Select a point to see its case, observed value, fitted value, and raw residual. Selection does not refit the model.</div>
-          <div class="res-link-grid">
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Observed vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">${window._regAppliedOutcome ? 'Observed and fitted values on the fitted outcome scale. A point uses the same case in every linked chart.' : 'Observed outcome against the fitted value, with the identity line. A point uses the same case in every linked chart.'}</div><div id="resChartObs" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-scatter"></i> Residuals vs fitted</div><div class="chart-panel-b"><div class="res-plot-desc">${window._regAppliedOutcome ? 'Raw residual on the fitted outcome scale, observed minus fitted.' : 'Raw residual, observed minus fitted. This chart does not use standardized residuals.'}${sampleNote}</div><div id="resChart1" class="res-chart-container"></div></div></div>
-          </div>
-          ${simple ? `<div class="res-simple-panel" id="resSimplePanel">
-            <strong>Fitted line</strong>
-            <div class="res-plot-desc">Ordinary unweighted regression with one numeric predictor. Squares use one screen scale, so their areas follow the raw squared residuals. The horizontal side is not a change in the predictor.</div>
-            <div id="resSseLabel">${sseLabel}</div>
-            <div class="res-simple-controls">
-              <label><input type="checkbox" id="resLinesToggle" ${_resShowLines ? 'checked' : ''} onchange="setResOverlay('lines', this.checked)"> Residual lines</label>
-              <label><input type="checkbox" id="resSquaresToggle" ${_resShowSquares ? 'checked' : ''} onchange="setResOverlay('squares', this.checked)"> Error squares</label>
-            </div>
-            <div id="resSquareScope"></div>
-            <div id="resChartFit" class="res-chart-container"></div>
-          </div>` : ''}
-          <div class="res-plots-grid">
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-line"></i> Normal Q-Q Plot</div><div class="chart-panel-b"><div class="res-plot-desc">Standardized residual quantiles. Points should follow the diagonal line.</div><div id="resChart2" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-chart-area"></i> Scale-Location</div><div class="chart-panel-b"><div class="res-plot-desc">Square root of the absolute standardized residual. Checks whether prediction error increases with the fitted value.</div><div id="resChart3" class="res-chart-container"></div></div></div>
-            <div class="chart-panel res-plot-card"><div class="chart-panel-h"><i class="fa-solid fa-bullseye"></i> Residuals vs leverage</div><div class="chart-panel-b"><div class="res-plot-desc">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. Marker area follows Cook's distance. High leverage alone is not influence. The vertical axis is the standardized residual.</div><div id="resChart4" class="res-chart-container"></div></div></div>
-          </div>`;
+    function resPlotPointEvents() {
+      return {
+        click: regCaseClick,
+        mouseOver: function () {
+          _resHoverKey = this.caseKey || (this.options && this.options.caseKey) || null;
+          renderRegResidualCard();
+        },
+        mouseOut: function () {
+          const key = this.caseKey || (this.options && this.options.caseKey) || null;
+          if (_resHoverKey === key) {
+            _resHoverKey = null;
+            renderRegResidualCard();
+          }
+        }
+      };
+    }
+    function resPlotSampleNote() {
+      const reduced = _diagOmitInfluential && _diagReduced;
+      if (reduced) return _resData.n + ' cases · sensitivity comparison · original fit unchanged';
+      return _resData.n + ' cases · current model · fitted diagnostics';
+    }
+    function resPlotHelpText(kind) {
+      if (kind === 'obs') return 'The diagonal is observed = fitted. Points above it have observed values above the fitted prediction. This is the full-model fit.';
+      if (kind === 'spread') return _resSpreadMode === 'scale'
+        ? 'Scale–location shows √|standardized residual|. This module defines the standardized residual as residual / √MSE. A changing spread can indicate unequal variance.'
+        : 'Raw residual = observed − fitted. Look for curvature or a widening spread. Selecting a point does not refit the model.';
+      if (kind === 'qq') return 'Standardized residuals are sorted for the Q–Q plot and keep their original case identities. The reference line is the identity line. Departure from the line can indicate non-normal tails; it is not a stand-alone proof.';
+      return 'The histogram, boxplot and Shapiro–Wilk result use the same unrounded fitted-scale residuals. The normal curve is a descriptive reference scaled to counts. Fitted-residual p-values are approximate.';
+    }
+    window.toggleResPlotHelp = function (kind) {
+      const el = document.getElementById('resPlotHelpText');
+      if (!el) return;
+      if (!el.hidden && el.dataset.kind === kind) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      el.dataset.kind = kind;
+      el.textContent = resPlotHelpText(kind);
+    };
+    function resReflowPlotCharts() {
+      ['resChartObs', 'resChart1', 'resChartFit', 'resChart2', 'resChart3', 'resDistHist'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el || typeof Highcharts === 'undefined') return;
+        Highcharts.charts.forEach(function (chart) {
+          if (chart && chart.renderTo === el) {
+            const w = el.clientWidth;
+            const h = el.clientHeight;
+            if (w > 40 && h > 40 && (chart.chartWidth !== w || chart.chartHeight !== h)) {
+              try { chart.setSize(w, h, false); } catch (_e) { try { chart.reflow(); } catch (_e2) {} }
+            }
+          }
+        });
+      });
+    }
+    function resBindPlotScroll() {
+      const panel = document.getElementById('resPlotsPanel');
+      if (panel && panel.dataset.scrollBound !== '1') {
+        panel.dataset.scrollBound = '1';
+        panel.addEventListener('scroll', function () {
+          if (_resHoverKey) {
+            _resHoverKey = null;
+            renderRegResidualCard();
+          }
+        }, { passive: true });
+      }
+      if (!window._resPlotResizeBound) {
+        window._resPlotResizeBound = true;
+        window.addEventListener('resize', function () {
+          const tab = document.getElementById('tab-res-plots');
+          if (!tab || !tab.classList.contains('active')) return;
+          if (window._resPlotResizeTimer) clearTimeout(window._resPlotResizeTimer);
+          window._resPlotResizeTimer = setTimeout(function () {
+            const host = document.getElementById('resPlotsPanel');
+            const keep = host ? host.scrollTop : 0;
+            resReflowPlotCharts();
+            if (host) host.scrollTop = keep;
+          }, 60);
+        });
+      }
+    }
+    function renderResSpreadChart() {
+      const host = document.getElementById('resChart1');
+      if (!host || !_resData || typeof Highcharts === 'undefined') return;
       const d = _resData, th = _resChartTheme();
+      if (_resSpreadMode === 'scale') {
+        const sqrtStd = d.standardized.map(function (s) { return Number.isFinite(s) ? Math.sqrt(Math.abs(s)) : null; });
+        Highcharts.chart('resChart1', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, animation: false }, title: { text: null }, xAxis: { title: { text: 'Fitted Values', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: '√|Std Residuals|', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, legend: { enabled: false }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { return '<b>' + (this.point.name || '') + '</b><br>Fitted: ' + this.x.toFixed(2) + '<br>√|Std residual|: ' + this.y.toFixed(2); } }, series: [{ name: 'Scale-Location', color: 'rgba(120,200,255,.6)', cursor: 'pointer', point: { events: resPlotPointEvents() }, data: d.fitted.map(function (f, i) { return { x: f, y: sqrtStd[i], caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 }; }) }], credits: { enabled: false } });
+        return;
+      }
       const linkedResidual = [];
-      const linkedObserved = [];
       for (let i = 0; i < d.n; i++) {
         const fitted = d.fitted[i];
         const residual = d.residuals[i];
         if (!Number.isFinite(fitted) || !Number.isFinite(residual)) continue;
-        const point = { caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 };
-        linkedResidual.push(Object.assign({ x: fitted, y: residual }, point));
-        linkedObserved.push(Object.assign({ x: fitted, y: fitted + residual }, point));
+        linkedResidual.push({ x: fitted, y: residual, caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 });
       }
-      const ident = linkedObserved.map(function (p) { return p.x; }).concat(linkedObserved.map(function (p) { return p.y; }));
-      const identLo = ident.length ? Math.min.apply(null, ident) : 0;
-      const identHi = ident.length ? Math.max.apply(null, ident) : 1;
-      Highcharts.chart('resChartObs',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:'Fitted value',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Observed',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name}</b><br>Fitted: ${this.x.toFixed(2)}<br>Observed: ${this.y.toFixed(2)}`;}},series:[{name:'Observed',color:'rgba(120,200,255,.7)',cursor:'pointer',point:{events:{click:regCaseClick}},data:linkedObserved},{name:'Identity',type:'line',color:'rgba(255,165,120,.85)',lineWidth:2,marker:{enabled:false},enableMouseTracking:false,data:[[identLo,identLo],[identHi,identHi]]}],credits:{enabled:false}});
-      Highcharts.chart('resChart1',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:'Fitted value',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Raw residual',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name}</b><br>Fitted: ${this.x.toFixed(2)}<br>Raw residual: ${this.y.toFixed(2)}`;}},series:[{name:'Raw residual',color:'rgba(120,200,255,.7)',cursor:'pointer',point:{events:{click:regCaseClick}},data:linkedResidual}],credits:{enabled:false}});
-      _resFitChart = null;
-      if (simple && d.xMatrix) {
-        const fitPoints = [];
-        const linePoints = [];
-        const segments = [];
-        for (let i = 0; i < d.n; i++) {
-          const x = d.xMatrix[i] && d.xMatrix[i][0];
-          const yhat = d.fitted[i];
-          const residual = d.residuals[i];
-          if (!Number.isFinite(x) || !Number.isFinite(yhat) || !Number.isFinite(residual)) continue;
-          fitPoints.push({ x: x, y: yhat + residual, caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 });
-          linePoints.push([x, yhat]);
-          segments.push([x, yhat + residual], [x, yhat], [null, null]);
-        }
-        linePoints.sort(function (a, b) { return a[0] - b[0]; });
-        const xName = (window._regActiveColumns || []).filter(function (col) { return col.kind === 'numeric'; })[0];
-        _resFitChart = Highcharts.chart('resChartFit',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'},animation:false},title:{text:null},xAxis:{title:{text:(xName && xName.name) || 'Predictor',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:window.globalYVar || 'Observed',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return `<b>${this.point.name || ''}</b><br>${this.x.toFixed(2)}, ${this.y.toFixed(2)}`;}},series:[{id:'res-lines',name:'Residual lines',type:'line',data:segments,color:'rgba(251,191,36,.8)',lineWidth:1,marker:{enabled:false},enableMouseTracking:false,visible:_resShowLines,zIndex:2},{name:'Fitted',type:'line',data:linePoints,color:'#2dd4bf',lineWidth:2,marker:{enabled:false},enableMouseTracking:false,zIndex:3},{name:'Observed',color:'rgba(120,200,255,.75)',cursor:'pointer',point:{events:{click:regCaseClick}},data:fitPoints,zIndex:4}],credits:{enabled:false}});
+      Highcharts.chart('resChart1', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, animation: false }, title: { text: null }, xAxis: { title: { text: 'Fitted value', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: 'Raw residual', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, plotLines: [{ value: 0, color: 'rgba(255,165,120,.6)', width: 2, zIndex: 4 }] }, legend: { enabled: false }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { return '<b>' + this.point.name + '</b><br>Fitted: ' + this.x.toFixed(2) + '<br>Raw residual: ' + this.y.toFixed(2); } }, series: [{ name: 'Raw residual', color: 'rgba(120,200,255,.7)', cursor: 'pointer', point: { events: resPlotPointEvents() }, data: linkedResidual }], credits: { enabled: false } });
+    }
+    function renderResLeverageChart() {
+      const host = document.getElementById('resChart4');
+      if (!host || !_resData || typeof Highcharts === 'undefined') return;
+      const d = _resData, th = _resChartTheme();
+      const maxLev = Math.max.apply(null, d.leverage), k = d.k, c05p = [], c05n = [], c10p = [], c10n = [];
+      for (let h = 0.001; h <= maxLev; h += maxLev / 50) {
+        const s05 = Math.sqrt(Math.abs(0.5 * k * (1 - h) * (1 - h) / h));
+        const s10 = Math.sqrt(Math.abs(1.0 * k * (1 - h) * (1 - h) / h));
+        if (isFinite(s05)) { c05p.push([h, s05]); c05n.push([h, -s05]); }
+        if (isFinite(s10)) { c10p.push([h, s10]); c10n.push([h, -s10]); }
       }
-      const qqOrder=d.standardized.map(function (_, i) { return i; }).filter(function (i) { return Number.isFinite(d.standardized[i]); }).sort(function (a, b) { return d.standardized[a] - d.standardized[b]; });
-      const sorted=qqOrder.map(function (i) { return d.standardized[i]; }), n=sorted.length, theoretical=n ? sorted.map(function (_, i) { return jStat.normal.inv((i + 0.5) / n, 0, 1); }) : [];
-      const qqPoints=theoretical.map(function (t, i) { return { x: t, y: sorted[i], caseKey: regCaseKeyAt(qqOrder[i]), baseRadius: 4 }; });
-      Highcharts.chart('resChart2',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Theoretical Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Sample Quantiles',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return '<b>Theoretical:</b> '+this.x.toFixed(2)+'<br><b>Sample:</b> '+this.y.toFixed(2);}},series:[{name:'Quantiles',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:qqPoints},{name:'Reference',type:'line',color:'rgba(255,165,120,.8)',lineWidth:2,marker:{enabled:false},data:(theoretical.length ? [[Math.min(...theoretical),Math.min(...theoretical)],[Math.max(...theoretical),Math.max(...theoretical)]] : []),enableMouseTracking:false}],credits:{enabled:false}});
-      // Chart 3: Scale-Location
-      const sqrtStd=d.standardized.map(function (s) { return Number.isFinite(s) ? Math.sqrt(Math.abs(s)) : null; });
-      Highcharts.chart('resChart3',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Fitted Values',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'√|Std Residuals|',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},legend:{enabled:false},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){return '<b>Fitted:</b> '+this.x.toFixed(2)+'<br><b>√|Std residual|:</b> '+this.y.toFixed(2);}},series:[{name:'Scale-Location',color:'rgba(120,200,255,.6)',cursor:'pointer',point:{events:{click:regCaseClick}},data:regCasePoints(d.fitted.map((f,i)=>[f,sqrtStd[i]]))}],credits:{enabled:false}});
-      // Chart 4: Res vs Leverage
-      const maxLev=Math.max(...d.leverage),k=d.k,c05p=[],c05n=[],c10p=[],c10n=[];
-      for(let h=0.001;h<=maxLev;h+=maxLev/50){const s05=Math.sqrt(Math.abs(0.5*k*(1-h)*(1-h)/h));const s10=Math.sqrt(Math.abs(1.0*k*(1-h)*(1-h)/h));if(isFinite(s05)){c05p.push([h,s05]);c05n.push([h,-s05]);}if(isFinite(s10)){c10p.push([h,s10]);c10n.push([h,-s10]);}}
-      const obsData=[];
+      const obsData = [];
       d.leverage.forEach(function (l, i) {
         if (!Number.isFinite(l) || !Number.isFinite(d.standardized[i])) return;
         const cook = d.cooksD[i];
         const hot = Number.isFinite(cook) && cook > 0.5;
         obsData.push({ x: l, y: d.standardized[i], name: regCaseLabelAt(i), caseKey: regCaseKeyAt(i), baseRadius: hot ? 7 : 4, cookD: Number.isFinite(cook) ? cook : null, color: Number.isFinite(cook) && cook > 1 ? 'rgba(239,68,68,.9)' : hot ? 'rgba(245,158,11,.8)' : 'rgba(120,200,255,.6)', marker: { radius: hot ? 7 : 4 } });
       });
-      Highcharts.chart('resChart4',{ chart:{type:'scatter',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Leverage',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}}},yAxis:{title:{text:'Standardized residual',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},plotLines:[{value:0,color:'rgba(255,165,120,.6)',width:2,zIndex:4}]},legend:{enabled:true,itemStyle:{color:'#fff'}},tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){if(this.series.name==='Observations'){return `<b>${this.point.name}</b><br>Leverage: ${this.x.toFixed(4)}<br>Standardized residual: ${this.y.toFixed(2)}<br>Cook's D: ${_resFmtDiag(this.point.cookD, 4)}`;}return false;}},series:[{name:"Cook's D=0.5",type:'line',data:c05p.concat(c05n.reverse()),color:'#f59e0b',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:"Cook's D=1.0",type:'line',data:c10p.concat(c10n.reverse()),color:'#ef4444',dashStyle:'ShortDash',marker:{enabled:false},enableMouseTracking:false,lineWidth:2},{name:'Observations',type:'scatter',cursor:'pointer',point:{events:{click:regCaseClick}},data:obsData,zIndex:3}],credits:{enabled:false}});
+      Highcharts.chart('resChart4', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' } }, title: { text: null }, xAxis: { title: { text: 'Leverage', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: 'Standardized residual', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, plotLines: [{ value: 0, color: 'rgba(255,165,120,.6)', width: 2, zIndex: 4 }] }, legend: { enabled: true, itemStyle: { color: th.textColor || '#fff' } }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { if (this.series.name === 'Observations') { return '<b>' + this.point.name + '</b><br>Leverage: ' + this.x.toFixed(4) + '<br>Standardized residual: ' + this.y.toFixed(2) + '<br>Cook\'s D: ' + _resFmtDiag(this.point.cookD, 4); } return false; } }, series: [{ name: "Cook's D=0.5", type: 'line', data: c05p.concat(c05n.reverse()), color: '#f59e0b', dashStyle: 'ShortDash', marker: { enabled: false }, enableMouseTracking: false, lineWidth: 2 }, { name: "Cook's D=1.0", type: 'line', data: c10p.concat(c10n.reverse()), color: '#ef4444', dashStyle: 'ShortDash', marker: { enabled: false }, enableMouseTracking: false, lineWidth: 2 }, { name: 'Observations', type: 'scatter', cursor: 'pointer', point: { events: { click: regCaseClick } }, data: obsData, zIndex: 3 }], credits: { enabled: false } });
+    }
+    function renderResDistributionCard() {
+      const api = window.StatisticoRegressionTransformations;
+      const host = document.getElementById('resDistHist');
+      const boxHost = document.getElementById('resDistBox');
+      const sw = document.getElementById('resDistSw');
+      if (!api || !host || !_resData) return;
+      const dist = api.residualDistribution(_resData.residuals, { display: window.StatisticoHistogramDisplay, shapiro: window.StatisticoShapiroWilk });
+      const hist = dist.histogram;
+      const curve = dist.normalReference;
+      const th = _resChartTheme();
+      if (_resDistHistChart) { try { _resDistHistChart.destroy(); } catch (_e) {} _resDistHistChart = null; }
+      if (!hist || !hist.ok) {
+        host.innerHTML = '<p class="res-plot-desc">' + ((hist && hist.reason) || 'Residual histogram is unavailable.') + '</p>';
+        if (boxHost) boxHost.innerHTML = '';
+        if (sw) sw.textContent = dist.normality && dist.normality.display ? ('Shapiro–Wilk · ' + dist.normality.display) : 'Shapiro–Wilk · Unavailable';
+        return;
+      }
+      const pad = ((hist.max - hist.min) || 1) * 0.06;
+      const xMin = hist.min - pad, xMax = hist.max + pad;
+      let countMax = curve && curve.peak ? curve.peak : 0;
+      (hist.bins || []).forEach(function (bin) { if (bin.count > countMax) countMax = bin.count; });
+      _resDistHistChart = Highcharts.chart(host, {
+        chart: { type: 'column', backgroundColor: 'transparent', animation: false, height: host.clientHeight || 180 },
+        exporting: { enabled: false },
+        title: { text: null },
+        xAxis: { min: xMin, max: xMax, title: { text: window._regAppliedOutcome ? 'Fitted-scale residual' : 'Raw residual', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, plotLines: [{ value: 0, color: 'rgba(255,165,120,.7)', width: 1.5 }] },
+        yAxis: { min: 0, max: Math.max(countMax, 1) * 1.08, title: { text: 'Count', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } }, allowDecimals: false },
+        legend: { enabled: false },
+        credits: { enabled: false },
+        tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip },
+        series: [
+          { name: 'Residuals', type: 'column', color: 'rgba(120,200,255,.72)', pointPadding: 0, groupPadding: 0.04, borderWidth: 0, data: (hist.bins || []).map(function (bin) { return { x: bin.center, y: bin.count }; }) },
+          { name: 'Normal reference', type: 'spline', color: '#d7e3ee', marker: { enabled: false }, data: (curve && curve.data) || [] }
+        ]
+      });
+      if (boxHost && dist.boxplot && dist.boxplot.ok && _resDistHistChart && _resDistHistChart.xAxis[0]) {
+        const box = dist.boxplot;
+        const axis = _resDistHistChart.xAxis[0];
+        const px = function (v) { return axis.toPixels(v, false); };
+        const y = 20;
+        let svg = '<svg width="100%" height="40" role="img" aria-label="Residual boxplot">';
+        svg += '<line x1="' + px(box.whiskerLow) + '" x2="' + px(box.whiskerHigh) + '" y1="' + y + '" y2="' + y + '" stroke="rgb(120,200,255)" stroke-width="1.5"/>';
+        svg += '<line x1="' + px(box.whiskerLow) + '" x2="' + px(box.whiskerLow) + '" y1="13" y2="27" stroke="rgb(120,200,255)" stroke-width="1.5"/>';
+        svg += '<line x1="' + px(box.whiskerHigh) + '" x2="' + px(box.whiskerHigh) + '" y1="13" y2="27" stroke="rgb(120,200,255)" stroke-width="1.5"/>';
+        svg += '<rect x="' + Math.min(px(box.q1), px(box.q3)) + '" y="12" width="' + Math.max(2, Math.abs(px(box.q3) - px(box.q1))) + '" height="16" fill="transparent" stroke="rgb(120,200,255)" stroke-width="1.5"/>';
+        svg += '<line x1="' + px(box.median) + '" x2="' + px(box.median) + '" y1="12" y2="28" stroke="rgb(120,200,255)" stroke-width="2"/>';
+        (box.outliers || []).forEach(function (row) {
+          svg += '<circle cx="' + px(row.value) + '" cy="' + y + '" r="3.5" fill="rgb(120,200,255)" data-case-index="' + row.index + '"></circle>';
+        });
+        svg += '</svg>';
+        boxHost.innerHTML = svg;
+      }
+      if (sw) {
+        if (dist.normality && dist.normality.available) {
+          const p = dist.normality.pValue;
+          const pText = !Number.isFinite(p) ? '—' : (p < 0.001 ? '< 0.001' : formatNumber(p));
+          sw.innerHTML = '<strong>Shapiro–Wilk</strong><span>W ' + formatNumber(dist.normality.statistic) + '</span><span>p ' + pText + '</span>';
+        } else {
+          sw.textContent = 'Shapiro–Wilk · ' + ((dist.normality && dist.normality.display) || 'Unavailable');
+        }
+      }
+    }
+    window.setResPlotGroup = function (group) {
+      const panel = document.getElementById('resPlotsPanel');
+      if (panel) _resPlotScroll[_resPlotGroup] = panel.scrollTop;
+      _resPlotGroup = group === 'distribution' ? 'distribution' : 'fit';
+      _resHoverKey = null;
+      loadResPlots();
+    };
+    window.setResSpreadMode = function (mode) {
+      _resSpreadMode = mode === 'scale' ? 'scale' : 'residual';
+      _resHoverKey = null;
+      const title = document.getElementById('resSpreadTitle');
+      const desc = document.getElementById('resSpreadDesc');
+      if (title) title.textContent = _resSpreadMode === 'scale' ? 'Scale–location' : 'Residual pattern';
+      if (desc) desc.textContent = _resSpreadMode === 'scale'
+        ? 'Spread of standardized residuals across fitted values.'
+        : (window._regAppliedOutcome ? 'Raw residual on the fitted outcome scale, observed minus fitted.' : 'Raw residual, observed minus fitted.');
+      renderResSpreadChart();
+      applyRegCaseHighlight();
+      renderRegResidualCard();
+      resReflowPlotCharts();
+    };
+    function clearResPlotFitStyles() {
+      const pane = document.getElementById('resPlotsPanel');
+      if (pane) {
+        pane.classList.remove('results-fit-scroll');
+        ['overflow-x', 'overflow-y', 'height', 'max-height', 'min-height'].forEach(function (prop) { pane.style.removeProperty(prop); });
+      }
+      document.querySelectorAll('#tab-res-plots .chart-panel, #tab-res-plots .res-chart-container').forEach(function (el) {
+        ['flex', 'min-height', 'height', 'max-height', 'overflow', 'margin', 'margin-bottom'].forEach(function (prop) { el.style.removeProperty(prop); });
+      });
+    }
+    function loadResPlots() {
+      if (!_resData) { _resData = _resCalc(); if (!_resData) return; }
+      clearResPlotFitStyles();
+      const simple = regSimpleUnweighted(_resData);
+      const sseValue = window.StatisticoRegressionInteractive ? StatisticoRegressionInteractive.sse(_resData.residuals) : null;
+      const sseLabel = sseValue == null ? 'SSE is unavailable.' : ('Squared residuals; total = SSE = ' + formatNumber(sseValue) + '.');
+      const fitTab = document.getElementById('resPlotFitTab');
+      const distTab = document.getElementById('resPlotDistTab');
+      if (fitTab) fitTab.setAttribute('aria-selected', String(_resPlotGroup === 'fit'));
+      if (distTab) distTab.setAttribute('aria-selected', String(_resPlotGroup === 'distribution'));
+      const context = document.getElementById('resPlotContext');
+      if (context) context.textContent = resPlotSampleNote();
+      const panel = document.getElementById('resPlotsPanel');
+      const fitCards = '<div class="res-link-grid">' +
+        '<div class="chart-panel res-plot-card"><div class="chart-panel-h"><h2>Observed vs fitted</h2><div class="res-card-tools"><button type="button" class="res-help-btn" onclick="toggleResPlotHelp(\'obs\')" aria-label="About observed versus fitted">i</button></div></div><div class="chart-panel-b"><div class="res-plot-desc">Observed outcome against the fitted value, with the identity line.</div><div id="resChartObs" class="res-chart-container"></div></div></div>' +
+        '<div class="chart-panel res-plot-card"><div class="chart-panel-h"><h2 id="resSpreadTitle">' + (_resSpreadMode === 'scale' ? 'Scale–location' : 'Residual pattern') + '</h2><div class="res-card-tools"><select id="resSpreadMode" aria-label="Right chart in Fit and spread" onchange="setResSpreadMode(this.value)"><option value="residual"' + (_resSpreadMode === 'residual' ? ' selected' : '') + '>Residuals vs fitted</option><option value="scale"' + (_resSpreadMode === 'scale' ? ' selected' : '') + '>Scale–location</option></select><button type="button" class="res-help-btn" onclick="toggleResPlotHelp(\'spread\')" aria-label="About the spread diagnostic">i</button></div></div><div class="chart-panel-b"><div class="res-plot-desc" id="resSpreadDesc">' + (_resSpreadMode === 'scale' ? 'Spread of standardized residuals across fitted values.' : (window._regAppliedOutcome ? 'Raw residual on the fitted outcome scale, observed minus fitted.' : 'Raw residual, observed minus fitted.')) + '</div><div id="resChart1" class="res-chart-container"></div></div></div>' +
+        '</div>';
+      const distCards = '<div class="res-plots-grid">' +
+        '<div class="chart-panel res-plot-card"><div class="chart-panel-h"><h2>Normal Q–Q</h2><div class="res-card-tools"><button type="button" class="res-help-btn" onclick="toggleResPlotHelp(\'qq\')" aria-label="About the normal Q-Q plot">i</button></div></div><div class="chart-panel-b"><div class="res-plot-desc">Standardized residual quantiles against a normal reference.</div><div id="resChart2" class="res-chart-container"></div></div></div>' +
+        '<div class="chart-panel res-plot-card"><div class="chart-panel-h"><h2>Residual distribution</h2><div class="res-card-tools"><button type="button" class="res-help-btn" onclick="toggleResPlotHelp(\'dist\')" aria-label="About the residual distribution">i</button></div></div><div class="chart-panel-b"><div class="res-plot-desc">Histogram, aligned boxplot, and Shapiro–Wilk on the fitted residuals.</div><div class="res-dist-stack"><div id="resDistHist" class="res-chart-container"></div><div class="res-box-host" id="resDistBox"></div><div class="res-sw-strip" id="resDistSw"></div></div></div></div>' +
+        '</div>';
+      panel.innerHTML =
+        '<p class="res-plot-guide" id="resPlotGuide">' + (_resPlotGroup === 'fit' ? 'Above the identity line, the observed outcome exceeds the fitted prediction.' : 'Inspect distribution shape alongside the Q–Q plot. A large normality p-value does not prove normality.') + '</p>' +
+        '<p class="res-plot-helptext" id="resPlotHelpText" hidden></p>' +
+        (_resPlotGroup === 'fit' ? fitCards : distCards) +
+        (simple && _resPlotGroup === 'fit' ? ('<div class="res-simple-panel" id="resSimplePanel"><strong>Fitted line</strong><div class="res-plot-desc">Ordinary unweighted regression with one numeric predictor. Squares use one screen scale, so their areas follow the raw squared residuals. The horizontal side is not a change in the predictor.</div><div id="resSseLabel">' + sseLabel + '</div><div class="res-simple-controls"><label><input type="checkbox" id="resLinesToggle" ' + (_resShowLines ? 'checked' : '') + ' onchange="setResOverlay(\'lines\', this.checked)"> Residual lines</label><label><input type="checkbox" id="resSquaresToggle" ' + (_resShowSquares ? 'checked' : '') + ' onchange="setResOverlay(\'squares\', this.checked)"> Error squares</label></div><div id="resSquareScope"></div><div id="resChartFit" class="res-chart-container"></div></div>') : '') +
+        '<div class="res-case-inspector" id="resCaseCard" aria-live="polite"><div><small>Linked case</small><strong id="resCaseId">Hover or focus a point</strong></div><div><small>Observed</small><strong id="resCaseObserved">—</strong></div><div><small>Fitted</small><strong id="resCaseFitted">—</strong></div><div><small>Raw residual · observed − fitted</small><strong id="resCaseResidual">—</strong></div></div>' +
+        '<div class="res-plot-footer"><span class="res-plot-guide">Selection does not refit the model.</span><button type="button" class="res-quiet-link" onclick="switchTab(\'diag-influence\')">Open Influence</button></div>';
+      const d = _resData, th = _resChartTheme();
+      if (_resPlotGroup === 'fit') {
+        const linkedObserved = [];
+        for (let i = 0; i < d.n; i++) {
+          const fitted = d.fitted[i];
+          const residual = d.residuals[i];
+          if (!Number.isFinite(fitted) || !Number.isFinite(residual)) continue;
+          linkedObserved.push({ x: fitted, y: fitted + residual, caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 });
+        }
+        const ident = linkedObserved.map(function (p) { return p.x; }).concat(linkedObserved.map(function (p) { return p.y; }));
+        const identLo = ident.length ? Math.min.apply(null, ident) : 0;
+        const identHi = ident.length ? Math.max.apply(null, ident) : 1;
+        Highcharts.chart('resChartObs', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, animation: false }, title: { text: null }, xAxis: { title: { text: 'Fitted value', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: 'Observed', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, legend: { enabled: false }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { return '<b>' + this.point.name + '</b><br>Fitted: ' + this.x.toFixed(2) + '<br>Observed: ' + this.y.toFixed(2); } }, series: [{ name: 'Observed', color: 'rgba(120,200,255,.7)', cursor: 'pointer', point: { events: resPlotPointEvents() }, data: linkedObserved }, { name: 'Identity', type: 'line', color: 'rgba(255,165,120,.85)', lineWidth: 2, marker: { enabled: false }, enableMouseTracking: false, data: [[identLo, identLo], [identHi, identHi]] }], credits: { enabled: false } });
+        renderResSpreadChart();
+        _resFitChart = null;
+        if (simple && d.xMatrix) {
+          const fitPoints = [];
+          const linePoints = [];
+          const segments = [];
+          for (let i = 0; i < d.n; i++) {
+            const x = d.xMatrix[i] && d.xMatrix[i][0];
+            const yhat = d.fitted[i];
+            const residual = d.residuals[i];
+            if (!Number.isFinite(x) || !Number.isFinite(yhat) || !Number.isFinite(residual)) continue;
+            fitPoints.push({ x: x, y: yhat + residual, caseKey: regCaseKeyAt(i), name: regCaseLabelAt(i), baseRadius: 4 });
+            linePoints.push([x, yhat]);
+            segments.push([x, yhat + residual], [x, yhat], [null, null]);
+          }
+          linePoints.sort(function (a, b) { return a[0] - b[0]; });
+          const xName = (window._regActiveColumns || []).filter(function (col) { return col.kind === 'numeric'; })[0];
+          _resFitChart = Highcharts.chart('resChartFit', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, animation: false }, title: { text: null }, xAxis: { title: { text: (xName && xName.name) || 'Predictor', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: window.globalYVar || 'Observed', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, legend: { enabled: false }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { return '<b>' + (this.point.name || '') + '</b><br>' + this.x.toFixed(2) + ', ' + this.y.toFixed(2); } }, series: [{ id: 'res-lines', name: 'Residual lines', type: 'line', data: segments, color: 'rgba(251,191,36,.8)', lineWidth: 1, marker: { enabled: false }, enableMouseTracking: false, visible: _resShowLines, zIndex: 2 }, { name: 'Fitted', type: 'line', data: linePoints, color: '#2dd4bf', lineWidth: 2, marker: { enabled: false }, enableMouseTracking: false, zIndex: 3 }, { name: 'Observed', color: 'rgba(120,200,255,.75)', cursor: 'pointer', point: { events: resPlotPointEvents() }, data: fitPoints, zIndex: 4 }], credits: { enabled: false } });
+        }
+      } else {
+        const qqOrder = d.standardized.map(function (_, i) { return i; }).filter(function (i) { return Number.isFinite(d.standardized[i]); }).sort(function (a, b) { return d.standardized[a] - d.standardized[b]; });
+        const sorted = qqOrder.map(function (i) { return d.standardized[i]; }), n = sorted.length, theoretical = n ? sorted.map(function (_, i) { return jStat.normal.inv((i + 0.5) / n, 0, 1); }) : [];
+        const qqPoints = theoretical.map(function (t, i) { return { x: t, y: sorted[i], caseKey: regCaseKeyAt(qqOrder[i]), name: regCaseLabelAt(qqOrder[i]), baseRadius: 4 }; });
+        Highcharts.chart('resChart2', { chart: { type: 'scatter', backgroundColor: 'transparent', style: { fontFamily: 'inherit' }, animation: false }, title: { text: null }, xAxis: { title: { text: 'Theoretical Quantiles', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, yAxis: { title: { text: 'Sample Quantiles', style: { color: th.textColor } }, gridLineColor: th.gridLine, labels: { style: { color: th.axisText } } }, legend: { enabled: false }, tooltip: { backgroundColor: th.bgTooltip, style: { color: th.textColor }, borderColor: th.borderTooltip, formatter: function () { return '<b>' + (this.point.name || '') + '</b><br>Theoretical: ' + this.x.toFixed(2) + '<br>Sample: ' + this.y.toFixed(2); } }, series: [{ name: 'Quantiles', color: 'rgba(120,200,255,.6)', cursor: 'pointer', point: { events: resPlotPointEvents() }, data: qqPoints }, { name: 'Reference', type: 'line', color: 'rgba(255,165,120,.8)', lineWidth: 2, marker: { enabled: false }, data: (theoretical.length ? [[Math.min.apply(null, theoretical), Math.min.apply(null, theoretical)], [Math.max.apply(null, theoretical), Math.max.apply(null, theoretical)]] : []), enableMouseTracking: false }], credits: { enabled: false } });
+        renderResDistributionCard();
+      }
       window.resPlotsLoaded = true;
       applyRegCaseHighlight();
       renderRegResidualCard();
-      setTimeout(function () {
-        ['resChartObs', 'resChart1', 'resChartFit', 'resChart2', 'resChart3', 'resChart4'].forEach(function (id) {
-          const el = document.getElementById(id);
-          if (!el || typeof Highcharts === 'undefined') return;
-          Highcharts.charts.forEach(function (chart) {
-            if (chart && chart.renderTo === el) {
-              try { chart.reflow(); } catch (_e) {}
-            }
-          });
-        });
-      }, 80);
+      resBindPlotScroll();
+      const restore = Math.max(0, _resPlotScroll[_resPlotGroup] || 0);
+      panel.scrollTop = restore;
+      requestAnimationFrame(function () {
+        resReflowPlotCharts();
+        const maxScroll = Math.max(0, panel.scrollHeight - panel.clientHeight);
+        panel.scrollTop = Math.min(restore, maxScroll);
+      });
     }
 
     // ── Case trace: selection highlight and temporary refit ───────
@@ -13946,6 +14400,13 @@ ${sectionsHtml}
       document.getElementById('resInfluentialPanel').innerHTML = `
           <p class="res-leverage-note">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. A case is not called influential only because its leverage is high. Compare without this case keeps the original fit and shows a temporary refit.${window.__regPublicPreset === 'retail' ? ' Thresholds are review aids. The comparison does not remove the store from the source data.' : ''}</p>
           <div class="chart-panel chart-panel--solo res-hist-panel">
+            <div class="chart-panel-h"><i class="fa-solid fa-bullseye"></i> Residuals vs leverage</div>
+            <div class="chart-panel-b">
+              <div class="res-plot-desc">Leverage describes unusual predictor values. Influence describes how much the fitted model changes when a case is omitted. Marker area follows Cook's distance. High leverage alone is not influence. The vertical axis is the standardized residual.</div>
+              <div id="resChart4" class="res-chart-container" style="height:320px;min-height:260px;"></div>
+            </div>
+          </div>
+          <div class="chart-panel chart-panel--solo res-hist-panel">
             <div class="chart-panel-h">
               <i class="fa-solid fa-chart-simple"></i> Cook's Distance by Observation
               <div class="res-badge" id="regCooksBadge">Cook's D &gt; 0.5: ${cooksOverHalf} · Cook's D &gt; 1: ${cooksOverOne}</div>
@@ -14005,6 +14466,7 @@ ${sectionsHtml}
         });
       }
       Highcharts.chart('resCooksChart',{chart:{type:'column',backgroundColor:'transparent',style:{fontFamily:'inherit'}},title:{text:null},xAxis:{title:{text:'Observation',style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:'#aaa'},enabled:d.n<=100}},yAxis:{title:{text:"Cook's Distance",style:{color:th.textColor}},gridLineColor:th.gridLine,labels:{style:{color:th.axisText}},min:0,max:yAxis.max,tickInterval:yAxis.tickInterval,plotLines:[{value:0.5,color:'#f59e0b',width:2,dashStyle:'Solid',label:{text:'0.5',align:'right',style:{color:'#f59e0b',fontSize:'10px',fontWeight:'bold'}},zIndex:5},{value:1.0,color:'#ef4444',width:2,dashStyle:'Solid',label:{text:'1.0',align:'right',style:{color:'#ef4444',fontSize:'10px',fontWeight:'bold'}},zIndex:5}]},legend:{enabled:false},plotOptions:{column:{pointPadding:0,borderWidth:0,groupPadding:0,shadow:false,pointWidth:d.n>100?2:null,cursor:'pointer',point:{events:{click:regCaseClick}}}},series:[{name:"Cook's Distance",data:cooksBarData,dataLabels:{enabled:window.__regPublicPreset==='retail',formatter:function(){var n=this.point&&(this.point.name||(this.point.options&&this.point.options.name));return this.y>1&&n?n:null;},style:{color:'#fff',textOutline:'none',fontSize:'10px'}}}],tooltip:{backgroundColor:th.bgTooltip,style:{color:th.textColor},borderColor:th.borderTooltip,formatter:function(){const name=this.point&&this.point.options&&this.point.options.name;return`<b>${name||('Obs '+this.x)}</b><br>Cook's D: <b>${this.y.toFixed(4)}</b>`;}},credits:{enabled:false}});
+      renderResLeverageChart();
       renderRegInfluenceChrome();
       if (_resOriginalResults) _resShowBulkComparison();
       renderRegCaseDock();

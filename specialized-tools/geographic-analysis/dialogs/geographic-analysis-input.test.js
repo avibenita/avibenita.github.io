@@ -16,7 +16,9 @@ test('geographic input uses a variable list, Geography and Values drops, and Cre
   expect(html).toMatch(/id="exclude-remaining"/);
   expect(html).toMatch(/id="review-footer"/);
   expect(html).toMatch(/Summarize by/);
-  expect(html).toMatch(/geographic-analysis-input\.js\?v=20270101geo1/);
+  expect(html).toMatch(/geographic-analysis-input\.js\?v=20270101geo2/);
+  expect(html).toMatch(/geo-review-list/);
+  expect(html).not.toMatch(/geo-review-table/);
   expect(html).toMatch(/<title>Geographic Analysis<\/title>/);
   expect(html).not.toMatch(/id="browse-maps"/);
   expect(html).not.toMatch(/Map details/);
@@ -30,6 +32,8 @@ test('geographic input uses a variable list, Geography and Values drops, and Cre
   expect(js).toMatch(/geo-map-index\.json/);
   expect(js).toMatch(/Create map with /);
   expect(js).toMatch(/Review ' \+ unresolved \+ ' unmatched rows/);
+  expect(js).toMatch(/geo-review-item/);
+  expect(js).toMatch(/geo-review-value/);
   expect(js).not.toMatch(/radio\.name = 'geography'/);
   expect(js).not.toMatch(/Confirm map/);
   expect(js).not.toMatch(/needsLayerConfirm/);

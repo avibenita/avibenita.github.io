@@ -493,16 +493,23 @@
     el('exclude-remaining').hidden = !unresolved;
     el('exclude-remaining').textContent = 'Exclude remaining rows and keep ' + ((matched && matched.counts.matched) || 0);
     items.forEach(function (item) {
-      var tr = document.createElement('tr');
+      var row = document.createElement('div');
+      row.className = 'geo-review-item';
+      row.setAttribute('role', 'listitem');
       var addresses = item.addresses || [];
       var cellText = addresses.slice(0, 2).join(', ');
       if (addresses.length > 2) cellText += ' · +' + (addresses.length - 2);
-      [item.raw || '(blank)', item.reason || item.status, String(item.frequency), cellText].forEach(function (text) {
-        var td = document.createElement('td');
-        td.textContent = text;
-        tr.appendChild(td);
-      });
-      var action = document.createElement('td');
+      var value = document.createElement('div');
+      value.className = 'geo-review-value';
+      value.textContent = item.raw || '(blank)';
+      var meta = document.createElement('div');
+      meta.className = 'geo-review-meta';
+      meta.textContent = (item.reason || item.status) + ' · ' + item.frequency + (item.frequency === 1 ? ' row' : ' rows');
+      var cells = document.createElement('div');
+      cells.className = 'geo-review-cells';
+      cells.textContent = cellText;
+      var actions = document.createElement('div');
+      actions.className = 'geo-review-actions';
       var select = document.createElement('select');
       select.setAttribute('aria-label', 'Map or exclude ' + (item.raw || 'blank'));
       var keep = document.createElement('option');
@@ -531,7 +538,7 @@
         else corrections[scope][item.key] = { action: 'map', areaKey: select.value };
         refreshReview();
       });
-      action.appendChild(select);
+      actions.appendChild(select);
       if (item.addresses && item.addresses[0]) {
         var go = document.createElement('button');
         go.type = 'button';
@@ -540,10 +547,13 @@
         go.addEventListener('click', function () {
           post({ action: 'goToGeoCell', address: item.addresses[0] });
         });
-        action.appendChild(go);
+        actions.appendChild(go);
       }
-      tr.appendChild(action);
-      body.appendChild(tr);
+      row.appendChild(value);
+      row.appendChild(meta);
+      if (cellText) row.appendChild(cells);
+      row.appendChild(actions);
+      body.appendChild(row);
     });
   }
   function loadIndex() {

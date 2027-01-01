@@ -24,6 +24,12 @@
   var lastStatistic = 'sum';
   var valueError = '';
   var dragIndex = -1;
+  var demoLocked = false;
+  var sourceRevision = 0;
+  var loadGeneration = 0;
+  var runLocked = false;
+  var explicitRange = false;
+  var retryAction = '';
 
   function el(id) { return document.getElementById(id); }
   function setRunNote(text) {
@@ -36,6 +42,17 @@
       if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) {
         Office.context.ui.messageParent(JSON.stringify(message));
       }
+    } catch (err) {}
+  }
+  function devLog(action) {
+    try {
+      if (typeof console === 'undefined' || !console.info) return;
+      console.info('[geo]', {
+        source: table && table.source || '',
+        revision: sourceRevision,
+        action: action,
+        rows: table && table.rows ? table.rows.length : 0
+      });
     } catch (err) {}
   }
   function browserHost() {
@@ -170,7 +187,7 @@
     valueError = '';
     reviewOpen = false;
     refreshReview();
-    if (!browserHost() && fromUser) post({ action: 'reReadGeoRange', assignment: currentAssignment() });
+    if (!browserHost() && fromUser && !demoLocked) post({ action: 'reReadGeoRange', assignment: currentAssignment() });
   }
   function assignValue(index) {
     if (index < 0 || index >= headers().length) return;
@@ -233,7 +250,7 @@
       row.setAttribute('tabindex', '0');
       row.setAttribute('draggable', 'true');
       row.setAttribute('data-column-id', Engine.columnId(index));
-      row.setAttribute('aria-label', variableLabel(index) + ', ' + Engine.columnLetter(table.address, index) + ', ' + type.label);
+      row.setAttribute('aria-label', variableLabel(index) + ', ' + ((table.source === 'demo' || !table.address) ? type.label : (Engine.columnLetter(table.address, index) + ', ' + type.label)));
       var body = document.createElement('div');
       var title = document.createElement('div');
       title.className = 'geo-var-name';
@@ -249,20 +266,31 @@
       title.appendChild(name);
       var stats = document.createElement('div');
       stats.className = 'geo-var-stats';
-      stats.textContent = Engine.columnLetter(table.address, index) + ' · ' + type.label;
+      stats.textContent = (table.source === 'demo' || !table.address)
+        ? type.label
+        : (Engine.columnLetter(table.address, index) + ' · ' + type.label);
       body.appendChild(title);
       body.appendChild(stats);
       row.appendChild(body);
       if (type.id === 'numeric') {
+        var menu = document.createElement('details');
+        menu.className = 'geo-field-menu';
+        var summary = document.createElement('summary');
+        summary.textContent = 'Field';
+        summary.setAttribute('aria-label', 'Field menu for ' + variableLabel(index));
+        menu.appendChild(summary);
         var useGeo = document.createElement('button');
         useGeo.type = 'button';
         useGeo.className = 'cfg-btn geo-use-geo';
         useGeo.textContent = 'Use as geography';
         useGeo.addEventListener('click', function (event) {
           event.stopPropagation();
+          menu.open = false;
           assignGeography(index, true);
         });
-        row.appendChild(useGeo);
+        menu.appendChild(useGeo);
+        menu.addEventListener('click', function (event) { event.stopPropagation(); });
+        row.appendChild(menu);
       } else {
         var spacer = document.createElement('span');
         spacer.textContent = type.label;
@@ -311,12 +339,12 @@
     var geoHost = el('geo-chip');
     geoHost.textContent = '';
     if (geoIndex >= 0) {
-      geoHost.appendChild(chip(variableLabel(geoIndex) + ' · ' + Engine.columnId(geoIndex), removeGeography, true));
+      geoHost.appendChild(chip(variableLabel(geoIndex), removeGeography, true));
     }
     var valueHost = el('value-chips');
     valueHost.textContent = '';
     measureIndexes.forEach(function (index) {
-      valueHost.appendChild(chip(variableLabel(index) + ' · ' + Engine.columnId(index), function () { removeValue(index); }, false));
+      valueHost.appendChild(chip(variableLabel(index), function () { removeValue(index); }, false));
     });
     var error = el('value-error');
     error.hidden = !valueError;
@@ -409,6 +437,7 @@
     var run = el('run');
     var reviewFooter = el('review-footer');
     reviewFooter.hidden = true;
+    if (el('retry-run')) el('retry-run').hidden = retryAction !== 'run';
     if (!table) {
       summary.textContent = 'Load a worksheet range first.';
       hint.textContent = 'Use selected range, or try the demo.';
@@ -449,9 +478,8 @@
       return;
     }
     if (unresolved) {
-      hint.textContent = 'Review ' + unresolved + ' unmatched rows.';
-      reviewFooter.hidden = false;
-      reviewFooter.textContent = 'Review ' + unresolved + ' unmatched rows';
+      hint.textContent = unresolved + ' unmatched rows.';
+      reviewFooter.hidden = true;
       run.disabled = false;
       return;
     }
@@ -739,8 +767,11 @@
       paintFooter(null);
       return;
     }
-    el('range-summary').textContent = (table.address || 'Range') + ' · ' + table.rows.length + ' records' +
-      (table.source === 'fixture' ? ' · synthetic fixture matching the retail recording counts' : '');
+    paintSourceChrome();
+    el('range-summary').textContent = table.source === 'demo'
+      ? ('Demo • US retail • ' + table.rows.length + ' rows')
+      : ((table.address || 'Worksheet') + ' · ' + table.rows.length + ' records' +
+        (table.source === 'fixture' ? ' · synthetic fixture matching the retail recording counts' : ''));
     el('metaBadge').textContent = table.rows.length + ' rows';
     el('match-summary').textContent = 'Checking locations…';
     el('run').disabled = true;
@@ -814,22 +845,39 @@
       var unresolved = unresolvedRows(matched);
       el('match-summary').textContent = Engine.PRESETS[layerId].label + ' · ' +
         matched.counts.matched + ' of ' + matched.total + ' rows matched · ' + matched.areaCount + ' areas';
-      var samples = Engine.matchedSamples(table, geoIndex, catalogs[layerId]);
-      el('map-samples').textContent = samples.length ? 'Matched values: ' + samples.join(', ') + '.' : '';
+      el('map-samples').textContent = '';
+      el('map-samples').hidden = true;
       paintReview(matched);
       var gate = Engine.canRun(table, currentAssignment(), catalogs[layerId], corrections);
       paintFooter(matched, gate.ok ? '' : gate.reason);
-      if (pendingRun && gate.ok) {
+      if (pendingRun && gate.ok && runRevisionCurrent()) {
         pendingRun = false;
         finishRun();
       } else {
         pendingRun = false;
+        runLocked = false;
+        el('run').disabled = !gate.ok;
       }
     });
   }
+  function paintSourceChrome() {
+    var demo = !!(table && table.source === 'demo');
+    if (el('return-worksheet')) el('return-worksheet').hidden = !demo || browserHost();
+    if (el('reset-demo')) el('reset-demo').hidden = !demo;
+    if (el('try-demo')) el('try-demo').hidden = demo;
+    if (el('use-range')) el('use-range').hidden = demo && !browserHost();
+    if (el('use-used')) el('use-used').hidden = demo && !browserHost();
+  }
+  function applyDemoDefaults() {
+    pendingRestore = { assignment: Engine.demoAssignment(), corrections: {} };
+  }
   function applyTable(next, restore) {
     table = next;
+    demoLocked = !!(next && next.source === 'demo');
+    sourceRevision = (next && next.revision) || (sourceRevision + 1);
+    if (table) table.revision = sourceRevision;
     pendingRestore = restore || null;
+    if (!restore && demoLocked && next && next.datasetId === 'retail-50') applyDemoDefaults();
     if (!restore) {
       corrections = {};
       geoIndex = -1;
@@ -848,7 +896,48 @@
       el('statistic').value = 'sum';
     }
     showMain();
+    paintSourceChrome();
+    if (!browserHost()) post({ action: 'geoDemoLock', locked: demoLocked });
+    devLog('applyTable');
     refreshReview();
+  }
+  function loadDemo(restore) {
+    var generation = ++loadGeneration;
+    demoLocked = true;
+    pendingRun = false;
+    runLocked = false;
+    retryAction = '';
+    if (!browserHost()) post({ action: 'geoDemoLock', locked: true });
+    return fetch('Retail-50.csv?v=20270101geo3', { credentials: 'omit' }).then(function (response) {
+      if (!response.ok) throw new Error('status ' + response.status);
+      return response.text();
+    }).then(function (text) {
+      if (generation !== loadGeneration) return;
+      Engine.setDemoCsv(text);
+      var next = Engine.tableFromCsv(text, { source: 'demo', datasetId: 'retail-50', address: '' });
+      next.revision = sourceRevision + 1;
+      applyTable(next, restore || null);
+    }).catch(function () {
+      if (generation !== loadGeneration) return;
+      demoLocked = true;
+      retryAction = 'demo';
+      showMain();
+      paintSourceChrome();
+      el('match-summary').textContent = 'The demo data could not be loaded.';
+      if (el('retry-run')) {
+        el('retry-run').hidden = false;
+        el('retry-run').textContent = 'Retry';
+      }
+      el('run').disabled = true;
+    });
+  }
+  function unlockWorksheet() {
+    demoLocked = false;
+    explicitRange = true;
+    loadGeneration += 1;
+    pendingRun = false;
+    runLocked = false;
+    if (!browserHost()) post({ action: 'geoDemoLock', locked: false });
   }
   function excludeUnresolved() {
     if (!table || !layerId || !catalogs[layerId]) return;
@@ -859,23 +948,42 @@
       corrections[scope][item.key] = { action: 'exclude' };
     });
   }
+  function runRevisionCurrent() {
+    return table && table.revision === sourceRevision;
+  }
   function finishRun() {
+    if (!runRevisionCurrent()) {
+      runLocked = false;
+      return;
+    }
     var catalog = catalogs[layerId];
     var assignment = currentAssignment();
     var payload = Engine.selectedPayload(table, assignment, catalog, corrections);
     if (!payload.ok) {
+      runLocked = false;
+      retryAction = 'run';
       setRunNote(payload.reason);
+      if (el('retry-run')) el('retry-run').hidden = false;
+      el('run').disabled = false;
       return;
     }
     payload.assignment = assignment;
     payload.table = {
-      address: table.address,
+      address: table.source === 'demo' ? '' : table.address,
       headers: table.headers.slice(),
       rows: table.rows.map(function (row) { return row.slice(); }),
       texts: table.texts ? table.texts.map(function (row) { return row.slice(); }) : null,
-      source: table.source || 'excel'
+      source: table.source || 'excel',
+      datasetId: table.datasetId || '',
+      revision: sourceRevision
     };
     payload.corrections = corrections;
+    payload.revision = sourceRevision;
+    payload.generation = sourceRevision;
+    runLocked = false;
+    retryAction = '';
+    el('run').disabled = false;
+    devLog('finishRun');
     if (browserHost()) {
       try { localStorage.setItem('GEO_ANALYSIS_RUN', JSON.stringify(payload)); } catch (err) {}
       window.open('geographic-analysis.html?run=1&v=' + Date.now(), '_blank');
@@ -884,6 +992,7 @@
     post({ action: 'geoAnalysisModel', payload: payload });
   }
   function createMap(explicitPartial) {
+    if (runLocked) return;
     if (!layerId) return;
     var matched = catalogs[layerId] ? Engine.matchRows(table, currentAssignment(), catalogs[layerId], corrections) : null;
     var unresolved = unresolvedRows(matched);
@@ -894,15 +1003,30 @@
       return;
     }
     if (explicitPartial) excludeUnresolved();
+    runLocked = true;
+    el('run').disabled = true;
+    var runRevision = sourceRevision;
     loadGeometry(layerId).then(function (catalog) {
-      if (!catalog) return;
+      if (runRevision !== sourceRevision) {
+        runLocked = false;
+        return;
+      }
+      if (!catalog) {
+        runLocked = false;
+        retryAction = 'run';
+        setRunNote('The map could not be loaded.');
+        if (el('retry-run')) el('retry-run').hidden = false;
+        el('run').disabled = false;
+        return;
+      }
       var rematch = Engine.matchRows(table, currentAssignment(), catalog, corrections);
       if (unresolvedRows(rematch)) {
+        runLocked = false;
         setRunNote('The loaded map does not match the reviewed rows.');
         refreshReview();
         return;
       }
-      if (!browserHost()) {
+      if (!browserHost() && !demoLocked) {
         pendingRun = true;
         el('run').disabled = true;
         setRunNote('Checking the worksheet again…');
@@ -931,24 +1055,37 @@
     var message;
     try { message = JSON.parse(arg.message || '{}'); } catch (err) { return; }
     if (message.type === 'INPUT_RANGE_READY' || message.type === 'NAMED_RANGES') {
+      if (demoLocked) return;
       if (message.type === 'INPUT_RANGE_READY') post({ action: 'requestData' });
       return;
     }
     if (message.type === 'GEO_ANALYSIS_DATA') {
       var payload = message.payload || {};
+      var decision = Engine.acceptWorksheetUpdate(table, payload, {
+        demoLocked: demoLocked,
+        explicitRange: explicitRange || payload.source === 'demo',
+        revision: sourceRevision
+      });
+      if (!decision.accept) {
+        devLog('reject-' + decision.reason);
+        return;
+      }
       if (payload.reread && table) {
+        if (demoLocked) return;
         var next = {
           source: payload.source || table.source,
           address: payload.address || table.address,
           headers: payload.headers || table.headers,
           rows: payload.rows || table.rows,
-          texts: payload.texts || null
+          texts: payload.texts || null,
+          revision: sourceRevision
         };
         var nextFingerprint = Engine.geographyFingerprint(next, currentAssignment());
         table = next;
         if (nextFingerprint !== geographyFingerprint) {
           corrections = {};
           pendingRun = false;
+          runLocked = false;
           layerOverride = false;
           geoOverride = false;
           geoIndex = -1;
@@ -961,19 +1098,24 @@
       if (payload.source === 'demo' && payload.headers && payload.rows) {
         applyTable({
           source: 'demo',
-          address: payload.address || Engine.demoTable().address,
+          datasetId: payload.datasetId || 'retail-50',
+          address: '',
           headers: payload.headers,
-          rows: payload.rows
+          rows: payload.rows,
+          revision: payload.revision
         }, payload.assignment ? { assignment: payload.assignment, corrections: payload.corrections || {} } : null);
         return;
       }
       if (!payload.headers || !payload.headers.length || payload.source === 'empty') {
+        if (demoLocked) return;
         table = null;
+        demoLocked = false;
         showMain();
         el('range-summary').textContent = 'No worksheet range is loaded. Use selected range, or try the demo.';
         el('run').disabled = true;
         return;
       }
+      explicitRange = false;
       applyTable({
         source: 'excel',
         address: payload.address || '',
@@ -991,6 +1133,9 @@
       setRunNote(message.message || 'The map reference sheet could not be added.');
     }
     if (message.type === 'GEO_ANALYSIS_ERROR' || message.type === 'INPUT_RANGE_ERROR') {
+      if (demoLocked) return;
+      runLocked = false;
+      pendingRun = false;
       showMain();
       el('match-summary').textContent = message.message || 'The worksheet range could not be read.';
     }
@@ -1004,16 +1149,31 @@
         el('match-summary').textContent = 'Use selected range is available in Excel.';
         return;
       }
-      post({ action: 'useSelection', assignment: currentAssignment() });
+      unlockWorksheet();
+      applyTable({ source: 'excel', address: '', headers: [], rows: [] });
+      post({ action: 'useSelection' });
     });
     el('use-used').addEventListener('click', function () {
       if (browserHost()) {
         el('match-summary').textContent = 'Use used range is available in Excel.';
         return;
       }
-      post({ action: 'useUsed', assignment: currentAssignment() });
+      unlockWorksheet();
+      applyTable({ source: 'excel', address: '', headers: [], rows: [] });
+      post({ action: 'useUsed' });
     });
-    el('try-demo').addEventListener('click', function () { applyTable(Engine.demoTable()); });
+    el('try-demo').addEventListener('click', function () { loadDemo(); });
+    if (el('reset-demo')) el('reset-demo').addEventListener('click', function () { loadDemo(); });
+    if (el('return-worksheet')) el('return-worksheet').addEventListener('click', function () {
+      if (browserHost()) return;
+      unlockWorksheet();
+      applyTable({ source: 'excel', address: '', headers: [], rows: [] });
+      post({ action: 'requestData' });
+    });
+    if (el('retry-run')) el('retry-run').addEventListener('click', function () {
+      if (retryAction === 'demo') loadDemo();
+      else createMap(false);
+    });
     el('retry-layer').addEventListener('click', function () {
       catalogs = {};
       topologies = {};
@@ -1081,7 +1241,7 @@
     bindDrop(el('values-box'), 'values');
     if (browserHost()) {
       if (/(?:^|[?&])fixture=retail(?:&|$)/.test(window.location.search || '')) applyTable(Engine.retailRecordingTable());
-      else applyTable(Engine.demoTable());
+      else loadDemo();
       return;
     }
     Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage);

@@ -339,49 +339,66 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(Engine.replyIsCurrent(3, 4)).toBe(false);
   });
 
-  test('v3 Orders fixture matches US states and keeps California sales and margin', function () {
+  test('Retail-50 demo matches 50 US states and keeps pooled sales and margin', function () {
     var us = Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us');
     var world = Engine.catalogFromTopology(realTopo('world.topo.json'), 'world');
     var table = Engine.demoTable();
-    expect(table.headers).toEqual(['State', 'Sales', 'Cost']);
-    expect(table.rows).toHaveLength(6);
-    expect(Engine.columnLetter(table.address, 0)).toBe('A');
-    expect(Engine.columnLetter(table.address, 2)).toBe('C');
+    expect(table.headers).toEqual(['State', 'Month', 'Sales_USD', 'Cost_USD']);
+    expect(table.rows).toHaveLength(600);
+    expect(table.source).toBe('demo');
+    expect(table.datasetId).toBe('retail-50');
+    expect(table.address).toBe('');
+    expect(table.rows.some(function (row) { return row[0] === 'Alaska'; })).toBe(true);
+    expect(table.rows.some(function (row) { return row[0] === 'Hawaii'; })).toBe(true);
     var score = Engine.scoreSelectedGeography(table, 0, { us: us, world: world });
     expect(score.ok).toBe(true);
     expect(score.layerId).toBe('us');
-    expect(score.best.matchedRows).toBe(6);
-    expect(score.best.areaCount).toBe(3);
-    var sales = Engine.viewModel(Engine.buildSnapshot(table, salesAssignment({
-      geographyIndex: 0,
-      measureIndex: 1
-    }), us, null), {});
-    expect(area(sales, 'us-ca').value).toBe(1000);
+    expect(score.best.matchedRows).toBe(600);
+    expect(score.best.areaCount).toBe(50);
+    var sales = Engine.viewModel(Engine.buildSnapshot(table, Engine.demoAssignment(), us, null), {});
+    expect(area(sales, 'us-ca').value).toBe(12200000);
+    expect(sales.total).toBe(244732000);
     var margin = Engine.viewModel(Engine.buildSnapshot(table, marginAssignment({
       geographyIndex: 0,
-      checkedIds: ['c1', 'c2']
+      checkedIds: ['c2', 'c3'],
+      expression: '(SUM(c2)-SUM(c3))/SUM(c2)'
     }), us, null), {});
-    expect(area(margin, 'us-ca').value).toBe(0.13);
+    expect(area(margin, 'us-ca').value).toBeCloseTo(0.0950327868852459, 10);
+    expect(area(margin, 'us-co').value).toBeCloseTo(0.2650327868852459, 10);
+    expect(margin.total).toBeCloseTo(0.14514744291715018, 10);
+    var january = Engine.viewModel(Engine.buildSnapshot(table, Engine.demoAssignment(), us, null), { group: '2026-01' });
+    expect(area(january, 'us-ca').value).toBe(820000);
+    var januaryMargin = Engine.viewModel(Engine.buildSnapshot(table, marginAssignment({
+      geographyIndex: 0,
+      checkedIds: ['c2', 'c3'],
+      expression: '(SUM(c2)-SUM(c3))/SUM(c2)',
+      group: 'Month',
+      groupIndex: 1
+    }), us, null), { group: '2026-01' });
+    expect(area(januaryMargin, 'us-ca').value).toBeCloseTo(0.07, 10);
+    var blocked = Engine.acceptWorksheetUpdate(table, { source: 'excel', rows: new Array(499) }, { demoLocked: true });
+    expect(blocked.accept).toBe(false);
+    expect(Engine.acceptWorksheetUpdate(table, { source: 'excel' }, { demoLocked: true, explicitRange: true }).accept).toBe(true);
 
     var renamed = {
       address: table.address,
-      headers: ['X', 'Sales', 'Cost'],
+      headers: ['X', 'Month', 'Sales_USD', 'Cost_USD'],
       rows: table.rows
     };
     var renamedScore = Engine.scoreSelectedGeography(renamed, 0, { us: us, world: world });
     expect(renamedScore.layerId).toBe('us');
-    expect(renamedScore.best.matchedRows).toBe(6);
+    expect(renamedScore.best.matchedRows).toBe(600);
 
     var unknown = {
       address: table.address,
       headers: table.headers,
       rows: table.rows.map(function (row, index) {
-        return index === 5 ? ['Atlantis', row[1], row[2]] : row.slice();
+        return index === 5 ? ['Atlantis', row[1], row[2], row[3]] : row.slice();
       })
     };
     var partial = Engine.scoreSelectedGeography(unknown, 0, { us: us, world: world });
     expect(partial.partial).toBe(true);
-    expect(partial.best.matchedRows).toBe(5);
+    expect(partial.best.matchedRows).toBe(599);
     expect(Engine.canRun(unknown, salesAssignment(), us, null).ok).toBe(false);
 
     var arbitrary = {
@@ -720,6 +737,7 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(demoDetect.ok).toBe(true);
     expect(demoDetect.geography).toBe('State');
     expect(demoDetect.layerId).toBe('us');
+    expect(demo.rows).toHaveLength(600);
 
     var full = {
       address: 'States!A1:B3',

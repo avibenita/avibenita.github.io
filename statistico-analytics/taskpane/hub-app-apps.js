@@ -5131,6 +5131,8 @@ function openMapChartsFromHub() {
 var hubGeoDialog = null;
 var hubGeoModel = null;
 var hubGeoHandoff = false;
+var hubGeoDemoLocked = false;
+var hubGeoResultGroup = "All";
 
 function geoAnalysisPayload() {
   var gr = getGlobalRangePayload();
@@ -5169,12 +5171,14 @@ function geoAddressParts(address) {
 
 function sendGeoRangePayload(dlg, payload) {
   if (!dlg || !payload) return;
+  if (hubGeoDemoLocked && payload.source !== "demo") return;
   try {
     dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: payload }));
   } catch (e) {}
 }
 
 function readGeoRangeForDialog(dlg) {
+  if (hubGeoDemoLocked) return;
   var gr = getGlobalRangePayload();
   var address = gr && gr.address;
   var parts = geoAddressParts(address);
@@ -5279,6 +5283,7 @@ function writeGeoReferenceSheet(msg, dlg) {
 
 function sendGeoAnalysisPayload(dlg) {
   if (!dlg) return;
+  if (hubGeoDemoLocked) return;
   try {
     dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: geoAnalysisPayload() }));
   } catch (e) {}
@@ -5287,7 +5292,11 @@ function sendGeoAnalysisPayload(dlg) {
 function sendGeoAnalysisRun(dlg) {
   if (!dlg || !hubGeoModel) return;
   try {
-    dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_RUN", payload: hubGeoModel }));
+    var runPayload = hubGeoModel;
+    if (hubGeoResultGroup && hubGeoResultGroup !== "All") {
+      runPayload = Object.assign({}, hubGeoModel, { resultGroup: hubGeoResultGroup });
+    }
+    dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_RUN", payload: runPayload }));
   } catch (e) {}
 }
 
@@ -5315,6 +5324,7 @@ function openGeoAnalysisResultsDialog() {
       }
       if (msg.action === "editInput") {
         hubGeoHandoff = true;
+        if (msg.resultGroup) hubGeoResultGroup = msg.resultGroup;
         try { dlg.close(); } catch (e) {}
         dlg = null;
         hubGeoDialog = null;
@@ -5368,16 +5378,20 @@ function openGeoAnalysisInputDialog(keepModel) {
           var payload = geoAnalysisPayload();
           if (keepModel && hubGeoModel) {
             if (hubGeoModel.table && hubGeoModel.table.source === "demo") {
+              hubGeoDemoLocked = true;
               payload = {
                 headers: hubGeoModel.table.headers || [],
                 rows: hubGeoModel.table.rows || [],
-                address: hubGeoModel.table.address || "",
-                source: "demo"
+                address: "",
+                source: "demo",
+                datasetId: hubGeoModel.table.datasetId || "retail-50",
+                revision: hubGeoModel.table.revision || hubGeoModel.revision
               };
             }
             payload.assignment = hubGeoModel.assignment;
             payload.corrections = hubGeoModel.corrections || {};
           }
+          if (hubGeoDemoLocked && (!payload || payload.source !== "demo")) return;
           try {
             dlg.messageChild(JSON.stringify({ type: "GEO_ANALYSIS_DATA", payload: payload }));
           } catch (e) {}
@@ -5389,6 +5403,10 @@ function openGeoAnalysisInputDialog(keepModel) {
       dlg.addEventHandler(Office.EventType.DialogMessageReceived, function (arg) {
         var msg;
         try { msg = JSON.parse(arg.message || "{}"); } catch (e) { return; }
+        if (msg.action === "geoDemoLock") {
+          hubGeoDemoLocked = !!msg.locked;
+          return;
+        }
         if (msg.action === "ready" || msg.action === "requestData") {
           send();
           return;
@@ -5451,6 +5469,8 @@ function openGeoAnalysisInputDialog(keepModel) {
 
 function openGeoAnalysisFromHub() {
   hubGeoModel = null;
+  hubGeoDemoLocked = false;
+  hubGeoResultGroup = "All";
   return openGeoAnalysisInputDialog(false);
 }
 
@@ -5868,9 +5888,36 @@ document.addEventListener("keydown", function (e) {
   }
 });
 
+function licenseBannerText() {
+  if (!HUB_LICENSE || HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign") return "";
+  return "Full Statistico functionality is currently available during our Early Access period. We welcome your feedback.";
+}
+
 function syncHubLicenseBanner() {
+  var host = document.getElementById("hubBrandBanner");
   var banner = document.getElementById("hubLicenseBanner");
-  if (banner) banner.remove();
+  var text = licenseBannerText();
+  if (!text || !host) {
+    if (banner) banner.hidden = true;
+    return;
+  }
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "hubLicenseBanner";
+    banner.className = "hub-license-banner";
+  }
+  if (banner.parentElement !== host) host.appendChild(banner);
+  if (!banner.querySelector(".hub-license-info")) {
+    banner.innerHTML =
+      '<span class="hub-license-badge">Early Access</span>' +
+      '<button type="button" class="hub-license-info" aria-label="About Early Access">i</button>';
+  }
+  var info = banner.querySelector(".hub-license-info");
+  if (info) info.setAttribute("data-st-tip", text);
+  if (window.StatisticoTooltip && typeof window.StatisticoTooltip.refresh === "function") {
+    window.StatisticoTooltip.refresh(banner);
+  }
+  banner.hidden = false;
 }
 
 function ensureHubEarlyAccessPanel() {

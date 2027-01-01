@@ -19,7 +19,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/number-format.js?v=20261231dec2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231geo12"></script>
-  <script src="geographic-analysis-engine.js?v=20270101geo1"></script>
+  <script src="geographic-analysis-engine.js?v=20270101geo3"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -37,6 +37,8 @@
     .geo-wait-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary, rgba(255,255,255,.78)); }
     .geo-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface-1, #1A212B); border-bottom: 1px solid rgba(255,255,255,.14); }
     .geo-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    #demo-presets { display: flex; gap: 6px; }
+    #demo-question { margin: 0; padding: 0 12px 8px; font-size: 12px; color: var(--text-secondary, rgba(255,255,255,.78)); }
     #geo-encoding { margin: 0; flex: 1 1 240px; font-size: 12px; line-height: 1.3; color: var(--text-secondary, rgba(255,255,255,.78)); }
     .geo-layout { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; padding: 12px; }
     .geo-stage, .geo-list { min-width: 0; min-height: 0; background: var(--surface-plot, #242C37); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
@@ -92,10 +94,15 @@
     <section id="view-results" hidden>
       <div class="geo-toolbar">
         <button type="button" class="cfg-btn" id="edit-input">Edit inputs</button>
+        <div id="demo-presets" hidden>
+          <button type="button" class="cfg-btn" id="preset-sales">Sales</button>
+          <button type="button" class="cfg-btn" id="preset-margin">Profit margin</button>
+        </div>
         <label id="group-wrap">Group
           <select id="result-group"></select>
         </label>
         <p id="geo-encoding"></p>
+        <p id="demo-question" hidden>Does the state with the highest sales also have the highest margin?</p>
       </div>
       <p id="empty-state" hidden>This group has no matched records.</p>
       <div class="geo-layout" id="result-layout">
@@ -126,6 +133,9 @@
   var runGeneration = 0;
   var currentView = null;
   var filterRows = null;
+  var runPayload = null;
+  var demoMetric = 'sales';
+  var questionShown = false;
 
   function el(id) { return document.getElementById(id); }
   function post(message) {
@@ -172,16 +182,38 @@
     el('view-results').hidden = true;
     if (message) el('view-wait').querySelector('p').textContent = message;
   }
-  function showResults() {
+  function isRetailDemo() {
+    return !!(runPayload && runPayload.table && runPayload.table.datasetId === 'retail-50');
+  }
+  function showResults(keepSelection) {
     el('view-wait').hidden = true;
     el('view-results').hidden = false;
-    fillResultGroups();
-    selectedId = null;
-    filterRows = null;
+    fillResultGroups(keepSelection);
+    if (!keepSelection) {
+      selectedId = null;
+      filterRows = null;
+    }
+    paintDemoChrome();
     draw();
     if (chart && chart.reflow) chart.reflow();
   }
-  function fillResultGroups() {
+  function paintDemoChrome() {
+    var demo = isRetailDemo();
+    el('demo-presets').hidden = !demo;
+    if (demo && !questionShown) {
+      el('demo-question').hidden = false;
+      questionShown = true;
+    } else if (!demo) {
+      el('demo-question').hidden = true;
+    }
+    if (el('preset-sales')) el('preset-sales').classList.toggle('create-map', demoMetric === 'sales');
+    if (el('preset-margin')) el('preset-margin').classList.toggle('create-map', demoMetric === 'margin');
+    if (snapshot && snapshot.group === 'Month') {
+      el('group-wrap').childNodes[0].textContent = 'Month ';
+    }
+  }
+  function fillResultGroups(keepSelection) {
+    var previous = keepSelection ? (el('result-group').value || 'All') : 'All';
     var values = ['All'];
     if (snapshot && snapshot.group) {
       var seen = {};
@@ -191,8 +223,64 @@
         if (!seen[name]) { seen[name] = true; values.push(name); }
       });
     }
-    fillSelect(el('result-group'), values, 'All');
+    fillSelect(el('result-group'), values, previous);
+    if (isRetailDemo() && el('result-group').options[0]) el('result-group').options[0].textContent = 'All months';
+    if (previous !== 'All' && values.indexOf(previous) < 0) el('result-group').value = 'All';
     el('group-wrap').hidden = !snapshot || !snapshot.group;
+  }
+  function demoAssignmentFor(metric) {
+    var table = runPayload && runPayload.table;
+    var headers = (table && table.headers) || [];
+    var sales = headers.indexOf('Sales_USD');
+    var cost = headers.indexOf('Cost_USD');
+    var assignment = Object.assign({}, runPayload.assignment || {}, {
+      geography: 'State',
+      geographyIndex: headers.indexOf('State'),
+      group: headers.indexOf('Month') >= 0 ? 'Month' : '',
+      groupIndex: headers.indexOf('Month'),
+      layerId: 'us'
+    });
+    if (metric === 'margin') {
+      assignment.mode = 'calculated';
+      assignment.measure = '';
+      assignment.measureIndex = -1;
+      assignment.checkedIds = ['c' + sales, 'c' + cost];
+      assignment.measureName = 'Profit margin';
+      assignment.format = 'percentage';
+      assignment.expression = '(SUM(c' + sales + ')-SUM(c' + cost + '))/SUM(c' + sales + ')';
+      assignment.statistic = 'sum';
+    } else {
+      assignment.mode = 'single';
+      assignment.statistic = 'sum';
+      assignment.measure = 'Sales_USD';
+      assignment.measureIndex = sales;
+      assignment.checkedIds = ['c' + sales];
+      assignment.measureName = 'Sales';
+      assignment.format = 'number';
+      assignment.expression = '';
+    }
+    return assignment;
+  }
+  function applyDemoMetric(metric) {
+    if (!isRetailDemo() || !runPayload) return;
+    demoMetric = metric;
+    var assignment = demoAssignmentFor(metric);
+    runPayload.assignment = assignment;
+    var keep = selectedId;
+    var group = el('result-group').value || 'All';
+    loadGeometry(assignment.layerId).then(function (catalog) {
+      var next = Engine.buildSnapshot(runPayload.table, assignment, catalog, runPayload.corrections || null);
+      if (!next.ok) {
+        showWait(next.reason || 'The analysis could not be rebuilt.');
+        return;
+      }
+      snapshot = next;
+      selectedId = keep;
+      showResults(true);
+      if (group && el('result-group').querySelector('option[value="' + group + '"]')) el('result-group').value = group;
+      selectedId = keep;
+      draw();
+    });
   }
   function loadGeometry(mapId) {
     if (catalogs[mapId] && topologies[mapId]) return Promise.resolve(catalogs[mapId]);
@@ -412,7 +500,7 @@
       ? 'Calculated measures use complete rows across the referenced fields, then evaluate the formula once.'
       : 'Summaries use finite numeric observations, including zeros.';
     el('geo-notes').appendChild(note);
-    if (view.total != null && snapshot.mode === 'calculated') {
+    if (view.total != null && (snapshot.mode === 'calculated' || isRetailDemo())) {
       var total = document.createElement('p');
       total.textContent = 'Pooled ' + (snapshot.measureName || 'measure') + ': ' + formatValue(view.total);
       el('geo-notes').appendChild(total);
@@ -442,6 +530,8 @@
     if (!payload) return;
     if (payload.generation != null && payload.generation < runGeneration) return;
     if (payload.generation != null) runGeneration = payload.generation;
+    runPayload = payload;
+    demoMetric = (payload.assignment && payload.assignment.mode === 'calculated') ? 'margin' : 'sales';
     var table = payload.table || {
       address: payload.address,
       headers: payload.headers,
@@ -457,6 +547,10 @@
       }
       snapshot = next;
       showResults();
+      if (payload.resultGroup && payload.resultGroup !== 'All') {
+        el('result-group').value = payload.resultGroup;
+        draw();
+      }
     }).catch(function () {
       showWait(Engine.geometryFailure(Engine.PRESETS[assignment.layerId]).message + ' Retry from the input view.');
     });
@@ -474,11 +568,20 @@
     }
     document.title = 'Geographic Analysis';
     el('edit-input').addEventListener('click', function () {
-      post({ action: 'editInput' });
+      post({ action: 'editInput', resultGroup: el('result-group').value || 'All' });
       if (!(window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent)) {
+        try {
+          var stored = JSON.parse(localStorage.getItem('GEO_ANALYSIS_RUN') || 'null');
+          if (stored) {
+            stored.resultGroup = el('result-group').value || 'All';
+            localStorage.setItem('GEO_ANALYSIS_RUN', JSON.stringify(stored));
+          }
+        } catch (err) {}
         window.close();
       }
     });
+    if (el('preset-sales')) el('preset-sales').addEventListener('click', function () { applyDemoMetric('sales'); });
+    if (el('preset-margin')) el('preset-margin').addEventListener('click', function () { applyDemoMetric('margin'); });
     el('result-group').addEventListener('change', function () {
       selectedId = null;
       filterRows = null;

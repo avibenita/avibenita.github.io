@@ -1698,31 +1698,87 @@
     };
   }
 
-  function demoTable() {
+  var demoCsvCache = '';
+
+  function parseCsv(text) {
+    var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (line) {
+      return line.length;
+    });
+    function split(line) {
+      return String(line).split(',').map(function (cell) {
+        var trimmed = cell.trim();
+        if (trimmed !== '' && /^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+        return trimmed;
+      });
+    }
+    if (!lines.length) return { headers: [], rows: [] };
     return {
-      source: 'demo',
-      address: 'Orders!A1:C7',
-      headers: ['State', 'Sales', 'Cost'],
-      rows: [
-        ['CA', 100, 60],
-        ['California', 900, 810],
-        ['Oregon', 0, 0],
-        ['OR', 20, 12],
-        ['Washington', 50, 30],
-        ['WA', 70, 40]
-      ]
+      headers: split(lines[0]).map(function (header) { return String(header); }),
+      rows: lines.slice(1).map(split)
     };
+  }
+
+  function readDemoCsv() {
+    if (demoCsvCache) return demoCsvCache;
+    if (typeof require === 'function') {
+      try {
+        var fs = require('fs');
+        var path = require('path');
+        demoCsvCache = fs.readFileSync(path.join(__dirname, 'Retail-50.csv'), 'utf8');
+        return demoCsvCache;
+      } catch (err) {}
+    }
+    return '';
+  }
+
+  function setDemoCsv(text) {
+    demoCsvCache = String(text || '');
+    return demoCsvCache;
+  }
+
+  function tableFromCsv(text, meta) {
+    var parsed = parseCsv(text);
+    var table = {
+      source: (meta && meta.source) || 'demo',
+      datasetId: (meta && meta.datasetId) || 'retail-50',
+      address: (meta && meta.address) || '',
+      headers: parsed.headers,
+      rows: parsed.rows
+    };
+    return table;
+  }
+
+  function demoTable() {
+    return tableFromCsv(readDemoCsv(), {
+      source: 'demo',
+      datasetId: 'retail-50',
+      address: ''
+    });
   }
 
   function demoAssignment() {
     return {
       layerId: 'us',
       geography: 'State',
+      geographyIndex: 0,
       mode: 'single',
       statistic: 'sum',
-      measure: 'Sales',
-      group: ''
+      measure: 'Sales_USD',
+      measureIndex: 2,
+      group: 'Month',
+      groupIndex: 1
     };
+  }
+
+  function acceptWorksheetUpdate(current, incoming, options) {
+    options = options || {};
+    if (options.demoLocked && incoming && incoming.source !== 'demo' && !options.explicitRange) {
+      return { accept: false, reason: 'demo' };
+    }
+    if (options.revision != null && incoming && incoming.revision != null && incoming.revision < options.revision) {
+      return { accept: false, reason: 'stale' };
+    }
+    return { accept: true };
   }
 
   function replyIsCurrent(sent, current) {
@@ -1785,6 +1841,10 @@
     demoTable: demoTable,
     retailRecordingTable: retailRecordingTable,
     demoAssignment: demoAssignment,
+    parseCsv: parseCsv,
+    tableFromCsv: tableFromCsv,
+    setDemoCsv: setDemoCsv,
+    acceptWorksheetUpdate: acceptWorksheetUpdate,
     replyIsCurrent: replyIsCurrent,
     geometryFailure: geometryFailure,
     identifierText: identifierText,

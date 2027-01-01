@@ -23,7 +23,7 @@ describe('Regression results dialog handshake', () => {
   });
 
   test('hub keeps the payload through builder-to-results handoff and retries the send', () => {
-    expect(hubHtml).toContain('hub-app-apps.js?v=20261231rh1');
+    expect(hubHtml).toContain('hub-app-apps.js?v=20270101geo3');
     expect(hubApps).toContain('function scheduleRegressionResultsSendsFromHub()');
     expect(hubApps).toContain('function rebuildHubRegressionDataPayload()');
     expect(hubApps).toContain('if (hubRegressionFlowActive && hubRegressionModelSpec) return;');

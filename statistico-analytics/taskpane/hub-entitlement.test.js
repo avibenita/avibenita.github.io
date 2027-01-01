@@ -179,6 +179,20 @@ describe("AppSource entry still uses the production hub", () => {
     expect(hubHtml.indexOf("hub-prep28.html")).toBe(-1);
   });
 
+  test("the production hub shows the Early Access badge on the logo panel", () => {
+    const apps = fs.readFileSync(path.join(root, "hub-app-apps.js"), "utf8");
+    expect(apps).toContain("function licenseBannerText()");
+    expect(apps).toContain('HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign"');
+    expect(apps).toContain('if (HUB_LICENSE && (HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign")) return "";');
+    expect(apps).toContain("Full Statistico functionality is currently available during our Early Access period. We welcome your feedback.");
+    expect(apps).toContain('<span class="hub-license-badge">Early Access</span>');
+    expect(apps).toContain('aria-label="About Early Access"');
+    expect(apps).toContain('document.getElementById("hubBrandBanner")');
+    expect(apps).not.toContain("if (banner) banner.remove();");
+    expect(hubHtml).toContain("hub-license-badge");
+    expect(hubHtml).toContain('id="hubBrandBanner"');
+  });
+
   test("the production hub asks the entitlement policy instead of replacing its catalog", () => {
     expect(prepHtml).toContain("hub-entitlement.js");
     expect(prepHtml.indexOf("hub-entitlement.js")).toBeLessThan(prepHtml.indexOf("hub-app-28.js"));

@@ -5889,7 +5889,7 @@ document.addEventListener("keydown", function (e) {
 });
 
 function licenseBannerText() {
-  if (!HUB_LICENSE || HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign") return "";
+  if (HUB_LICENSE && (HUB_LICENSE.plan !== "EARLY_ACCESS" || HUB_LICENSE.source !== "campaign")) return "";
   return "Full Statistico functionality is currently available during our Early Access period. We welcome your feedback.";
 }
 

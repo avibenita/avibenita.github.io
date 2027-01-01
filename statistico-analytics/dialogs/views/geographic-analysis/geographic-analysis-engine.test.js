@@ -562,7 +562,7 @@ describe('Geographic Analysis matching and summaries', function () {
     var catalogs = { us: us, world: world, ca: ca, il: il, fr: fr };
     var score = Engine.scoreSelectedGeography(table, 0, catalogs);
     expect(score.layerId).toBe('world');
-    expect(score.needsConfirm).toBe(true);
+    expect(score.needsConfirm).toBe(false);
     var matched = Engine.matchRows(table, {
       layerId: 'world',
       geography: 'Country',
@@ -597,7 +597,6 @@ describe('Geographic Analysis matching and summaries', function () {
       statistic: 'mean',
       measure: 'Competitor Distance (km)',
       measureIndex: 1,
-      layerConfirmed: true
     }, world, excluded), {});
     expect(view.matchedRows).toBe(474);
     expect(area(view, 'as').validN).toBeGreaterThan(0);
@@ -634,5 +633,109 @@ describe('Geographic Analysis matching and summaries', function () {
     expect(payload.keys).toEqual(['us-ca', 'us-ca', 'us-ca', 'us-or']);
     expect(payload.formula).toBe('Sum(Sales)');
     expect(payload.rows[2][1]).toBe('');
+  });
+
+  test('Geo-Simple detection picks Country and World without confirming a partial match', function () {
+    var catalogs = {
+      us: Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us'),
+      world: Engine.catalogFromTopology(realTopo('world.topo.json'), 'world'),
+      ca: Engine.catalogFromTopology(realTopo('ca-all.topo.json'), 'ca'),
+      il: Engine.catalogFromTopology(realTopo('il-all.topo.json'), 'il'),
+      fr: Engine.catalogFromTopology(realTopo('fr-all.topo.json'), 'fr')
+    };
+    var retail = Engine.retailRecordingTable();
+    expect(retail.rows).toHaveLength(499);
+    expect(retail.headers[10]).toBe('Country');
+    var detected = Engine.detectGeography(retail, catalogs);
+    expect(detected.ok).toBe(true);
+    expect(detected.geography).toBe('Country');
+    expect(detected.layerId).toBe('world');
+    expect(detected.column).toBe(10);
+    var matched = Engine.matchRows(retail, {
+      layerId: 'world',
+      geography: 'Country',
+      geographyIndex: 10,
+      mode: 'single',
+      statistic: 'mean',
+      measure: 'Competitor Distance (km)',
+      measureIndex: 5
+    }, catalogs.world, null);
+    expect(matched.counts.matched).toBe(474);
+    expect(matched.counts.blank).toBe(25);
+    expect(matched.areaCount).toBe(27);
+    expect(Engine.reviewItems(matched)).toHaveLength(1);
+    var samples = Engine.matchedSamples(retail, 10, catalogs.world);
+    expect(samples.join(' ')).toMatch(/fo → Faroe Islands/);
+    expect(samples.join(' ')).toMatch(/um → United States Minor Outlying Islands/);
+    expect(samples.join(' ')).not.toMatch(/Afghanistan|Albania/);
+
+    var renamed = {
+      address: 'Places!A1:B3',
+      headers: ['Place', 'Sales'],
+      rows: [['Canada', 1], ['Japan', 2], ['France', 3]]
+    };
+    var renamedDetect = Engine.detectGeography(renamed, catalogs);
+    expect(renamedDetect.ok).toBe(true);
+    expect(renamedDetect.geography).toBe('Place');
+    expect(renamedDetect.layerId).toBe('world');
+
+    var ids = {
+      address: 'Ids!A1:B3',
+      headers: ['Id', 'Sales'],
+      rows: [[6, 1], [41, 2], [12, 3]]
+    };
+    expect(Engine.detectGeography(ids, catalogs).none).toBe(true);
+
+    var caOnly = {
+      address: 'Codes!A1:B3',
+      headers: ['Code', 'Sales'],
+      rows: [['CA', 1], ['CA', 2]]
+    };
+    var caDetect = Engine.detectGeography(caOnly, catalogs);
+    expect(caDetect.ambiguous).toBe(true);
+    expect(caDetect.alternatives.some(function (item) { return item.layerId === 'us'; })).toBe(true);
+    expect(caDetect.alternatives.some(function (item) { return item.layerId === 'world'; })).toBe(true);
+    expect(Engine.matchToken(catalogs.us, 'CA').name).toBe('California');
+    expect(Engine.matchToken(catalogs.world, 'CA').name).toBe('Canada');
+
+    var twoFields = {
+      address: 'Both!A1:C3',
+      headers: ['Country', 'State', 'Sales'],
+      rows: [['United States of America', 'California', 1], ['Canada', 'Ontario', 2]]
+    };
+    var two = Engine.detectGeography(twoFields, catalogs);
+    expect(two.ambiguous).toBe(true);
+    expect(two.alternatives.some(function (item) { return item.geography === 'Country'; })).toBe(true);
+    expect(two.alternatives.some(function (item) { return item.geography === 'State'; })).toBe(true);
+
+    var none = {
+      address: 'Words!A1:B2',
+      headers: ['Note', 'Sales'],
+      rows: [['hello', 1], ['world', 2]]
+    };
+    expect(Engine.detectGeography(none, catalogs).none).toBe(true);
+
+    var demo = Engine.demoTable();
+    var demoDetect = Engine.detectGeography(demo, catalogs);
+    expect(demoDetect.ok).toBe(true);
+    expect(demoDetect.geography).toBe('State');
+    expect(demoDetect.layerId).toBe('us');
+
+    var full = {
+      address: 'States!A1:B3',
+      headers: ['State', 'Sales'],
+      rows: [['California', 1], ['Oregon', 2], ['Washington', 3]]
+    };
+    expect(Engine.scoreSelectedGeography(full, 0, catalogs).layerId).toBe('us');
+    expect(Engine.scoreSelectedGeography(full, 0, catalogs).needsConfirm).toBe(false);
+    expect(Engine.canRun(full, {
+      layerId: 'us',
+      geography: 'State',
+      geographyIndex: 0,
+      mode: 'single',
+      statistic: 'sum',
+      measure: 'Sales',
+      measureIndex: 1
+    }, catalogs.us, null).ok).toBe(true);
   });
 });

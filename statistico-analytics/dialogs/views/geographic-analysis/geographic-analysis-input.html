@@ -12,36 +12,43 @@
   <script src="../shared-config.js?v=20261217tip"></script>
   <script src="../../shared/column-type.js?v=20260910num1"></script>
   <script src="../shared/number-format.js?v=20261231dec2"></script>
-  <script src="geographic-analysis-engine.js?v=20261231geo12"></script>
+  <script src="geographic-analysis-engine.js?v=20270101geo1"></script>
   <style>
     html, body { height: 100%; margin: 0; max-width: 100%; overflow: hidden; }
     .cfg-shell { height: 100%; max-width: 100%; display: flex; flex-direction: column; }
     .geo-input-body { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
     .geo-input-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .geo-note { margin: 0; font-size: 12px; color: var(--cfg-text3, #64748b); }
-    .geo-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.9fr); gap: 10px; min-height: 0; flex: 1 1 auto; }
+    .geo-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(260px, 1fr); gap: 10px; min-height: 0; flex: 1 1 auto; }
     .geo-vars { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--cfg-border); border-radius: 8px; background: var(--cfg-surface); }
-    .geo-vars-head, .geo-var-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 78px; gap: 6px; align-items: center; padding: 6px 8px; }
+    .geo-vars-head, .geo-var-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 6px 8px; }
     .geo-vars-head { font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--cfg-border); }
-    .geo-vars-head span:not(:first-child), .geo-var-row label { text-align: center; }
     #variablesListBox { min-height: 0; overflow-x: hidden; overflow-y: auto; }
-    .geo-var-row { border-bottom: 1px solid var(--cfg-border); }
+    .geo-var-row { border-bottom: 1px solid var(--cfg-border); cursor: pointer; }
     .geo-var-row:last-child { border-bottom: none; }
-    .geo-var-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .geo-var-row:focus { outline: 2px solid #0E8A8A; outline-offset: -2px; }
+    .geo-var-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
     .geo-var-stats { font-size: 11px; color: var(--cfg-text3); }
-    .geo-var-row input { width: 16px; height: 16px; }
+    .geo-icon { color: #0E8A8A; font-size: 13px; }
+    .geo-use-geo { font-size: 11px; padding: 2px 6px; }
     .geo-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-    .geo-map-card, .geo-more, .geo-measure-card { border: 1px solid var(--cfg-border); border-radius: 8px; padding: 8px; background: var(--cfg-surface); }
-    .geo-map-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .geo-drop, .geo-more { border: 1px solid var(--cfg-border); border-radius: 8px; padding: 8px; background: var(--cfg-surface); }
+    .geo-drop.drag-over { border-color: #0E8A8A; box-shadow: inset 0 0 0 1px #0E8A8A; }
+    .geo-drop-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; }
+    .geo-drop-title span { display: flex; align-items: center; gap: 6px; }
+    .geo-chip { display: inline-flex; align-items: center; gap: 6px; margin: 6px 6px 0 0; padding: 4px 8px; border-radius: 999px; background: rgba(14,138,138,.16); font-size: 12px; }
+    .geo-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
     .geo-status { margin: 6px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+    .geo-alt { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .geo-review-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px; border-radius: 8px; background: rgba(255,165,120,.16); }
     #review-scroll { max-height: 150px; overflow: auto; }
     .review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .geo-review-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .geo-review-table th, .geo-review-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--cfg-border); vertical-align: top; }
-    .geo-input-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-    .geo-input-grid label, .geo-more label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 140px; flex: 1 1 160px; }
-    .builder-row { display: flex; flex-wrap: wrap; gap: 3px; }
+    .geo-review-table th, .geo-review-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--cfg-border); vertical-align: top; overflow-wrap: anywhere; }
+    #review-scroll { overflow-x: hidden; }
+    .geo-input-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .geo-input-grid label, .geo-more label, #calc-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 140px; flex: 1 1 160px; }
+    .builder-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
     .builder-row button { font-size: 11px; padding: 3px 6px; }
     .geo-more summary { cursor: pointer; font-size: 12px; font-weight: 600; }
     .cfg-footer { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
@@ -95,75 +102,78 @@
 
       <div class="geo-layout">
         <section class="geo-vars" aria-label="Worksheet variables">
-          <div class="geo-vars-head"><span>Variable</span><span>Geography</span><span>Measure</span></div>
+          <div class="geo-vars-head"><span>Variable</span><span>Type</span></div>
           <div id="variablesListBox" role="list"></div>
         </section>
         <div class="geo-side">
-          <section class="geo-map-card">
-            <div class="geo-map-head">
-              <b id="map-label">Map</b>
-              <button type="button" class="cfg-btn" id="browse-maps">Browse maps</button>
+          <section class="geo-drop" id="geo-box" data-role="geography" aria-label="Geography">
+            <div class="geo-drop-title">
+              <span><i class="fa-solid fa-map-location-dot geo-icon" id="geo-box-icon" aria-hidden="true"></i> Geography</span>
+              <button type="button" class="cfg-btn" id="change-map">Change map</button>
             </div>
-            <p class="geo-status" id="match-summary" aria-live="polite">Choose one Geography field.</p>
-            <div id="layer-choice" hidden></div>
+            <div id="geo-chip"></div>
+            <p class="geo-status" id="match-summary" aria-live="polite">Drop or click a location field.</p>
+            <p class="geo-note" id="map-samples"></p>
+            <div class="geo-alt" id="geo-alternatives"></div>
             <div class="geo-review-banner" id="review-banner" hidden>
-              <b id="review-count">0 rows need review</b>
+              <b id="review-count">Review unmatched rows</b>
               <button type="button" class="cfg-btn" id="review-open">Review</button>
             </div>
-                <div id="review-panel" hidden>
-                  <div id="review-scroll">
-                    <table class="geo-review-table">
-                      <thead><tr><th>Value</th><th>Reason</th><th>Rows</th><th>Worksheet rows</th><th>Action</th></tr></thead>
-                      <tbody id="review-body"></tbody>
-                    </table>
-                  </div>
-                  <div class="review-actions">
-                    <button type="button" class="cfg-btn create-map" id="create-matched" hidden>Create map with matched rows</button>
-                    <button type="button" class="cfg-btn" id="review-close">Close review</button>
-                  </div>
-                </div>
-            <details class="geo-more" id="map-details">
-              <summary>Map details</summary>
-              <p class="geo-note" id="map-samples"></p>
-              <button type="button" class="cfg-btn" id="reference-sheet">Add map reference sheet</button>
-              <label><input type="checkbox" id="reference-validation" /> Also add an Excel list of accepted names</label>
-            </details>
-          </section>
-          <section class="geo-measure-card" id="measure-options" hidden>
-            <div id="single-fields" class="geo-input-grid">
-              <label>Statistic
-                <select id="statistic"></select>
-              </label>
+            <div id="review-panel" hidden>
+              <div id="review-scroll">
+                <table class="geo-review-table">
+                  <thead><tr><th>Value</th><th>Reason</th><th>Rows</th><th>Cells</th><th>Action</th></tr></thead>
+                  <tbody id="review-body"></tbody>
+                </table>
+              </div>
+              <div class="review-actions">
+                <button type="button" class="cfg-btn" id="exclude-remaining" hidden>Exclude remaining rows</button>
+                <button type="button" class="cfg-btn create-map" id="create-matched" hidden>Create map with matched rows</button>
+                <button type="button" class="cfg-btn" id="review-close">Close review</button>
+              </div>
             </div>
-            <div id="calc-fields" hidden>
-              <div class="geo-input-grid">
-                <label>Calculated measure
-                  <select id="preset">
-                    <option value="">Choose formula</option>
-                    <option value="margin">Margin %</option>
-                    <option value="difference">Difference</option>
-                    <option value="ratio">Ratio</option>
-                  </select>
-                </label>
-                <label>Measure name
-                  <input type="text" id="measure-name" value="" />
-                </label>
-                <label>Format
-                  <select id="measure-format">
-                    <option value="number">Number</option>
-                    <option value="percentage">Percentage</option>
-                  </select>
+          </section>
+          <section class="geo-drop" id="values-box" data-role="values" aria-label="Values">
+            <div class="geo-drop-title"><span>Values</span></div>
+            <div id="value-chips"></div>
+            <p class="geo-status" id="value-error" hidden></p>
+            <p class="geo-note" id="value-hint">Click a numeric field, or drop it here.</p>
+            <div id="measure-options" hidden>
+              <div id="single-fields" class="geo-input-grid">
+                <label>Summarize by
+                  <select id="statistic"></select>
                 </label>
               </div>
-              <label>Formula
-                <input type="text" id="expression" />
-              </label>
-              <div class="builder-row" id="builder-tokens"></div>
+              <div id="calc-fields" hidden>
+                <div class="geo-input-grid">
+                  <label>Calculated measure
+                    <select id="preset">
+                      <option value="">Choose formula</option>
+                      <option value="margin">Margin %</option>
+                      <option value="difference">Difference</option>
+                      <option value="ratio">Ratio</option>
+                    </select>
+                  </label>
+                  <label>Measure name
+                    <input type="text" id="measure-name" value="" />
+                  </label>
+                  <label>Format
+                    <select id="measure-format">
+                      <option value="number">Number</option>
+                      <option value="percentage">Percentage</option>
+                    </select>
+                  </label>
+                </div>
+                <label>Formula
+                  <input type="text" id="expression" />
+                </label>
+                <div class="builder-row" id="builder-tokens"></div>
+              </div>
             </div>
           </section>
           <details class="geo-more">
-            <summary>More options</summary>
-            <label>By group
+            <summary>By group</summary>
+            <label>Group
               <select id="group"></select>
             </label>
           </details>
@@ -178,17 +188,19 @@
         <b id="create-summary">Choose a Geography field and a numeric measure.</b>
         <span class="geo-note" id="create-hint">Choose one Geography field.</span>
       </div>
-      <button type="button" class="cfg-btn" id="review-footer" hidden>Review</button>
+      <button type="button" class="cfg-btn" id="review-footer" hidden>Review unmatched rows</button>
       <button class="cfg-btn create-map" id="run" disabled>Create Map</button>
     </div>
   </div>
   <dialog id="map-dialog">
-    <h3>Browse maps</h3>
+    <h3>Change map</h3>
     <input id="map-search" type="search" placeholder="Search maps" aria-label="Search maps" />
-        <p class="geo-note">Change Geography in the variable list to use a different column. Zooming a country map does not turn countries into states.</p>
-        <div id="map-choices"></div>
-        <button type="button" class="cfg-btn" id="map-dialog-close">Close</button>
+    <p class="geo-note">Compatible maps list the names or codes this field needs. Zooming a country map does not turn countries into states.</p>
+    <div id="map-choices"></div>
+    <button type="button" class="cfg-btn" id="reference-sheet">Add map reference sheet</button>
+    <label class="geo-note"><input type="checkbox" id="reference-validation" /> Also add an Excel list of accepted names</label>
+    <button type="button" class="cfg-btn" id="map-dialog-close">Close</button>
   </dialog>
-  <script src="geographic-analysis-input.js?v=20261231geo12"></script>
+  <script src="geographic-analysis-input.js?v=20270101geo1"></script>
 </body>
 </html>

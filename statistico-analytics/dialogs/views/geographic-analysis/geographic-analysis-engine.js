@@ -653,21 +653,195 @@
       if (adminHit && !countryHit) adminOnly += 1;
     });
     var mixedLevels = countryOnly > 0 && adminOnly > 0;
-    var needsConfirm = codeOnly || mixedLevels || complete.length > 1 || (partial.length > 1 && complete.length !== 1);
-    if (complete.length === 1 && !needsConfirm) {
-      return { ok: true, ambiguous: false, needsConfirm: false, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: complete[0].layerId, layers: layers, best: complete[0], labels: labels };
-    }
-    if (complete.length > 1 || mixedLevels || (complete.length === 1 && needsConfirm)) {
-      return { ok: false, ambiguous: complete.length !== 1 || mixedLevels, needsConfirm: true, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: complete.length === 1 ? complete[0].layerId : '', layers: complete.length ? complete : layers, best: complete.length === 1 ? complete[0] : null, labels: labels };
-    }
     if (!partial.length) {
-      return { ok: false, ambiguous: false, none: true, needsConfirm: false, layerId: '', layers: layers, best: null, labels: labels };
+      return { ok: false, ambiguous: false, none: true, needsConfirm: false, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: '', layers: layers, best: null, labels: labels, alternatives: [] };
     }
-    partial.sort(function (a, b) { return b.matchedRows - a.matchedRows; });
-    if (partial.length > 1 && partial[0].matchedRows === partial[1].matchedRows) {
-      return { ok: false, ambiguous: true, needsConfirm: true, layerId: '', layers: partial, best: null, labels: labels };
+    partial.sort(function (a, b) {
+      if (b.matchedRows !== a.matchedRows) return b.matchedRows - a.matchedRows;
+      return b.areaCount - a.areaCount;
+    });
+    var best = partial[0];
+    var tied = partial.filter(function (layer) {
+      return layer.matchedRows === best.matchedRows && layer.areaCount === best.areaCount;
+    });
+    if (tied.length > 1) {
+      return { ok: false, ambiguous: true, needsConfirm: true, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: '', layers: tied, best: null, labels: labels, alternatives: tied };
     }
-    return { ok: false, ambiguous: false, partial: true, needsConfirm: needsConfirm, codeOnly: codeOnly, mixedLevels: mixedLevels, layerId: partial[0].layerId, layers: layers, best: partial[0], labels: labels };
+    return {
+      ok: !!best.complete,
+      ambiguous: false,
+      partial: !best.complete,
+      needsConfirm: false,
+      codeOnly: codeOnly,
+      mixedLevels: mixedLevels,
+      layerId: best.layerId,
+      layers: layers,
+      best: best,
+      labels: labels,
+      alternatives: []
+    };
+  }
+
+  function headerGeographyHint(header) {
+    var key = normalizeKey(header);
+    if (!key) return '';
+    if (/\b(country|countries|nation|nations)\b/.test(key)) return 'country';
+    if (/\b(state|states|province|provinces|region|regions|district|districts|territory|territories)\b/.test(key)) return 'admin1';
+    return '';
+  }
+
+  function columnLooksLikeMeasure(table, column) {
+    var rows = (table && table.rows) || [];
+    var numeric = 0;
+    var text = 0;
+    rows.forEach(function (row) {
+      var value = row && row[column];
+      if (value == null || value === '') return;
+      if (parseNumeric(value).ok) numeric += 1;
+      else text += 1;
+    });
+    return numeric > 0 && text === 0;
+  }
+
+  function uniqueMatchRate(table, column, catalog) {
+    var labels = distinctGeographyLabels(table, column).filter(function (label) {
+      return label.key && !label.error;
+    });
+    if (!labels.length) return 0;
+    var matched = 0;
+    labels.forEach(function (label) {
+      if (matchToken(catalog, label.text).status === 'matched') matched += 1;
+    });
+    return matched / labels.length;
+  }
+
+  function identifierFormatBonus(table, column) {
+    var labels = distinctGeographyLabels(table, column).filter(function (label) {
+      return label.key && !label.error;
+    });
+    if (!labels.length) return 0;
+    var codes = 0;
+    var names = 0;
+    labels.forEach(function (label) {
+      if (label.key.length <= 3 && !/[a-z]{4,}/.test(label.key)) codes += 1;
+      else names += 1;
+    });
+    if (codes === labels.length || names === labels.length) return 12;
+    return 4;
+  }
+
+  function matchedSamples(table, column, catalog) {
+    var preferred = ['fo', 'um'];
+    var found = [];
+    var seen = {};
+    (table && table.rows || []).forEach(function (_, index) {
+      var ident = geographyValue(table, index, column);
+      if (ident.error) return;
+      var raw = ident.text;
+      var key = normalizeKey(raw);
+      if (!key || seen[key]) return;
+      var match = matchToken(catalog, raw);
+      if (match.status !== 'matched') return;
+      seen[key] = true;
+      found.push({ raw: raw, name: match.name, key: key });
+    });
+    found.sort(function (a, b) {
+      var ai = preferred.indexOf(a.key);
+      var bi = preferred.indexOf(b.key);
+      if (ai >= 0 && bi < 0) return -1;
+      if (bi >= 0 && ai < 0) return 1;
+      if (ai >= 0 && bi >= 0) return ai - bi;
+      return 0;
+    });
+    return found.slice(0, 4).map(function (item) {
+      return item.raw + ' → ' + item.name;
+    });
+  }
+
+  function detectGeography(table, catalogs) {
+    var headers = (table && table.headers) || [];
+    var candidates = [];
+    headers.forEach(function (header, column) {
+      var hint = headerGeographyHint(header);
+      var measureLike = columnLooksLikeMeasure(table, column);
+      Object.keys(PRESETS).forEach(function (layerId) {
+        var catalog = catalogs && catalogs[layerId];
+        if (!catalog || !catalog.ok) return;
+        var score = scoreColumn((table && table.rows) || [], column, catalog);
+        if (!score.matchedRows) return;
+        var uniqueRate = uniqueMatchRate(table, column, catalog);
+        var points = score.matchedRows * 10 + score.distinctLabels * 4 + uniqueRate * 40 + identifierFormatBonus(table, column);
+        if (hint && PRESETS[layerId].level === hint) points += 50;
+        if (hint && PRESETS[layerId].level !== hint) points -= 25;
+        if (measureLike && !hint) points -= 120;
+        if (uniqueRate < 0.5) points -= 40;
+        if (score.distinctLabels <= 1 && score.matchedRows < 3 && !hint) points -= 20;
+        candidates.push({
+          column: column,
+          geography: String(header),
+          layerId: layerId,
+          label: PRESETS[layerId].label,
+          matchedRows: score.matchedRows,
+          distinctLabels: score.distinctLabels,
+          nonblank: score.nonblank,
+          uniqueRate: uniqueRate,
+          headerHint: hint,
+          points: points
+        });
+      });
+    });
+    candidates.sort(function (a, b) {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.matchedRows !== a.matchedRows) return b.matchedRows - a.matchedRows;
+      return a.column - b.column;
+    });
+    if (!candidates.length) {
+      return { ok: false, none: true, ambiguous: false, column: -1, layerId: '', alternatives: [], candidates: candidates };
+    }
+    var best = candidates[0];
+    var credibleByColumn = {};
+    candidates.forEach(function (item) {
+      if (item.uniqueRate < 0.5 || !item.matchedRows) return;
+      if (!credibleByColumn[item.column] || item.points > credibleByColumn[item.column].points) {
+        credibleByColumn[item.column] = item;
+      }
+    });
+    var credibleColumns = Object.keys(credibleByColumn);
+    var close = candidates.filter(function (item) {
+      return item.points >= best.points - 25 && (item.column !== best.column || item.layerId !== best.layerId);
+    });
+    if (credibleColumns.length > 1 || close.length) {
+      var alternatives = credibleColumns.length > 1
+        ? credibleColumns.map(function (column) { return credibleByColumn[column]; })
+        : [best].concat(close);
+      alternatives = alternatives.filter(function (item, index, list) {
+        return list.findIndex(function (other) {
+          return other.column === item.column && other.layerId === item.layerId;
+        }) === index;
+      });
+      return {
+        ok: false,
+        none: false,
+        ambiguous: true,
+        column: -1,
+        layerId: '',
+        geography: '',
+        alternatives: alternatives,
+        candidates: candidates
+      };
+    }
+    return {
+      ok: true,
+      none: false,
+      ambiguous: false,
+      column: best.column,
+      geography: best.geography,
+      layerId: best.layerId,
+      matchedRows: best.matchedRows,
+      distinctLabels: best.distinctLabels,
+      alternatives: [],
+      candidates: candidates
+    };
   }
 
   function distinctGeographyLabels(table, column) {
@@ -1068,9 +1242,6 @@
     }
     if (!assignment || !assignment.layerId || !PRESETS[assignment.layerId]) {
       return { ok: false, reason: 'Choose a map layer.' };
-    }
-    if (assignment.needsLayerConfirm && !assignment.layerConfirmed) {
-      return { ok: false, reason: 'Confirm the map before running.' };
     }
     if (!catalog || !catalog.ok) {
       return { ok: false, reason: 'The map layer is not loaded.' };
@@ -1487,15 +1658,42 @@
     };
     var rows = [];
     var i;
-    for (i = 0; i < 25; i += 1) rows.push(['', 10 + i]);
+    function retailRow(country, seed) {
+      return [
+        80 + (seed % 40),
+        12 + (seed % 9),
+        900 + (seed % 50),
+        8 + (seed % 6),
+        40 + (seed % 20),
+        10 + seed,
+        3 + (seed % 3),
+        4 + (seed % 8),
+        seed % 2 ? 'North' : 'South',
+        seed % 2 ? 'Mall' : 'Street',
+        country
+      ];
+    }
+    for (i = 0; i < 25; i += 1) rows.push(retailRow('', i));
     Object.keys(frequencies).forEach(function (code) {
       var n;
-      for (n = 0; n < frequencies[code]; n += 1) rows.push([code, 20 + n]);
+      for (n = 0; n < frequencies[code]; n += 1) rows.push(retailRow(code, 20 + n));
     });
     return {
       source: 'fixture',
-      address: "'Retail data'!A1:B500",
-      headers: ['Country', 'Competitor Distance (km)'],
+      address: "'Retail data'!A1:K500",
+      headers: [
+        'Monthly Sales ($000)',
+        'Advertising ($000)',
+        'Floor Area (m²)',
+        'Employees',
+        'Local Income ($000)',
+        'Competitor Distance (km)',
+        'Customer Rating',
+        'Store Age (years)',
+        'Region',
+        'Store Format',
+        'Country'
+      ],
       rows: rows
     };
   }
@@ -1570,6 +1768,9 @@
     columnLetter: columnLetter,
     assignedIndex: assignedIndex,
     scoreSelectedGeography: scoreSelectedGeography,
+    detectGeography: detectGeography,
+    matchedSamples: matchedSamples,
+    headerGeographyHint: headerGeographyHint,
     parseExpression: parseExpression,
     formulaLabel: formulaLabel,
     presetExpression: presetExpression,

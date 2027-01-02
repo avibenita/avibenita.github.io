@@ -361,9 +361,7 @@
         var slot = measureIndexes.indexOf(index);
         role = currentMode() === 'calculated' && measureIndexes.length >= 2 ? ('Value ' + String.fromCharCode(65 + slot)) : 'Value';
       } else if (el('group').value !== '' && Number(el('group').value) === index) role = 'Group';
-      stats.textContent = ((table.source === 'demo' || !table.address)
-        ? type.label
-        : (Engine.columnLetter(table.address, index) + ' · ' + type.label));
+      stats.textContent = type.label;
       body.appendChild(title);
       body.appendChild(stats);
       row.appendChild(body);
@@ -450,7 +448,7 @@
     var error = el('value-error');
     error.hidden = !valueError;
     error.textContent = valueError;
-    el('value-hint').hidden = measureIndexes.length > 0;
+    if (el('value-help')) el('value-help').hidden = measureIndexes.length > 0;
     if (el('swap-fields')) el('swap-fields').hidden = customActive || measureIndexes.length !== 2;
   }
   function fillGroup() {
@@ -492,7 +490,6 @@
     var options = el('measure-options');
     var single = el('single-fields');
     var calc = el('calc-fields');
-    var empty = el('calc-empty');
     var fx = el('custom-formula');
     if (fx) fx.textContent = customActive ? 'ƒx Edit formula' : 'ƒx Custom formula';
     if (el('preset') && el('preset').options[0]) {
@@ -500,11 +497,9 @@
     }
     if (!measureIndexes.length && !customActive) {
       options.hidden = true;
-      if (empty) empty.hidden = false;
       return;
     }
     options.hidden = false;
-    if (empty) empty.hidden = true;
     single.hidden = currentMode() !== 'single';
     calc.hidden = currentMode() !== 'calculated';
     if (currentMode() === 'calculated') {
@@ -730,6 +725,7 @@
     var run = el('run');
     var reviewFooter = el('review-footer');
     reviewFooter.hidden = true;
+    hint.hidden = false;
     if (el('retry-run')) el('retry-run').hidden = retryAction !== 'run';
     if (!table) {
       summary.textContent = 'Load a worksheet range first.';
@@ -738,8 +734,11 @@
       return;
     }
     if (geoIndex < 0 || !measureIndexes.length) {
-      summary.textContent = 'Choose a Geography field and a numeric measure.';
-      hint.textContent = geoIndex < 0 ? 'Choose one Geography field.' : 'Choose one numeric measure.';
+      summary.textContent = geoIndex < 0
+        ? 'Choose a Geography field and a numeric measure.'
+        : 'Choose one numeric measure.';
+      hint.textContent = '';
+      hint.hidden = true;
       run.disabled = true;
       return;
     }
@@ -810,6 +809,7 @@
     var unresolved = unresolvedRows(matched);
     el('review-banner').hidden = !unresolved;
     el('review-count').textContent = 'Review ' + unresolved + ' unmatched rows';
+    el('review-open').hidden = !!(unresolved && reviewOpen);
     el('review-panel').hidden = !(unresolved && reviewOpen);
     el('create-matched').hidden = !unresolved;
     el('create-matched').textContent = 'Create map with ' + ((matched && matched.counts.matched) || 0) + ' rows';
@@ -1494,12 +1494,14 @@
     function openReview() {
       reviewOpen = true;
       el('review-panel').hidden = false;
+      el('review-open').hidden = true;
     }
     el('review-open').addEventListener('click', openReview);
     el('review-footer').addEventListener('click', openReview);
     el('review-close').addEventListener('click', function () {
       reviewOpen = false;
       el('review-panel').hidden = true;
+      el('review-open').hidden = false;
     });
     el('exclude-remaining').addEventListener('click', function () {
       excludeUnresolved();

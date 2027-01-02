@@ -12,7 +12,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-config.js?v=20261217tip"></script>
   <script src="../../../statistico-analytics/dialogs/shared/column-type.js?v=20260910num1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/number-format.js?v=20261231dec2"></script>
-  <script src="geographic-analysis-engine.js?v=20270102geo1"></script>
+  <script src="geographic-analysis-engine.js?v=20270102geo2"></script>
   <style>
     html, body { height: 100%; margin: 0; max-width: 100%; overflow: hidden; }
     .cfg-shell { height: 100%; max-width: 100%; display: flex; flex-direction: column; }
@@ -22,6 +22,11 @@
     .geo-source-copy b { display: block; font-size: 15px; }
     .geo-note { margin: 0; font-size: 14px; color: var(--cfg-text2, #94a3b8); }
     .geo-layout { display: grid; grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); gap: 16px; min-height: 0; flex: 1 1 auto; }
+    .geo-panel { flex: 0 0 auto; }
+    .geo-panel-head, .geo-guide-head, .geo-guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .geo-candidates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .geo-candidates .cfg-btn.active { border-color: #0E8A8A; background: rgba(14,138,138,.16); }
+    .geo-empty-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .geo-card { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--cfg-border); border-radius: 12px; background: var(--cfg-surface); padding: 14px 16px; }
     .geo-card h3, .geo-drop-title { margin: 0; font-size: 17px; font-weight: 700; }
     .geo-vars { min-height: 0; }
@@ -72,8 +77,14 @@
     .cfg-btn.create-map { flex: 0 0 auto; min-width: 148px; background: #0E8A8A; border: 1px solid #0B6E6E; color: #fff; font-weight: 800; }
     .cfg-btn.create-map:disabled { opacity: .55; }
     .cfg-btn.fx { font-weight: 700; }
-    #map-dialog, #formula-editor { border: 1px solid var(--cfg-border); border-radius: 12px; padding: 16px; background: var(--cfg-surface); color: var(--cfg-text); }
+    #map-dialog, #formula-editor, #map-guide { border: 1px solid var(--cfg-border); border-radius: 12px; padding: 16px; background: var(--cfg-surface); color: var(--cfg-text); }
     #map-dialog { width: min(460px, 94vw); }
+    #map-guide { width: min(640px, 96vw); max-height: 92vh; }
+    #map-guide[open] { display: flex; flex-direction: column; }
+    #map-guide-scroll { min-height: 0; overflow: auto; margin: 8px 0; }
+    .geo-guide-group { margin-top: 10px; }
+    .geo-guide-item { padding: 8px 0; border-top: 1px solid var(--cfg-border); }
+    .geo-guide-item b { display: block; }
     #formula-editor { width: min(640px, 96vw); max-height: 92vh; overflow: auto; }
     #map-dialog input, #formula-editor textarea, #formula-editor input { width: 100%; margin: 8px 0; }
     #formula-editor textarea { min-height: 84px; font: 15px/1.5 Consolas, "Segoe UI", sans-serif; resize: vertical; }
@@ -133,36 +144,47 @@
       </div>
       <p class="geo-note" id="progress" hidden>Loading map index…</p>
 
+      <section class="geo-card geo-drop geo-panel" id="geo-box" data-role="geography" aria-label="Geography">
+        <div class="geo-panel-head">
+          <span class="geo-drop-title"><i class="fa-solid fa-map-location-dot geo-icon" id="geo-box-icon" aria-hidden="true"></i> Geography</span>
+          <div class="geo-card-actions">
+            <button type="button" class="cfg-btn" id="open-map-guide">What can I map?</button>
+            <button type="button" class="cfg-btn" id="change-map">Change map</button>
+          </div>
+        </div>
+        <p class="geo-status" id="geo-count" aria-live="polite">Scanning columns…</p>
+        <div class="geo-candidates" id="geo-candidates"></div>
+        <div id="geo-chip"></div>
+        <p class="geo-status" id="match-summary" aria-live="polite">Drop or click a location field.</p>
+        <p class="geo-note" id="map-samples" hidden></p>
+        <div class="geo-alt" id="geo-alternatives"></div>
+        <div class="geo-empty-actions" id="geo-empty-actions" hidden>
+          <button type="button" class="cfg-btn" id="geo-choose-range">Choose another range</button>
+          <button type="button" class="cfg-btn" id="geo-review-field">Review a field manually</button>
+          <button type="button" class="cfg-btn" id="geo-try-demo">Try demo</button>
+        </div>
+        <div class="geo-review-banner" id="review-banner" hidden>
+          <b id="review-count">Review unmatched rows</b>
+          <button type="button" class="cfg-btn" id="review-open">Review</button>
+        </div>
+        <div id="review-panel" hidden>
+          <div id="review-scroll">
+            <div id="review-body" class="geo-review-list" role="list"></div>
+          </div>
+          <div class="review-actions">
+            <button type="button" class="cfg-btn" id="exclude-remaining" hidden>Exclude remaining rows</button>
+            <button type="button" class="cfg-btn create-map" id="create-matched" hidden>Create map with matched rows</button>
+            <button type="button" class="cfg-btn" id="review-close">Close review</button>
+          </div>
+        </div>
+      </section>
+
       <div class="geo-layout">
         <section class="geo-card geo-vars" aria-label="Worksheet variables">
           <h3>Variables</h3>
           <div id="variablesListBox" role="list"></div>
         </section>
         <div class="geo-side">
-          <section class="geo-card geo-drop" id="geo-box" data-role="geography" aria-label="Geography">
-            <div class="geo-drop-title">
-              <span><i class="fa-solid fa-map-location-dot geo-icon" id="geo-box-icon" aria-hidden="true"></i> Geography</span>
-              <button type="button" class="cfg-btn" id="change-map">Change map</button>
-            </div>
-            <div id="geo-chip"></div>
-            <p class="geo-status" id="match-summary" aria-live="polite">Drop or click a location field.</p>
-            <p class="geo-note" id="map-samples" hidden></p>
-            <div class="geo-alt" id="geo-alternatives"></div>
-            <div class="geo-review-banner" id="review-banner" hidden>
-              <b id="review-count">Review unmatched rows</b>
-              <button type="button" class="cfg-btn" id="review-open">Review</button>
-            </div>
-            <div id="review-panel" hidden>
-              <div id="review-scroll">
-                <div id="review-body" class="geo-review-list" role="list"></div>
-              </div>
-              <div class="review-actions">
-                <button type="button" class="cfg-btn" id="exclude-remaining" hidden>Exclude remaining rows</button>
-                <button type="button" class="cfg-btn create-map" id="create-matched" hidden>Create map with matched rows</button>
-                <button type="button" class="cfg-btn" id="review-close">Close review</button>
-              </div>
-            </div>
-          </section>
           <section class="geo-card geo-drop" id="values-box" data-role="values" aria-label="Values">
             <div class="geo-drop-title">
               <span>Values</span>
@@ -235,6 +257,18 @@
       <button class="cfg-btn create-map" id="run" disabled>Create Map</button>
     </div>
   </div>
+  <dialog id="map-guide" aria-labelledby="map-guide-title">
+    <div class="geo-guide-head">
+      <h3 id="map-guide-title">What can I map?</h3>
+      <button type="button" class="cfg-btn" id="map-guide-close">Close</button>
+    </div>
+    <p class="geo-status" id="map-guide-summary"></p>
+    <p class="geo-note" id="map-guide-meaning">Each mapped area receives one value calculated from its matching records.</p>
+    <div class="geo-guide-actions" id="map-guide-next"></div>
+    <input id="map-guide-search" type="search" placeholder="Search maps" aria-label="Search maps" />
+    <div id="map-guide-scroll"></div>
+    <p class="geo-note">Zooming a country map does not turn countries into states.</p>
+  </dialog>
   <dialog id="map-dialog">
     <h3>Change map</h3>
     <input id="map-search" type="search" placeholder="Search maps" aria-label="Search maps" />
@@ -291,6 +325,6 @@
       <button type="button" class="cfg-btn create-map" id="editor-apply">Apply</button>
     </div>
   </dialog>
-  <script src="geographic-analysis-input.js?v=20270102geo1"></script>
+  <script src="geographic-analysis-input.js?v=20270102geo2"></script>
 </body>
 </html>

@@ -757,6 +757,58 @@ describe('Geographic Analysis matching and summaries', function () {
     }, catalogs.us, null).ok).toBe(true);
   });
 
+  test('discovery scans every column, keeps Region independent, and reports verified maps', function () {
+    var catalogs = {
+      us: Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us'),
+      world: Engine.catalogFromTopology(realTopo('world.topo.json'), 'world'),
+      ca: Engine.catalogFromTopology(realTopo('ca-all.topo.json'), 'ca'),
+      il: Engine.catalogFromTopology(realTopo('il-all.topo.json'), 'il'),
+      fr: Engine.catalogFromTopology(realTopo('fr-all.topo.json'), 'fr')
+    };
+    var retail = Engine.retailRecordingTable();
+    var found = Engine.discoverGeography(retail, catalogs);
+    expect(found.candidates).toHaveLength(1);
+    expect(found.candidates[0].geography).toBe('Country');
+    expect(found.candidates[0].letter).toBe('K');
+    expect(found.candidates[0].best.layerId).toBe('world');
+    expect(found.candidates[0].best.matchedRows).toBe(474);
+    expect(found.candidates[0].best.areaCount).toBe(27);
+    expect(found.total).toBe(499);
+    var region = found.fields.filter(function (field) { return field.geography === 'Region'; })[0];
+    expect(region.candidate).toBe(false);
+    expect(region.groupable).toBe(true);
+    expect(region.examples.join(' ')).toMatch(/North|South/);
+    expect(found.maps.filter(function (map) { return map.verified; }).map(function (map) { return map.layerId; }).sort()).toEqual(['ca', 'fr', 'il', 'us', 'world']);
+    expect(found.maps.filter(function (map) { return map.layerId === 'world'; })[0].works).toBe(true);
+    expect(found.fields.filter(function (field) { return field.geography === 'Country'; })[0].layers.some(function (layer) {
+      return layer.layerId === 'us' && layer.uniqueRate < 0.5;
+    })).toBe(true);
+    expect(found.maps.filter(function (map) { return map.layerId === 'us'; })[0].works).toBe(false);
+    expect(found.maps.filter(function (map) { return map.layerId === 'us'; })[0].requirement).toMatch(/country value alone cannot locate/);
+
+    var namedRegion = {
+      address: 'Places!A1:C3',
+      headers: ['Country', 'Region', 'Sales'],
+      rows: [['United States of America', 'California', 1], ['United States of America', 'Oregon', 2], ['Canada', 'Washington', 3]]
+    };
+    var named = Engine.discoverGeography(namedRegion, catalogs);
+    expect(named.fields.filter(function (field) { return field.geography === 'Region'; })[0].candidate).toBe(true);
+    expect(named.detected.ambiguous).toBe(true);
+
+    var zeros = {
+      address: 'Codes!A1:B2',
+      headers: ['Code', 'Sales'],
+      rows: [['01', 1], ['02', 2]]
+    };
+    expect(Engine.normalizeKey('01')).toBe('01');
+    expect(Engine.matchToken(catalogs.us, '01').status).not.toBe('matched');
+    expect(Engine.discoverGeography(zeros, catalogs).candidates).toHaveLength(0);
+
+    var failed = Engine.discoverGeography(retail, { us: catalogs.us });
+    expect(failed.failedLayers).toEqual(expect.arrayContaining(['world', 'ca', 'il', 'fr']));
+    expect(failed.maps.filter(function (map) { return map.layerId === 'world'; })[0].verified).toBe(false);
+  });
+
   test('percentage change, named formulas, and a three-field returns adjustment', function () {
     var catalog = usCatalog();
     var table = Engine.demoTable();

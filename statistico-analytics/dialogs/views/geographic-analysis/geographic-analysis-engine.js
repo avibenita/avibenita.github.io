@@ -686,7 +686,7 @@
     var key = normalizeKey(header);
     if (!key) return '';
     if (/\b(country|countries|nation|nations)\b/.test(key)) return 'country';
-    if (/\b(state|states|province|provinces|region|regions|district|districts|territory|territories)\b/.test(key)) return 'admin1';
+    if (/\b(state|states|province|provinces|district|districts|territory|territories)\b/.test(key)) return 'admin1';
     return '';
   }
 
@@ -776,6 +776,10 @@
         if (measureLike && !hint) points -= 120;
         if (uniqueRate < 0.5) points -= 40;
         if (score.distinctLabels <= 1 && score.matchedRows < 3 && !hint) points -= 20;
+        var shortCodes = distinctGeographyLabels(table, column).filter(function (label) {
+          return label.key && !label.error && label.key.length <= 3 && !/[a-z]{4,}/.test(label.key);
+        });
+        if (shortCodes.length && uniqueRate < 0.85) points -= 18;
         candidates.push({
           column: column,
           geography: String(header),
@@ -802,6 +806,7 @@
     var credibleByColumn = {};
     candidates.forEach(function (item) {
       if (item.uniqueRate < 0.5 || !item.matchedRows) return;
+      if (columnLooksLikeMeasure(table, item.column) && !item.headerHint) return;
       if (!credibleByColumn[item.column] || item.points > credibleByColumn[item.column].points) {
         credibleByColumn[item.column] = item;
       }
@@ -810,6 +815,17 @@
     var close = candidates.filter(function (item) {
       return item.points >= best.points - 25 && (item.column !== best.column || item.layerId !== best.layerId);
     });
+    if (best.uniqueRate < 0.5 || (columnLooksLikeMeasure(table, best.column) && !best.headerHint)) {
+      return {
+        ok: false,
+        none: true,
+        ambiguous: false,
+        column: -1,
+        layerId: '',
+        alternatives: [],
+        candidates: candidates
+      };
+    }
     if (credibleColumns.length > 1 || close.length) {
       var alternatives = credibleColumns.length > 1
         ? credibleColumns.map(function (column) { return credibleByColumn[column]; })
@@ -841,6 +857,167 @@
       distinctLabels: best.distinctLabels,
       alternatives: [],
       candidates: candidates
+    };
+  }
+
+  function areaNoun(layerId, count) {
+    var nouns = {
+      us: ['state', 'states'],
+      world: ['country', 'countries'],
+      ca: ['province or territory', 'provinces and territories'],
+      il: ['district', 'districts'],
+      fr: ['region', 'regions']
+    };
+    var pair = nouns[layerId] || ['area', 'areas'];
+    return count === 1 ? pair[0] : pair[1];
+  }
+
+  function layerRequirement(layerId) {
+    var copy = {
+      us: 'US states needs a state on each row. A country value alone cannot locate a row within the US.',
+      world: 'World countries needs a country name or code on each row.',
+      ca: 'Canada provinces and territories needs a province or territory on each row.',
+      il: 'Israel districts needs a district on each row.',
+      fr: 'France regions needs a region on each row.'
+    };
+    return copy[layerId] || '';
+  }
+
+  function acceptedExamples(catalog) {
+    if (!catalog || !catalog.ok || !catalog.features) return [];
+    return catalog.features.slice(0, 4).map(function (feature) {
+      return feature.name;
+    });
+  }
+
+  function discoverGeography(table, catalogs) {
+    var headers = (table && table.headers) || [];
+    var rows = (table && table.rows) || [];
+    var failedLayers = [];
+    Object.keys(PRESETS).forEach(function (id) {
+      if (!catalogs || !catalogs[id] || !catalogs[id].ok) failedLayers.push(id);
+    });
+    var fields = headers.map(function (header, column) {
+      var labels = distinctGeographyLabels(table, column);
+      var blank = 0;
+      var unknown = 0;
+      var nonblank = 0;
+      rows.forEach(function (_, index) {
+        var ident = geographyValue(table, index, column);
+        if (ident.error) unknown += 1;
+        else if (!normalizeKey(ident.text)) blank += 1;
+        else nonblank += 1;
+      });
+      var layers = [];
+      Object.keys(PRESETS).forEach(function (layerId) {
+        var catalog = catalogs && catalogs[layerId];
+        if (!catalog || !catalog.ok) return;
+        var matchedRows = 0;
+        var areas = {};
+        var unmatched = 0;
+        var ambiguous = 0;
+        rows.forEach(function (_, index) {
+          var ident = geographyValue(table, index, column);
+          var match = ident.error ? { status: 'unknown' } : matchToken(catalog, ident.text);
+          if (match.status === 'matched') {
+            matchedRows += 1;
+            areas[match.id] = true;
+          } else if (match.status === 'ambiguous') ambiguous += 1;
+          else if (normalizeKey(ident.text) || ident.error) unmatched += 1;
+        });
+        if (!matchedRows) return;
+        layers.push({
+          layerId: layerId,
+          label: PRESETS[layerId].label,
+          matchedRows: matchedRows,
+          areaCount: Object.keys(areas).length,
+          unmatched: unmatched,
+          ambiguous: ambiguous,
+          uniqueRate: uniqueMatchRate(table, column, catalog),
+          samples: matchedSamples(table, column, catalog),
+          complete: rows.length > 0 && matchedRows === rows.length
+        });
+      });
+      layers.sort(function (a, b) {
+        if (b.matchedRows !== a.matchedRows) return b.matchedRows - a.matchedRows;
+        return b.areaCount - a.areaCount;
+      });
+      var numeric = columnLooksLikeMeasure(table, column);
+      var best = layers[0] || null;
+      var candidate = !!(best && best.uniqueRate >= 0.5 && !(numeric && !headerGeographyHint(header)));
+      var reason = '';
+      if (!candidate) {
+        if (!nonblank && !unknown) reason = 'This field is blank.';
+        else if (unknown && !nonblank) reason = 'This field contains worksheet errors.';
+        else if (numeric) reason = 'These values are numbers, not map names or codes.';
+        else if (best && best.uniqueRate < 0.5) reason = 'Too few distinct values match a verified map.';
+        else reason = 'No verified map accepts these values.';
+      }
+      var groupable = labels.filter(function (label) {
+        return label.key && !label.error;
+      }).length > 1;
+      return {
+        column: column,
+        geography: String(header),
+        letter: columnLetter(table && table.address, column),
+        blank: blank,
+        unknown: unknown,
+        nonblank: nonblank,
+        layers: layers,
+        best: best,
+        candidate: candidate,
+        groupable: groupable,
+        mapsPolygons: candidate,
+        reason: reason,
+        examples: labels.filter(function (label) {
+          return label.key && !label.error;
+        }).slice(0, 4).map(function (label) {
+          return label.text;
+        }),
+        labels: labels
+      };
+    });
+    var detected = detectGeography(table, catalogs);
+    var candidates = fields.filter(function (field) { return field.candidate; });
+    var maps = Object.keys(PRESETS).map(function (id) {
+      var catalog = catalogs && catalogs[id];
+      var verified = !!(catalog && catalog.ok);
+      var compatible = [];
+      if (verified) {
+        candidates.forEach(function (field) {
+          field.layers.forEach(function (layer) {
+            if (layer.layerId !== id || layer.uniqueRate < 0.5) return;
+            compatible.push({
+              column: field.column,
+              geography: field.geography,
+              letter: field.letter,
+              matchedRows: layer.matchedRows,
+              areaCount: layer.areaCount,
+              unmatched: layer.unmatched,
+              total: rows.length
+            });
+          });
+        });
+      }
+      return {
+        layerId: id,
+        label: PRESETS[id].label,
+        level: PRESETS[id].level,
+        verified: verified,
+        works: compatible.length > 0,
+        fields: compatible,
+        accepted: verified ? acceptedExamples(catalog) : [],
+        areaNoun: areaNoun(id, 2),
+        requirement: layerRequirement(id)
+      };
+    });
+    return {
+      detected: detected,
+      fields: fields,
+      candidates: candidates,
+      maps: maps,
+      failedLayers: failedLayers,
+      total: rows.length
     };
   }
 
@@ -1895,6 +2072,9 @@
     assignedIndex: assignedIndex,
     scoreSelectedGeography: scoreSelectedGeography,
     detectGeography: detectGeography,
+    discoverGeography: discoverGeography,
+    areaNoun: areaNoun,
+    layerRequirement: layerRequirement,
     matchedSamples: matchedSamples,
     headerGeographyHint: headerGeographyHint,
     parseExpression: parseExpression,

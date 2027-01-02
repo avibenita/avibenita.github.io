@@ -1039,14 +1039,31 @@
     return { ok: true, tree: tree.node, columns: columns, expression: String(text || '') };
   }
 
+  function fieldDisplayName(columnIdValue, headers) {
+    var index = columnIndexFromId(columnIdValue);
+    if (index < 0 || !headers || headers[index] == null) return columnIdValue;
+    var name = String(headers[index]);
+    var duplicates = 0;
+    headers.forEach(function (header) { if (String(header) === name) duplicates += 1; });
+    return duplicates > 1 ? (name + ' · ' + columnIdValue) : name;
+  }
+
+  function fieldEditorToken(columnIdValue, headers) {
+    var index = columnIndexFromId(columnIdValue);
+    if (index < 0 || !headers || headers[index] == null) return columnIdValue;
+    var name = String(headers[index]);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return columnIdValue;
+    var duplicates = 0;
+    headers.forEach(function (header) { if (String(header) === name) duplicates += 1; });
+    return duplicates > 1 ? columnIdValue : name;
+  }
+
   function formulaLabel(node, headers) {
     if (!node) return '';
     if (node.type === 'const') return String(node.value);
     if (node.type === 'neg') return '−' + formulaLabel(node.expr, headers);
     if (node.type === 'agg') {
-      var index = columnIndexFromId(node.columnId);
-      var name = index >= 0 && headers && headers[index] != null ? String(headers[index]) : node.columnId;
-      return (AGGREGATE_LABELS[node.fn] || node.fn.toUpperCase()) + '(' + name + ')';
+      return (AGGREGATE_LABELS[node.fn] || node.fn.toUpperCase()) + '(' + fieldDisplayName(node.columnId, headers) + ')';
     }
     if (node.type === 'bin') {
       var symbol = node.op === '*' ? ' × ' : node.op === '/' ? ' ÷ ' : node.op === '-' ? ' − ' : ' + ';
@@ -1055,10 +1072,55 @@
     return '';
   }
 
+  function serializeTree(node, headers, named) {
+    if (!node) return '';
+    if (node.type === 'const') return String(node.value);
+    if (node.type === 'neg') return '-' + serializeTree(node.expr, headers, named);
+    if (node.type === 'agg') {
+      var token = named ? fieldEditorToken(node.columnId, headers) : node.columnId;
+      return (AGGREGATE_LABELS[node.fn] || node.fn.toUpperCase()) + '(' + token + ')';
+    }
+    if (node.type === 'bin') {
+      return '(' + serializeTree(node.left, headers, named) + node.op + serializeTree(node.right, headers, named) + ')';
+    }
+    return '';
+  }
+
+  function canonicalExpression(text, headers) {
+    var parsed = parseExpression(text, headers);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      tree: parsed.tree,
+      columns: parsed.columns,
+      expression: serializeTree(parsed.tree, headers, false),
+      named: serializeTree(parsed.tree, headers, true),
+      label: formulaLabel(parsed.tree, headers)
+    };
+  }
+
+  function displayExpression(text, headers) {
+    var canonical = canonicalExpression(text, headers);
+    if (!canonical.ok) return String(text || '');
+    var label = canonical.label;
+    if (label.charAt(0) === '(' && label.charAt(label.length - 1) === ')') {
+      var depth = 0;
+      var wrapped = true;
+      for (var i = 0; i < label.length; i += 1) {
+        if (label.charAt(i) === '(') depth += 1;
+        if (label.charAt(i) === ')') depth -= 1;
+        if (depth === 0 && i < label.length - 1) wrapped = false;
+      }
+      if (wrapped) label = label.slice(1, -1);
+    }
+    return label;
+  }
+
   function presetExpression(preset, firstId, secondId) {
     if (!firstId || !secondId || firstId === secondId) return '';
     if (preset === 'difference') return 'SUM(' + firstId + ')-SUM(' + secondId + ')';
     if (preset === 'ratio') return 'SUM(' + firstId + ')/SUM(' + secondId + ')';
+    if (preset === 'pctchange') return '(SUM(' + firstId + ')-SUM(' + secondId + '))/SUM(' + secondId + ')';
     return '(SUM(' + firstId + ')-SUM(' + secondId + '))/SUM(' + firstId + ')';
   }
 
@@ -1208,8 +1270,8 @@
     }
     var parsed = parseExpression(assignment && assignment.expression, headers);
     if (!parsed.ok) return parsed;
-    if (parsed.columns.length < 2) {
-      return { ok: false, reason: 'A calculated measure needs at least two distinct numeric columns.' };
+    if (parsed.columns.length < 1) {
+      return { ok: false, reason: 'A calculated measure needs at least one numeric field.' };
     }
     var geoIndex = assignedIndex(table, assignment, 'geography', 'geographyIndex');
     var geoId = geoIndex >= 0 ? columnId(geoIndex) : headerId(headers, geography);
@@ -1220,18 +1282,26 @@
         return { ok: false, reason: 'Calculated measures can use only usable numeric fields.' };
       }
       if (checked && checked.length && checked.indexOf(parsed.columns[i]) < 0) {
-        return { ok: false, reason: 'Use only the checked measure fields.' };
+        return { ok: false, reason: 'Use only the assigned measure fields, or add ' + fieldDisplayName(parsed.columns[i], headers) + ' to Values.' };
       }
     }
+    if (checked && checked.length > 1) {
+      for (var c = 0; c < checked.length; c += 1) {
+        if (parsed.columns.indexOf(checked[c]) < 0) {
+          return { ok: false, reason: 'Reference or remove ' + fieldDisplayName(checked[c], headers) + '.' };
+        }
+      }
+    }
+    var canonical = serializeTree(parsed.tree, headers, false);
     return {
       ok: true,
       mode: 'calculated',
       statistic: 'calculated',
       columns: parsed.columns,
       tree: parsed.tree,
-      expression: parsed.expression,
+      expression: canonical,
       formula: formulaLabel(parsed.tree, headers),
-      format: assignment.format === 'percentage' ? 'percentage' : 'number',
+      format: assignment.format === 'percentage' ? 'percentage' : (assignment.format === 'ratio' ? 'ratio' : 'number'),
       name: assignment.measureName || 'Calculated measure'
     };
   }
@@ -1290,7 +1360,7 @@
       expression: measure.expression || '',
       formula: measure.mode === 'single'
         ? ((STATISTICS.filter(function (item) { return item.id === measure.statistic; })[0] || {}).label || 'Sum') + '(' + assignment.measure + ')'
-        : measure.formula,
+        : displayExpression(measure.expression, table.headers || []),
       tree: measure.tree || null,
       columns: (measure.columns || []).slice(),
       group: assignment.group || '',
@@ -1829,6 +1899,8 @@
     headerGeographyHint: headerGeographyHint,
     parseExpression: parseExpression,
     formulaLabel: formulaLabel,
+    canonicalExpression: canonicalExpression,
+    displayExpression: displayExpression,
     presetExpression: presetExpression,
     matchRows: matchRows,
     reviewItems: reviewItems,

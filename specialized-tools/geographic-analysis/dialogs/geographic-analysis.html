@@ -19,7 +19,7 @@
   <script src="../../../statistico-analytics/dialogs/views/shared-brand-logo.js?v=20261005light1"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared/number-format.js?v=20261231dec2"></script>
   <script src="../../../statistico-analytics/dialogs/views/shared-header.js?v=20261231geo12"></script>
-  <script src="geographic-analysis-engine.js?v=20270101geo3"></script>
+  <script src="geographic-analysis-engine.js?v=20270101geo4"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-map-13.1.1.js?v=20261213map2"></script>
   <script src="../../map-charts/dialogs/vendor/highcharts-accessibility-13.1.1.js?v=20261213map2"></script>
@@ -161,6 +161,10 @@
     var fmt = window.StatisticoNumberFormat;
     if (snapshot && snapshot.format === 'percentage') {
       return fmt ? fmt.formatPercent({ value: value, unit: 'fraction' }) : ((value * 100).toFixed(1) + '%');
+    }
+    if (snapshot && snapshot.format === 'ratio') {
+      var ratio = fmt ? fmt.formatNumber({ value: value, role: 'measurement' }) : String(value);
+      return ratio + '×';
     }
     if (snapshot && snapshot.statistic === 'n') {
       return fmt ? fmt.formatNumber({ value: value, role: 'count' }) : String(value);
@@ -531,7 +535,7 @@
     if (payload.generation != null && payload.generation < runGeneration) return;
     if (payload.generation != null) runGeneration = payload.generation;
     runPayload = payload;
-    demoMetric = (payload.assignment && payload.assignment.mode === 'calculated') ? 'margin' : 'sales';
+    demoMetric = (payload.assignment && (payload.assignment.preset === 'margin' || payload.assignment.measureName === 'Profit margin')) ? 'margin' : 'sales';
     var table = payload.table || {
       address: payload.address,
       headers: payload.headers,
@@ -577,7 +581,7 @@
             localStorage.setItem('GEO_ANALYSIS_RUN', JSON.stringify(stored));
           }
         } catch (err) {}
-        window.close();
+        window.open('geographic-analysis-input.html?browser=1&edit=1&v=' + Date.now(), '_blank');
       }
     });
     if (el('preset-sales')) el('preset-sales').addEventListener('click', function () { applyDemoMetric('sales'); });

@@ -30,6 +30,9 @@
   var runLocked = false;
   var explicitRange = false;
   var retryAction = '';
+  var customActive = false;
+  var editorBackup = null;
+  var nameTouched = false;
 
   function el(id) { return document.getElementById(id); }
   function setRunNote(text) {
@@ -121,24 +124,31 @@
     }
     return false;
   }
+  function isRetailDemo() {
+    return !!(table && table.source === 'demo' && table.datasetId === 'retail-50');
+  }
   function currentMode() {
+    if (customActive) return 'calculated';
     return measureIndexes.length >= 2 ? 'calculated' : 'single';
   }
   function currentAssignment() {
+    var statistic = el('statistic').value;
+    if (statistic === 'custom') statistic = lastStatistic || 'sum';
     var assignment = {
       layerId: layerId,
       geography: headerName(geoIndex),
       geographyIndex: geoIndex,
       mode: currentMode(),
-      statistic: el('statistic').value || lastStatistic || 'sum',
-      measure: measureIndexes.length === 1 ? headerName(measureIndexes[0]) : '',
-      measureIndex: measureIndexes.length === 1 ? measureIndexes[0] : -1,
+      statistic: statistic || lastStatistic || 'sum',
+      measure: currentMode() === 'single' && measureIndexes.length === 1 ? headerName(measureIndexes[0]) : '',
+      measureIndex: currentMode() === 'single' && measureIndexes.length === 1 ? measureIndexes[0] : -1,
       checkedIds: measureIndexes.map(function (index) { return Engine.columnId(index); }),
       group: el('group').value,
       groupIndex: el('group').value === '' ? -1 : Number(el('group').value),
       measureName: el('measure-name').value || 'Calculated measure',
-      format: el('measure-format').value || 'number',
-      expression: el('expression').value
+      format: currentMode() === 'calculated' && el('preset').value === 'ratio' ? 'ratio' : (el('measure-format').value || 'number'),
+      expression: el('expression').value,
+      preset: customActive ? 'custom' : (el('preset').value || '')
     };
     if (assignment.groupIndex >= 0) assignment.group = headerName(assignment.groupIndex);
     else assignment.group = '';
@@ -151,7 +161,9 @@
     return 'sum';
   }
   function fillMaps() {
-    fillSelect(el('statistic'), Engine.STATISTICS, el('statistic').value || 'sum');
+    var selected = el('statistic').value || 'sum';
+    if (selected === 'custom') selected = lastStatistic || 'sum';
+    fillSelect(el('statistic'), Engine.STATISTICS.concat([{ id: 'custom', label: 'Custom formula' }]), selected);
   }
   function applySuggestedStatistic() {
     if (statisticTouched || currentMode() !== 'single') return;
@@ -164,13 +176,63 @@
     return name;
   }
   function invalidateFormulaIfNeeded(removedIndex) {
-    if (measureIndexes.length < 2) return;
     var id = Engine.columnId(removedIndex);
     var expression = el('expression').value || '';
     if (expression.indexOf(id) >= 0) {
       el('expression').value = '';
-      el('preset').value = '';
+      customActive = false;
+      if (measureIndexes.length >= 2) el('preset').value = 'difference';
+      else el('preset').value = 'margin';
+      valueError = 'The formula used ' + variableLabel(removedIndex) + '. Choose a calculation again.';
     }
+  }
+  function retailIndex(name) {
+    return headers().indexOf(name);
+  }
+  function bindProfitMarginOperands() {
+    if (!isRetailDemo()) return false;
+    var sales = retailIndex('Sales_USD');
+    var cost = retailIndex('Cost_USD');
+    if (sales < 0 || cost < 0) return false;
+    if (measureIndexes.indexOf(sales) < 0 || measureIndexes.indexOf(cost) < 0) return false;
+    measureIndexes = [sales, cost].concat(measureIndexes.filter(function (index) {
+      return index !== sales && index !== cost;
+    }));
+    return measureIndexes.length === 2;
+  }
+  function profitMarginBound() {
+    if (!isRetailDemo() || measureIndexes.length !== 2) return false;
+    return measureIndexes[0] === retailIndex('Sales_USD') && measureIndexes[1] === retailIndex('Cost_USD');
+  }
+  function defaultPresetName() {
+    var preset = el('preset').value;
+    if (preset === 'margin') return profitMarginBound() ? 'Profit margin' : 'Margin';
+    if (preset === 'difference') return 'Difference';
+    if (preset === 'ratio') return 'Ratio';
+    if (preset === 'pctchange') return 'Percentage change';
+    return el('measure-name').value || 'Calculated measure';
+  }
+  function defaultPresetFormat() {
+    var preset = el('preset').value;
+    if (preset === 'margin' || preset === 'pctchange') return 'percentage';
+    return 'number';
+  }
+  function readableFormula() {
+    if (!table || !el('expression').value) return '';
+    return Engine.displayExpression(el('expression').value, headers());
+  }
+  function editorToken(index) {
+    var name = headerName(index);
+    if (!duplicateHeader(index) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return name;
+    return Engine.columnId(index);
+  }
+  function numericFieldIndexes() {
+    var indexes = [];
+    headers().forEach(function (_, index) {
+      if (index === geoIndex) return;
+      if (isNumericMeasure(index)) indexes.push(index);
+    });
+    return indexes;
   }
   function assignGeography(index, fromUser) {
     if (index < 0 || index >= headers().length) return;
@@ -202,14 +264,29 @@
       return;
     }
     valueError = '';
-    if (measureIndexes.indexOf(index) < 0) measureIndexes.push(index);
-    measureIndexes.sort(function (a, b) { return a - b; });
-    if (currentMode() !== 'calculated') {
+    var already = measureIndexes.indexOf(index) >= 0;
+    var beforeThird = (!already && measureIndexes.length === 2) ? snapshotEditorState() : null;
+    if (!already) measureIndexes.push(index);
+    if (measureIndexes.length === 1) {
+      customActive = false;
       el('expression').value = '';
-      el('preset').value = '';
+      el('preset').value = 'margin';
+    } else if (measureIndexes.length === 2 && !customActive) {
+      if (isRetailDemo() && retailIndex('Sales_USD') >= 0 && retailIndex('Cost_USD') >= 0 &&
+          measureIndexes.indexOf(retailIndex('Sales_USD')) >= 0 && measureIndexes.indexOf(retailIndex('Cost_USD')) >= 0) {
+        el('preset').value = 'margin';
+        bindProfitMarginOperands();
+      } else if (!el('preset').value || el('preset').value === 'custom') {
+        el('preset').value = 'difference';
+      }
+      applyPreset();
     }
     applySuggestedStatistic();
     refreshReview();
+    if (beforeThird) {
+      openFormulaEditor(true);
+      editorBackup = beforeThird;
+    }
   }
   function removeGeography() {
     geoIndex = -1;
@@ -222,13 +299,25 @@
   function removeValue(index) {
     measureIndexes = measureIndexes.filter(function (item) { return item !== index; });
     invalidateFormulaIfNeeded(index);
-    if (measureIndexes.length === 1) {
+    if (measureIndexes.length < 2) customActive = measureIndexes.length === 1 && customActive && el('expression').value;
+    if (measureIndexes.length === 1 && !customActive) {
       el('expression').value = '';
-      el('preset').value = '';
+      el('preset').value = 'margin';
       statisticTouched = false;
       el('statistic').value = lastStatistic || suggestedStatistic();
       applySuggestedStatistic();
+    } else if (measureIndexes.length === 2 && !customActive) {
+      applyPreset();
     }
+    refreshReview();
+  }
+  function swapValues() {
+    if (customActive || measureIndexes.length !== 2) return;
+    measureIndexes = [measureIndexes[1], measureIndexes[0]];
+    var keepProfit = el('measure-name').value === 'Profit margin';
+    nameTouched = false;
+    applyPreset(true);
+    if (keepProfit) el('measure-name').value = 'Margin';
     refreshReview();
   }
   function defaultAssign(index) {
@@ -266,17 +355,31 @@
       title.appendChild(name);
       var stats = document.createElement('div');
       stats.className = 'geo-var-stats';
-      stats.textContent = (table.source === 'demo' || !table.address)
+      var role = '';
+      if (index === geoIndex) role = 'Geography';
+      else if (measureIndexes.indexOf(index) >= 0) {
+        var slot = measureIndexes.indexOf(index);
+        role = currentMode() === 'calculated' && measureIndexes.length >= 2 ? ('Value ' + String.fromCharCode(65 + slot)) : 'Value';
+      } else if (el('group').value !== '' && Number(el('group').value) === index) role = 'Group';
+      stats.textContent = ((table.source === 'demo' || !table.address)
         ? type.label
-        : (Engine.columnLetter(table.address, index) + ' · ' + type.label);
+        : (Engine.columnLetter(table.address, index) + ' · ' + type.label));
       body.appendChild(title);
       body.appendChild(stats);
       row.appendChild(body);
+      var side = document.createElement('div');
+      side.className = 'geo-card-actions';
+      if (role) {
+        var badge = document.createElement('span');
+        badge.className = 'geo-role';
+        badge.textContent = role;
+        side.appendChild(badge);
+      }
       if (type.id === 'numeric') {
         var menu = document.createElement('details');
         menu.className = 'geo-field-menu';
         var summary = document.createElement('summary');
-        summary.textContent = 'Field';
+        summary.textContent = '⋯';
         summary.setAttribute('aria-label', 'Field menu for ' + variableLabel(index));
         menu.appendChild(summary);
         var useGeo = document.createElement('button');
@@ -290,12 +393,9 @@
         });
         menu.appendChild(useGeo);
         menu.addEventListener('click', function (event) { event.stopPropagation(); });
-        row.appendChild(menu);
-      } else {
-        var spacer = document.createElement('span');
-        spacer.textContent = type.label;
-        row.appendChild(spacer);
+        side.appendChild(menu);
       }
+      row.appendChild(side);
       row.addEventListener('click', function () { defaultAssign(index); });
       row.addEventListener('keydown', function (event) {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -343,13 +443,15 @@
     }
     var valueHost = el('value-chips');
     valueHost.textContent = '';
-    measureIndexes.forEach(function (index) {
-      valueHost.appendChild(chip(variableLabel(index), function () { removeValue(index); }, false));
+    measureIndexes.forEach(function (index, slot) {
+      var prefix = currentMode() === 'calculated' && measureIndexes.length >= 2 ? (String.fromCharCode(65 + slot) + ' · ') : '';
+      valueHost.appendChild(chip(prefix + variableLabel(index), function () { removeValue(index); }, false));
     });
     var error = el('value-error');
     error.hidden = !valueError;
     error.textContent = valueError;
     el('value-hint').hidden = measureIndexes.length > 0;
+    if (el('swap-fields')) el('swap-fields').hidden = customActive || measureIndexes.length !== 2;
   }
   function fillGroup() {
     var select = el('group');
@@ -368,22 +470,106 @@
     });
     if (previous && select.querySelector('option[value="' + previous + '"]')) select.value = previous;
   }
-  function paintBuilderTokens() {
-    var host = el('builder-tokens');
+  function applyPreset(keepOrder) {
+    if (!table || measureIndexes.length < 2) return;
+    if (el('preset').value === 'custom') {
+      openFormulaEditor(false);
+      return;
+    }
+    customActive = false;
+    if (el('preset').value === 'margin' && !keepOrder) bindProfitMarginOperands();
+    var first = Engine.columnId(measureIndexes[0]);
+    var second = Engine.columnId(measureIndexes[1]);
+    var expression = Engine.presetExpression(el('preset').value, first, second);
+    if (expression) el('expression').value = expression;
+    el('measure-format').value = defaultPresetFormat();
+    if (!nameTouched) el('measure-name').value = defaultPresetName();
+    if (measureIndexes.length > 2) {
+      valueError = 'Write a custom formula that uses every assigned field.';
+    }
+  }
+  function paintMeasureOptions() {
+    var options = el('measure-options');
+    var single = el('single-fields');
+    var calc = el('calc-fields');
+    var empty = el('calc-empty');
+    var fx = el('custom-formula');
+    if (fx) fx.textContent = customActive ? 'ƒx Edit formula' : 'ƒx Custom formula';
+    if (el('preset') && el('preset').options[0]) {
+      el('preset').options[0].textContent = isRetailDemo() ? 'Profit margin (%)' : 'Margin %';
+    }
+    if (!measureIndexes.length && !customActive) {
+      options.hidden = true;
+      if (empty) empty.hidden = false;
+      return;
+    }
+    options.hidden = false;
+    if (empty) empty.hidden = true;
+    single.hidden = currentMode() !== 'single';
+    calc.hidden = currentMode() !== 'calculated';
+    if (currentMode() === 'calculated') {
+      if (el('measure-name-label')) el('measure-name-label').textContent = el('measure-name').value || defaultPresetName();
+      if (el('formula-label')) el('formula-label').textContent = readableFormula();
+      if (el('operand-note')) {
+        if (measureIndexes.length >= 2) {
+          el('operand-note').textContent = 'A is ' + variableLabel(measureIndexes[0]) +
+            (measureIndexes.length > 1 ? ('. B is ' + variableLabel(measureIndexes[1]) + (el('preset').value === 'pctchange' ? ' (baseline).' : '.')) : '.');
+        } else el('operand-note').textContent = '';
+      }
+    }
+  }
+  function insertEditorText(text) {
+    var box = el('editor-expression');
+    var start = box.selectionStart || 0;
+    var end = box.selectionEnd || 0;
+    var value = box.value || '';
+    box.value = value.slice(0, start) + text + value.slice(end);
+    box.selectionStart = box.selectionEnd = start + text.length;
+    box.focus();
+    previewEditor();
+  }
+  function paintEditorFields() {
+    var host = el('editor-fields');
+    var select = el('editor-field');
     host.textContent = '';
-    measureIndexes.forEach(function (index) {
-      Engine.STATISTICS.forEach(function (stat) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'cfg-btn';
-        button.textContent = (stat.id === 'n' ? 'N' : stat.label.toUpperCase()) + '(' + headerName(index) + ')';
-        button.addEventListener('click', function () {
-          el('expression').value += (stat.id === 'n' ? 'N' : stat.id.toUpperCase()) + '(' + Engine.columnId(index) + ')';
-          refreshReview();
-        });
-        host.appendChild(button);
+    select.textContent = '';
+    numericFieldIndexes().forEach(function (index) {
+      var option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = variableLabel(index);
+      select.appendChild(option);
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cfg-btn';
+      button.textContent = variableLabel(index);
+      button.addEventListener('click', function () {
+        insertEditorText((el('editor-agg').value || 'SUM') + '(' + editorToken(index) + ')');
       });
+      host.appendChild(button);
     });
+    var assigned = {};
+    measureIndexes.forEach(function (index) { assigned[index] = true; });
+    measureIndexes.forEach(function (index) {
+      if (!isNumericMeasure(index) && assigned[index]) {
+        var unresolved = document.createElement('span');
+        unresolved.className = 'geo-note';
+        unresolved.textContent = variableLabel(index) + ' is assigned but not numeric.';
+        host.appendChild(unresolved);
+      }
+    });
+  }
+  function paintEditorOps() {
+    var host = el('editor-ops');
+    if (host.childNodes.length) return;
+    var insert = document.createElement('button');
+    insert.type = 'button';
+    insert.className = 'cfg-btn';
+    insert.textContent = 'Insert';
+    insert.addEventListener('click', function () {
+      var index = Number(el('editor-field').value);
+      if (index >= 0) insertEditorText((el('editor-agg').value || 'SUM') + '(' + editorToken(index) + ')');
+    });
+    host.appendChild(insert);
     ['+', '−', '×', '÷', '(', ')'].forEach(function (symbol) {
       var button = document.createElement('button');
       button.type = 'button';
@@ -391,41 +577,148 @@
       button.textContent = symbol;
       button.addEventListener('click', function () {
         var mapped = symbol === '−' ? '-' : symbol === '×' ? '*' : symbol === '÷' ? '/' : symbol;
-        el('expression').value += mapped;
-        refreshReview();
+        insertEditorText(mapped);
       });
       host.appendChild(button);
     });
   }
-  function applyPreset() {
-    if (!table || currentMode() !== 'calculated' || measureIndexes.length < 2) return;
-    var first = Engine.columnId(measureIndexes[0]);
-    var second = Engine.columnId(measureIndexes[1]);
-    var expression = Engine.presetExpression(el('preset').value, first, second);
-    if (expression) el('expression').value = expression;
-    if (el('preset').value === 'margin') {
-      el('measure-format').value = 'percentage';
-      el('measure-name').value = 'Margin';
-    } else if (el('preset').value === 'difference') {
-      el('measure-format').value = 'number';
-      el('measure-name').value = 'Difference';
-    } else if (el('preset').value === 'ratio') {
-      el('measure-format').value = 'number';
-      el('measure-name').value = 'Ratio';
+  function previewEditor() {
+    var preview = el('editor-preview');
+    var text = el('editor-expression').value;
+    var parsed = Engine.canonicalExpression(text, headers());
+    if (!String(text || '').trim()) {
+      preview.textContent = 'Enter a formula.';
+      el('editor-apply').disabled = true;
+      return parsed;
     }
+    if (!parsed.ok) {
+      preview.textContent = parsed.reason || 'Malformed expression';
+      el('editor-apply').disabled = true;
+      return parsed;
+    }
+    var missing = measureIndexes.filter(function (index) {
+      return parsed.columns.indexOf(Engine.columnId(index)) < 0;
+    }).map(variableLabel);
+    if (measureIndexes.length > 1 && missing.length) {
+      preview.textContent = 'Reference or remove ' + missing.join(', ') + '.';
+      el('editor-apply').disabled = true;
+      return parsed;
+    }
+    if (!el('editor-name').value.trim()) {
+      preview.textContent = 'Name the measure.';
+      el('editor-apply').disabled = true;
+      return parsed;
+    }
+    var context = (layerId && Engine.PRESETS[layerId] ? Engine.PRESETS[layerId].label : 'the map');
+    var group = el('group').value === '' ? 'all rows' : ('group ' + headerName(Number(el('group').value)));
+    var sample = '';
+    if (layerId && catalogs[layerId] && geoIndex >= 0) {
+      var draft = currentAssignment();
+      draft.mode = 'calculated';
+      draft.expression = parsed.expression;
+      draft.checkedIds = parsed.columns.slice();
+      draft.measureName = el('editor-name').value.trim();
+      draft.format = el('editor-format').value;
+      var snapshot = Engine.buildSnapshot(table, draft, catalogs[layerId], corrections);
+      if (snapshot.ok) {
+        var view = Engine.viewModel(snapshot, { group: el('group').value === '' ? 'All' : headerName(Number(el('group').value)) });
+        var area = (view.areas || []).filter(function (item) { return item.status === 'value' || item.status === 'zero' || item.status === 'unavailable'; })[0];
+        if (area) {
+          var shown = area.value;
+          if (el('editor-format').value === 'percentage' && shown != null && window.StatisticoNumberFormat) {
+            sample = area.name + ': ' + StatisticoNumberFormat.formatPercent({ value: shown, unit: 'fraction' });
+          } else if (shown == null) sample = area.name + ': Unavailable' + (area.reason ? ' · ' + area.reason : '');
+          else sample = area.name + ': ' + shown;
+        }
+      }
+    }
+    preview.textContent = parsed.label + ' · ' + context + ' · ' + group + (sample ? ' · ' + sample : '');
+    el('editor-apply').disabled = false;
+    return parsed;
   }
-  function paintMeasureOptions() {
-    var options = el('measure-options');
-    var single = el('single-fields');
-    var calc = el('calc-fields');
-    if (!measureIndexes.length) {
-      options.hidden = true;
+  function snapshotEditorState() {
+    return {
+      measureIndexes: measureIndexes.slice(),
+      expression: el('expression').value,
+      name: el('measure-name').value,
+      format: el('measure-format').value,
+      preset: el('preset').value,
+      customActive: customActive,
+      nameTouched: nameTouched,
+      valueError: valueError
+    };
+  }
+  function restoreEditorState(state) {
+    if (!state) return;
+    measureIndexes = state.measureIndexes.slice();
+    el('expression').value = state.expression;
+    el('measure-name').value = state.name;
+    el('measure-format').value = state.format;
+    el('preset').value = state.preset;
+    customActive = state.customActive;
+    nameTouched = state.nameTouched;
+    valueError = state.valueError;
+  }
+  function openFormulaEditor(fromThirdField) {
+    if (!table) return;
+    editorBackup = snapshotEditorState();
+    paintEditorFields();
+    paintEditorOps();
+    var current = el('expression').value;
+    if (current) {
+      var named = Engine.canonicalExpression(current, headers());
+      el('editor-expression').value = named.ok ? named.named : current;
+    } else if (measureIndexes.length >= 2) {
+      var preset = Engine.presetExpression(el('preset').value === 'custom' ? 'difference' : (el('preset').value || 'difference'), Engine.columnId(measureIndexes[0]), Engine.columnId(measureIndexes[1]));
+      var namedPreset = Engine.canonicalExpression(preset, headers());
+      el('editor-expression').value = namedPreset.ok ? namedPreset.named : '';
+    } else el('editor-expression').value = '';
+    el('editor-name').value = el('measure-name').value || (measureIndexes.length === 1 ? ('Custom ' + variableLabel(measureIndexes[0])) : 'Custom measure');
+    el('editor-format').value = el('measure-format').value || 'number';
+    previewEditor();
+    el('formula-editor').showModal();
+    el('editor-expression').focus();
+    if (fromThirdField) previewEditor();
+  }
+  function closeFormulaEditor(apply) {
+    if (!apply) {
+      restoreEditorState(editorBackup);
+      editorBackup = null;
+      if (el('formula-editor').open) el('formula-editor').close();
+      refreshReview();
       return;
     }
-    options.hidden = false;
-    single.hidden = currentMode() !== 'single';
-    calc.hidden = currentMode() !== 'calculated';
-    if (currentMode() === 'calculated') paintBuilderTokens();
+    var parsed = previewEditor();
+    if (!parsed || !parsed.ok || el('editor-apply').disabled) return;
+    parsed.columns.forEach(function (id) {
+      var index = Number(String(id).replace(/^c/, ''));
+      if (index >= 0 && measureIndexes.indexOf(index) < 0) measureIndexes.push(index);
+    });
+    el('expression').value = parsed.expression;
+    el('measure-name').value = el('editor-name').value.trim();
+    el('measure-format').value = el('editor-format').value;
+    el('preset').value = 'custom';
+    customActive = true;
+    nameTouched = true;
+    valueError = '';
+    editorBackup = null;
+    el('formula-editor').close();
+    refreshReview();
+  }
+  function fillEditorExample() {
+    var fields = numericFieldIndexes();
+    if (fields.length >= 2) {
+      var a = editorToken(fields[0]);
+      var b = editorToken(fields[1]);
+      el('editor-expression').value = '(SUM(' + a + ') - SUM(' + b + ')) / SUM(' + a + ')';
+      el('editor-name').value = a + ' margin';
+      el('editor-format').value = 'percentage';
+    } else if (fields.length === 1) {
+      el('editor-expression').value = 'SUM(' + editorToken(fields[0]) + ')';
+      el('editor-name').value = headerName(fields[0]);
+      el('editor-format').value = 'number';
+    }
+    previewEditor();
   }
   function unresolvedRows(matched) {
     if (!matched || !matched.counts) return 0;
@@ -455,7 +748,9 @@
       ? ((Engine.STATISTICS.filter(function (item) { return item.id === (el('statistic').value || 'sum'); })[0] || {}).label || 'Sum')
       : 'Calculated';
     var measureLabel = currentMode() === 'single' ? headerName(measureIndexes[0]) : (el('measure-name').value || 'measure');
-    summary.textContent = statLabel + ' of ' + measureLabel + ' by ' + headerName(geoIndex);
+    summary.textContent = currentMode() === 'single'
+      ? (statLabel + ' of ' + measureLabel + ' by ' + headerName(geoIndex))
+      : (measureLabel + ' by ' + headerName(geoIndex));
     if (!measure.ok) {
       hint.textContent = measure.reason;
       run.disabled = true;
@@ -654,7 +949,6 @@
       var found = headers().indexOf(assignment.measure);
       if (found >= 0 && found !== geoIndex) measureIndexes = [found];
     }
-    measureIndexes.sort(function (a, b) { return a - b; });
     if (assignment.layerId) {
       layerId = assignment.layerId;
       layerOverride = true;
@@ -667,7 +961,12 @@
     }
     if (assignment.expression) el('expression').value = assignment.expression;
     if (assignment.measureName) el('measure-name').value = assignment.measureName;
-    if (assignment.format) el('measure-format').value = assignment.format;
+    if (assignment.format) el('measure-format').value = assignment.format === 'ratio' ? 'number' : assignment.format;
+    customActive = assignment.preset === 'custom' || (assignment.mode === 'calculated' && assignment.preset === 'custom');
+    if (assignment.preset && assignment.preset !== 'custom') el('preset').value = assignment.preset;
+    else if (customActive) el('preset').value = 'custom';
+    else if (assignment.mode === 'calculated' && measureIndexes.length >= 2 && !assignment.expression) applyPreset();
+    nameTouched = !!assignment.measureName;
     fillGroup();
     if (assignment.groupIndex != null && Number(assignment.groupIndex) >= 0) el('group').value = String(assignment.groupIndex);
   }
@@ -768,11 +1067,14 @@
       return;
     }
     paintSourceChrome();
+    if (el('source-name')) {
+      el('source-name').textContent = table.source === 'demo' ? 'US retail' : (table.address || 'Worksheet');
+    }
     el('range-summary').textContent = table.source === 'demo'
-      ? ('Demo • US retail • ' + table.rows.length + ' rows')
-      : ((table.address || 'Worksheet') + ' · ' + table.rows.length + ' records' +
+      ? ('Demo • ' + table.rows.length + ' rows')
+      : (table.rows.length + ' rows' +
         (table.source === 'fixture' ? ' · synthetic fixture matching the retail recording counts' : ''));
-    el('metaBadge').textContent = table.rows.length + ' rows';
+    el('metaBadge').textContent = '';
     el('match-summary').textContent = 'Checking locations…';
     el('run').disabled = true;
     loadIndex().then(function () {
@@ -790,6 +1092,9 @@
         paintChips();
         fillGroup();
         paintMeasureOptions();
+      }
+      if (currentMode() === 'calculated' && measureIndexes.length >= 2 && !customActive && !el('expression').value) {
+        applyPreset();
       }
       var detected = applyDetection();
       paintVariables();
@@ -844,7 +1149,8 @@
       geographyFingerprint = Engine.geographyFingerprint(table, currentAssignment());
       var unresolved = unresolvedRows(matched);
       el('match-summary').textContent = Engine.PRESETS[layerId].label + ' · ' +
-        matched.counts.matched + ' of ' + matched.total + ' rows matched · ' + matched.areaCount + ' areas';
+        matched.counts.matched + '/' + matched.total + ' matched · ' + matched.areaCount +
+        (layerId === 'us' ? ' states' : ' areas');
       el('map-samples').textContent = '';
       el('map-samples').hidden = true;
       paintReview(matched);
@@ -888,12 +1194,15 @@
       reviewOpen = false;
       valueError = '';
       el('expression').value = '';
-      el('preset').value = '';
+      el('preset').value = 'margin';
       el('measure-name').value = '';
       el('group').value = '';
       statisticTouched = false;
       lastStatistic = 'sum';
       el('statistic').value = 'sum';
+      customActive = false;
+      nameTouched = false;
+      editorBackup = null;
     }
     showMain();
     paintSourceChrome();
@@ -908,7 +1217,7 @@
     runLocked = false;
     retryAction = '';
     if (!browserHost()) post({ action: 'geoDemoLock', locked: true });
-    return fetch('Retail-50.csv?v=20270101geo3', { credentials: 'omit' }).then(function (response) {
+    return fetch('Retail-50.csv?v=20270101geo4', { credentials: 'omit' }).then(function (response) {
       if (!response.ok) throw new Error('status ' + response.status);
       return response.text();
     }).then(function (text) {
@@ -1205,18 +1514,52 @@
     el('map-search').addEventListener('input', function () { paintBrowse(el('map-search').value); });
     el('map-dialog-close').addEventListener('click', function () { el('map-dialog').close(); });
     el('statistic').addEventListener('change', function () {
+      if (el('statistic').value === 'custom') {
+        el('statistic').value = lastStatistic || 'sum';
+        openFormulaEditor(false);
+        return;
+      }
       statisticTouched = true;
       lastStatistic = el('statistic').value;
       refreshReview();
     });
     el('group').addEventListener('change', refreshReview);
     el('preset').addEventListener('change', function () {
+      nameTouched = false;
+      if (el('preset').value === 'custom') {
+        openFormulaEditor(false);
+        return;
+      }
       applyPreset();
       refreshReview();
     });
     el('measure-format').addEventListener('change', refreshReview);
-    el('expression').addEventListener('input', refreshReview);
-    el('measure-name').addEventListener('input', refreshReview);
+    el('measure-name').addEventListener('input', function () {
+      nameTouched = true;
+      refreshReview();
+    });
+    if (el('rename-measure')) el('rename-measure').addEventListener('click', function () {
+      el('rename-wrap').hidden = !el('rename-wrap').hidden;
+      if (!el('rename-wrap').hidden) el('measure-name').focus();
+    });
+    if (el('swap-fields')) el('swap-fields').addEventListener('click', swapValues);
+    if (el('custom-formula')) el('custom-formula').addEventListener('click', function () { openFormulaEditor(false); });
+    if (el('editor-cancel')) el('editor-cancel').addEventListener('click', function () { closeFormulaEditor(false); });
+    if (el('editor-apply')) el('editor-apply').addEventListener('click', function () { closeFormulaEditor(true); });
+    if (el('editor-example')) el('editor-example').addEventListener('click', fillEditorExample);
+    if (el('editor-expression')) el('editor-expression').addEventListener('input', previewEditor);
+    if (el('editor-name')) el('editor-name').addEventListener('input', previewEditor);
+    if (el('editor-format')) el('editor-format').addEventListener('change', previewEditor);
+    if (el('editor-insert-constant')) el('editor-insert-constant').addEventListener('click', function () {
+      var raw = String(el('editor-constant').value || '').trim();
+      if (raw) insertEditorText(raw);
+    });
+    if (el('formula-editor')) {
+      el('formula-editor').addEventListener('cancel', function (event) {
+        event.preventDefault();
+        closeFormulaEditor(false);
+      });
+    }
     el('run').addEventListener('click', function () { createMap(false); });
     el('reference-sheet').addEventListener('click', function () {
       if (!layerId || !catalogs[layerId]) {
@@ -1240,6 +1583,12 @@
     bindDrop(el('geo-box'), 'geography');
     bindDrop(el('values-box'), 'values');
     if (browserHost()) {
+      var storedRun = null;
+      try { storedRun = JSON.parse(localStorage.getItem('GEO_ANALYSIS_RUN') || 'null'); } catch (err) {}
+      if (/(?:^|[?&])edit=1(?:&|$)/.test(window.location.search || '') && storedRun && storedRun.table && storedRun.assignment) {
+        applyTable(storedRun.table, { assignment: storedRun.assignment, corrections: storedRun.corrections || {} });
+        return;
+      }
       if (/(?:^|[?&])fixture=retail(?:&|$)/.test(window.location.search || '')) applyTable(Engine.retailRecordingTable());
       else loadDemo();
       return;

@@ -756,4 +756,92 @@ describe('Geographic Analysis matching and summaries', function () {
       measureIndex: 1
     }, catalogs.us, null).ok).toBe(true);
   });
+
+  test('percentage change, named formulas, and a three-field returns adjustment', function () {
+    var catalog = usCatalog();
+    var table = Engine.demoTable();
+    var us = Engine.catalogFromTopology(realTopo('us-all.topo.json'), 'us');
+    var colorado = {
+      layerId: 'us',
+      geography: 'State',
+      geographyIndex: 0,
+      mode: 'calculated',
+      checkedIds: ['c2', 'c3'],
+      group: ''
+    };
+    var difference = Engine.viewModel(Engine.buildSnapshot(table, Object.assign({}, colorado, {
+      measureName: 'Difference',
+      format: 'number',
+      expression: Engine.presetExpression('difference', 'c2', 'c3')
+    }), us, null), {});
+    var ratio = Engine.viewModel(Engine.buildSnapshot(table, Object.assign({}, colorado, {
+      measureName: 'Ratio',
+      format: 'ratio',
+      expression: Engine.presetExpression('ratio', 'c2', 'c3')
+    }), us, null), {});
+    var change = Engine.viewModel(Engine.buildSnapshot(table, Object.assign({}, colorado, {
+      measureName: 'Percentage change',
+      format: 'percentage',
+      expression: Engine.presetExpression('pctchange', 'c2', 'c3')
+    }), us, null), {});
+    expect(area(difference, 'us-co').value).toBe(1002354);
+    expect(area(ratio, 'us-co').value).toBeCloseTo(3782000 / 2779646, 12);
+    expect(area(change, 'us-co').value).toBeCloseTo(1002354 / 2779646, 12);
+    expect(Engine.displayExpression('(SUM(c2)-SUM(c3))/SUM(c2)', table.headers)).toBe('(SUM(Sales_USD) − SUM(Cost_USD)) ÷ SUM(Sales_USD)');
+    expect(Engine.parseExpression('SUM(Sales_USD)/SUM(Cost_USD)', table.headers).ok).toBe(true);
+    expect(Engine.parseExpression('(SUM(c2)-SUM(c3)/SUM(c2)', table.headers).ok).toBe(false);
+    expect(Engine.validateMeasure(table, Object.assign({}, colorado, {
+      expression: '(SUM(c2)-SUM(c3))/SUM(c2)',
+      checkedIds: ['c2', 'c3', 'c1']
+    })).ok).toBe(false);
+
+    var returnsTable = {
+      address: 'Demo!A1:D2',
+      headers: ['State', 'Sales', 'Cost', 'Returns'],
+      rows: [['CA', 1000, 700, 50]]
+    };
+    var returns = Engine.viewModel(Engine.buildSnapshot(returnsTable, {
+      layerId: 'us',
+      geography: 'State',
+      mode: 'calculated',
+      measureName: 'Profit after returns',
+      format: 'percentage',
+      checkedIds: ['c1', 'c2', 'c3'],
+      expression: '(SUM(Sales)-SUM(Cost)-SUM(Returns))/SUM(Sales)'
+    }, catalog, null), {});
+    expect(area(returns, 'us-ca').value).toBe(0.25);
+    expect(Engine.canRun(returnsTable, {
+      layerId: 'us',
+      geography: 'State',
+      mode: 'calculated',
+      expression: 'SUM(c1)+SUM(c9)',
+      checkedIds: ['c1']
+    }, catalog, null).ok).toBe(false);
+
+    var zero = Engine.viewModel(Engine.buildSnapshot({
+      address: 'Z!A1:C2',
+      headers: ['State', 'Sales', 'Cost'],
+      rows: [['CA', 0, 10]]
+    }, marginAssignment({
+      expression: Engine.presetExpression('ratio', 'c1', 'c2'),
+      format: 'ratio',
+      measureName: 'Ratio'
+    }), catalog, null), {});
+    expect(area(zero, 'us-ca').value).toBe(0);
+
+    var missingTable = {
+      address: 'M!A1:C4',
+      headers: ['State', 'Sales', 'Cost'],
+      rows: [['CA', 100, 60], ['OR', 50, ''], ['OR', '', 40]]
+    };
+    var missing = Engine.viewModel(Engine.buildSnapshot(missingTable, marginAssignment(), catalog, null), {});
+    expect(area(missing, 'us-ca').value).toBe(0.4);
+    expect(area(missing, 'us-or').status).toBe('unavailable');
+    expect(area(missing, 'us-or').reason).toBe('No complete rows');
+    expect(Engine.canRun({
+      address: 'M!A1:C3',
+      headers: ['State', 'Sales', 'Cost'],
+      rows: [['CA', 100, ''], ['CA', '', 40]]
+    }, marginAssignment(), catalog, null).reason).toBe('Every area is unavailable for this measure.');
+  });
 });
